@@ -31,6 +31,8 @@ global const char *const Prog_Strings[] = {
     "Shows tips when the pointer rests on files, folders and buttons.",
     "Status Bar",
     "Shows the bar at the bottom of each panel, with the filter box, the item counts and the view. Without it, the filter's box shows only while typing in it.",
+    "Sidebar Filter",
+    "Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it.",
     "System Light / Dark Scheme",
     "Automatically adapt between light and dark color schemes based on system settings.",
     "Color Scheme",

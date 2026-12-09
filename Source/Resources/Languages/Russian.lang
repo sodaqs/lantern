@@ -3505,6 +3505,12 @@ Status Bar
 Shows the bar at the bottom of each panel, with the filter box, the item counts and the view. Without it, the filter's box shows only while typing in it.
 = Показывает полосу внизу каждой панели с полем фильтра, числом элементов и видом. Без неё поле фильтра появляется только во время набора.
 
+Sidebar Filter
+= Фильтр боковой панели
+
+Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it.
+= Показывает поле фильтра вверху боковой панели. Без него команда «Фильтр быстрого доступа» (Alt+F) всё равно показывает поле во время набора.
+
 Last year
 = В прошлом году
 

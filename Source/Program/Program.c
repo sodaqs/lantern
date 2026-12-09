@@ -814,7 +814,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->quickCount = Prog_QuickAction_Count;
     b32 pinnedBefore = state->pinnedPlaces;
     state->pinnedPlaces = false;
-    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = false;
+    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = state->showSidebarFilter = false;
     state->startup = Prog_Startup_LastSession;
     state->newTab = Prog_NewTab_Root;
     state->newTabView = Prog_NewTabView_Details;
@@ -926,6 +926,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
                     if (!taken && Prog__EqualFolded(part, Prog_QuickActionNames[a])) state->quickOrder[state->quickCount++] = (u8)a;
                 }
             }
+        } else if (StrIsEqual(name, S("sidebar.filter"))) {
+            state->showSidebarFilter = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("statusbar"))) {
             state->showStatusBar = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("tooltips"))) {
@@ -1131,6 +1133,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# The buttons that row shows, in their order; those left out are hidden.\n# menus.quick.order = cut, copy, rename, delete\n\n"
                                 "# Tips under the pointer when it rests on files, folders and buttons.\n# tooltips = true\n\n"
                                 "# The bar at the bottom of each panel, with the filter box, the item counts and the view; without it, the filter's box shows only while typing in it.\n# statusbar = false\n\n"
+                                "# The filter box at the top of the sidebar; without it, Filter Quick Access (Alt+F) shows it while typing in it.\n# sidebar.filter = false\n\n"
                                 "# Whether emptying the Recycle Bin (the Trash) asks first.\n# trash.confirm = true\n\n"
                                 "# How hard the archives Filey writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
     StrBuildStr(arena, &text, S("# What a start without folders to open shows: the last session, root (This PC) or home; what a new tab shows: root, home or current.\n"
@@ -1223,6 +1226,8 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                Prog_OptionSwitch, 2, SInit("tooltips") },
     [Prog_Option_StatusBar] = { TrInit("Status Bar"), TrInit("Shows the bar at the bottom of each panel, with the filter box, the item counts and the view. Without it, the filter's box shows only while typing in it."),
                                 Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("statusbar") },
+    [Prog_Option_SidebarFilter] = { TrInit("Sidebar Filter"), TrInit("Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it."),
+                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("sidebar.filter") },
     [Prog_Option_SystemScheme] = { TrInit("System Light / Dark Scheme"), TrInit("Automatically adapt between light and dark color schemes based on system settings."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("theme.system") },
     [Prog_Option_ColorScheme] = { TrInit("Color Scheme"), TrInit("Applies a color palette to all UI elements."),
@@ -1479,6 +1484,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_QuickActions: return state->menuQuickActions;
         case Prog_Option_Tooltips: return !state->noTooltips;
         case Prog_Option_StatusBar: return state->showStatusBar;
+        case Prog_Option_SidebarFilter: return state->showSidebarFilter;
         case Prog_Option_SystemScheme: return state->systemScheme;
         case Prog_Option_AlternatingRows: return state->alternatingRows;
         case Prog_Option_InactiveOpacity: return 60 + state->inactiveShift;
@@ -6327,7 +6333,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     // The folder the tree unfolded to scrolls into sight only while Storage is open and nothing is filtered, rather than whenever that is next so.
     if (state->treeReveal && (!Prog_GroupOpen(state, Prog_Group_Storage) || state->sidebarFilter.length)) state->treeReveal = false;
     UI_Parent(sidebar) {
-        Prog__SidebarFilterBox(state, m);
+        if (state->showSidebarFilter || state->sidebarFiltering || state->sidebarFilter.length) Prog__SidebarFilterBox(state, m);
         Prog__Spacer(UI_Flex(), UI_Pixels(floorf(4.8f * m->scale + 0.5f)));
         // The groups, in the order they were put in.
         // A group's title dragged opens a gap, easing, where it would go, as the bookmarks do for a folder dragged among them.
