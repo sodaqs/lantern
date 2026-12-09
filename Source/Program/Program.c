@@ -4697,47 +4697,58 @@ function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32
     }
 }
 
-// The inspector's scroll bar at the right edge of `view`, a block in the current parent: a thumb as long as the share in sight, where that is,
-// between arrows that scroll three rows of `pitch`, dimmed at their end.
-function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
+// Where a scroll bar's track runs along the right edge of a view: a small margin above and below, and the lane the thumb takes presses in.
+#define Prog__ScrollMargin(s) floorf(4.0f * (s) + 0.5f)
+#define Prog__ScrollLane(s) floorf(12.0f * (s) + 0.5f)
+
+// A scroll bar's thumb, as newer apps draw it: a thin pill at the view's right edge that widens as the pointer comes over it or drags it.
+// The block that takes presses is the lane's full width, so the thin pill is easy to catch; the pill inside it is drawn right-aligned.
+function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 opacity, f32 s)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 lane = Prog__ScrollLane(s);
+    b32 wide = UI->hotKey == key || UI->activeKey == key;
+    f32 thin = MaxF32(2, floorf(3.0f * s + 0.5f)), full = floorf(7.0f * s + 0.5f);
+    f32 thick = UI_Animate(UI_KeyFromStr(key, S("Width")), wide ? full : thin, thin);
+    if (fabsf(thick - (wide ? full : thin)) > 0.05f) UI_KeepAnimating();
+    R_Color color = theme->track;
+    if (!wide) color.a *= 0.75f;
+    UI_SetNextFloatingOffset((UI_Vec2){ x - lane, y });
+    UI_SetNextPrefWidth(UI_Pixels(lane));
+    UI_SetNextPrefHeight(UI_Pixels(length));
+    UI_SetNextOpacity(opacity);
+    UI_Block *result = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
+    UI_Parent(result) {
+        UI_SetNextFloatingOffset((UI_Vec2){ lane - thick - floorf(2.0f * s + 0.5f), 0 });
+        UI_SetNextPrefWidth(UI_Pixels(thick));
+        UI_SetNextPrefHeight(UI_Pixels(length));
+        UI_SetNextCornerRadius(thick * 0.5f);
+        UI_SetNextColors((UI_Colors){ .background = color });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    }
+    return result;
+}
+
+// The scroll bar at the right edge of `view`, a block in the current parent: a thin thumb as long as the share in sight, where that is,
+// dragged to scroll. `pitch` is kept for the callers, which pass the view's row.
+function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
+{
+    (void)pitch;
     f32 s = m->scale;
     f32 viewHeight = view->rect.y1 - view->rect.y0, content = view->contentSize.y;
     if (content > viewHeight && viewHeight > 0) {
-        f32 head = floorf(31.2f * s + 0.5f), foot = floorf(13.6f * s + 0.5f), track = MaxF32(0, viewHeight - head - foot);
-        f32 thumb = MaxF32(floorf(track * viewHeight / content), floorf(16.0f * s + 0.5f)), thick = floorf(11.2f * s + 0.5f);
+        f32 margin = Prog__ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
+        f32 thumb = MinF32(track, MaxF32(floorf(track * viewHeight / content), floorf(24.0f * s + 0.5f)));
         f32 at = floorf((track - thumb) * MinF32(1, view->scrollShown.y / (content - viewHeight)));
-        f32 x = view->rect.x1 - UI->parent->rect.x0 - thick - floorf(2.4f * s + 0.5f), y = view->rect.y0 - UI->parent->rect.y0;
-        UI_SetNextFloatingOffset((UI_Vec2){ x, y + head + at });
-        UI_SetNextPrefWidth(UI_Pixels(thick));
-        UI_SetNextPrefHeight(UI_Pixels(thumb));
-        UI_SetNextCornerRadius(floorf(thick * 0.5f));
-        UI_SetNextOpacity(opacity);
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
-        UI_Block *bar = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name)), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_LeftMouseClickable);
+        f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
+        UI_Block *bar = Prog__ScrollThumb(UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name)), x, y + margin + at, thumb, opacity, s);
         // Dragged, the thumb follows the pointer from where it was taken, and the view scrolls with it at once.
         local_persist f32 grab;
         UI_Interaction drag = UI_InteractionFromBlock(bar);
-        if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + head + at);
+        if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + margin + at);
         if (drag.active && track > thumb) {
-            f32 share = MinF32(MaxF32((UI->mouse.y - grab - view->rect.y0 - head) / (track - thumb), 0), 1);
+            f32 share = MinF32(MaxF32((UI->mouse.y - grab - view->rect.y0 - margin) / (track - thumb), 0), 1);
             view->scrollOffset.y = view->scrollShown.y = floorf(share * (content - viewHeight) + 0.5f);
-        }
-        f32 size = floorf(16.0f * s + 0.5f);
-        for (u32 down = 0; down < 2; ++down) {
-            b32 end = down ? view->scrollOffset.y >= content - viewHeight - 0.5f : view->scrollOffset.y <= 0.5f;
-            UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, down ? "%S/ScrollDown" : "%S/ScrollUp", name));
-            UI_SetNextFloatingOffset((UI_Vec2){ x + floorf((thick - size) * 0.5f), down ? y + viewHeight - floorf(10.4f * s + 0.5f) - floorf(size * 0.5f) : y + floorf(20.0f * s + 0.5f) - floorf(size * 0.5f) });
-            UI_SetNextPrefWidth(UI_Pixels(size));
-            UI_SetNextPrefHeight(UI_Pixels(size));
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextFont(m->iconsSmall);
-            UI_SetNextOpacity(opacity);
-            UI_SetNextColors((UI_Colors){ .text = end ? theme->tabBorder : UI->hotKey == key ? theme->text : theme->icon });
-            UI_SetNextText(down ? Icon_ChevronDown : Icon_ChevronUp);
-            UI_Block *arrow = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawText | UI_Flag_LeftMouseClickable);
-            if (UI_InteractionFromBlock(arrow).clicked) view->scrollOffset.y = MinF32(MaxF32(view->scrollOffset.y + (down ? 3 : -3) * pitch, 0), content - viewHeight);
         }
     }
 }
@@ -11598,28 +11609,22 @@ function R_Color Prog__HexInk(const Prog_Theme *theme, u32 look)
 // true once it is let go after a drag, with where it was left in `target`, as a share of the way.
 function b32 Prog__WholeScrollBar(UI_Block *view, f32 share, f32 visible, String name, f32 *target, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, viewHeight = view->rect.y1 - view->rect.y0;
     if (viewHeight <= 0 || visible >= 1) return false;
-    f32 head = floorf(31.2f * s + 0.5f), foot = floorf(13.6f * s + 0.5f), track = MaxF32(0, viewHeight - head - foot);
-    f32 thumb = MaxF32(floorf(track * visible), floorf(16.0f * s + 0.5f)), thick = floorf(11.2f * s + 0.5f);
+    f32 margin = Prog__ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
+    f32 thumb = MinF32(track, MaxF32(floorf(track * visible), floorf(24.0f * s + 0.5f)));
     // Where the thumb was taken, and where it is dragged to while it is, of the bar dragged.
     local_persist f32 grab, held = -1;
     local_persist UI_Key heldKey;
     UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name));
     b32 holding = held >= 0 && heldKey == key;
     f32 place = floorf((track - thumb) * MinF32(MaxF32(holding ? held : share, 0), 1));
-    f32 x = view->rect.x1 - UI->parent->rect.x0 - thick - floorf(2.4f * s + 0.5f), y = view->rect.y0 - UI->parent->rect.y0;
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y + head + place });
-    UI_SetNextPrefWidth(UI_Pixels(thick));
-    UI_SetNextPrefHeight(UI_Pixels(thumb));
-    UI_SetNextCornerRadius(floorf(thick * 0.5f));
-    UI_SetNextColors((UI_Colors){ .background = theme->track });
-    UI_Block *bar = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_LeftMouseClickable);
+    f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
+    UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + place, thumb, 1, s);
     UI_Interaction drag = UI_InteractionFromBlock(bar);
-    if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + head + place);
+    if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + margin + place);
     if (drag.active && track > thumb) {
-        held = MinF32(MaxF32((UI->mouse.y - grab - view->rect.y0 - head) / (track - thumb), 0), 1);
+        held = MinF32(MaxF32((UI->mouse.y - grab - view->rect.y0 - margin) / (track - thumb), 0), 1);
         heldKey = key;
     }
     if (drag.released && holding) {
