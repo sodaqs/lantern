@@ -2756,6 +2756,9 @@ function void Prog__ExpandButton(Prog_State *state, b32 on, const Prog_Metrics *
     }
 }
 
+// Windows' caption buttons are 46 pixels wide at 100%.
+function f32 Prog__WindowButtonWidth(f32 scale) { return floorf(46.0f * scale + 0.5f); }
+
 typedef enum Prog_WindowButton {
     Prog_WindowButton_Minimize,
     Prog_WindowButton_Maximize,
@@ -2763,35 +2766,34 @@ typedef enum Prog_WindowButton {
     Prog_WindowButton_Close,
 } Prog_WindowButton;
 
-// A window button at the strip's right end, taking presses over its full height and washed under the pointer like the other buttons, in a
-// box `washHeight` tall from `washTop`, as round as the tab list's beside it; the close button in the danger color.
+// A window button at the strip's right end, as Windows draws its caption buttons: the wash under the pointer fills the button's whole cell,
+// square and flush with its neighbors and the window's edges, and the close button turns the solid system red with a white cross.
 // The glyphs are thin shapes the size of the system's caption glyphs, which the icon font's strokes are too heavy for; only the close cross comes from the font.
-function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 washTop, f32 washHeight,
-                                 f32 scale, const Prog_Metrics *m)
+function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
+                                 const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, identity);
     b32 hot = UI->hotKey == key;
     b32 close = kind == Prog_WindowButton_Close;
-    R_Color background = close ? theme->danger : theme->selection;
+    R_Color background = theme->selection;
     background.a *= theme->hoverAmount.r;
     R_Color ink = hot ? theme->text : Prog__CaptionInk(theme);
+    if (close) {
+        background = (R_Color){ 196.0f / 255.0f, 43.0f / 255.0f, 28.0f / 255.0f, 1 };
+        if (hot) ink = (R_Color){ 1, 1, 1, 1 };
+    }
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
     UI_Interaction interaction = UI_InteractionFromBlock(button);
     if (interaction.clicked) Prog_QueueCommand(state, command, 0, 0, interaction.clickOrder);
-    // Apart from its neighbors' washes by a gap.
-    f32 inset = floorf(2.4f * scale + 0.5f);
-    width -= inset * 2;
-    height = washHeight;
     UI_Block *face = NULL;
     UI_Parent(button) {
-        UI_SetNextFloatingOffset((UI_Vec2){ inset, washTop });
+        UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
         UI_SetNextPrefWidth(UI_Pixels(width));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextCornerRadius(floorf(5.6f * scale + 0.5f));
         UI_SetNextColors((UI_Colors){ .background = background, .text = ink });
         if (close) {
             UI_SetNextFont(m->icons);
@@ -2976,7 +2978,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         UI_Block *leading = UI_AddBlock(0);
         if (lead) UI_Parent(leading) Prog__SidebarToggle(state, button, m);
         controls = controls && PlatformWindowHasButtons();
-        f32 controlWidth = floorf(40.8f * scale + 0.5f);
+        f32 controlWidth = Prog__WindowButtonWidth(scale);
         f32 plus = floorf(m->bar * 0.9f);
         f32 room = MaxF32(0, width - leadWidth - plus - button - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
@@ -3184,7 +3186,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         }
         Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
         // The buttons' washes past the tabs are a tab's close button's height and level with it, clear of the strip's line.
-        f32 wash = floorf(23.2f * scale + 0.5f), washGap = floorf((height - wash) * 0.5f + 0.5f), washTop = top + washGap;
+        f32 wash = floorf(23.2f * scale + 0.5f), washGap = floorf((height - wash) * 0.5f + 0.5f);
         UI_SetNextPrefWidth(UI_Pixels(plus));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -3231,15 +3233,11 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             UI_SetNextPrefHeight(UI_Pixels(bar - m->separator));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_Block *buttons = UI_AddBlock(UI_Flag_Floating);
-            // Their washes end level with the others' and reach up as close to the top as they stay from the line.
-            f32 below = bar - m->separator - washTop - wash;
-            washTop = below;
-            wash = bar - m->separator - below * 2;
             UI_Parent(buttons) {
                 Prog_WindowButton maximize = PlatformWindowIsMaximized() ? Prog_WindowButton_Restore : Prog_WindowButton_Maximize;
-                Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, bar - m->separator, washTop, wash, scale, m);
-                Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, bar - m->separator, washTop, wash, scale, m);
-                Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, bar - m->separator, washTop, wash, scale, m);
+                Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, bar - m->separator, scale, m);
+                Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, bar - m->separator, scale, m);
+                Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, bar - m->separator, scale, m);
             }
         }
     }
@@ -14538,9 +14536,7 @@ function void Prog__SetupWindowButtons(Prog_State *state, f32 scale, const Prog_
 {
     if (!PlatformWindowHasButtons()) return;
     R_Rect view = UI->root->rect;
-    f32 controlWidth = floorf(40.8f * scale + 0.5f), height = Prog__TitleStripHeight(m) - m->separator, wash = floorf(23.2f * scale + 0.5f);
-    f32 washTop = floorf((height - wash) * 0.5f + 0.5f);
-    wash = height - washTop * 2;
+    f32 controlWidth = Prog__WindowButtonWidth(scale), height = Prog__TitleStripHeight(m) - m->separator;
     UI_SetNextFloatingOffset((UI_Vec2){ view.x1 - view.x0 - controlWidth * 3, 0 });
     UI_SetNextPrefWidth(UI_Pixels(controlWidth * 3));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -14548,9 +14544,9 @@ function void Prog__SetupWindowButtons(Prog_State *state, f32 scale, const Prog_
     UI_Block *buttons = UI_AddBlock(UI_Flag_Floating);
     UI_Parent(buttons) {
         Prog_WindowButton maximize = PlatformWindowIsMaximized() ? Prog_WindowButton_Restore : Prog_WindowButton_Maximize;
-        Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, height, washTop, wash, scale, m);
-        Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, height, washTop, wash, scale, m);
-        Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, height, washTop, wash, scale, m);
+        Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, height, scale, m);
+        Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, height, scale, m);
+        Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, height, scale, m);
     }
 }
 
