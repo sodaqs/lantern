@@ -2371,6 +2371,11 @@ function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX,
     }
 }
 
+// Icon buttons are squares of one size, with one rounding of their corners, throughout the app.
+function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
+function f32 Prog__ButtonRadius(const Prog_Metrics *m) { return floorf(6.4f * m->scale + 0.5f); }
+function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
+
 // A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
 // easing both ways. Its animations are kept only while there is something to show.
 function R_Color Prog__ButtonWash(UI_Key key, b32 hot, b32 pressed, R_Color wash)
@@ -2396,7 +2401,7 @@ function UI_Interaction Prog__WashedButtonBy(String identity, String text, const
     UI_SetNextChildrenPadding((UI_Padding){ padding, 0, padding, 0 });
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
     R_Color wash = Prog__ButtonWash(key, hot, pressed, washColor);
-    UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
     UI_SetNextColors((UI_Colors){ .background = wash, .text = !enabled ? disabledColor : hot || pressed ? hotColor : color });
     UI_SetNextText(text);
     if (font) UI_SetNextFont(font);
@@ -2474,8 +2479,6 @@ function f32 Prog__StripHeight(const Prog_Metrics *m) { return m->bar - floorf(0
 function f32 Prog__TitleStripHeight(const Prog_Metrics *m) { return Prog__StripHeight(m) - (PlatformWindowIsMaximized() ? floorf(1.6f * m->scale + 0.5f) : 0); }
 
 // Toolbar buttons are a little wider than tall.
-function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(28.8f * m->scale + 0.5f); }
-function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
 
 // The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
 function i32 Prog__WheelNotches(const UI_Block *block)
@@ -2631,7 +2634,7 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
     UI_SetNextColors((UI_Colors){ .background = face, .text = ink });
     UI_SetNextText(icon);
     UI_SetNextFont(m->icons);
@@ -2642,7 +2645,7 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
             UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((height - side) * 0.5f) });
             UI_SetNextPrefWidth(UI_Pixels(side));
             UI_SetNextPrefHeight(UI_Pixels(side));
-            UI_SetNextCornerRadius(floorf(side * 0.3f + 0.5f));
+            UI_SetNextCornerRadius(Prog__ButtonRadius(m));
             UI_SetNextColors((UI_Colors){ .background = face });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
@@ -2926,8 +2929,16 @@ function void Prog__Caption(Prog_State *state, String identity, f32 width, f32 h
 function void Prog__SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction toggle = Prog__TextButton(S("ToggleQuickAccess"), Icon_PanelLeft, m->icons, UI_Pixels(button), button, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled, true, m);
-    if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ToggleQuickAccess, 0, 0, toggle.clickOrder)->panel = 0;
+    // The size of the other title bar squares, in the middle of the room it is given.
+    f32 side = MinF32(button, Prog__ToolbarButtonHeight(m));
+    UI_SetNextPrefWidth(UI_Pixels(button));
+    UI_SetNextPrefHeight(UI_Pixels(button));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
+    UI_Parent(UI_AddBlock(0)) {
+        UI_Interaction toggle = Prog__TextButton(S("ToggleQuickAccess"), Icon_PanelLeft, m->icons, UI_Pixels(side), side, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled, true, m);
+        if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ToggleQuickAccess, 0, 0, toggle.clickOrder)->panel = 0;
+    }
 }
 
 // Where a dragged tab would go in a strip, at the floating offset set before: a tab-shaped slot washed in the selection color and outlined with it.
@@ -3548,7 +3559,7 @@ function void Prog__FolderButtons(Prog_State *state, f32 apart, const Prog_Metri
     Prog_ViewSettings view;
     b32 kept = Prog_FolderView(state, path, &view);
     // A little narrower than the other toolbar buttons and further apart.
-    f32 width = floorf(25.6f * m->scale + 0.5f), height = Prog__ToolbarButtonHeight(m);
+    f32 width = Prog__ToolbarButtonWidth(m), height = Prog__ToolbarButtonHeight(m);
     // A kept view's lock is colored as a bookmarked folder's bookmark, so that it tells apart from an open one at a glance.
     UI_Interaction lock = Prog__WashedButtonBy(S("FolderView"), kept ? Icon_LockKeyhole : Icon_LockKeyholeOpen, m->icons, UI_Pixels(width), height, 0,
                                                kept ? theme->textMatch : theme->icon, kept ? theme->textMatch : theme->text, theme->iconDisabled, theme->selection,
