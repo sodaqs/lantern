@@ -3250,16 +3250,17 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         }
         // The tab list, left of the window buttons; in the title bar level with the tabs and the plus, as tall as the plus.
         b32 maximized = PlatformWindowIsMaximized();
+        // In the title bar it takes presses over the strip's whole height above its line, its square in the middle of that, as the main menu's.
+        f32 band = bar - m->separator;
         UI_SetNextFloatingOffset((UI_Vec2){ width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
-                                            caption ? 0 : -floorf(0.8f * scale + 0.5f) });
+                                            caption ? -top : -floorf(0.8f * scale + 0.5f) });
         UI_SetNextPrefWidth(UI_Pixels(button));
-        UI_SetNextPrefHeight(UI_Pixels(height));
+        UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
-        if (caption) UI_SetNextChildrenPadding((UI_Padding){ 0, washGap, 0, 0 });
         UI_Block *listBox = UI_AddBlock(UI_Flag_Floating);
         UI_Parent(listBox) {
-            Prog__MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? wash : floorf(26.4f * scale + 0.5f), m);
+            Prog__MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
             if (state->currentPanel == state->activePanel) state->tabListRect = listBox->last->rect;
         }
         // The window buttons take presses over the strip's full height at its right end, washed as the plus is.
@@ -14490,15 +14491,14 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
         UI_Parent(bar) {
             Prog__Caption(state, S("SidebarCaption"), width, strip, 0);
             Prog__StripLine(0, width, strip, m);
-            // In a maximized window the button reaches the screen's corner; it sits a pixel below the middle, or then a pixel above it.
-            b32 maximized = PlatformWindowIsMaximized();
-            f32 nudge = floorf(1.6f * scale + 0.5f);
-            Prog__Spacer(UI_Pixels(maximized ? 0 : floorf(2.4f * scale + 0.5f)), UI_Pixels(strip));
+            // The button takes presses over the strip's whole height above its line, its square in the middle of that and as far from the
+            // window's left edge as from the strip's top and bottom, as the sidebar's toggle sits.
+            f32 band = strip - m->separator;
+            Prog__Spacer(UI_Pixels(floorf((band - Prog__ToolbarButtonHeight(m)) * 0.5f)), UI_Pixels(strip));
             UI_SetNextPrefWidth(UI_Pixels(Prog__ToolbarButtonHeight(m)));
             UI_SetNextPrefHeight(UI_Pixels(strip));
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ 0, maximized ? 0 : nudge, 0, maximized ? nudge : 0 });
-            UI_Parent(UI_AddBlock(0)) Prog__MenuButton(state, S("MainMenu"), Icon_Menu, Prog_CommandKind_MainMenu, true, maximized ? strip - m->separator : 0, m);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
+            UI_Parent(UI_AddBlock(0)) Prog__MenuButton(state, S("MainMenu"), Icon_Menu, Prog_CommandKind_MainMenu, true, band, m);
             Prog__Spacer(UI_Flex(), UI_Pixels(strip));
             Prog__SidebarToggle(state, button, m);
         }
