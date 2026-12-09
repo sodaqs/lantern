@@ -3664,11 +3664,13 @@ function void TestUpdates(TestFileFixture *fixture)
     Prog_LatestRelease later = { S("999.0.0"), S("https://example.com/page"), S("https://example.com/a.zip"), true, false };
     Check(!P_WriteFile(&arena, file, Prog__UpdateText(&arena, 1234, &later, S("999.0.0"))).code);
     Prog__ReadUpdate(&state);
-    Check(state.updateChecked == 1234 && StrIsEqual(state.update.version, S("999.0.0")) && StrIsEqual(state.update.asset, S("https://example.com/a.zip")) && StrIsEqual(state.updateShown, S("999.0.0")));
+    // Without the project's repository, nothing is read back.
+    if (!Prog_HasRepository) Check(!state.updateChecked && !state.update.version.length);
+    else Check(state.updateChecked == 1234 && StrIsEqual(state.update.version, S("999.0.0")) && StrIsEqual(state.update.asset, S("https://example.com/a.zip")) && StrIsEqual(state.updateShown, S("999.0.0")));
     Prog_LatestRelease old = { S("0.0.1"), S("p"), S("a"), true, false };
     Check(!P_WriteFile(&arena, file, Prog__UpdateText(&arena, 5, &old, S("0.0.1"))).code);
     Prog__ReadUpdate(&state);
-    Check(!state.update.version.length && StrIsEqual(state.updateShown, S("0.0.1")));
+    Check(!state.update.version.length && (!Prog_HasRepository || StrIsEqual(state.updateShown, S("0.0.1"))));
     ArenaRelease(&state.updateArena);
     P__TestRemovePath(fixture, Prog_UpdateFile, false);
     // The new file takes the old one's place; on Windows the old one moves aside, as the running one has to.

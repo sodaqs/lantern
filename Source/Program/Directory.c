@@ -4628,6 +4628,8 @@ function void Prog__ReadUpdate(Prog_State *state)
     state->update = (Prog_LatestRelease){0};
     state->updateShown = (String){0};
     state->updateChecked = 0;
+    // Without a repository nothing is offered, whatever an older build that asked another project left in the cache.
+    if (!Prog_HasRepository) return;
     String text = {0};
     if (!state->cacheDirectory.length || !P_ReadFile(&state->updateArena, Prog_JoinPath(&state->updateArena, state->cacheDirectory, Prog_UpdateFile), &text)) return;
     ArrayStr lines = StrSplit(&state->updateArena, text, '\n');
