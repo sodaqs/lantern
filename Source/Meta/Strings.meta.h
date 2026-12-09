@@ -29,6 +29,8 @@ global const char *const Prog_Strings[] = {
     "Shows buttons for cut, copy, rename and delete at the top of the selection's menu.",
     "Tooltips",
     "Shows tips when the pointer rests on files, folders and buttons.",
+    "Status Bar",
+    "Shows the bar at the bottom of each panel, with the filter box, the item counts and the view. Without it, the filter's box shows only while typing in it.",
     "System Light / Dark Scheme",
     "Automatically adapt between light and dark color schemes based on system settings.",
     "Color Scheme",

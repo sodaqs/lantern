@@ -3499,6 +3499,12 @@ Tooltips
 Shows tips when the pointer rests on files, folders and buttons.
 = Показывает подсказки, когда указатель задерживается на файлах, папках и кнопках.
 
+Status Bar
+= Строка состояния
+
+Shows the bar at the bottom of each panel, with the filter box, the item counts and the view. Without it, the filter's box shows only while typing in it.
+= Показывает полосу внизу каждой панели с полем фильтра, числом элементов и видом. Без неё поле фильтра появляется только во время набора.
+
 Last year
 = В прошлом году
 
