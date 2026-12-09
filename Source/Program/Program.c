@@ -2613,20 +2613,44 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     UI_Key key = UI_KeyFromStr(0, identity);
     b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
     R_Color wash = Prog__ButtonWash(key, hot, pressed, theme->selection);
-    // The tab list's and the main menu's, in the title bar, are rounder than the toolbar's, as the window buttons beside them, and the
-    // main menu's wider.
-    b32 main = kind == Prog_CommandKind_MainMenu;
-    f32 width = main ? floorf(36.0f * m->scale + 0.5f) : Prog__ToolbarButtonWidth(m);
+    // The tab list's and the main menu's, in the title bar, are squares with rounded corners, washed in a square of their own in the middle
+    // of their height, which in a maximized window reaches the screen's edge to take presses there.
+    b32 main = kind == Prog_CommandKind_MainMenu, square = tabs || main;
     height = height > 0 ? height : Prog__ToolbarButtonHeight(m);
-    R_Color ink = !enabled ? theme->iconDisabled : hot || lit || pressed ? theme->text : tabs || main ? Prog__CaptionInk(theme) : theme->icon;
+    f32 side = MinF32(height, Prog__ToolbarButtonHeight(m));
+    f32 width = square ? side : Prog__ToolbarButtonWidth(m);
+    R_Color ink = !enabled ? theme->iconDisabled : hot || lit || pressed ? theme->text : square ? Prog__CaptionInk(theme) : theme->icon;
+    R_Color face = lit ? theme->selection : wash;
+    b32 washed = lit || wash.a > 0;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    UI_SetNextCornerRadius(floorf((tabs || main ? 5.6f : 4.0f) * m->scale + 0.5f));
-    UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : wash, .text = ink });
+    UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
+    UI_SetNextColors((UI_Colors){ .background = face, .text = ink });
     UI_SetNextText(icon);
     UI_SetNextFont(m->icons);
-    UI_Block *block = UI_AddBlockFromKey(key, (main ? 0 : UI_Flag_DrawText) | (lit || wash.a > 0 ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
+    UI_Block *block = UI_AddBlockFromKey(key, (square ? 0 : UI_Flag_DrawText) | (washed && !square ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
+    // A square's wash goes under its glyph, so the tab list's chevron is a child drawn after it.
+    if (square) UI_Parent(block) {
+        if (washed) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((height - side) * 0.5f) });
+            UI_SetNextPrefWidth(UI_Pixels(side));
+            UI_SetNextPrefHeight(UI_Pixels(side));
+            UI_SetNextCornerRadius(floorf(side * 0.3f + 0.5f));
+            UI_SetNextColors((UI_Colors){ .background = face });
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+        }
+        if (tabs) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+            UI_SetNextPrefWidth(UI_Pixels(width));
+            UI_SetNextPrefHeight(UI_Pixels(height));
+            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+            UI_SetNextColors((UI_Colors){ .text = ink });
+            UI_SetNextText(icon);
+            UI_SetNextFont(m->icons);
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+        }
+    }
     // The main menu's three bars are shapes, since the icon font's strokes are too thin for them.
     if (main) {
         f32 barWidth = 12.0f * m->scale, bar = 2.0f * m->scale, pitch = 4.3f * m->scale;
@@ -14464,7 +14488,7 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             b32 maximized = PlatformWindowIsMaximized();
             f32 nudge = floorf(1.6f * scale + 0.5f);
             Prog__Spacer(UI_Pixels(maximized ? 0 : floorf(2.4f * scale + 0.5f)), UI_Pixels(strip));
-            UI_SetNextPrefWidth(UI_Pixels(floorf(36.0f * scale + 0.5f)));
+            UI_SetNextPrefWidth(UI_Pixels(Prog__ToolbarButtonHeight(m)));
             UI_SetNextPrefHeight(UI_Pixels(strip));
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextChildrenPadding((UI_Padding){ 0, maximized ? 0 : nudge, 0, maximized ? nudge : 0 });
