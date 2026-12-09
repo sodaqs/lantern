@@ -4525,6 +4525,12 @@ function void Prog_CheckCrashes(Prog_State *state)
     }
     if (newest.length) {
         state->crashReport = StrCopy(&state->settingsArena, newest);
+        // Without a repository to report it to, the report is only kept, in the cache folder's Crashes.
+        if (!Prog_HasRepository) {
+            Prog_Notify(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Filey closed unexpectedly"), Tr("A crash report was saved in the Crashes folder of Filey's cache."));
+            ReleaseScratch(scratch);
+            return;
+        }
 #if defined(_WIN32)
         String message = Tr("A crash report was saved. Report on GitHub opens a new issue and copies the report: paste it into the issue (Ctrl+V) before submitting.");
 #else
@@ -4601,7 +4607,7 @@ function Prog_LatestRelease Prog_ParseRelease(Arena *arena, String json)
     if (!tag.length) return result;
     result.fetched = true;
     result.version = tag.value[0] == 'v' || tag.value[0] == 'V' ? StrFrom(tag, 1) : tag;
-    result.page = StrFormat(arena, "https://github.com/Solessfir/Filey/releases/tag/%S", tag);
+    result.page = StrFormat(arena, "%s/releases/tag/%S", Prog_RepositoryUrl, tag);
     at = 0;
     for (String url; (url = Prog__ReleaseText(arena, json, S("browser_download_url"), &at)).length;) {
         if (url.length > Prog_ReleaseArchive.length && StrIsEqual(StrFrom(url, url.length - Prog_ReleaseArchive.length), Prog_ReleaseArchive)) result.asset = url;
@@ -4640,11 +4646,12 @@ function void Prog__ReadUpdate(Prog_State *state)
     if (!Prog_VersionNewer(state->update.version, S(FILEY_VERSION))) state->update = (Prog_LatestRelease){0};
 }
 
-// GitHub's answer for the latest release, or FILEY_UPDATE_URL's in its place, as a test gives a file's.
+// GitHub's answer for the latest release, or FILEY_UPDATE_URL's in its place, as a test gives a file's; none without a repository.
 function String Prog__ReleasesUrl(Arena *arena)
 {
     String url = P_EnvironmentValue(arena, S("FILEY_UPDATE_URL"));
-    return url.length ? url : S("https://api.github.com/repos/Solessfir/Filey/releases/latest");
+    if (url.length || !Prog_HasRepository) return url;
+    return StrFormat(arena, "https://api.github.com/repos/%s/releases/latest", Prog_Repository);
 }
 
 // Asks GitHub for the latest release in a job; `manual`, from Check For Updates, says so when there is nothing newer.
@@ -4659,6 +4666,10 @@ function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
     input->kind = Prog_JobKind_UpdateCheck;
     input->path = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
     input->name = Prog__ReleasesUrl(&job->arena);
+    if (!input->name.length) {
+        P_JobRelease(job);
+        return;
+    }
     input->newName = StrCopy(&job->arena, state->updateShown);
     job->input = input;
     state->updateJob = job;

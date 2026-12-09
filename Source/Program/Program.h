@@ -21,8 +21,11 @@ function const char *Prog_TrPlural(u64 count, const char *one, const char *other
 #define NoTrInit(text) SInit(text)
 #define NoTrF(text) text
 
-// Where crashes are reported, a new issue of the project's.
-#define Prog_RepositoryUrl "https://github.com/Solessfir/Filey"
+// The project's GitHub repository, "owner/name", which releases and updates come from and crashes are reported to as new issues.
+// Empty while the project has none: then nothing asks GitHub for updates, and crashes are kept without a button to report them.
+#define Prog_Repository ""
+#define Prog_HasRepository (sizeof(Prog_Repository) > 1)
+#define Prog_RepositoryUrl "https://github.com/" Prog_Repository
 #define Prog_IssuesUrl Prog_RepositoryUrl "/issues/new"
 
 #ifndef FILEY_VERSION

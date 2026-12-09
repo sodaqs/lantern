@@ -1117,7 +1117,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
               P__TestWriteFile(fixture, S("CrashCache/Crashes/Filey-0.1.0-1.dmp"), 4, false));
         Prog_State crashed = { .cacheDirectory = Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache")) };
         Prog_CheckCrashes(&crashed);
-        Check(crashed.noticeCount == 1 && crashed.notices[0].action == Prog_CommandKind_CrashReport && StrIsEqual(crashed.crashReport, S("Filey-0.1.0-1.seen.dmp")));
+        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.crashReport, S("Filey-0.1.0-1.seen.dmp")));
         Check(P_PathExists(Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache/Crashes/Filey-0.1.0-1.seen.dmp"))));
         Prog_CheckCrashes(&crashed);
         Check(crashed.noticeCount == 1);
@@ -3650,11 +3650,11 @@ function void TestUpdates(TestFileFixture *fixture)
     Check(Prog_VersionNewer(S("1.2.0"), S("1.1.9")) && Prog_VersionNewer(S("v1.10.0"), S("1.9.5")) && Prog_VersionNewer(S("0.2.0"), S("0.1.0+abc1234")));
     Check(!Prog_VersionNewer(S("1.2.0"), S("1.2.0")) && !Prog_VersionNewer(S("1.2.0"), S("1.2.0-3-gabc1234-dirty")) && !Prog_VersionNewer(S("1.2"), S("1.2.0")));
     Check(!Prog_VersionNewer((String){0}, S("0.1.0")) && !Prog_VersionNewer(S("1.1.9"), S("1.2.0")));
-    String answer = S("{\"url\": \"x\", \"html_url\": \"https://github.com/Solessfir/Filey/releases/tag/v1.3.0\", \"tag_name\": \"v1.3.0\", \"assets\": ["
+    String answer = S("{\"url\": \"x\", \"html_url\": \"https://example.com/releases/tag/v1.3.0\", \"tag_name\": \"v1.3.0\", \"assets\": ["
                       "{\"name\": \"Filey-1.3.0-windows-x64.zip\", \"browser_download_url\": \"https:\\/\\/example.com/Filey-1.3.0-windows-x64.zip\"},"
                       "{\"name\": \"filey-1.3.0-linux-x64.tar.gz\", \"browser_download_url\" : \"https://example.com/filey-1.3.0-linux-x64.tar.gz\"}]}");
     Prog_LatestRelease release = Prog_ParseRelease(&arena, answer);
-    Check(release.fetched && StrIsEqual(release.version, S("1.3.0")) && StrIsEqual(release.page, S("https://github.com/Solessfir/Filey/releases/tag/v1.3.0")));
+    Check(release.fetched && StrIsEqual(release.version, S("1.3.0")) && StrIsEqual(release.page, S(Prog_RepositoryUrl "/releases/tag/v1.3.0")));
     Check(TestEndsWith(release.asset, Prog_ReleaseArchive) && StrIsEqual(StrFromTo(release.asset, 0, 20), S("https://example.com/")));
     Check(!Prog_ParseRelease(&arena, S("{\"message\": \"Not Found\"}")).fetched);
     // Kept while it is newer than this build, and the version offered last either way.

@@ -55,9 +55,11 @@ Filey uses these when they are on your `PATH`. Without them, their features just
 
 ## Install
 
+> `OWNER/REPO` below stands for the project's GitHub repository, which is not set yet. Until it is, there are no releases: build from source.
+
 ### Windows
 
-Download `Filey-<version>-windows-x64.zip` from [Releases](https://github.com/Solessfir/Filey/releases), unzip it and run `Filey.exe`.
+Download `Filey-<version>-windows-x64.zip` from [Releases](https://github.com/OWNER/REPO/releases), unzip it and run `Filey.exe`.
 **Filey Setup** in the main menu installs it for your user, with shortcuts, the `PATH` entry, and the option to make it your default file manager. On Windows 11 builds that start Explorer ahead of time, which keeps Win+E for itself, the default also takes Win+E over with a small `filey --hotkey` process started at sign-in, from the next sign-in or restart on.
 
 ### Linux
@@ -65,13 +67,13 @@ Download `Filey-<version>-windows-x64.zip` from [Releases](https://github.com/So
 Installs the latest release for your user (`~/.local/bin`, with a desktop entry and icons), and makes it the file manager other programs open for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`, and `libarchive` for archives.
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/Solessfir/Filey/main/install.sh | bash -s install
+curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s install
 ```
 
 To uninstall it (your settings in `~/.config/filey` stay):
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/Solessfir/Filey/main/install.sh | bash -s uninstall
+curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s uninstall
 ```
 
 `wget -qO-` works in place of `curl -sSL` in both.
@@ -92,7 +94,7 @@ Its tools are `get_state` (the folder shown, the focused item, the selection, th
 
 ### Updates
 
-Filey asks GitHub once a day whether a newer release is out (with `curl`, which Windows 10 and later and Linux desktops have). When one is, a notice and the main menu offer **Update**, which downloads it, puts it in place of the running Filey and starts it again with your panels and tabs. **Update Check** in the Options turns the daily check off; **Check For Updates** in the command palette asks at once.
+Once the project's repository is set (`Prog_Repository` in `Source/Program/Program.h`), Filey asks GitHub once a day whether a newer release is out (with `curl`, which Windows 10 and later and Linux desktops have). When one is, a notice and the main menu offer **Update**, which downloads it, puts it in place of the running Filey and starts it again with your panels and tabs. **Update Check** in the Options turns the daily check off; **Check For Updates** in the command palette asks at once.
 
 ### Colors from your wallpaper
 
@@ -100,7 +102,7 @@ Filey takes its colors from your wallpaper through [Matugen](https://github.com/
 
 ```sh
 mkdir -p ~/.config/matugen/templates
-curl -sSL https://raw.githubusercontent.com/Solessfir/Filey/main/Source/Resources/filey-matugen.conf -o ~/.config/matugen/templates/filey.conf
+curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/Source/Resources/filey-matugen.conf -o ~/.config/matugen/templates/filey.conf
 ```
 
 Then point Matugen at that scheme in `~/.config/matugen/config.toml`:

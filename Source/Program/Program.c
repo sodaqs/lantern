@@ -828,7 +828,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->audioVolume = 100;
     state->noticeLevel = Prog_NoticeKind_Info;
     state->noticesInSidebar = true;
-    state->checkUpdates = true;
+    state->checkUpdates = Prog_HasRepository;
     state->showRecents = state->sortRecents = state->noVSync = state->noHighlight = false;
     state->font.length = state->inspectorFont.length = 0;
     String system = Prog_SystemLanguage();
@@ -2099,7 +2099,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_VideoQuality: return 20;
         case Prog_Option_AudioVolume: return 100;
         case Prog_Option_NoticesInSidebar: return 1;
-        case Prog_Option_CheckUpdates: return 1;
+        case Prog_Option_CheckUpdates: return Prog_HasRepository ? 1 : 0;
         case Prog_Option_Language: {
             for (u32 i = 1; i < CArrayCount(Prog_OptionLanguages); ++i) if (StrIsEqual(Prog_SystemLanguage(), Prog_OptionLanguages[i])) return (i32)i;
             return 0;
@@ -14640,10 +14640,13 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefWidth(UI_Pixels(size));
             UI_SetNextPrefHeight(UI_Pixels(size));
             UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ size, size }, (R_Color){ 1, 1, 1, shown });
-            // A click opens Filey's page on GitHub.
-            UI_Interaction click = UI_InteractionFromBlock(UI_AddBlockFromKey(logoKey, UI_Flag_Floating | UI_Flag_DrawImage | UI_Flag_LeftMouseClickable | (grown == 1 ? 0 : UI_Flag_ImageSubpixel)));
-            if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, click.clickOrder);
-            Prog__PopupTooltip(state, Tr("Open Filey's page on GitHub."));
+            // A click opens Filey's page on GitHub, when the project has one.
+            UI_Interaction click = UI_InteractionFromBlock(UI_AddBlockFromKey(logoKey, UI_Flag_Floating | UI_Flag_DrawImage | (Prog_HasRepository ? UI_Flag_LeftMouseClickable : 0) |
+                                                                              (grown == 1 ? 0 : UI_Flag_ImageSubpixel)));
+            if (Prog_HasRepository) {
+                if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, click.clickOrder);
+                Prog__PopupTooltip(state, Tr("Open Filey's page on GitHub."));
+            }
         }
         String name = NoTr("Filey");
         R_Color nameInk = theme->icon;

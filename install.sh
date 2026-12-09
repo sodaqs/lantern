@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Installs the latest Filey release for the current user, or removes it: the binary in ~/.local/bin, and the desktop entry and icons
 # that launchers find it by. Settings in ~/.config/filey and the cache in ~/.cache/filey are left alone.
-#   curl -sSL https://raw.githubusercontent.com/Solessfir/Filey/main/install.sh | bash -s install
-#   curl -sSL https://raw.githubusercontent.com/Solessfir/Filey/main/install.sh | bash -s uninstall
+#   curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s install
+#   curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s uninstall
 set -euo pipefail
 
-REPO="Solessfir/Filey"
+# The project's GitHub repository, "owner/name", as Prog_Repository in Source/Program/Program.h; FILEY_REPO overrides it.
+REPO="${FILEY_REPO:-OWNER/REPO}"
 BIN_DIR="$HOME/.local/bin"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APPS_DIR="$DATA_DIR/applications"
@@ -17,6 +18,10 @@ refresh() {
 }
 
 install_filey() {
+    if [ "$REPO" = "OWNER/REPO" ]; then
+        echo "Error: the project's repository is not set yet; set REPO in install.sh or FILEY_REPO" >&2
+        exit 1
+    fi
     echo "Finding the latest release..."
     url=$(curl -sSL "https://api.github.com/repos/$REPO/releases/latest" | grep -oE '"browser_download_url": *"[^"]*linux-x64\.tar\.gz"' | cut -d '"' -f 4 | head -n 1)
     if [ -z "$url" ]; then
