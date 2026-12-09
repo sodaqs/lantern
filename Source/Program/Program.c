@@ -2347,34 +2347,15 @@ function void Prog__Icon(String icon, f32 width, f32 height, R_Color color, f32 
 // its square, so that it lands unevenly on the pixels at most sizes, while this one's is a whole number of them across, at whole pixels.
 function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, f32 down, const Prog_Metrics *m)
 {
-    // The glyph's square is 24 units: its ring is 9 across from the center at 11, 11, its handle reaches 21, 21, and both are 2 thick.
-    f32 em = R_TextWidth(m->icons, Icon_Search), unit = em / 24.0f, stroke = MaxF32(1, floorf(2 * unit + 0.5f));
-    f32 slot = width > 0 ? width : em, ring = floorf(18 * unit + 0.5f);
-    f32 x0 = floorf(alignX * (slot - em) + 11 * unit - ring * 0.5f + 0.5f), y0 = floorf((height - em) * 0.5f + down + 11 * unit - ring * 0.5f + 0.5f);
-    f32 cx = x0 + ring * 0.5f, cy = y0 + ring * 0.5f, from = (ring - stroke) * 0.5f * 0.7071f, to = 10 * unit;
-    UI_SetNextPrefWidth(UI_Pixels(slot));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_Parent(UI_AddBlock(0)) {
-        UI_SetNextFloatingOffset((UI_Vec2){ x0, y0 });
-        UI_SetNextPrefWidth(UI_Pixels(ring));
-        UI_SetNextPrefHeight(UI_Pixels(ring));
-        UI_SetNextCornerRadius(ring * 0.5f);
-        UI_SetNextBorderThickness(stroke);
-        UI_SetNextColors((UI_Colors){ .border = color });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
-        UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-        UI_SetNextPrefWidth(UI_Pixels(slot));
-        UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextLine((UI_Vec2){ cx + from, cy + from }, (UI_Vec2){ cx + to, cy + to }, stroke);
-        UI_SetNextColors((UI_Colors){ .background = color });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawLine);
-    }
+    // Lucide's glass, as every icon; `down` moves it below the middle of its line.
+    Prog__Icon(Icon_Search, width, height, color, alignX, m);
+    if (down != 0) UI->parent->last->props.childrenPadding.top += down * 2;
 }
-
 // Icon buttons are squares of one size, with one rounding of their corners, throughout the app.
 function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
 function f32 Prog__ButtonRadius(const Prog_Metrics *m) { return floorf(6.4f * m->scale + 0.5f); }
 function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
+
 
 // A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
 // easing both ways. Its animations are kept only while there is something to show.
@@ -2571,27 +2552,10 @@ function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
     UI_SetNextFont(m->icons);
     UI_SetNextColors((UI_Colors){ .text = color });
-    UI_SetNextText(Icon_Funnel);
-    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | (solid ? 0 : UI_Flag_DrawText));
+    UI_SetNextText(solid ? Icon_FunnelFilled : Icon_Funnel);
+    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawText);
     UI_Interaction interaction = UI_InteractionFromBlock(button);
     if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesPopupOpen, 0, 0, interaction.clickOrder);
-    // The icons are strokes, so the solid one is drawn in whole pixels: a flat top that narrows a pixel a side per row to its stem,
-    // and the stem's foot cut away from the right.
-    if (solid) UI_Parent(button) {
-        f32 s = m->scale, top = floorf(12.8f * s + 0.5f), stem = floorf(3.2f * s + 0.5f), stemRows = floorf(4.0f * s + 0.5f);
-        if ((((i32)top - (i32)stem) & 1) != 0) top += 1;
-        f32 narrowing = (top - stem) * 0.5f - 1, rows = 2 + narrowing + stemRows + stem - 1;
-        f32 y = floorf((m->row - rows) * 0.5f), middle = floorf(width * 0.5f);
-        for (f32 r = 0; r < rows; ++r, ++y) {
-            f32 across = r < 2 ? top : r < 2 + narrowing ? top - 2 * (r - 1) : r < 2 + narrowing + stemRows ? stem : stem - (r - 1 - narrowing - stemRows);
-            f32 left = middle - floorf((r < 2 + narrowing + stemRows ? across : stem) * 0.5f);
-            UI_SetNextFloatingOffset((UI_Vec2){ left, y });
-            UI_SetNextPrefWidth(UI_Pixels(across));
-            UI_SetNextPrefHeight(UI_Pixels(1));
-            UI_SetNextColors((UI_Colors){ .background = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
-    }
     Prog__DescribeTooltip(state, Prog_CommandKind_TypesPopupOpen, Prog_Commands[Prog_CommandKind_TypesPopupOpen].tooltip);
 }
 
@@ -2639,7 +2603,7 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     UI_SetNextText(icon);
     UI_SetNextFont(m->icons);
     UI_Block *block = UI_AddBlockFromKey(key, (square ? 0 : UI_Flag_DrawText) | (washed && !square ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
-    // A square's wash goes under its glyph, so the tab list's chevron is a child drawn after it.
+    // A square's wash goes under its glyph, so the glyph is a child drawn after it.
     if (square) UI_Parent(block) {
         if (washed) {
             UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((height - side) * 0.5f) });
@@ -2649,7 +2613,7 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
             UI_SetNextColors((UI_Colors){ .background = face });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
-        if (tabs) {
+        {
             UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
             UI_SetNextPrefWidth(UI_Pixels(width));
             UI_SetNextPrefHeight(UI_Pixels(height));
@@ -2660,17 +2624,8 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
         }
     }
-    // The main menu's three bars are shapes, since the icon font's strokes are too thin for them.
     if (main) {
-        f32 barWidth = 12.0f * m->scale, bar = 2.0f * m->scale, pitch = 4.3f * m->scale;
         UI_Parent(block) {
-            for (i32 i = -1; i <= 1; ++i) {
-                UI_SetNextFloatingOffset((UI_Vec2){ (width - barWidth) * 0.5f, (height - bar) * 0.5f + (f32)i * pitch });
-                UI_SetNextPrefWidth(UI_Pixels(barWidth));
-                UI_SetNextPrefHeight(UI_Pixels(bar));
-                UI_SetNextColors((UI_Colors){ .background = ink });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            }
             // A dot in the accent color over its corner while a newer version waits, which the menu offers.
             if (state->update.version.length) {
                 f32 dot = floorf(6.4f * m->scale + 0.5f), inset = floorf(5.6f * m->scale + 0.5f);
@@ -2807,7 +2762,7 @@ typedef enum Prog_WindowButton {
 
 // A window button at the strip's right end, as Windows draws its caption buttons: the wash under the pointer fills the button's whole cell,
 // square and flush with its neighbors and the window's edges, and the close button turns the solid system red with a white cross.
-// The glyphs are thin shapes the size of the system's caption glyphs, which the icon font's strokes are too heavy for; only the close cross comes from the font.
+// The glyphs are Lucide's, as every icon in the app.
 function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
                                  const Prog_Metrics *m)
 {
@@ -2827,63 +2782,17 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
     UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
     UI_Interaction interaction = UI_InteractionFromBlock(button);
     if (interaction.clicked) Prog_QueueCommand(state, command, 0, 0, interaction.clickOrder);
-    UI_Block *face = NULL;
     UI_Parent(button) {
         UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
         UI_SetNextPrefWidth(UI_Pixels(width));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
         UI_SetNextColors((UI_Colors){ .background = background, .text = ink });
-        if (close) {
-            UI_SetNextFont(m->icons);
-            UI_SetNextText(Icon_X);
-        }
-        face = UI_AddBlock(UI_Flag_Floating | (close ? UI_Flag_DrawText : 0) | (hot ? UI_Flag_DrawBackground : 0));
-    }
-    // The glyphs sit in the middle of the button's wash, their boxes on whole pixels. Their strokes are a little over a pixel at 100%,
-    // and smoothed where they end between pixels.
-    f32 glyph = floorf(9.6f * scale + 0.5f);
-    f32 stroke = 1.2f * scale;
-    f32 gx = ceilf((width - glyph) * 0.5f), gy = floorf((height - glyph) * 0.5f);
-    UI_Parent(face) {
-        if (kind == Prog_WindowButton_Minimize) {
-            UI_SetNextFloatingOffset((UI_Vec2){ gx, (height - stroke) * 0.5f });
-            UI_SetNextPrefWidth(UI_Pixels(glyph));
-            UI_SetNextPrefHeight(UI_Pixels(stroke));
-            UI_SetNextColors((UI_Colors){ .background = ink });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        } else if (kind == Prog_WindowButton_Maximize) {
-            UI_SetNextFloatingOffset((UI_Vec2){ gx, gy });
-            UI_SetNextPrefWidth(UI_Pixels(glyph));
-            UI_SetNextPrefHeight(UI_Pixels(glyph + 1));
-            UI_SetNextBorderThickness(stroke);
-            UI_SetNextColors((UI_Colors){ .border = ink });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
-        } else if (kind == Prog_WindowButton_Restore) {
-            // A square in front of another one, of which only the top and right edges show; drawn as lines, since covering it would show through a translucent theme.
-            f32 offset = floorf(2.0f * scale + 0.5f);
-            f32 size = glyph - offset;
-            UI_SetNextFloatingOffset((UI_Vec2){ gx, gy });
-            UI_SetNextPrefWidth(UI_Pixels(glyph));
-            UI_SetNextPrefHeight(UI_Pixels(glyph));
-            UI_Block *squares = UI_AddBlock(UI_Flag_Floating);
-            UI_Parent(squares) {
-                R_Rect edges[] = { { offset, 0, glyph, stroke }, { glyph - stroke, 0, glyph, size } };
-                for (u32 i = 0; i < CArrayCount(edges); ++i) {
-                    UI_SetNextFloatingOffset((UI_Vec2){ edges[i].x0, edges[i].y0 });
-                    UI_SetNextPrefWidth(UI_Pixels(edges[i].x1 - edges[i].x0));
-                    UI_SetNextPrefHeight(UI_Pixels(edges[i].y1 - edges[i].y0));
-                    UI_SetNextColors((UI_Colors){ .background = ink });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                }
-                UI_SetNextFloatingOffset((UI_Vec2){ 0, offset });
-                UI_SetNextPrefWidth(UI_Pixels(size));
-                UI_SetNextPrefHeight(UI_Pixels(size));
-                UI_SetNextBorderThickness(stroke);
-                UI_SetNextColors((UI_Colors){ .border = ink });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
-            }
-        }
+        String glyphs[] = { [Prog_WindowButton_Minimize] = Icon_Minus, [Prog_WindowButton_Maximize] = Icon_Square, [Prog_WindowButton_Restore] = Icon_Copy,
+                            [Prog_WindowButton_Close] = Icon_X };
+        UI_SetNextFont(m->icons);
+        UI_SetNextText(glyphs[kind]);
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | (hot ? UI_Flag_DrawBackground : 0));
     }
 }
 
@@ -3244,20 +3153,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             // As tall as a tab's close button and level with it; an even margin either side keeps it, and the bars in it, on whole pixels.
             f32 addWidth = floorf(plus * 0.8f), addHeight = wash;
             addWidth -= fmodf(plus - addWidth, 2);
-            UI_Interaction add = Prog__TextButton(S("TabNew"), S(""), m->icons, UI_Pixels(addWidth), addHeight, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled,
+            UI_Interaction add = Prog__TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled,
                                                   state->tabCount < Prog_MaxTabs, m);
             if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_TabNew, 0, 0, add.clickOrder);
-            // The plus as two bars in the middle of its box, as the icon font's glyph sits a pixel above it, the size and weight of Lucide's.
-            UI_Block *button = UI->parent->last;
-            f32 length = floorf(9.6f * scale + 0.5f), weight = MaxF32(1, floorf(1.6f * scale + 0.5f));
-            length -= fmodf(length - weight, 2);
-            f32 x = floorf((addWidth - length) * 0.5f), y = floorf((addHeight - length) * 0.5f), across = (length - weight) * 0.5f;
-            UI_Parent(button) {
-                // The upright bar in two, above and below the other, which a see-through color would show doubled where they cross.
-                Prog__IconRect(x, y + across, length, weight, button->props.colors.text, 0, 0);
-                Prog__IconRect(x + across, y, weight, across, button->props.colors.text, 0, 0);
-                Prog__IconRect(x + across, y + across + weight, weight, across, button->props.colors.text, 0, 0);
-            }
         }
         // The tab list, left of the window buttons; in the title bar level with the tabs and the plus, as tall as the plus.
         b32 maximized = PlatformWindowIsMaximized();
@@ -5623,7 +5521,7 @@ function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
     }
 }
 
-function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, R_Color behind, const Prog_Metrics *m);
+function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
 
 // An icon glyph in a bottom bar's pill. The icon font sets its glyphs higher in their line than the text's, so it is moved down to center
 // its ink on the pill, as the text's is.
@@ -5772,14 +5670,15 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
                 }
                 // Where folders go among the files, which a click cycles, then a line before the view.
                 Prog__Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(m->pill));
-                UI_SetNextPrefWidth(UI_Pixels(floorf(14.4f * m->scale + 0.5f)));
+                f32 sortWidth = floorf(R_TextWidth(m->icons, Icon_FolderUp) + 0.5f);
+                UI_SetNextPrefWidth(UI_Pixels(sortWidth));
                 UI_SetNextPrefHeight(UI_Pixels(m->pill));
                 UI_Block *sortButton = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FolderSort")), UI_Flag_LeftMouseClickable);
                 local_persist const String sortTips[Prog_FolderSort_Count] = { TrInit("Folders first, then files."), TrInit("Files first, then folders."), TrInit("Folders and files mixed.") };
                 Prog__DescribeTooltip(state, Prog_CommandKind_CycleFolderSort, Prog_Tr(sortTips[state->folderSort]));
                 UI_Interaction sortClick = UI_InteractionFromBlock(sortButton);
                 if (sortClick.clicked) Prog_QueueCommand(state, Prog_CommandKind_CycleFolderSort, 0, 0, sortClick.clickOrder);
-                UI_Parent(sortButton) Prog__FolderSortIcon(state->folderSort, UI->hotKey == sortButton->key ? theme->text : theme->icon, theme->panel, m);
+                UI_Parent(sortButton) Prog__FolderSortIcon(state->folderSort, UI->hotKey == sortButton->key ? theme->text : theme->icon, sortWidth, m);
                 Prog__Spacer(UI_Pixels(floorf(12.8f * m->scale + 0.5f)), UI_Pixels(m->pill));
                 // Centered on the icons' line.
                 UI_SetNextPrefWidth(UI_Pixels(floorf(1.6f * m->scale + 0.5f)));
@@ -8598,40 +8497,11 @@ function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color,
 
 // The folder sort's icon in the block being built: the top of a folder over a bar for folders first, of a file for files
 // first, and a folder in front of a file for both mixed. `behind` is what it is drawn on, which hides the file behind the folder.
-function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, R_Color behind, const Prog_Metrics *m)
+// Folders first, last or among the files: Lucide's folder-up, folder-down and files, in the middle of the pill.
+function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m)
 {
-    f32 s = m->scale, size = floorf(14.4f * s + 0.5f), t = MaxF32(1, floorf(1.6f * s + 0.5f)), radius = floorf(1.6f * s + 0.5f);
-    f32 top = floorf((m->pill - size) * 0.5f);
-    if (sort == Prog_FolderSort_Mixed) {
-        // The file, up and to the right, with its corner folded.
-        f32 fileX = floorf(2.8f * s + 0.5f), fileWidth = size - fileX, fileHeight = floorf(13.6f * s + 0.5f), ear = floorf(4.0f * s + 0.5f);
-        Prog__IconRect(fileX, top, fileWidth, fileHeight, color, t, radius);
-        Prog__IconRect(size - ear, top, ear, ear, behind, 0, 0);
-        Prog__IconRect(size - ear, top, t, ear, color, 0, 0);
-        Prog__IconRect(size - ear, top + ear - t, ear, t, color, 0, 0);
-        // The folder in front of it, down and to the left.
-        f32 folderY = top + floorf(5.0f * s + 0.5f), folderWidth = floorf(11.6f * s + 0.5f), folderHeight = size - (folderY - top), tab = floorf(4.8f * s + 0.5f);
-        Prog__IconRect(0, folderY, folderWidth, folderHeight, behind, 0, radius);
-        Prog__IconRect(0, folderY, tab, t, color, 0, 0);
-        Prog__IconRect(0, folderY + t, folderWidth, folderHeight - t, color, t, radius);
-        return;
-    }
-    // The top of a folder or a file, open at the bottom, over a bar.
-    f32 walls = floorf(7.6f * s + 0.5f), barY = floorf(8.4f * s + 0.5f);
-    Prog__IconRect(0, top, t, walls, color, 0, 0);
-    if (sort == Prog_FolderSort_First) {
-        f32 tab = floorf(5.6f * s + 0.5f);
-        Prog__IconRect(0, top, tab, t, color, 0, 0);
-        Prog__IconRect(tab, top + t, size - tab, t, color, 0, 0);
-        Prog__IconRect(size - t, top + t, t, walls - t, color, 0, 0);
-    } else {
-        f32 ear = floorf(4.0f * s + 0.5f);
-        Prog__IconRect(0, top, size - ear, t, color, 0, 0);
-        Prog__IconRect(size - ear, top, t, ear, color, 0, 0);
-        Prog__IconRect(size - ear, top + ear - t, ear, t, color, 0, 0);
-        Prog__IconRect(size - t, top + ear - t, t, walls - ear + t, color, 0, 0);
-    }
-    Prog__IconRect(0, top + barY, size, size - barY, color, t, radius);
+    String icon = sort == Prog_FolderSort_First ? Icon_FolderUp : sort == Prog_FolderSort_Mixed ? Icon_Files : Icon_FolderDown;
+    Prog__StatusIcon(icon, width, m->pill, color, m);
 }
 
 // Ctrl+wheel's popup over the view button: the views from Details up to XL Icons beside a slider at the zoom, the shown view's row lit.

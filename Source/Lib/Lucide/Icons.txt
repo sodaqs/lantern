@@ -100,3 +100,7 @@ folder-filled
 folders
 scissors
 trash-2
+folder-up
+folder-down
+files
+funnel-filled
