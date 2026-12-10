@@ -814,7 +814,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->quickCount = Prog_QuickAction_Count;
     b32 pinnedBefore = state->pinnedPlaces;
     state->pinnedPlaces = false;
-    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = state->showSidebarFilter = false;
+    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = state->showSidebarFilter = state->showTabList = false;
     state->startup = Prog_Startup_LastSession;
     state->newTab = Prog_NewTab_Root;
     state->newTabView = Prog_NewTabView_Details;
@@ -926,6 +926,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
                     if (!taken && Prog__EqualFolded(part, Prog_QuickActionNames[a])) state->quickOrder[state->quickCount++] = (u8)a;
                 }
             }
+        } else if (StrIsEqual(name, S("tabs.list"))) {
+            state->showTabList = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("sidebar.filter"))) {
             state->showSidebarFilter = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("statusbar"))) {
@@ -1134,6 +1136,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# Tips under the pointer when it rests on files, folders and buttons.\n# tooltips = true\n\n"
                                 "# The bar at the bottom of each panel, with the filter box, the item counts and the view; without it, the filter's box shows only while typing in it.\n# statusbar = false\n\n"
                                 "# The filter box at the top of the sidebar; without it, Filter Quick Access (Alt+F) shows it while typing in it.\n# sidebar.filter = false\n\n"
+                                "# The title bar's button for searching the tabs; without it, Search Tabs (Ctrl+Shift+A) still opens the list there.\n# tabs.list = false\n\n"
                                 "# Whether emptying the Recycle Bin (the Trash) asks first.\n# trash.confirm = true\n\n"
                                 "# How hard the archives Filey writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
     StrBuildStr(arena, &text, S("# What a start without folders to open shows: the last session, root (This PC) or home; what a new tab shows: root, home or current.\n"
@@ -1228,6 +1231,8 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                 Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("statusbar") },
     [Prog_Option_SidebarFilter] = { TrInit("Sidebar Filter"), TrInit("Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it."),
                                     Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("sidebar.filter") },
+    [Prog_Option_TabList] = { TrInit("Tab List Button"), TrInit("Shows the button for searching the tabs in the title bar. Without it, Search Tabs (Ctrl+Shift+A) still opens the list there."),
+                              Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("tabs.list") },
     [Prog_Option_SystemScheme] = { TrInit("System Light / Dark Scheme"), TrInit("Automatically adapt between light and dark color schemes based on system settings."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("theme.system") },
     [Prog_Option_ColorScheme] = { TrInit("Color Scheme"), TrInit("Applies a color palette to all UI elements."),
@@ -1485,6 +1490,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_Tooltips: return !state->noTooltips;
         case Prog_Option_StatusBar: return state->showStatusBar;
         case Prog_Option_SidebarFilter: return state->showSidebarFilter;
+        case Prog_Option_TabList: return state->showTabList;
         case Prog_Option_SystemScheme: return state->systemScheme;
         case Prog_Option_AlternatingRows: return state->alternatingRows;
         case Prog_Option_InactiveOpacity: return 60 + state->inactiveShift;
@@ -2938,7 +2944,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         controls = controls && PlatformWindowHasButtons();
         f32 controlWidth = Prog__WindowButtonWidth(scale);
         f32 plus = floorf(m->bar * 0.9f);
-        f32 room = MaxF32(0, width - leadWidth - plus - button - m->inset - (controls ? controlWidth * 3 : 0));
+        f32 listWidth = state->showTabList ? button : 0;
+        f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
         u64 panelId = Prog__PanelId(state);
         // Another window's tab makes room the same way, where that window says the pointer is.
@@ -3163,16 +3170,23 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         b32 maximized = PlatformWindowIsMaximized();
         // In the title bar it takes presses over the strip's whole height above its line, its square in the middle of that, as the main menu's.
         f32 band = bar - m->separator;
-        UI_SetNextFloatingOffset((UI_Vec2){ width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
-                                            caption ? -top : -floorf(0.8f * scale + 0.5f) });
-        UI_SetNextPrefWidth(UI_Pixels(button));
-        UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
-        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
-        UI_Block *listBox = UI_AddBlock(UI_Flag_Floating);
-        UI_Parent(listBox) {
-            Prog__MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
-            if (state->currentPanel == state->activePanel) state->tabListRect = listBox->last->rect;
+        UI_Vec2 listAt = { width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
+                           caption ? -top : -floorf(0.8f * scale + 0.5f) };
+        if (state->showTabList) {
+            UI_SetNextFloatingOffset(listAt);
+            UI_SetNextPrefWidth(UI_Pixels(button));
+            UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
+            UI_Block *listBox = UI_AddBlock(UI_Flag_Floating);
+            UI_Parent(listBox) {
+                Prog__MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
+                if (state->currentPanel == state->activePanel) state->tabListRect = listBox->last->rect;
+            }
+        } else if (state->currentPanel == state->activePanel) {
+            // Hidden, Search Tabs still opens its list under where the button would be.
+            f32 x0 = strip->rect.x0 + listAt.x, y0 = strip->rect.y0 + top + listAt.y;
+            state->tabListRect = (R_Rect){ x0, y0, x0 + button, y0 + (caption ? band : height) };
         }
         // The window buttons take presses over the strip's full height at its right end, washed as the plus is.
         if (controls) {

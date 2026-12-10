@@ -3511,6 +3511,12 @@ Sidebar Filter
 Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it.
 = Показывает поле фильтра вверху боковой панели. Без него команда «Фильтр быстрого доступа» (Alt+F) всё равно показывает поле во время набора.
 
+Tab List Button
+= Кнопка списка вкладок
+
+Shows the button for searching the tabs in the title bar. Without it, Search Tabs (Ctrl+Shift+A) still opens the list there.
+= Показывает в заголовке кнопку поиска по вкладкам. Без неё команда «Поиск вкладок» (Ctrl+Shift+A) всё равно открывает список там же.
+
 Last year
 = В прошлом году
 

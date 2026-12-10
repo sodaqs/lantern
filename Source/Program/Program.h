@@ -1023,6 +1023,7 @@ typedef enum Prog_Option {
     Prog_Option_Tooltips,
     Prog_Option_StatusBar,
     Prog_Option_SidebarFilter,
+    Prog_Option_TabList,
     Prog_Option_SystemScheme,
     Prog_Option_ColorScheme,
     Prog_Option_LightScheme,
@@ -2087,6 +2088,7 @@ typedef struct Prog_State {
     b32 deleteFinishedTorrents;  // a torrent downloaded whole sends its .torrent to the bin
     u8 audioVolume;     // how loud the inspector plays audio, 0 to 100
     u8 noticeLevel;  // the least Prog_NoticeKind shown, Prog_NoticeKind_Count for none
+    b32 showTabList;       // tabs.list: the title bar's button for searching the tabs; off, Search Tabs (Ctrl+Shift+A) still opens there
     b32 showSidebarFilter; // sidebar.filter: the Quick Access filter's box over the sidebar; off, it shows only while it filters (Alt+F)
     b32 showStatusBar;     // statusbar: each panel's bottom bar, with the filter box, the counts and the view; off, the filter's box shows only while it filters
     b32 noticesInSidebar;  // the notices and the progress cards stack at the bottom of the sidebar while it shows
