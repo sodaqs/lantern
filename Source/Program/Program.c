@@ -2760,6 +2760,8 @@ function void Prog__ExpandButton(Prog_State *state, b32 on, const Prog_Metrics *
 // Windows' caption buttons are 46 pixels wide at 100%.
 function f32 Prog__WindowButtonWidth(f32 scale) { return floorf(46.0f * scale + 0.5f); }
 
+function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius);
+
 typedef enum Prog_WindowButton {
     Prog_WindowButton_Minimize,
     Prog_WindowButton_Maximize,
@@ -2769,7 +2771,8 @@ typedef enum Prog_WindowButton {
 
 // A window button at the strip's right end, as Windows draws its caption buttons: the wash under the pointer fills the button's whole cell,
 // square and flush with its neighbors and the window's edges, and the close button turns the solid system red with a white cross.
-// The glyphs are Lucide's, as every icon in the app.
+// The glyphs are drawn as Windows draws its own caption buttons', rather than taken from the icon font: thin one-pixel strokes in a 10 px
+// square each, so that the three match one another and the system's other windows.
 function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
                                  const Prog_Metrics *m)
 {
@@ -2794,13 +2797,36 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
         UI_SetNextPrefWidth(UI_Pixels(width));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextColors((UI_Colors){ .background = background, .text = ink });
-        String glyphs[] = { [Prog_WindowButton_Minimize] = Icon_Minus, [Prog_WindowButton_Maximize] = Icon_Square, [Prog_WindowButton_Restore] = Icon_Copy,
-                            [Prog_WindowButton_Close] = Icon_X };
-        // Lucide's square and copy fill more of their box than its minus and x, so they are drawn smaller to match.
-        UI_SetNextFont(kind == Prog_WindowButton_Maximize || kind == Prog_WindowButton_Restore ? m->iconsSmall : m->icons);
-        UI_SetNextText(glyphs[kind]);
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | (hot ? UI_Flag_DrawBackground : 0));
+        UI_SetNextColors((UI_Colors){ .background = background });
+        UI_Block *face = UI_AddBlock(UI_Flag_Floating | (hot ? UI_Flag_DrawBackground : 0));
+        // The glyph's square on whole pixels in the middle of the button.
+        f32 glyph = floorf(10.0f * scale + 0.5f), stroke = MaxF32(1, floorf(scale + 0.5f));
+        f32 gx = floorf((width - glyph) * 0.5f), gy = floorf((height - glyph) * 0.5f);
+        UI_Parent(face) {
+            if (kind == Prog_WindowButton_Minimize) {
+                Prog__IconRect(gx, gy + floorf((glyph - stroke) * 0.5f), glyph, stroke, ink, 0, 0);
+            } else if (kind == Prog_WindowButton_Maximize) {
+                Prog__IconRect(gx, gy, glyph, glyph, ink, stroke, 0);
+            } else if (kind == Prog_WindowButton_Restore) {
+                // A square in front of another, of which only the top and right edges show; lines rather than a covered square, which a
+                // translucent theme would show through.
+                f32 offset = floorf(2.0f * scale + 0.5f), size = glyph - offset;
+                Prog__IconRect(gx, gy + offset, size, size, ink, stroke, 0);
+                Prog__IconRect(gx + offset, gy, size, stroke, ink, 0, 0);
+                Prog__IconRect(gx + glyph - stroke, gy, stroke, size, ink, 0, 0);
+            } else {
+                // The cross's two strokes corner to corner, through the corner pixels' middles so that they stay crisp.
+                f32 half = stroke * 0.5f;
+                for (u32 i = 0; i < 2; ++i) {
+                    UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+                    UI_SetNextPrefWidth(UI_Pixels(width));
+                    UI_SetNextPrefHeight(UI_Pixels(height));
+                    UI_SetNextLine((UI_Vec2){ gx + half, i ? gy + glyph - half : gy + half }, (UI_Vec2){ gx + glyph - half, i ? gy + half : gy + glyph - half }, stroke);
+                    UI_SetNextColors((UI_Colors){ .background = ink });
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawLine);
+                }
+            }
+        }
     }
 }
 
@@ -2909,7 +2935,6 @@ function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_
     }
 }
 
-function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius);
 
 function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead, b32 controls, f32 scale, const Prog_Metrics *m)
 {
