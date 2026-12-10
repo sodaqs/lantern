@@ -7592,26 +7592,42 @@ function void Prog_LoadLayouts(Prog_State *state)
     ReleaseScratch(scratch);
 }
 
-// What a layout and the session on exit keep: the window's content size, as it is when not maximized, and whether it is maximized, then
-// the session's panels, tabs and sidebar.
+// What a layout and the session on exit keep: the window's content size, as it is when not maximized, whether it is maximized and, where
+// the system says, where it is on the screen, then the session's panels, tabs and sidebar.
 function String Prog_LayoutText(Arena *arena, Prog_State *state)
 {
-    i32 width, height;
+    i32 width, height, x = 0, y = 0;
     PlatformWindowRestoredSize(&width, &height);
-    return StrFormat(arena, "window %d %d %u\n%S", width, height, PlatformWindowIsMaximized() ? 1u : 0u, Prog_SessionText(arena, state));
+    String at = PlatformWindowRestoredPosition(&x, &y) ? StrFormat(arena, " %d %d", x, y) : (String){0};
+    return StrFormat(arena, "window %d %d %u%S\n%S", width, height, PlatformWindowIsMaximized() ? 1u : 0u, at, Prog_SessionText(arena, state));
 }
 
-// The window's size and maximized state as the last run's session left them, for the window to open at.
+// A whole number, negative after a minus, as a window left of the main display has; as Prog__TakeNumber, past the character after it.
+function b32 Prog__TakeSigned(String *text, i64 *value)
+{
+    b32 minus = text->length && text->value[0] == '-';
+    String rest = minus ? StrFrom(*text, 1) : *text;
+    u64 number = 0;
+    if (!Prog__TakeNumber(&rest, &number) || number > INT32_MAX) return false;
+    *value = minus ? -(i64)number : (i64)number;
+    *text = rest;
+    return true;
+}
+
+// The window's size, maximized state and place as the last run's session left them, for the window to open at.
 function void Prog_SessionWindow(String configDirectory, PlatformWindowDesc *desc)
 {
     if (!configDirectory.length) return;
     Scratch scratch = GetScratch();
     String text = {0};
     if (P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, configDirectory, Prog_SessionFile), &text) && text.length > 7 && StrIsEqual(StrFromTo(text, 0, 7), S("window "))) {
-        String rest = StrFrom(text, 7);
+        // Only its first line, as the place after the rest is missing from sessions saved before it was kept.
+        String rest = StrFromTo(text, 7, (i64)StrIndexChar(text, '\n', SSF_CountOnFail).value);
         u64 width = 0, height = 0, maximized = 0;
+        i64 x = 0, y = 0;
         if (Prog__TakeNumber(&rest, &width) && Prog__TakeNumber(&rest, &height) && Prog__TakeNumber(&rest, &maximized) && width < 65536 && height < 65536) {
             desc->contentWidth = (i32)width, desc->contentHeight = (i32)height, desc->maximized = maximized != 0;
+            if (Prog__TakeSigned(&rest, &x) && Prog__TakeSigned(&rest, &y)) desc->placed = true, desc->x = (i32)x, desc->y = (i32)y;
         }
     }
     ReleaseScratch(scratch);

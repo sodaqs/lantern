@@ -154,6 +154,8 @@ typedef struct PlatformWindowDesc {
     i32 height;
     i32 contentWidth, contentHeight;  // physical pixels the content opens at in place of width and height, when not 0, as a last run left it
     b32 maximized;                    // opens maximized, at the content size when it is restored
+    b32 placed;                       // opens with its frame's top-left at x, y on the screen, physical pixels, as a last run left it, where that is still on a display
+    i32 x, y;
     u32 background;  // 0xRRGGBB shown from the moment the window opens until the first frame
     b32 transparent; // opens see-through over `backdrop`, a PlatformBackdrop, as PlatformWindowSetTransparent makes it, rather than turning so with the first frame
     u8 backdrop;
@@ -208,6 +210,9 @@ function void PlatformWindowToggleMaximize(void);
 function void PlatformWindowSetSize(i32 width, i32 height, b32 maximized);
 // The content's size in physical pixels as the window has it when it is neither maximized nor minimized.
 function void PlatformWindowRestoredSize(i32 *width, i32 *height);
+// Where the frame's top-left is on the screen, physical pixels, as the window has it when neither maximized nor minimized; false where the
+// system places windows itself, as Wayland compositors do.
+function b32  PlatformWindowRestoredPosition(i32 *x, i32 *y);
 // Covers the whole screen without the system's frame, or goes back to how the window was.
 function void PlatformWindowToggleFullscreen(void);
 function b32  PlatformWindowIsFullscreen(void);

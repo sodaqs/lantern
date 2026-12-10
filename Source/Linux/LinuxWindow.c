@@ -1764,6 +1764,8 @@ function void PlatformWindowRestoredSize(i32 *width, i32 *height)
     PlatformWindowInfo info = PlatformWindowGetInfo();
     *width = info.width, *height = info.height;
 }
+// Wayland compositors place windows themselves and do not say where.
+function b32 PlatformWindowRestoredPosition(i32 *x, i32 *y) { (void)x, (void)y; return false; }
 function void PlatformWindowClose(void) { PlatformPushEvent(PlatformEventKind_CloseRequested); }
 
 function void PlatformWindowToggleMaximize(void)

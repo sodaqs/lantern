@@ -113,6 +113,7 @@ function void PlatformDragHover(b32 active, String tab) { (void)active, (void)ta
 function void PlatformWindowStartMove(void) { ++TestWindowCalls[3]; }
 function void PlatformWindowSetSize(i32 width, i32 height, b32 maximized) {}
 function void PlatformWindowRestoredSize(i32 *width, i32 *height) { *width = *height = 0; }
+function b32 PlatformWindowRestoredPosition(i32 *x, i32 *y) { (void)x, (void)y; return false; }
 function ArrayStr PlatformFontFamilies(Arena *arena) { return (ArrayStr){0}; }
 
 #if defined(__linux__)

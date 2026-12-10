@@ -884,6 +884,11 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
         SHChangeNotifyRegister(Win.window, SHCNRF_ShellLevel | SHCNRF_NewDelivery, SHCNE_ASSOCCHANGED | SHCNE_UPDATEIMAGE, WinShellChangeMessage, 1, &entry);
     }
 
+    // Back where the last run left it, while that is still on a display: a little of its title bar, at least, in sight.
+    if (desc.placed) {
+        POINT corner = { desc.x + 48, desc.y + 8 };
+        if (MonitorFromPoint(corner, MONITOR_DEFAULTTONULL)) SetWindowPos(Win.window, NULL, desc.x, desc.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     // Size the client area for the monitor the window landed on.
     Win.dpi = GetDpiForWindow(Win.window);
     WinSetIcons();
@@ -1050,6 +1055,20 @@ function void PlatformWindowRestoredSize(i32 *width, i32 *height)
     b32 known = Win.restoredWidth > 0 && Win.restoredHeight > 0;
     *width = known ? Win.restoredWidth : Win.width;
     *height = known ? Win.restoredHeight : Win.height;
+}
+
+function b32 PlatformWindowRestoredPosition(i32 *x, i32 *y)
+{
+    // The placement's restored rectangle, kept aside while full screen, is in the work area's coordinates, which a taskbar on the left or top
+    // shifts from the screen's.
+    WINDOWPLACEMENT placement = { .length = sizeof(placement) };
+    if (Win.fullscreen) placement = Win.placement;
+    else if (!GetWindowPlacement(Win.window, &placement)) return false;
+    MONITORINFO monitor = { .cbSize = sizeof(monitor) };
+    if (!GetMonitorInfoW(MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
+    *x = placement.rcNormalPosition.left + monitor.rcWork.left - monitor.rcMonitor.left;
+    *y = placement.rcNormalPosition.top + monitor.rcWork.top - monitor.rcMonitor.top;
+    return true;
 }
 
 function void PlatformWindowToggleFullscreen(void)
