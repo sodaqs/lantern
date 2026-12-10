@@ -3586,11 +3586,8 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
         Prog__ToolbarButton(state, NoTr("Forward"), Icon_ArrowRight, Prog_CommandKind_Forward, state->historyAt + 1 < state->history.header.count, m);
         Prog__ToolbarButton(state, S("Up"), Icon_ArrowUp, Prog_CommandKind_Up, up.length != 0, m);
         Prog__MenuButton(state, S("HistoryMenu"), Icon_ChevronDown, Prog_CommandKind_HistoryMenu, state->history.header.count > 1, 0, m);
+        // The folder's bookmark and its kept view are in the panel menu, not here.
         Prog__Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(bar));
-        Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
-        Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
-        Prog__FolderButtons(state, floorf(5.6f * m->scale + 0.5f), m);
-        Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
         Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
         Prog__Spacer(UI_Pixels(floorf(7.2f * m->scale + 0.5f)), UI_Pixels(bar));
         // A path wider than the room shows its end, cut off at the left.

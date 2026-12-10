@@ -1784,7 +1784,19 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->showHidden);
             Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebarHidden);
-            Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->directory.path));
+            // The shown folder's bookmark and how its view is kept, which the toolbar no longer has buttons for.
+            b32 folder = state->directory.path.length != 0;
+            Prog__Item(.kind = Prog_CommandKind_None);
+            Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->directory.path), .disabled = (b8)!folder);
+            Prog_ViewSettings kept;
+            Prog_ViewScope scope = folder ? Prog_FolderViewScope(state, state->directory.path, &kept, NULL) : Prog_ViewScope_None;
+            Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
+            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
+                       .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!folder || scope == Prog_ViewScope_Inherited));
+            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
+                       .checked = scope == Prog_ViewScope_Folder, .disabled = (b8)!folder);
+            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true, .radio = true,
+                       .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!folder);
         } break;
         // The sidebar's empty space's: a new group, and putting the places and the groups back as they were.
         case Prog_CommandKind_SidebarBackgroundMenu: {
