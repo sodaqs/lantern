@@ -2791,7 +2791,8 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
         UI_SetNextColors((UI_Colors){ .background = background, .text = ink });
         String glyphs[] = { [Prog_WindowButton_Minimize] = Icon_Minus, [Prog_WindowButton_Maximize] = Icon_Square, [Prog_WindowButton_Restore] = Icon_Copy,
                             [Prog_WindowButton_Close] = Icon_X };
-        UI_SetNextFont(m->icons);
+        // Lucide's square and copy fill more of their box than its minus and x, so they are drawn smaller to match.
+        UI_SetNextFont(kind == Prog_WindowButton_Maximize || kind == Prog_WindowButton_Restore ? m->iconsSmall : m->icons);
         UI_SetNextText(glyphs[kind]);
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | (hot ? UI_Flag_DrawBackground : 0));
     }
