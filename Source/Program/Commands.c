@@ -1766,6 +1766,44 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             }
             Prog__Item(.kind = Prog_CommandKind_CopyVersion, .label = StrFormat(scratch.arena, NoTrF("Filey %s"), FILEY_VERSION), .icon = Icon_Info);
         } break;
+        // The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
+        // act on the inspector's own panel for that folder.
+        case Prog_CommandKind_InspectorMenu: {
+            const Prog_Entry *entry = !state->loading && state->hasFocus && state->focusedRow < state->directory.count ? &state->directory.entries[state->focusedRow] : NULL;
+            b32 archive = entry && Prog_PreviewsArchive(state, entry);
+            b32 measurable = entry && !archive && (entry->file.kind == P_FileKind_Directory || entry->file.kind == P_FileKind_Drive);
+            b32 folder = entry && (entry->file.kind == P_FileKind_Directory || archive);
+            if (entry) Prog__Item(.kind = Prog_CommandKind_InspectorToggleDetails, .icon = Icon_Info, .toggle = true, .checked = state->inspectorDetails);
+            if (measurable) Prog__Item(.kind = Prog_CommandKind_InspectorToggleUsage, .icon = Icon_LayoutDashboard, .toggle = true, .checked = state->inspectorUsage);
+            if (entry) Prog__Item(.kind = Prog_CommandKind_None);
+            Prog__Item(.kind = Prog_CommandKind_InspectorMenu, .label = Tr("Inspector Layout"), .disabled = true);
+            const String layouts[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
+            const String layoutIcons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
+            for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
+                Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = layouts[i], .icon = layoutIcons[i], .toggle = true, .radio = true,
+                           .checked = i == (u32)state->inspectorLayout);
+            }
+            // A folder's list shows in the inspector's own panel, whose folder its bookmark and kept view are; not while its disk usage shows.
+            u32 owner = state->currentPanel, inner = folder && !(state->inspectorUsage && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
+            if (inner != UINT32_MAX) {
+                u64 id = state->panels[inner].id;
+                Prog__UsePanel(state, inner);
+                String path = state->directory.path;
+                b32 bookmarked = Prog_IsBookmarked(state, path);
+                Prog_ViewSettings kept;
+                Prog_ViewScope scope = path.length ? Prog_FolderViewScope(state, path, &kept, NULL) : Prog_ViewScope_None;
+                Prog__UsePanel(state, owner);
+                Prog__Item(.kind = Prog_CommandKind_None);
+                Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = bookmarked, .disabled = (b8)!path.length, .panel = id);
+                Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
+                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
+                           .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!path.length || scope == Prog_ViewScope_Inherited), .panel = id);
+                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
+                           .checked = scope == Prog_ViewScope_Folder, .disabled = (b8)!path.length, .panel = id);
+                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true,
+                           .radio = true, .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!path.length, .panel = id);
+            }
+        } break;
         // The panel's views, its splits, its tabs, the app, then what the listing shows.
         case Prog_CommandKind_PanelMenu: {
             Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->directory.expanded);
@@ -2674,7 +2712,9 @@ function void Prog__InvokeMenu(Prog_State *state, u32 index)
         Prog_MenuCommand chosen = state->menuCommands[index];
         Prog_CloseMenu(state);
         // Where the menu was, for what opens a box of its own there.
-        Prog_QueueCommand(state, chosen.kind, chosen.row, 0, UINT64_MAX)->at = state->menuAt;
+        Prog_Command *queued = Prog_QueueCommand(state, chosen.kind, chosen.row, 0, UINT64_MAX);
+        queued->at = state->menuAt;
+        if (chosen.panel) queued->panel = chosen.panel;
         return;
     }
     // A sidebar folder's menu: Open shows it here, and of Filey's own items, which act on the list's selection, only Copy As Path applies.
@@ -5428,6 +5468,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_InspectorUsageMenu:
             case Prog_CommandKind_InspectorAudioFormatMenu:
             case Prog_CommandKind_InspectorLayoutMenu:
+            case Prog_CommandKind_InspectorMenu:
             case Prog_CommandKind_FolderViewMenu:
             case Prog_CommandKind_ColumnMenu:
             case Prog_CommandKind_ViewMenu:

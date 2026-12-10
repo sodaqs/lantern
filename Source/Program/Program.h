@@ -264,6 +264,7 @@ typedef struct Prog_MenuCommand {
     b8 disabled;
     String mouse;  // a mouse button that does it too, in a chip before the hotkeys'
     enum16(Prog_CommandKind) hotkeysOf;  // the command whose hotkeys its chips show, when not its own
+    u64 panel;     // the panel (an id) it acts on, when not the active one, as the inspector's own panel for the folder it shows
 } Prog_MenuCommand;
 
 typedef struct Prog_Entry {

@@ -2640,7 +2640,8 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     }
     // These open menus rather than run commands, so they name themselves; the tab list runs Search Tabs.
     String tip = kind == Prog_CommandKind_PanelMenu ? Tr("Panel Menu") : kind == Prog_CommandKind_MainMenu ? Tr("Main Menu")
-               : kind == Prog_CommandKind_HistoryMenu ? Tr("History") : kind == Prog_CommandKind_InspectorLayoutMenu ? Tr("Inspector Layout") : tabs ? (String){0} : Tr("View");
+               : kind == Prog_CommandKind_HistoryMenu ? Tr("History") : kind == Prog_CommandKind_InspectorLayoutMenu ? Tr("Inspector Layout")
+               : kind == Prog_CommandKind_InspectorMenu ? Tr("Inspector Menu") : tabs ? (String){0} : Tr("View");
     if (enabled && !lit) Prog__NoteTooltip(state, kind, tip);
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     R_Rect rect = block->rect;
@@ -3447,38 +3448,6 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         at = end + 1;
     }
     return hovered;
-}
-
-// The buttons that keep the shown folder's view and bookmark it, `apart` from each other, each lit while it is so.
-function void Prog__FolderButtons(Prog_State *state, f32 apart, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    String path = state->directory.path;
-    Prog_ViewSettings view;
-    b32 kept = Prog_FolderView(state, path, &view);
-    // A little narrower than the other toolbar buttons and further apart.
-    f32 width = Prog__ToolbarButtonWidth(m), height = Prog__ToolbarButtonHeight(m);
-    // A kept view's lock is colored as a bookmarked folder's bookmark, so that it tells apart from an open one at a glance.
-    UI_Interaction lock = Prog__WashedButtonBy(S("FolderView"), kept ? Icon_LockKeyhole : Icon_LockKeyholeOpen, m->icons, UI_Pixels(width), height, 0,
-                                               kept ? theme->textMatch : theme->icon, kept ? theme->textMatch : theme->text, theme->iconDisabled, theme->selection,
-                                               path.length != 0, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable, m);
-    if (path.length) Prog__DescribeTooltip(state, Prog_CommandKind_FolderViewToggle, kept ? Tr("Folder view settings saved and applied.\nIcons, sort, folders first, list columns.")
-                                                                                        : Tr("No folder view settings saved.\nUsing panel's view settings."));
-    // A click locks the folder's view or lets it go; the right button opens the menu of how it is kept, under it.
-    if (lock.clicked && lock.button == MouseButton_Right) {
-        UI_Block *button = UI__Find(UI_KeyFromStr(0, S("FolderView")));
-        UI_Vec2 at = button ? (UI_Vec2){ button->rect.x0, button->rect.y1 + floorf(2.4f * m->scale + 0.5f) } : UI->mouse;
-        Prog_QueueCommand(state, Prog_CommandKind_FolderViewMenu, 0, 0, lock.clickOrder)->at = at;
-    } else if (lock.clicked) {
-        Prog_QueueCommand(state, Prog_CommandKind_FolderViewToggle, 0, 0, lock.clickOrder);
-    }
-    Prog__Spacer(UI_Pixels(apart), UI_Pixels(Prog__StripHeight(m)));
-    b32 bookmarked = Prog_IsBookmarked(state, path);
-    UI_Interaction bookmark = Prog__TextButton(NoTr("Bookmark"), Icon_Bookmark, m->icons, UI_Pixels(width), height, 0,
-                                               bookmarked ? theme->textMatch : theme->icon, bookmarked ? theme->textMatch : theme->text, theme->iconDisabled,
-                                               path.length != 0, m);
-    if (path.length) Prog__DescribeTooltip(state, Prog_CommandKind_BookmarksToggle, bookmarked ? Tr("This path is bookmarked.") : Tr("This path is not bookmarked."));
-    if (bookmark.clicked) Prog_QueueCommand(state, Prog_CommandKind_BookmarksToggle, 0, 0, bookmark.clickOrder);
 }
 
 function R_Color Prog__GitInk(Prog_GitMark mark);
@@ -13736,12 +13705,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
             f32 tight = m->gap - floorf(1.6f * s + 0.5f);
             Prog__Spacer(UI_Pixels(floorf(3.2f * s + 0.5f)), UI_Pixels(bar));
             Prog__ToolbarButton(state, S("InspectorClose"), Icon_X, Prog_CommandKind_TogglePreview, true, m);
-            Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
-            Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
-            // Where the inspector goes, chosen once and seldom changed: one button with the layout's icon, whose menu has the three.
-            const String layoutIcons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
-            Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
-            Prog__MenuButton(state, S("InspectorLayout"), layoutIcons[state->inspectorLayout], Prog_CommandKind_InspectorLayoutMenu, true, 0, m);
+            // Where the inspector goes, its details, a folder's disk usage and the folder's bookmark and kept view are in its three-dot menu.
             // An audio file's waveform and a video's frame leave the zoom to the pictures, for their own tools.
             b32 media = entry && (Prog_IsAudio(entry->file.name) || Prog_IsVideo(entry->file.name));
             if (image && !media) {
@@ -13778,25 +13742,6 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
                 Prog__Spacer(UI_Pixels(apart), UI_Pixels(bar));
                 Prog__ToolbarButton(state, S("InspectorWhitespace"), state->inspectorWhitespace ? Icon_Minus : Icon_Space, Prog_CommandKind_InspectorToggleWhitespace, true, m);
             }
-            // A folder shows by what takes its space, or as its list.
-            if (measurable) {
-                Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
-                Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
-                Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
-                R_Color lit = state->inspectorUsage ? theme->textMatch : theme->icon;
-                UI_Interaction usage = Prog__TextButton(S("InspectorUsage"), Icon_LayoutDashboard, m->icons, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0,
-                                                        lit, state->inspectorUsage ? theme->textMatch : theme->text, theme->iconDisabled, true, m);
-                Prog__NoteTooltip(state, Prog_CommandKind_InspectorToggleUsage, (String){0});
-                if (usage.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorToggleUsage, 0, 0, usage.clickOrder);
-            }
-            if (folder && !(state->inspectorUsage && !archive)) {
-                u64 owner = state->panels[state->currentPanel].id;
-                if (Prog__EnterInspectorPanel(state, owner) != UINT32_MAX) {
-                    Prog__Spacer(UI_Pixels(floorf(14.4f * s + 0.5f)), UI_Pixels(bar));
-                    Prog__FolderButtons(state, floorf(10.4f * s + 0.5f), m);
-                    Prog__LeaveInspectorPanel(state, owner);
-                }
-            }
             // The item's permissions, where the system has them, after a line.
             if (entry && entry->file.mode) {
                 Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
@@ -13808,17 +13753,13 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(bar));
             UI_Block *rest = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorToolbarRest")), 0);
-            // The item's name, cut to the room the controls leave beside the button for the card of its details.
+            // The item's name, cut to the room the controls leave beside the three-dot menu.
             String name = entry ? entry->file.name : Prog_PathName(state, state->directory.path);
-            f32 after = floorf(m->inset * 0.4f), button = entry ? m->gap + Prog__ToolbarButtonWidth(m) : 0;
+            f32 after = floorf(m->inset * 0.4f), button = m->gap + Prog__ToolbarButtonWidth(m);
             f32 fits = MaxF32(0, pane->rect.x1 - rest->rect.x0 - button - after);
             Prog__Label(Prog__Ellipsize(&state->frameArena, m->font, name, fits), UI_TextContent(), bar, 0, theme->text, 0);
-            if (entry) {
-                Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
-                // It points where the card goes: down to open it under the toolbar, up to shut it.
-                Prog__ToolbarButton(state, S("InspectorDetailsButton"), Prog__TurnGlyph(UI_KeyFromStr(0, S("InspectorDetailsButton")), state->inspectorDetails, Icon_ChevronDown, Icon_ChevronUp, -3.1415927f),
-                                    Prog_CommandKind_InspectorToggleDetails, true, m);
-            }
+            Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
+            Prog__MenuButton(state, S("InspectorMenu"), Icon_EllipsisVertical, Prog_CommandKind_InspectorMenu, true, 0, m);
             Prog__Spacer(UI_Pixels(after), UI_Pixels(bar));
         }
         // Converting an audio file, or a folder's or a selection's audio files, on a line under the toolbar, the same place for each.

@@ -867,6 +867,10 @@ command InspectorAudioFormat {
 command InspectorLayoutMenu {
 }
 
+// The inspector's three-dot menu: its details, a folder's disk usage, where it goes, and the inspected folder's bookmark and kept view.
+command InspectorMenu {
+}
+
 // A click on a value in the inspector's details, which copies it.
 command InspectorCopyDetail {
 }
