@@ -2385,7 +2385,10 @@ function UI_Interaction Prog__WashedButtonBy(String identity, String text, const
     b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
     UI_SetNextPrefWidth(width);
     UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenPadding((UI_Padding){ padding, 0, padding, 0 });
+    // The icon font sets its glyphs higher in their line than the text's, so an icon is moved down to center its ink in the wash, as
+    // Prog__StatusIcon does in the bottom bar.
+    b32 icon = font && (font == m->icons || font == m->iconsSmall);
+    UI_SetNextChildrenPadding((UI_Padding){ padding, icon ? 2 * floorf(0.8f * m->scale + 0.5f) : 0, padding, 0 });
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
     R_Color wash = Prog__ButtonWash(key, hot, pressed, washColor);
     UI_SetNextCornerRadius(Prog__ButtonRadius(m));
@@ -2872,10 +2875,11 @@ function void Prog__Caption(Prog_State *state, String identity, f32 width, f32 h
 function void Prog__SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    // The size of the other title bar squares, in the middle of the room it is given.
+    // The size of the other title bar squares, in the middle of the room it is given across; as tall as itself, so that the strip centers it as
+    // it does the main menu's, rather than a pixel lower where a taller box would leave an odd pixel under it.
     f32 side = MinF32(button, Prog__ToolbarButtonHeight(m));
     UI_SetNextPrefWidth(UI_Pixels(button));
-    UI_SetNextPrefHeight(UI_Pixels(button));
+    UI_SetNextPrefHeight(UI_Pixels(side));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
     UI_Parent(UI_AddBlock(0)) {
@@ -14359,7 +14363,12 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
             UI_Parent(UI_AddBlock(0)) Prog__MenuButton(state, S("MainMenu"), Icon_Menu, Prog_CommandKind_MainMenu, true, band, m);
             Prog__Spacer(UI_Flex(), UI_Pixels(strip));
-            Prog__SidebarToggle(state, button, m);
+            // In the middle of the strip above its line, as the main menu's, rather than of the strip with its line, half a pixel lower.
+            UI_SetNextPrefWidth(UI_Pixels(button));
+            UI_SetNextPrefHeight(UI_Pixels(strip));
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
+            UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((band - Prog__ToolbarButtonHeight(m)) * 0.5f), 0, 0 });
+            UI_Parent(UI_AddBlock(0)) Prog__SidebarToggle(state, button, m);
         }
         UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, theme->background, 0);
         UI_Parent(body) {
