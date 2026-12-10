@@ -1,8 +1,10 @@
 # Renders Resources/Filey.svg into the PNG sizes the Linux icon theme takes and packs the Windows sizes into Resources/Filey.ico.
-# Needs rsvg-convert (librsvg). Commit the outputs; builds never run this.
+# Needs rsvg-convert (librsvg), or where there is none, as on Windows, the resvg_py package (pip install resvg-py). Commit the outputs;
+# builds never run this.
 #   python3 Source/Tools/IconBake.py
 
 import pathlib
+import shutil
 import struct
 import subprocess
 
@@ -14,7 +16,10 @@ ico_sizes = [16, 20, 24, 32, 40, 48, 64, 256]
 
 
 def render(size):
-    return subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), str(svg)], check=True, capture_output=True).stdout
+    if shutil.which("rsvg-convert"):
+        return subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), str(svg)], check=True, capture_output=True).stdout
+    import resvg_py
+    return bytes(resvg_py.svg_to_bytes(svg_path=str(svg), width=size, height=size))
 
 
 def write(path, data):
