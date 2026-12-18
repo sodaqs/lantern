@@ -2270,6 +2270,7 @@ typedef struct Prog_State {
     UI_Vec2 hotkeyAskAt;
     b32 hotkeyChipShown;      // the build drew the chip, which stops recording once it is out of sight
     UI_Vec2 mainMenuAt;       // where the main menu opens from its button, for its hotkey too
+    f32 mainMenuRight;        // and the right edge it lines up with, its button's in the window's right half; 0 to open rightward from `mainMenuAt`
     UI_Vec2 tabMenuAt;        // and the tab menu, under the active panel's shown tab
     UI_Vec2 pathMenuAt;       // and the path menu, under the active panel's path bar
     enum8(Prog_CharacterKeys) characterKeys;

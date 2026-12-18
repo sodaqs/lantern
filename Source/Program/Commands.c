@@ -5483,6 +5483,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // From a hotkey they open where their button or tab would open them, the path's for the shown folder.
                 if (command->at.x == 0 && command->at.y == 0 && command->kind != Prog_CommandKind_PanelMenu) {
                     command->at = command->kind == Prog_CommandKind_TabMenu ? state->tabMenuAt : command->kind == Prog_CommandKind_PathMenu ? state->pathMenuAt : state->mainMenuAt;
+                    if (command->kind == Prog_CommandKind_MainMenu) command->atRight = state->mainMenuRight;
                     if (command->kind == Prog_CommandKind_PathMenu) Prog__CrumbsPath(state, &command->row);
                 }
                 Prog__OpenProgramMenu(state, command);

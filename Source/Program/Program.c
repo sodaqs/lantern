@@ -2714,6 +2714,7 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     if (main) {
         at.y = UI->root->rect.y0 + m->separator + Prog__TitleStripHeight(m) + floorf((PlatformWindowIsMaximized() ? 3.2f : 2.4f) * m->scale + 0.5f);
         state->mainMenuAt = at;
+        state->mainMenuRight = rect.x0 > (UI->root->rect.x0 + UI->root->rect.x1) * 0.5f ? rect.x1 : 0;
     }
     if (enabled && interaction.clicked) {
         Prog_Command *command = Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
@@ -3017,18 +3018,21 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         // The tab's outline, a little thinner than the strip's line, runs a pixel in from its sides.
         f32 stroke = m->stroke, edge = floorf(0.8f * scale + 0.5f);
         f32 button = floorf(m->bar * 0.75f);
-        f32 leadWidth = lead ? button + m->inset : floorf(6.0f * scale + 0.5f);
+        // With the sidebar hidden its toggle leads the strip, where the sidebar's title bar has it.
+        f32 toggle = Prog__ToolbarButtonHeight(m), leadWidth = lead ? Prog__SidebarPad(m) + toggle + floorf(8.0f * scale + 0.5f) : floorf(6.0f * scale + 0.5f);
         // The line starts past the sheet's corner, and a classic tab's curved side clear of it.
         f32 lineStart = corner > m->separator ? corner - m->separator : 0;
         if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
         UI_SetNextPrefWidth(UI_Pixels(leadWidth));
         UI_SetNextPrefHeight(UI_Pixels(bar - top));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
-        // Centered on the whole strip rather than on the tabs.
-        UI_SetNextChildrenPadding((UI_Padding){ 0, 0, 0, top });
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
+        // In the middle of the strip above its line, as the sidebar's title bar has it, rather than of the tabs.
+        UI_SetNextChildrenPadding((UI_Padding){ lead ? Prog__SidebarPad(m) : 0, MaxF32(0, floorf((bar - m->separator - toggle) * 0.5f) - top), 0, 0 });
         UI_Block *leading = UI_AddBlock(0);
-        if (lead) UI_Parent(leading) Prog__SidebarToggle(state, button, m);
+        if (lead) UI_Parent(leading) Prog__SidebarToggle(state, toggle, m);
+        // The strip at the window's top right has the main menu, and the window's buttons where the system leaves them to the window.
+        b32 corner = controls;
         controls = controls && PlatformWindowHasButtons();
         f32 controlWidth = Prog__WindowButtonWidth(scale);
         // A rounded tab is a pill as far from the strip's line as from its top (from the screen's edge in a maximized window), a few pixels
@@ -3040,8 +3044,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 pillInset = MaxF32(1, floorf(1.6f * scale + 0.5f));
         // With rounded tabs the plus is a square as tall as a pill, as far from the last tab as the tabs are from each other.
         f32 plus = rounded ? pillHeight + 2 * pillInset : floorf(m->bar * 0.9f);
-        f32 listWidth = state->showTabList ? button : 0;
-        f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
+        f32 listWidth = state->showTabList ? button : 0, menuWidth = corner ? button : 0;
+        f32 room = MaxF32(0, width - leadWidth - plus - listWidth - menuWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
         u64 panelId = Prog__PanelId(state);
         // Another window's tab makes room the same way, where that window says the pointer is.
@@ -3288,8 +3292,18 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         b32 maximized = PlatformWindowIsMaximized();
         // In the title bar it takes presses over the strip's whole height above its line, its square in the middle of that, as the main menu's.
         f32 band = bar - m->separator;
-        UI_Vec2 listAt = { width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
+        UI_Vec2 menuAt = { width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
                            caption ? -top : -floorf(0.8f * scale + 0.5f) };
+        UI_Vec2 listAt = { menuAt.x - menuWidth, menuAt.y };
+        // The main menu, a gear beside the window's buttons, as Sonora has its settings there.
+        if (corner) {
+            UI_SetNextFloatingOffset(menuAt);
+            UI_SetNextPrefWidth(UI_Pixels(button));
+            UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
+            UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__MenuButton(state, S("MainMenu"), Icon_Settings, Prog_CommandKind_MainMenu, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
+        }
         if (state->showTabList) {
             UI_SetNextFloatingOffset(listAt);
             UI_SetNextPrefWidth(UI_Pixels(button));
@@ -14442,32 +14456,23 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_Block *column = UI_AddBlock(0);
     UI_Parent(column) {
-        // Where the button sat when the tabs began right after the sidebar.
-        f32 button = floorf(m->bar * 0.75f);
         // The window's top border over the title bar, then the bar as tall as the strips beside it.
         Prog__Box(UI_Pixels(width), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
         f32 strip = Prog__TitleStripHeight(m);
-        UI_SetNextChildrenPadding((UI_Padding){ 0, 0, MaxF32(0, m->inset - floorf(6.0f * scale + 0.5f)), 0 });
         UI_Block *bar = Prog__Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, theme->caption, 0);
         bar->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
         UI_Parent(bar) {
             // No line under it: the title bar and the sidebar are one piece of chrome, which the panels' sheet lies on.
             Prog__Caption(state, S("SidebarCaption"), width, strip, 0);
-            // The button takes presses over the strip's whole height above its line, its square in the middle of that and as far from the
-            // window's left edge as from the strip's top and bottom, as the sidebar's toggle sits.
-            f32 band = strip - m->separator;
-            Prog__Spacer(UI_Pixels(floorf((band - Prog__ToolbarButtonHeight(m)) * 0.5f)), UI_Pixels(strip));
-            UI_SetNextPrefWidth(UI_Pixels(Prog__ToolbarButtonHeight(m)));
+            // The sidebar's toggle at the window's top left corner, where it stays with the sidebar hidden, as Sonora's does; in the middle of
+            // the strip above the line the tabs' strips have, as theirs is.
+            f32 band = strip - m->separator, side = Prog__ToolbarButtonHeight(m);
+            Prog__Spacer(UI_Pixels(Prog__SidebarPad(m)), UI_Pixels(strip));
+            UI_SetNextPrefWidth(UI_Pixels(side));
             UI_SetNextPrefHeight(UI_Pixels(strip));
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-            UI_Parent(UI_AddBlock(0)) Prog__MenuButton(state, S("MainMenu"), Icon_Menu, Prog_CommandKind_MainMenu, true, band, m);
-            Prog__Spacer(UI_Flex(), UI_Pixels(strip));
-            // In the middle of the strip above its line, as the main menu's, rather than of the strip with its line, half a pixel lower.
-            UI_SetNextPrefWidth(UI_Pixels(button));
-            UI_SetNextPrefHeight(UI_Pixels(strip));
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-            UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((band - Prog__ToolbarButtonHeight(m)) * 0.5f), 0, 0 });
-            UI_Parent(UI_AddBlock(0)) Prog__SidebarToggle(state, button, m);
+            UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((band - side) * 0.5f), 0, 0 });
+            UI_Parent(UI_AddBlock(0)) Prog__SidebarToggle(state, side, m);
         }
         R_Color chrome = theme->caption;
         UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, chrome, 0);
