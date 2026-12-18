@@ -3070,9 +3070,10 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 state->tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
             }
             UI_Parent(tab) {
-                // A rounded tab: the shown one filled as the toolbar is, with a thin outline, another one washed under the pointer as buttons are.
+                // A rounded tab: the shown one filled as the toolbar is, with a thin outline, another one washed under the pointer as buttons are,
+                // its close button included, whose own wash then shows over the tab's. A classic tab is not washed while its close button is.
                 // Floating offsets start inside the padding.
-                b32 washed = hot && !shown && UI->hotKey != closeKey;
+                b32 washed = hot && !shown && (rounded || UI->hotKey != closeKey);
                 if (rounded && (shown || washed || lit)) {
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
