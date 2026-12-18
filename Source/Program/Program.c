@@ -519,8 +519,8 @@ static_assert(sizeof(Prog_ThemeColors) / sizeof(Prog_ThemeColors[0]) * sizeof(R_
 // over the blur under them, in every theme. Their colors are the scheme's unless the settings give their own. The floating boxes' tint and
 // blur are Sonora's popovers': the surface color at 82% over a blur of a gaussian's spread of 8 pixels, which keeps their text readable over
 // whatever is under them while it still shows through softened.
-#define Prog_DefaultGlassOpacity 0.9f
-#define Prog_DefaultPopupOpacity 0.82f
+#define Prog_DefaultGlassOpacity 0.8f
+#define Prog_DefaultPopupOpacity 0.6f
 #define Prog_DefaultGlassBlur 8
 global R_Color Prog_GlassWindow = { 0, 0, 0, Prog_DefaultGlassOpacity }, Prog_GlassPopup = { 0, 0, 0, Prog_DefaultPopupOpacity };
 global b32 Prog_GlassWindowOwn, Prog_GlassPopupOwn;
@@ -768,8 +768,8 @@ global const String Prog_OptionCharacterKeys[Prog_CharacterKeys_Count] = { SInit
 //   color.<theme field> = #rrggbb[aa]
 //   glass.window = #rrggbbaa      the transparent theme's tint over what is behind the window, the scheme's window color without it
 //   glass.popup = #rrggbbaa       the tint over the blur under menus, the palette and the other floating boxes, the scheme's surface color without it
-//   glass.opacity = 90            how much of glass.window's tint covers what is behind, in percent, where there is no backdrop to choose
-//   glass.popupOpacity = 82       how much of the popups' tint covers that blur, in percent, over its own opacity, in every theme
+//   glass.opacity = 80            how much of glass.window's tint covers what is behind, in percent, where there is no backdrop to choose
+//   glass.popupOpacity = 60       how much of the popups' tint covers that blur, in percent, over its own opacity, in every theme
 //   glass.blur = 8                how far that blur reaches, a gaussian's standard deviation in logical pixels; 0 leaves them unblurred and opaque
 //   glass.backdrop = acrylic      what Windows draws behind the window: acrylic, mica, tabbed or none
 //   transparent = true            the transparent theme
@@ -819,7 +819,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->glassBackdrop = PlatformBackdrop_Acrylic;
     state->uiScale = 1;
     state->animationsOff = false;
-    state->transparent = false;
+    state->transparent = true;
     state->scheme = 0;
     state->systemScheme = true;
     state->spacingShift = 0;
@@ -846,7 +846,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->tabStyle = Prog_TabStyle_Classic;
     state->archiveLevel = 9;
     state->videoCodec = 0;
-    state->videoQuality = 20;
+    state->videoQuality = 19;
     state->audioFormat = 0;
     state->audioFolderLength = 0;
     state->downloadAudio = state->downloadPlaylist = state->deleteFinishedTorrents = false;
@@ -860,7 +860,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->language.length = (u32)system.length;
     MemCopy(state->language.text, system.value, system.length);
     state->noFolderSizes = state->noFolderSizesSolidState = state->folderSizesSpinning = state->folderSizesNetwork = false;
-    b32 showHidden = false;
+    b32 showHidden = true;
     u32 inspectorFontSize = Prog_InspectorFontSize;
     u8 inspectorLayout = Prog_InspectorLayout_Auto;
     state->userHotkeyCount = 0;
@@ -1151,7 +1151,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# run its hotkey, such as J to go down (hotkey), or select the item whose name starts with what is typed (select).\n"
                                 "# keys.character = filter\n\n"
                                 "# What the lists show: file extensions, hidden and dot files, and the system's own files.\n"
-                                "# files.extensions = true\n# files.hidden = false\n# files.system = false\n\n"
+                                "# files.extensions = true\n# files.hidden = true\n# files.system = false\n\n"
                                 "# The address bar: from the first recognized folder rather than the drive, and with the visited subfolders past the shown one.\n"
                                 "# paths.short = true\n# paths.trail = true\n\n"
                                 "# The sidebar's drives unfolding into the folders in them, as a tree.\n# sidebar.tree = false\n\n"
@@ -1200,7 +1200,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# as far as that needs no sign-in, to count the commits to pull.\n"
                                 "# git.fetch = false\n"));
     StrBuildStr(arena, &text, S("\n# What Compress Video encodes to (hevc, h264 or av1), on the graphics card when it can, and its constant quality, from 0 (best,\n"
-                                "# largest) to 51; 18 to 23 keeps a video looking as it did.\n# video.codec = hevc\n# video.quality = 20\n"
+                                "# largest) to 51; 18 to 23 keeps a video looking as it did.\n# video.codec = hevc\n# video.quality = 19\n"
                                 "\n# What Convert Audio converts to (mp3-320, mp3-v0, aac-256, opus-160 or flac), and the folder beside the files it goes into,\n"
                                 "# by default named after the format, as MP3.\n# audio.format = mp3-320\n# audio.folder = MP3\n"
                                 "\n# Whether a web address pasted into a folder, downloaded with yt-dlp, comes down as its sound alone, as MP3.\n# download.audio = false\n"
@@ -1215,7 +1215,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# percent, where there is no backdrop to choose, glass.popupOpacity the popups', and glass.blur is how far that blur reaches, as\n"
                                 "# a gaussian's standard deviation in pixels, 0 for none and opaque popups.\n"
                                 "# glass.backdrop is what Windows draws behind the window: acrylic (its blur), mica, tabbed or none.\n"
-                                "# transparent = false\n# glass.opacity = 90\n# glass.popupOpacity = 82\n# glass.blur = 8\n# glass.backdrop = acrylic\n"));
+                                "# transparent = true\n# glass.opacity = 80\n# glass.popupOpacity = 60\n# glass.blur = 8\n# glass.backdrop = acrylic\n"));
     StrBuildStr(arena, &text, S("\n# Hotkeys, several separated by commas, and \"G G\" for G pressed twice; \"none\" removes a command's.\n"));
     Prog_State defaults = {0};
     (void)state;
@@ -2147,7 +2147,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_CharacterKeyAction: return Prog_CharacterKeys_TypeInFilter;
         case Prog_Option_PopupBlur: return Prog_DefaultGlassBlur;
         case Prog_Option_CompressionLevel: return 9;
-        case Prog_Option_VideoQuality: return 20;
+        case Prog_Option_VideoQuality: return 19;
         case Prog_Option_AudioVolume: return 100;
         case Prog_Option_NoticesInSidebar: return 1;
         case Prog_Option_CheckUpdates: return Prog_HasRepository ? 1 : 0;
@@ -2161,7 +2161,8 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_LoadThumbnails: case Prog_Option_Animations: case Prog_Option_RoundCorners: case Prog_Option_ShowFileExtension: case Prog_Option_SystemScheme:
         case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow:
         case Prog_Option_VSync: case Prog_Option_HighlightCode: case Prog_Option_CalcFolderSizes: case Prog_Option_CalcFolderSizesSSD:
-        case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips: return 1;
+        case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips:
+        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: return 1;
         default: return 0;
     }
 }

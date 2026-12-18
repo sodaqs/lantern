@@ -4253,7 +4253,8 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
         Check(TestWaitDirectory(&state) && state.zoom == 0 && state.sort == Prog_Sort_Name && !state.descending);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-        Prog_ApplySettings(&state, S("newtab.view = list\n"));
+        // The folder's hidden one stays out of the groups counted below, as hidden files show by default.
+        Prog_ApplySettings(&state, S("newtab.view = list\nfiles.hidden = false\n"));
         Check(Prog_OptionValue(&state, Prog_Option_NewTabView) == Prog_NewTabView_List);
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
         Check(TestWaitDirectory(&state) && state.zoom == Prog_ZoomList && state.sort == Prog_Sort_Name);

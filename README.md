@@ -52,7 +52,7 @@ It lives in `%APPDATA%\Lantern` on Windows and `~/.config/lantern` on Linux.
 | --- | --- |
 | `theme` | The color scheme, built in or your own |
 | `font`, `scale` | The interface's font (Inter, which Lantern carries, unless you pick another) and its size: Font Size 14 is the usual size |
-| `transparent` | The see-through glass theme |
+| `transparent` | The see-through glass theme, on by default |
 | `tabs.style` | `classic` tabs joined to the panel (the default) or `rounded` ones |
 | `statusbar` | The bar at the bottom of each panel, off by default; it shows while you filter either way |
 | `sidebar.filter` | The filter box at the top of the sidebar, off by default (Alt+F filters anyway) |
