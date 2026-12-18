@@ -2972,6 +2972,13 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
 // In the title bar (`caption`) the strip's empty space moves the window; `lead` puts the sidebar button first while the sidebar is hidden, and `controls` the window buttons last.
 // The tab's close cross, centered in the block being built, `width` by `height`: two crisp diagonal strokes drawn a pixel at a time, each row two
 // solid pixels with a faint one on either side, rather than the icon font's softer glyph.
+// The middle of the cross Prog__CloseCross draws in a box `width` by `height`.
+function UI_Vec2 Prog__CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics *m)
+{
+    f32 size = floorf(8.0f * m->scale + 0.5f), rows = size + 1;
+    return (UI_Vec2){ floorf((width - size) * 0.5f) + size * 0.5f, floorf((height - rows) * 0.5f) + rows * 0.5f };
+}
+
 function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_Metrics *m)
 {
     f32 s = m->scale, size = floorf(8.0f * s + 0.5f), half = 0.628f * s, reach = 5.6f * s;
@@ -3266,21 +3273,31 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 Prog__Label(name, UI_Flex(), inner, 0, theme->text, 0);
                 // The close button shows on the shown and the hovered tab.
                 if (shown || hot) {
-                    // Washed under the pointer like the toolbar's buttons, and as wide.
+                    // It takes presses over a toolbar button's room, and the pointer lights a circle in its middle a little wider than the cross.
                     b32 closeHot = UI->hotKey == closeKey;
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
                     f32 closeWidth = Prog__ToolbarButtonWidth(m), closeHeight = floorf(23.2f * scale + 0.5f);
-                    // In a rounded tab a circle, inside its pill and clear of its edges.
+                    // In a rounded tab a square inside its pill and clear of its edges.
                     if (rounded) closeWidth = closeHeight = MinF32(floorf(20.0f * scale + 0.5f), pillHeight - 2 * floorf(2.0f * scale + 0.5f));
                     UI_SetNextPrefWidth(UI_Pixels(closeWidth));
                     UI_SetNextPrefHeight(UI_Pixels(closeHeight));
-                    UI_SetNextCornerRadius(rounded ? closeHeight * 0.5f : floorf(5.6f * scale + 0.5f));
-                    UI_SetNextColors((UI_Colors){ .background = wash });
-                    UI_Block *close = UI_AddBlockFromKey(closeKey, UI_Flag_LeftMouseClickable | (closeHot ? UI_Flag_DrawBackground : 0));
+                    UI_Block *close = UI_AddBlockFromKey(closeKey, UI_Flag_LeftMouseClickable);
                     UI_Interaction closing = UI_InteractionFromBlock(close);
                     if (closing.clicked) Prog_QueueCommand(state, Prog_CommandKind_CloseTabAt, i, 0, closing.clickOrder);
-                    UI_Parent(close) Prog__CloseCross(closeWidth, closeHeight, closeHot ? theme->text : theme->icon, m);
+                    UI_Parent(close) {
+                        if (closeHot) {
+                            f32 ring = floorf(16.0f * scale + 0.5f);
+                            UI_Vec2 middle = Prog__CloseCrossMiddle(closeWidth, closeHeight, m);
+                            UI_SetNextFloatingOffset((UI_Vec2){ middle.x - ring * 0.5f, middle.y - ring * 0.5f });
+                            UI_SetNextPrefWidth(UI_Pixels(ring));
+                            UI_SetNextPrefHeight(UI_Pixels(ring));
+                            UI_SetNextCornerRadius(ring * 0.5f);
+                            UI_SetNextColors((UI_Colors){ .background = wash });
+                            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                        }
+                        Prog__CloseCross(closeWidth, closeHeight, closeHot ? theme->text : theme->icon, m);
+                    }
                 }
             }
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
