@@ -14892,9 +14892,15 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         state->hotkeyChipShown = false;
         return;
     }
-    // The sidebar slides in and out from the left edge, its contents moving with it rather than squeezing.
+    // The sidebar springs in and out from the left edge as the inspector does: quickly, a little past its width and back as it opens, settling
+    // in about a third of a second, and on a stiffer spring that stops at the edge as it shuts. Its contents move with it rather than squeezing.
     f32 full = m->sidebar + m->separator;
-    f32 shown = UI_Slide(UI_KeyFromStr(0, S("SidebarSlide")), state->sidebarHidden || state->uiHidden ? 0.0f : 1.0f, Prog__SlideCap(m) / MaxF32(full, 1));
+    f32 target = state->sidebarHidden || state->uiHidden ? 0.0f : 1.0f, shown = target;
+    UI_Animation *spring = UI__Animation(UI_KeyFromStr(0, S("SidebarSlide")), target);
+    if (spring && UI_SpringStep(spring, target, target > 0 ? 0.28f : 0.2f, target > 0 ? 0.76f : 1.0f)) {
+        shown = MaxF32(0, spring->value);
+        UI_KeepAnimating();
+    }
     f32 sidebar = floorf(full * shown + 0.5f);
     // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
     // in step with it as it slides, as Sonora's page lies on its chrome.
@@ -14904,9 +14910,13 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_SetNextPrefWidth(UI_Pixels(sidebar));
         UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenPadding((UI_Padding){ sidebar - full, 0, 0, 0 });
+        UI_SetNextChildrenPadding((UI_Padding){ MinF32(0, sidebar - full), 0, 0, 0 });
         UI_Block *slide = UI_AddBlock(UI_Flag_Clip);
-        UI_Parent(slide) Prog__SidebarColumn(state, full, view.y1 - view.y0, scale, m);
+        // Past its width it stretches, its list as much wider, rather than leaving the window's edge.
+        f32 over = MaxF32(0, sidebar - full);
+        Prog_Metrics wide = *m;
+        wide.sidebar += over;
+        UI_Parent(slide) Prog__SidebarColumn(state, full + over, view.y1 - view.y0, scale, &wide);
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
     // Over a see-through window the sheet is a tint under the panels, which are clear. A classic shown tab, clear over the chrome, would not
