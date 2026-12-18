@@ -3070,20 +3070,21 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 state->tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
             }
             UI_Parent(tab) {
-                // A rounded tab: the shown one filled as the toolbar is, with a thin outline, another one washed under the pointer as buttons are,
-                // its close button included, whose own wash then shows over the tab's. A classic tab is not washed while its close button is.
+                // A rounded tab, flat as Brave's: the shown one filled as the toolbar is, outlined only on a clear theme, another one washed under
+                // the pointer as buttons are, its close button included, whose own wash then shows over the tab's. The pills fill their slots,
+                // so that tabs meet without gaps. A classic tab is not washed while its close button is.
                 // Floating offsets start inside the padding.
                 b32 washed = hot && !shown && (rounded || UI->hotKey != closeKey);
                 if (rounded && (shown || washed || lit)) {
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
-                    UI_SetNextFloatingOffset((UI_Vec2){ edge - tabInset, 0 });
-                    UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, tabWidth - 2 * edge)));
+                    UI_SetNextFloatingOffset((UI_Vec2){ -tabInset, 0 });
+                    UI_SetNextPrefWidth(UI_Pixels(tabWidth + m->separator));
                     UI_SetNextPrefHeight(UI_Pixels(pillHeight));
                     UI_SetNextCornerRadius(pillRadius);
                     UI_SetNextBorderThickness(stroke);
                     UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : shown ? theme->background : wash, .border = theme->tabBorder });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (shown ? UI_Flag_DrawBorder : 0));
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (shown && theme->background.a < 1 ? UI_Flag_DrawBorder : 0));
                 }
                 if (!rounded && (shown || hot)) {
                     // Floating offsets start inside the padding.
@@ -3175,11 +3176,11 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
                     f32 closeWidth = Prog__ToolbarButtonWidth(m), closeHeight = floorf(23.2f * scale + 0.5f);
-                    // Inside a rounded tab's pill, clear of its edges.
-                    if (rounded) closeHeight = MinF32(closeHeight, pillHeight - 2 * floorf(2.0f * scale + 0.5f));
+                    // In a rounded tab a circle, inside its pill and clear of its edges.
+                    if (rounded) closeWidth = closeHeight = MinF32(floorf(20.0f * scale + 0.5f), pillHeight - 2 * floorf(2.0f * scale + 0.5f));
                     UI_SetNextPrefWidth(UI_Pixels(closeWidth));
                     UI_SetNextPrefHeight(UI_Pixels(closeHeight));
-                    UI_SetNextCornerRadius(floorf(5.6f * scale + 0.5f));
+                    UI_SetNextCornerRadius(rounded ? closeHeight * 0.5f : floorf(5.6f * scale + 0.5f));
                     UI_SetNextColors((UI_Colors){ .background = wash });
                     UI_Block *close = UI_AddBlockFromKey(closeKey, UI_Flag_LeftMouseClickable | (closeHot ? UI_Flag_DrawBackground : 0));
                     UI_Interaction closing = UI_InteractionFromBlock(close);
@@ -3190,11 +3191,12 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
             b32 nextLit = i + 1 == state->activeTab || Prog__TabHot(state, (i64)i + 1);
             if (!shown && !hot && !nextLit) {
-                f32 span = rounded ? pillHeight : height, part = floorf(span * 0.62f);
+                f32 span = rounded ? pillHeight : height, part = floorf(span * (rounded ? 0.5f : 0.62f));
                 UI_SetNextFloatingOffset((UI_Vec2){ x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
                 UI_SetNextPrefWidth(UI_Pixels(m->separator));
                 UI_SetNextPrefHeight(UI_Pixels(part));
-                UI_SetNextColors((UI_Colors){ .background = theme->alternateRow });
+                // Rounded tabs' lines are the outlines' color, as plain to see as Brave's.
+                UI_SetNextColors((UI_Colors){ .background = rounded ? theme->tabBorder : theme->alternateRow });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
         }
