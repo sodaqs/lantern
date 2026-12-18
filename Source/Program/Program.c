@@ -476,13 +476,6 @@ global const Prog_Theme *Prog_Theme_ = &Prog_ThemeCustom;
 
 function const Prog_Theme *Prog_CurrentTheme(void) { return Prog_Theme_; }
 
-// The title strip's color, which dims to the panels' while another window has the focus; a see-through strip stays as it is.
-function R_Color Prog__CaptionColor(const Prog_State *state)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    return state->windowInactive && theme->caption.a >= 1 ? theme->panel : theme->caption;
-}
-
 // The title bar's icons, brighter than the toolbar's: the text color at three quarters.
 function R_Color Prog__CaptionInk(const Prog_Theme *theme)
 {
@@ -551,6 +544,14 @@ function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
     result.selection.a = result.focus.a = 0.8f;
 #undef Prog__Tint
     return result;
+}
+
+// Over a see-through window, what the panels lie on: the scheme's background as a tint of the window that keeps its alpha, as Sonora's page
+// is as see-through as its chrome. Clear over an opaque window, whose panels are opaque, and over one tinted its own color.
+function R_Color Prog__SheetTint(const Prog_State *state)
+{
+    R_Color background = Prog_ThemeUser.background;
+    return state->transparent && !Prog_GlassWindowOwn ? (R_Color){ background.r, background.g, background.b, 1 } : (R_Color){0};
 }
 
 function void Prog__ApplyTheme(Prog_State *state)
@@ -1260,9 +1261,9 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                  Prog_OptionSchemes, CArrayCount(Prog_OptionSchemes), SInit("theme") },
     [Prog_Option_ColorGroups] = { TrInit("Color Scheme"), TrInit("Exposes the individual components of the selected color scheme."), Prog_OptionControl_Expand, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorClear] = { TrInit("Clear"), TrInit("Background color visible only between panel borders."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
-    [Prog_Option_ColorCaption] = { TrInit("Caption"), TrInit("Background color for caption bar."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
+    [Prog_Option_ColorCaption] = { TrInit("Caption"), TrInit("Background color for the caption bar and the sidebar, which the panels lie on."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorBackground] = { TrInit("Background"), TrInit("Background color for panels and windows."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
-    [Prog_Option_ColorSurface] = { TrInit("Surface"), TrInit("Background color for popups, sidebar, and floating regions like the footer."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
+    [Prog_Option_ColorSurface] = { TrInit("Surface"), TrInit("Background color for popups and floating regions like the footer."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorForeground] = { TrInit("Foreground"), TrInit("Background color for scrollbar, dropdowns and other buttons."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorInner] = { TrInit("Inner"), TrInit("Background color for text field."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorBorder] = { TrInit("Border"), TrInit("Border color for panels, windows, and popups."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
@@ -2958,7 +2959,8 @@ function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_
 }
 
 
-function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead, b32 controls, f32 scale, const Prog_Metrics *m)
+// `corner` is the radius of the sheet's corner at the strip's left end, which its line starts past.
+function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Prog__EnsureTab(state);
@@ -2971,7 +2973,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     // Children start at the top, so that tabs taller than the strip hang below it.
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-    UI_SetNextColors((UI_Colors){ .background = Prog__CaptionColor(state) });
+    UI_SetNextColors((UI_Colors){ .background = theme->caption });
     // Keyed, so that its last layout tells whether a dragged tab is over it.
     UI_Block *strip = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TabStrip")), UI_Flag_DrawBackground);
     UI_Parent(strip) {
@@ -2980,6 +2982,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 stroke = m->stroke, edge = floorf(0.8f * scale + 0.5f);
         f32 button = floorf(m->bar * 0.75f);
         f32 leadWidth = lead ? button + m->inset : floorf(6.0f * scale + 0.5f);
+        // The line starts past the sheet's corner, and a classic tab's curved side clear of it.
+        f32 lineStart = corner > m->separator ? corner - m->separator : 0;
+        if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
         UI_SetNextPrefWidth(UI_Pixels(leadWidth));
         UI_SetNextPrefHeight(UI_Pixels(bar - top));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -3159,7 +3164,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                             UI_SetNextCornerRadius(flare);
                             UI_SetNextBorderThickness(stroke);
                             // Under a clear tab there is nothing to cut away, and the strip's color drawn again would show.
-                            UI_SetNextColors((UI_Colors){ .background = theme->background.a > 0 ? Prog__CaptionColor(state) : (R_Color){0}, .border = theme->tabBorder });
+                            UI_SetNextColors((UI_Colors){ .background = theme->background.a > 0 ? theme->caption : (R_Color){0}, .border = theme->tabBorder });
                             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
                         }
                     }
@@ -3217,12 +3222,12 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         // Not under the shown tab and its curved sides, which would show it through a translucent theme.
         f32 lineY = bar - top;
         if (shownX < 0 || rounded) {
-            Prog__StripLine(0, width, lineY, m);
+            Prog__StripLine(lineStart, width, lineY, m);
         } else {
             // Under a clear tab nothing covers where the line and a curve meet, so the line stops where the curve's own stroke starts.
             b32 leftFlare = !Prog__TabHot(state, (i64)state->activeTab - 1), rightFlare = !Prog__TabHot(state, (i64)state->activeTab + 1);
             f32 overlap = theme->background.a > 0 ? stroke : 0;
-            Prog__StripLine(0, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
+            Prog__StripLine(lineStart, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
             Prog__StripLine(leadWidth + shownX + tabWidth + (rightFlare ? flare - overlap : 0), width, lineY, m);
         }
         if (!rounded) Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
@@ -6276,7 +6281,8 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextPrefHeight(UI_Flex());
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextChildrenPadding((UI_Padding){ floorf(m->gap * 0.75f), 0, floorf(m->gap * 0.75f), m->gap });
-    UI_SetNextColors((UI_Colors){ .background = theme->panel });
+    // The chrome's color, which the title bar over it has too.
+    UI_SetNextColors((UI_Colors){ .background = theme->caption });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
     UI_Block *sidebar =UI_AddBlockFromKey(UI_KeyFromStr(0, S("Sidebar")), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable | UI_Flag_RightMouseClickable);
     // The row the keyboard is on settles on one the last build laid out, before this build lays them out again.
@@ -14230,7 +14236,8 @@ function void Prog__PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect ar
         if (top) Prog__Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
         // A panel sliding out leaves the window's buttons and its corner to the panel that takes its place.
         b32 leaving = state->panels[index].id == state->closingPanel;
-        Prog__TabStrip(state, width, top, top && !leaving && (state->sidebarHidden || state->uiHidden) && rect.x0 <= area.x0, top && !leaving && rect.x1 >= area.x1, scale, m);
+        Prog__TabStrip(state, width, top, top && !leaving && (state->sidebarHidden || state->uiHidden) && rect.x0 <= area.x0, top && !leaving && rect.x1 >= area.x1,
+                       top && rect.x0 <= area.x0 ? state->sheetCorner : 0, scale, m);
         // The status bar slides up into the panel that becomes active and down out of the one that stops being it, the first more slowly; the one that stops being it fades to dim, while the new one brightens at once.
         Prog_Panel *own = &state->panels[index];
         if (!own->drawn || own->wasActive != active) {
@@ -14366,7 +14373,7 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
             UI_SetNextFloatingOffset((UI_Vec2){ 0, line });
             UI_SetNextPrefWidth(UI_Pixels(line));
             UI_SetNextPrefHeight(UI_Pixels(Prog__TitleStripHeight(m) - line));
-            UI_SetNextColors((UI_Colors){ .background = Prog__CaptionColor(state) });
+            UI_SetNextColors((UI_Colors){ .background = theme->caption });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
         UI_Interaction drag = UI_InteractionFromBlock(divider);
@@ -14395,11 +14402,11 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
         Prog__Box(UI_Pixels(width), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
         f32 strip = Prog__TitleStripHeight(m);
         UI_SetNextChildrenPadding((UI_Padding){ 0, 0, MaxF32(0, m->inset - floorf(6.0f * scale + 0.5f)), 0 });
-        UI_Block *bar = Prog__Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, Prog__CaptionColor(state), 0);
+        UI_Block *bar = Prog__Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, theme->caption, 0);
         bar->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
         UI_Parent(bar) {
+            // No line under it: the title bar and the sidebar are one piece of chrome, which the panels' sheet lies on.
             Prog__Caption(state, S("SidebarCaption"), width, strip, 0);
-            Prog__StripLine(0, width, strip, m);
             // The button takes presses over the strip's whole height above its line, its square in the middle of that and as far from the
             // window's left edge as from the strip's top and bottom, as the sidebar's toggle sits.
             f32 band = strip - m->separator;
@@ -14416,7 +14423,8 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((band - Prog__ToolbarButtonHeight(m)) * 0.5f), 0, 0 });
             UI_Parent(UI_AddBlock(0)) Prog__SidebarToggle(state, button, m);
         }
-        UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, theme->background, 0);
+        R_Color chrome = theme->caption;
+        UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, chrome, 0);
         UI_Parent(body) {
             // The list, over the room of the progress cards at its bottom.
             UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
@@ -14425,9 +14433,16 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_Block *list = UI_AddBlock(0);
             UI_Parent(list) {
                 Prog__Sidebar(state, m);
-                if (state->sidebarCards > 0) Prog__Box(UI_Pixels(m->sidebar), UI_Pixels(state->sidebarCards), UI_Layout_Horizontal, theme->panel, 0);
+                if (state->sidebarCards > 0) Prog__Box(UI_Pixels(m->sidebar), UI_Pixels(state->sidebarCards), UI_Layout_Horizontal, chrome, 0);
             }
-            Prog__Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
+            // The sheet's left edge, from where its rounded corner ends.
+            UI_SetNextPrefWidth(UI_Pixels(m->separator));
+            UI_SetNextPrefHeight(UI_Flex());
+            UI_SetNextChildrenLayout(UI_Layout_Vertical);
+            UI_Parent(UI_AddBlock(0)) {
+                Prog__Spacer(UI_Pixels(m->separator), UI_Pixels(MaxF32(0, state->sheetCorner - m->separator)));
+                Prog__Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
+            }
         }
     }
 }
@@ -14461,6 +14476,36 @@ function void Prog__SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 
     if (drag.active && drag.isDragging) {
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_ResizeSidebar, 0, 0, 0);
         command->target = (u64)(MaxF32(UI->mouse.x - state->sidebarGrab - left, 0) / scale * 1000.0f);
+    }
+}
+
+// The radius of the sheet the panels lie on where it meets the sidebar, as Sonora rounds its page at its default corners.
+function f32 Prog__SheetRadius(const Prog_Metrics *m)
+{
+    return floorf(9.0f * m->scale + 0.5f);
+}
+
+// The sheet's rounded corner at `x`, `y`, the top left of its edge: the chrome's color outside its curve, over what the panel under it draws
+// there, and its edge round the curve, which the strip's line and the sidebar's edge run on from. A clear chrome is the window, which the
+// sheet's own tint leaves outside its curve.
+function void Prog__SheetCorner(f32 x, f32 y, f32 radius, const Prog_Metrics *m)
+{
+    if (radius <= m->separator) return;
+    UI_Vec2 origin = { UI->root->rect.x0, UI->root->rect.y0 };
+    R_Rect clip = { x, y, x + radius, y + radius }, box = { x, y, x + 2 * radius, y + 2 * radius };
+    R_Color chrome = Prog_CurrentTheme()->caption;
+    for (u32 part = chrome.a > 0 ? 0 : 1; part < 2; ++part) {
+        UI_Block *holder = Prog__JoinPiece(clip, 0, origin, (R_Color){0}, UI_Flag_Clip);
+        UI_Parent(holder) {
+            UI_SetNextCornerRadius(radius);
+            if (part == 0) {
+                UI_SetNextShape(R_Shape_Inverted);
+                Prog__JoinPiece(box, 0, (UI_Vec2){ x, y }, chrome, UI_Flag_DrawBackground);
+            } else {
+                UI_SetNextBorderThickness(m->separator);
+                Prog__JoinPiece(box, 0, (UI_Vec2){ x, y }, (R_Color){0}, UI_Flag_DrawBorder);
+            }
+        }
     }
 }
 
@@ -14799,6 +14844,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     f32 full = m->sidebar + m->separator;
     f32 shown = UI_Slide(UI_KeyFromStr(0, S("SidebarSlide")), state->sidebarHidden || state->uiHidden ? 0.0f : 1.0f, Prog__SlideCap(m) / MaxF32(full, 1));
     f32 sidebar = floorf(full * shown + 0.5f);
+    // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
+    // in step with it as it slides, as Sonora's page lies on its chrome.
+    f32 sheetTop = view.y0 + Prog__TitleStripHeight(m);
+    state->sheetCorner = sidebar > 0 && !UI->squareCorners ? floorf(Prog__SheetRadius(m) * MinF32(1, sidebar / full) + 0.5f) : 0;
     if (sidebar > 0) {
         UI_SetNextPrefWidth(UI_Pixels(sidebar));
         UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
@@ -14808,6 +14857,20 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_Parent(slide) Prog__SidebarColumn(state, full, view.y1 - view.y0, scale, m);
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
+    // Over a see-through window the sheet is a tint under the panels, which are clear. A classic shown tab, clear over the chrome, would not
+    // join a tinted sheet, so with classic tabs the sheet is the window as the chrome is.
+    R_Color sheet = Prog__SheetTint(state);
+    if (sheet.a > 0 && state->tabStyle == Prog_TabStyle_Rounded) {
+        f32 top = sheetTop + m->separator;
+        UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });
+        UI_SetNextPrefWidth(UI_Pixels(view.x1 - area.x0));
+        UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, view.y1 - top)));
+        UI_SetNextCornerRadius(MaxF32(0, state->sheetCorner - m->separator));
+        UI_SetNextShape(R_Shape_SquareTopRight | R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight);
+        UI_SetNextBlur(-1);
+        UI_SetNextColors((UI_Colors){ .background = sheet });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    }
     // A zoomed panel grows from its place to the whole area, easing, and shrinks back when unzoomed; the others are not built while it
     // covers them. Moving the keyboard to another panel unzooms it.
     u64 owner = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
@@ -14833,7 +14896,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_Parent(holder) Prog__PanelUI(state, zoomIndex, rect, area, scale, m);
     }
     UI->keySeed = 0;
-    if (sidebar > 0) Prog__SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, view.y0 + m->separator + Prog__TitleStripHeight(m), view.y1, scale, m);
+    if (sidebar > 0) {
+        Prog__SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->sheetCorner), view.y1, scale, m);
+        Prog__SheetCorner(view.x0 + sidebar - m->separator, sheetTop, state->sheetCorner, m);
+    }
     // A name being edited in the sidebar whose row is out of sight, folded away or with the sidebar gone, is dropped; one still sliding in is not.
     if (state->layoutSaving && state->nameFor && !state->nameShown && (sidebar >= full || state->sidebarHidden || state->uiHidden)) {
         Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0)->panel = 0;

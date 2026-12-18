@@ -98,8 +98,8 @@ Background color visible only between panel borders.
 Caption
 = Pasek tytułu
 
-Background color for caption bar.
-= Kolor tła paska tytułu.
+Background color for the caption bar and the sidebar, which the panels lie on.
+= Kolor tła paska tytułu i paska bocznego, na których leżą panele.
 
 Background
 = Tło
@@ -110,8 +110,8 @@ Background color for panels and windows.
 Surface
 = Powierzchnia
 
-Background color for popups, sidebar, and floating regions like the footer.
-= Kolor tła okienek, paska bocznego i obszarów pływających, takich jak stopka.
+Background color for popups and floating regions like the footer.
+= Kolor tła okienek i obszarów pływających, takich jak stopka.
 
 Foreground
 = Pierwszy plan

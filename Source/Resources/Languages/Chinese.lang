@@ -97,8 +97,8 @@ Background color visible only between panel borders.
 Caption
 = 标题栏
 
-Background color for caption bar.
-= 标题栏的背景色。
+Background color for the caption bar and the sidebar, which the panels lie on.
+= 标题栏和侧边栏的背景色，面板置于其上。
 
 Background
 = 背景
@@ -109,8 +109,8 @@ Background color for panels and windows.
 Surface
 = 表面
 
-Background color for popups, sidebar, and floating regions like the footer.
-= 弹出窗口、侧边栏以及底栏等浮动区域的背景色。
+Background color for popups and floating regions like the footer.
+= 弹出窗口以及底栏等浮动区域的背景色。
 
 Foreground
 = 前景

@@ -97,8 +97,8 @@ Background color visible only between panel borders.
 Caption
 = Заголовок
 
-Background color for caption bar.
-= Цвет фона строки заголовка.
+Background color for the caption bar and the sidebar, which the panels lie on.
+= Цвет фона строки заголовка и боковой панели, на которых лежат панели.
 
 Background
 = Фон
@@ -109,8 +109,8 @@ Background color for panels and windows.
 Surface
 = Поверхность
 
-Background color for popups, sidebar, and floating regions like the footer.
-= Цвет фона всплывающих окон, боковой панели и плавающих областей, например нижней строки.
+Background color for popups and floating regions like the footer.
+= Цвет фона всплывающих окон и плавающих областей, например нижней строки.
 
 Foreground
 = Передний план

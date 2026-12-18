@@ -2103,6 +2103,7 @@ typedef struct Prog_State {
     b32 showStatusBar;     // statusbar: each panel's bottom bar, with the filter box, the counts and the view; off, the filter's box shows only while it filters
     b32 noticesInSidebar;  // the notices and the progress cards stack at the bottom of the sidebar while it shows
     f32 sidebarCards;      // how high the progress cards there were in the last build, which the sidebar's list stops over
+    f32 sheetCorner;       // the radius of the panels' sheet where it meets the sidebar under the title bar, 0 where it is square
     b32 showRecents, sortRecents;
     b32 noVSync;
     b32 noHighlight;          // inspector.highlight = false: the inspector shows code in one color
@@ -2430,7 +2431,6 @@ typedef struct Prog_State {
     Arena cloudArena;
     P_ArrayPlace clouds;
     b32 cloudsRead;
-    b32 windowInactive;       // another window has the focus, which dims the title strip
     b32 drivesChanged;        // the system told of a drive or medium coming or going, which the places are listed again for
     Arena placesArena;        // the latest places listing
     P_ArrayPlace places;
