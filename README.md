@@ -1,68 +1,88 @@
-<h1 align="center"><img src="Source/Resources/Lantern.svg" width="40" alt=""> Lantern</h1>
+<h1 align="center"><img src="Source/Resources/Lantern.svg" width="48" alt=""><br>Lantern</h1>
 
-<p align="center">A fast, keyboard-first file manager for Windows and Linux, written in C.</p>
+<p align="center">A fast, good-looking file manager for Windows and Linux that you can shape to your taste.</p>
 
-> [!IMPORTANT]
-> Lantern is heavily inspired by [File Pilot](https://filepilot.tech/) and is a vibe-coded project.
-> If you care about hand-crafted software, use File Pilot instead, or better, buy it.
-> Developers like Vjekoslav Krajačić, who build amazing apps like it by hand, deserve our support.
-
-![Lantern browsing pictures, filtering 60,000 files, Miller columns, previews, 3D models, disk usage, the context menu, the command palette, themes and splits](.github/Lantern.gif)
+Lantern is a native file manager written in C, drawn on the GPU and quick to start. It has tabs and splits, a rich inspector, and a
+clean, flat look: rounded tabs, frosted menus and soft spring animations. Almost every part of the window can be shown, hidden or
+restyled, so it can be as busy or as minimal as you like.
 
 ## Features
 
 **Browsing**
-- Split panels and tabs, with layouts you can save and restore
+- Tabs and split panels, with layouts you can save and restore
 - Details, list, icon and Miller column views, with thumbnails and folder sizes
-- Filter as you type, or search through subfolders
-- Tree view, grouping by name, type, date or size
+- Filter as you type, or flatten a folder with all its subfolders into one list
+- Grouping by name, type, date or size, and a folder tree in the sidebar
 - Archives (zip, 7z, rar, tar, cab) open as folders, even archives inside archives
-- Hold a drag over a folder, in the list, the sidebar or the path, to open it and drop deeper
+- Drag files over a folder and hold to open it and drop deeper
 
-**Keyboard**
-- Go To (Alt+E) for recent, bookmarked or typed paths
-- A command palette that runs any command by name
-- The sidebar works from the keyboard too (Alt+Q)
-- Every hotkey can be changed
-- Optional quick actions at the top of the right-click menu: cut, copy, rename and delete
-
-**Inspector**
-- Previews of text with syntax highlighting, images, SVG, PDF, Word, Excel, archives and hex
-- 3D models: OBJ, STL, PLY, glTF, FBX, .blend, USD, Collada, 3DS, 3MF
+**Inspector** (press Space)
+- Text with syntax highlighting, images, SVG, PDF, Word, Excel, archives and hex
+- 3D models: OBJ, STL, PLY, glTF, FBX, .blend, USD, Collada, 3DS and 3MF
 - Audio waveforms and tags, video frames
-- Disk usage as a treemap
+- Disk usage of a folder or drive as a treemap
 - File details: path, size, dates, hard links, picture size
 
-**More**
+**Look and feel**
+- Rounded, flat tabs, or classic ones joined to the toolbar
+- Menus and popups frosted over what is under them, with the blur and tint you choose
+- A see-through glass theme, with Windows' Acrylic or Mica behind it
+- Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark), your own schemes, and colors taken from
+  your wallpaper
+- Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off
+
+**Everyday tools**
+- A command palette that runs any command by name (Ctrl+Shift+P), and Go To for recent, bookmarked or typed paths (Ctrl+P)
+- Every hotkey can be changed
 - Git status in the list, branch switching and a safe pull
-- OneDrive, Google Drive, iCloud Drive and MEGA in Places, and optionally Explorer's pinned folders under Bookmarks
-- Network shares, phones and cameras, and on Linux `sftp://`, `smb://`, `ftp://` and WebDAV
-- Themes (Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Lantern Dark), your own schemes and a glass look
-- English, Chinese, French, German, Polish, Portuguese, Russian and Spanish, or your own translation
+- OneDrive, Google Drive, iCloud Drive and MEGA in Places, network shares, phones and cameras, and on Linux `sftp://`, `smb://`,
+  `ftp://` and WebDAV
 - Linux desktop integration: Show in Folder, Templates, Open With, Nemo actions, Open as Root
+- English, Chinese, French, German, Polish, Portuguese, Russian and Spanish, or your own translation
 - An [MCP server](#ai-agents-mcp) for AI agents (`lantern --mcp`)
+
+## Make it yours
+
+Everything below is in **Options** (Ctrl+,) and in `Settings.conf`, which **Edit Settings File** opens with every setting described.
+It lives in `%APPDATA%\Lantern` on Windows and `~/.config/lantern` on Linux.
+
+| Setting | What it does |
+| --- | --- |
+| `theme` | The color scheme, built in or your own |
+| `transparent` | The see-through glass theme |
+| `tabs.style` | `rounded` (the default) or `classic` tabs |
+| `statusbar` | The bar at the bottom of each panel, off by default; it shows while you filter either way |
+| `sidebar.filter` | The filter box at the top of the sidebar, off by default (Alt+F filters anyway) |
+| `tabs.list` | The title bar's button for searching tabs, off by default (Ctrl+Shift+A searches anyway) |
+| `glass.blur`, `glass.popupOpacity` | How much menus and popups blur what is under them, and how much their color covers it |
+| `animations` | Turn animations off |
+| `hotkey.<Command>` | Your own hotkeys for any command |
 
 ## Optional tools
 
-Lantern uses these when they are on your `PATH`. Without them, their features just stay hidden.
+Lantern uses these when they are on your `PATH`. Without them, their features stay hidden.
 
 | Tool | What it adds |
 | --- | --- |
-| [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`) | Audio playback, waveforms, tags and covers, **Convert Audio** (MP3, AAC, Opus, FLAC), video frames and details, and **Compress Video** on the graphics card. |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Paste a video's web address into a folder to download it. |
-| [aria2](https://aria2.github.io/) (`aria2c`) | Torrents: paste a magnet link, pick the files and download. |
-| [Git](https://git-scm.com/) | The Git features above. |
+| [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`) | Audio playback, waveforms, tags and covers, **Convert Audio** (MP3, AAC, Opus, FLAC), video frames and details, and **Compress Video** on the graphics card |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Paste a video's web address into a folder to download it |
+| [aria2](https://aria2.github.io/) (`aria2c`) | Torrents: paste a magnet link, pick the files and download |
+| [Git](https://git-scm.com/) | The Git column, branches and pull |
 
 ## Install
 
+Releases are published on the [Releases](https://github.com/sodaqs/lantern/releases) page. Until the first one is out, [build Lantern
+from source](#build).
+
 ### Windows
 
-Download `Lantern-<version>-windows-x64.zip` from [Releases](https://github.com/sodaqs/lantern/releases), unzip it and run `Lantern.exe`.
-**Lantern Setup** in the main menu installs it for your user, with shortcuts, the `PATH` entry, and the option to make it your default file manager. On Windows 11 builds that start Explorer ahead of time, which keeps Win+E for itself, the default also takes Win+E over with a small `lantern --hotkey` process started at sign-in, from the next sign-in or restart on.
+Download `Lantern-<version>-windows-x64.zip`, unzip it and run `Lantern.exe`. **Lantern Setup** in the main menu installs it for your
+user, with shortcuts, the `PATH` entry and the option to make it your default file manager, Win+E included.
 
 ### Linux
 
-Installs the latest release for your user (`~/.local/bin`, with a desktop entry and icons), and makes it the file manager other programs open for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`, and `libarchive` for archives.
+This installs the latest release for your user (`~/.local/bin`, with a desktop entry and icons) and makes it the file manager other
+programs use for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`, and `libarchive` for archives.
 
 ```sh
 curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s install
@@ -74,36 +94,48 @@ To uninstall it (your settings in `~/.config/lantern` stay):
 curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s uninstall
 ```
 
-`wget -qO-` works in place of `curl -sSL` in both.
+### Updates
 
-### Command line
+Lantern checks GitHub once a day for a newer release. When there is one, a notice and the main menu offer **Update**, which downloads
+it and restarts Lantern with your tabs and panels as they were. **Update Check** in Options turns the daily check off, and **Check For
+Updates** in the command palette checks at once.
 
-`lantern <folder or file>...` opens each in a new tab of the open window, a file in its folder with it selected. `--replace` shows the first in the current tab instead, `--split` (or `--split=bottom`) opens each in a new panel beside the current one, `--inspect` opens the inspector on a file given, and `--new-window` opens a window of its own. `lantern --help` lists the options and starts nothing.
+## Command line
 
-### AI agents (MCP)
+`lantern <folder or file>...` opens each in a new tab of the open window, a file in its folder with it selected.
 
-`lantern --mcp` is an [MCP](https://modelcontextprotocol.io) server over standard input and output, through which an agent sees what Lantern shows and acts in it. Turn on **Agent Access** in the Options (or `mcp = on` in `Settings.conf`), then add it to your agent, for example in Claude Code:
+| Option | Effect |
+| --- | --- |
+| `--replace` | Show the first one in the current tab instead |
+| `--split`, `--split=bottom` | Open each in a new panel beside or below the current one |
+| `--inspect` | Open the inspector on the file given |
+| `--new-window` | Open a window of its own |
+| `--help` | List the options |
 
-```
+## AI agents (MCP)
+
+`lantern --mcp` is an [MCP](https://modelcontextprotocol.io) server that lets an agent see what Lantern shows and act in it. Turn on
+**Agent Access** in Options (or `mcp = on` in `Settings.conf`), then add it to your agent, for example in Claude Code:
+
+```sh
 claude mcp add lantern -- lantern --mcp
 ```
 
-Its tools are `get_state` (the folder shown, the focused item, the selection, the tabs and panels), `open_path` (show a folder, in a new tab if asked, with items selected, or a file in its folder), `select`, `list_commands` and `run_command` (any of Lantern's commands by name, as its hotkey would; destructive ones still ask in the window), and `search` (Go To's search of the drives, places, bookmarks, recents and the drive index). The server talks to the open window, starting Lantern when it is not running, over a channel only your user can reach.
+Its tools show the current folder, selection, tabs and panels, open paths, select items, run any of Lantern's commands (destructive ones
+still ask in the window) and search the drives, bookmarks and recents. It talks to the open window over a channel only your user can
+reach.
 
-### Updates
+## Colors from your wallpaper
 
-Once the project's repository is set (`Prog_Repository` in `Source/Program/Program.h`), Lantern asks GitHub once a day whether a newer release is out (with `curl`, which Windows 10 and later and Linux desktops have). When one is, a notice and the main menu offer **Update**, which downloads it, puts it in place of the running Lantern and starts it again with your panels and tabs. **Update Check** in the Options turns the daily check off; **Check For Updates** in the command palette asks at once.
-
-### Colors from your wallpaper
-
-Lantern takes its colors from your wallpaper through [Matugen](https://github.com/InioX/matugen). In Options, duplicate any color scheme: the copy is a custom scheme, `Custom1.scheme` in `~/.config/lantern`, and is chosen at once. Get the template:
+Lantern can take its colors from your wallpaper through [Matugen](https://github.com/InioX/matugen). In Options, duplicate any color
+scheme: the copy, `Custom1.scheme` in `~/.config/lantern`, is chosen at once. Then get the template:
 
 ```sh
 mkdir -p ~/.config/matugen/templates
 curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/Source/Resources/lantern-matugen.conf -o ~/.config/matugen/templates/lantern.conf
 ```
 
-Then point Matugen at that scheme in `~/.config/matugen/config.toml`:
+and point Matugen at that scheme in `~/.config/matugen/config.toml`:
 
 ```toml
 [templates.lantern]
@@ -117,11 +149,19 @@ Each time Matugen runs, Lantern takes the new colors at once.
 
 Lantern builds with Clang 19 or later (`-std=c23`).
 
-- **Windows**: install Visual Studio Build Tools with the C++ Clang tools, then run `Build.bat release`.
-- **Linux**: install `clang`, `pkg-config` and the development packages of `wayland`, `libxkbcommon`, EGL, `freetype2` and `fontconfig`, then run `./Build.sh release`. `./Build.sh release install` installs your build for your user.
+- **Windows**: install Visual Studio Build Tools with the C++ Clang tools (or [LLVM](https://releases.llvm.org/) on your `PATH`), then
+  run `Build.bat release`.
+- **Linux**: install `clang`, `pkg-config` and the development packages of `wayland`, `libxkbcommon`, EGL, `freetype2` and
+  `fontconfig`, then run `./Build.sh release`. `./Build.sh release install` installs your build for your user.
 
 Add `test` to either command to run the tests. The build goes to `Bin/release`.
 
+## History
+
+Lantern started as a fork of **Filey**, a file manager by Constantine Romakhov. Filey's own repository is no longer available, and
+Lantern has since gone its own way, with its own name, look and features. Filey was in turn modeled on
+[File Pilot](https://filepilot.tech/) by Vjekoslav Krajačić.
+
 ## License
 
-Licensed under the [MIT License](LICENSE). Lantern is built on Filey by Constantine Romakhov, under the same license.
+[MIT](LICENSE). The copyright notice of Filey, which Lantern is built on, is kept in `LICENSE`.
