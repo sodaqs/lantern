@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Installs the latest Lantern release for the current user, or removes it: the binary in ~/.local/bin, and the desktop entry and icons
 # that launchers find it by. Settings in ~/.config/lantern and the cache in ~/.cache/lantern are left alone.
-#   curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s install
-#   curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s uninstall
+#   curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s install
+#   curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s uninstall
 set -euo pipefail
 
 # The project's GitHub repository, "owner/name", as Prog_Repository in Source/Program/Program.h; LANTERN_REPO overrides it.
-REPO="${LANTERN_REPO:-OWNER/REPO}"
+REPO="${LANTERN_REPO:-sodaqs/lantern}"
 BIN_DIR="$HOME/.local/bin"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APPS_DIR="$DATA_DIR/applications"
@@ -18,10 +18,6 @@ refresh() {
 }
 
 install_lantern() {
-    if [ "$REPO" = "OWNER/REPO" ]; then
-        echo "Error: the project's repository is not set yet; set REPO in install.sh or LANTERN_REPO" >&2
-        exit 1
-    fi
     echo "Finding the latest release..."
     url=$(curl -sSL "https://api.github.com/repos/$REPO/releases/latest" | grep -oE '"browser_download_url": *"[^"]*linux-x64\.tar\.gz"' | cut -d '"' -f 4 | head -n 1)
     if [ -z "$url" ]; then

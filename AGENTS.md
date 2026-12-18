@@ -12,7 +12,7 @@ The RAD Debugger, whose source is at https://github.com/EpicGamesExt/raddebugger
 
 ## Project repository
 
-`Prog_Repository` in `Source/Program/Program.h` names the project's GitHub repository (`owner/name`), which update checks and downloads, the Setup page's link and crash reports use. It is empty until the project has one: then update checks are off by default and do nothing, and a crash notice only says where the report was saved. `REPO` in `install.sh` and the `OWNER/REPO` placeholders in `README.md` name the same repository; change all of them together.
+The project's repository is https://github.com/sodaqs/lantern. `Prog_Repository` in `Source/Program/Program.h` names it (`sodaqs/lantern`) for update checks and downloads, the Setup page's link and crash reports. Emptied, update checks are off by default and do nothing, and a crash notice only says where the report was saved. `REPO` in `install.sh` and the links in `README.md` name the same repository; change all of them together.
 
 ## Architecture rules
 

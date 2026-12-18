@@ -23,7 +23,7 @@ function const char *Prog_TrPlural(u64 count, const char *one, const char *other
 
 // The project's GitHub repository, "owner/name", which releases and updates come from and crashes are reported to as new issues.
 // Empty while the project has none: then nothing asks GitHub for updates, and crashes are kept without a button to report them.
-#define Prog_Repository ""
+#define Prog_Repository "sodaqs/lantern"
 #define Prog_HasRepository (sizeof(Prog_Repository) > 1)
 #define Prog_RepositoryUrl "https://github.com/" Prog_Repository
 #define Prog_IssuesUrl Prog_RepositoryUrl "/issues/new"

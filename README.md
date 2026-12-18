@@ -55,11 +55,9 @@ Lantern uses these when they are on your `PATH`. Without them, their features ju
 
 ## Install
 
-> `OWNER/REPO` below stands for the project's GitHub repository, which is not set yet. Until it is, there are no releases: build from source.
-
 ### Windows
 
-Download `Lantern-<version>-windows-x64.zip` from [Releases](https://github.com/OWNER/REPO/releases), unzip it and run `Lantern.exe`.
+Download `Lantern-<version>-windows-x64.zip` from [Releases](https://github.com/sodaqs/lantern/releases), unzip it and run `Lantern.exe`.
 **Lantern Setup** in the main menu installs it for your user, with shortcuts, the `PATH` entry, and the option to make it your default file manager. On Windows 11 builds that start Explorer ahead of time, which keeps Win+E for itself, the default also takes Win+E over with a small `lantern --hotkey` process started at sign-in, from the next sign-in or restart on.
 
 ### Linux
@@ -67,13 +65,13 @@ Download `Lantern-<version>-windows-x64.zip` from [Releases](https://github.com/
 Installs the latest release for your user (`~/.local/bin`, with a desktop entry and icons), and makes it the file manager other programs open for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`, and `libarchive` for archives.
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s install
+curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s install
 ```
 
 To uninstall it (your settings in `~/.config/lantern` stay):
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | bash -s uninstall
+curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s uninstall
 ```
 
 `wget -qO-` works in place of `curl -sSL` in both.
@@ -102,7 +100,7 @@ Lantern takes its colors from your wallpaper through [Matugen](https://github.co
 
 ```sh
 mkdir -p ~/.config/matugen/templates
-curl -sSL https://raw.githubusercontent.com/OWNER/REPO/main/Source/Resources/lantern-matugen.conf -o ~/.config/matugen/templates/lantern.conf
+curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/Source/Resources/lantern-matugen.conf -o ~/.config/matugen/templates/lantern.conf
 ```
 
 Then point Matugen at that scheme in `~/.config/matugen/config.toml`:
