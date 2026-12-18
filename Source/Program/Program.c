@@ -3048,8 +3048,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             f32 tabInset = floorf(14.0f * scale);
             // The tab's contents sit a little below its middle.
             f32 tabTop = floorf(0.8f * scale + 0.5f);
-            // A rounded tab's contents are centered on its pill.
-            UI_SetNextChildrenPadding((UI_Padding){ tabInset, tabTop + (rounded ? pillTop : 0), floorf(5.6f * scale + 0.5f), rounded ? pillPad : 0 });
+            // A rounded tab's contents fill its pill and are centered on it; a classic tab's sit a little below the middle of the strip.
+            f32 inner = rounded ? pillHeight : height;
+            UI_SetNextChildrenPadding((UI_Padding){ tabInset, rounded ? pillTop : tabTop, floorf(5.6f * scale + 0.5f), rounded ? pillPad : 0 });
             UI_Block *tab = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_MouseClickable);
             UI_Interaction interaction = UI_InteractionFromBlock(tab);
             // A tab is shown on the left button's release, so that one dragged away, as into a split, leaves the shown tab as it was; the right
@@ -3075,7 +3076,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 if (rounded && (shown || washed || lit)) {
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
-                    UI_SetNextFloatingOffset((UI_Vec2){ edge - tabInset, -tabTop });
+                    UI_SetNextFloatingOffset((UI_Vec2){ edge - tabInset, 0 });
                     UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, tabWidth - 2 * edge)));
                     UI_SetNextPrefHeight(UI_Pixels(pillHeight));
                     UI_SetNextCornerRadius(pillRadius);
@@ -3158,14 +3159,14 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 const Prog_Icon *icon = spinner ? spinner : path.length ? Prog_FolderIcon(state, path) : NULL;
                 if (icon) {
                     UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + floorf(4.8f * scale + 0.5f)));
-                    UI_SetNextPrefHeight(UI_Pixels(height));
+                    UI_SetNextPrefHeight(UI_Pixels(inner));
                     UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
                     UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog__Icon(StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), height, theme->icon, 0, m);
+                    Prog__Icon(StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner, theme->icon, 0, m);
                 }
-                Prog__Label(name, UI_Flex(), height, 0, theme->text, 0);
+                Prog__Label(name, UI_Flex(), inner, 0, theme->text, 0);
                 // The close button shows on the shown and the hovered tab.
                 if (shown || hot) {
                     // Washed under the pointer like the toolbar's buttons, and as wide.
