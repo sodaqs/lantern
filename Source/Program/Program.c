@@ -6192,8 +6192,11 @@ function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, 
         } else {
             Prog__Icon(drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
         }
-        // Folders and drives have the folders' color, This PC the text's; what the sidebar's filter found is in the match color.
-        R_Color color = hot ? theme->contentHover : faded && !current ? theme->textDim : StrIsEqual(path, Prog_ThisPC) ? theme->text : theme->folder;
+        // Names are dim, as Sonora's sidebar has them, under the pointer too, and in the text's color only for the folder shown; one whose
+        // folder is gone, or a recent the list fades, is dimmer still. What the sidebar's filter found is in the match color.
+        b32 here = StrIsEqual(path, state->directory.path);
+        R_Color color = here ? theme->text : theme->textDim;
+        if (faded && !here) color.a *= 0.6f;
         u8 *marks = state->sidebarFilter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
         if (marks && !Prog_FilterMatchEither(name, Prog_EditText(&state->sidebarFilter), marks)) marks = NULL;
         if (drive && drive->totalBytes) {
