@@ -37,6 +37,7 @@ typedef struct WinWindowState {
     KeyMods postedMods; // and Shift, Ctrl and Alt from posted key messages, as the real keyboard's are someone else's
     POINT postedPoint;  // and where the last posted pointer message put it, in the window
     b32 sizing;
+    b32 transparent;    // see-through, whose frame stays active for its backdrop
     PlatformCursor cursor;
     HBRUSH background;  // paints the window until OpenGL draws the first frame
     HICON icons[2];     // the app icon at the window's size and at the small size, for its DPI
@@ -598,6 +599,12 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
                          SWP_NOZORDER | SWP_NOACTIVATE);
         } return 0;
 
+        // DWM draws a see-through window's backdrop flat while its frame is inactive, so the frame of one stays active, and its blur with it,
+        // as Sonora's does; Lantern follows the focus itself.
+        case WM_NCACTIVATE: {
+            if (Win.transparent) return DefWindowProcW(window, message, TRUE, lParam);
+        } break;
+
         case WM_SETFOCUS:
         case WM_KILLFOCUS: {
             PlatformEvent *event = PlatformPushEvent(PlatformEventKind_FocusChanged);
@@ -1027,6 +1034,9 @@ function void PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop bac
     local_persist const i32 types[PlatformBackdrop_Count] = { DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_NONE };
     i32 type = transparent ? types[backdrop < PlatformBackdrop_Count ? backdrop : 0] : DWMSBT_AUTO;
     DwmSetWindowAttribute(Win.window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
+    Win.transparent = transparent;
+    // The frame takes its state again, the backdrop the one it keeps while see-through.
+    SendMessageW(Win.window, WM_NCACTIVATE, GetForegroundWindow() == Win.window, 0);
 }
 
 function b32 PlatformWindowHasButtons(void) { return true; }
