@@ -507,16 +507,19 @@ global const struct { const char *name; u64 offset; } Prog_ThemeColors[] = {
 };
 static_assert(sizeof(Prog_ThemeColors) / sizeof(Prog_ThemeColors[0]) * sizeof(R_Color) == sizeof(Prog_Theme));
 
-// The transparent theme's tints as the settings give them, each at its opacity: the window's over what is behind it, and the floating
-// boxes' over the blur under them. Their colors are the scheme's unless the settings give their own.
+// The tints as the settings give them, each at its opacity: the transparent theme's window over what is behind it, and the floating boxes'
+// over the blur under them, in every theme. Their colors are the scheme's unless the settings give their own. The floating boxes' tint and
+// blur are Sonora's popovers': the surface color at 82% over a blur of a gaussian's spread of 8 pixels, which keeps their text readable over
+// whatever is under them while it still shows through softened.
 #define Prog_DefaultGlassOpacity 0.9f
-#define Prog_DefaultPopupOpacity 0.35f
-#define Prog_DefaultGlassBlur 50
+#define Prog_DefaultPopupOpacity 0.82f
+#define Prog_DefaultGlassBlur 8
 global R_Color Prog_GlassWindow = { 0, 0, 0, Prog_DefaultGlassOpacity }, Prog_GlassPopup = { 0, 0, 0, Prog_DefaultPopupOpacity };
 global b32 Prog_GlassWindowOwn, Prog_GlassPopupOwn;
 
-// The transparent theme, and how far its floating boxes blur what is under them, in logical pixels.
-global Prog_Theme Prog_ThemeGlassUser;
+// The transparent theme, the scheme with its floating boxes see-through over their blur, and how far the floating boxes blur what is under
+// them, as a gaussian's standard deviation in logical pixels.
+global Prog_Theme Prog_ThemeGlassUser, Prog_ThemeFrostUser;
 global f32 Prog_GlassBlur = Prog_DefaultGlassBlur;
 
 // The scheme over a see-through window: the window is one translucent layer of its color and the surfaces on it faint tints of its text,
@@ -551,7 +554,11 @@ function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
 function void Prog__ApplyTheme(Prog_State *state)
 {
     Prog_ThemeGlassUser = Prog__GlassTheme(&Prog_ThemeUser);
-    Prog_Theme_ = state->transparent ? &Prog_ThemeGlassUser : &Prog_ThemeUser;
+    // An opaque scheme's floating boxes are tinted over their blur too, at the popups' opacity, while they blur at all; unblurred they stay
+    // opaque, as there is no wash behind their text to keep it readable.
+    Prog_ThemeFrostUser = Prog_ThemeUser;
+    if (Prog_GlassBlur > 0) Prog_ThemeFrostUser.menu.a *= Prog_GlassPopup.a;
+    Prog_Theme_ = state->transparent ? &Prog_ThemeGlassUser : &Prog_ThemeFrostUser;
     state->ui.defaultColors = (UI_Colors){ .background = Prog_Theme_->background, .border = Prog_Theme_->separator, .text = Prog_Theme_->text };
 }
 
@@ -744,10 +751,10 @@ global const String Prog_OptionCharacterKeys[Prog_CharacterKeys_Count] = { SInit
 //   animations = false            menus, scrolling and the caret change at once
 //   color.<theme field> = #rrggbb[aa]
 //   glass.window = #rrggbbaa      the transparent theme's tint over what is behind the window, the scheme's window color without it
-//   glass.popup = #rrggbbaa       its tint over the blur under menus, the palette and the other floating boxes, the scheme's surface color without it
+//   glass.popup = #rrggbbaa       the tint over the blur under menus, the palette and the other floating boxes, the scheme's surface color without it
 //   glass.opacity = 90            how much of glass.window's tint covers what is behind, in percent, where there is no backdrop to choose
-//   glass.popupOpacity = 35       how much of glass.popup's tint covers that blur, in percent, over its own opacity
-//   glass.blur = 50               how far that blur reaches, in logical pixels; 0 leaves them unblurred
+//   glass.popupOpacity = 82       how much of the popups' tint covers that blur, in percent, over its own opacity, in every theme
+//   glass.blur = 8                how far that blur reaches, a gaussian's standard deviation in logical pixels; 0 leaves them unblurred and opaque
 //   glass.backdrop = acrylic      what Windows draws behind the window: acrylic, mica, tabbed or none
 //   transparent = true            the transparent theme
 //   inspector.fontSize = 10       the inspector's text size in points, and inspector.layout = auto, right or below where it sits
@@ -868,7 +875,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("glass.popupOpacity"))) {
             if (number >= 0 && number <= 100) Prog_GlassPopup.a = number / 100.0f;
         } else if (StrIsEqual(name, S("glass.blur"))) {
-            if (number >= 0 && number <= 300) Prog_GlassBlur = number;
+            if (number >= 0 && number <= 100) Prog_GlassBlur = number;
         } else if (StrIsEqual(name, S("glass.backdrop"))) {
             for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionBackdrops[i])) state->glassBackdrop = (u8)i;
         } else if (StrIsEqual(name, S("theme"))) {
@@ -1188,10 +1195,11 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                                "# Unset, the system's language when Lantern has it built in, and English otherwise.\n# language = %S\n", Prog_SystemLanguage()));
     StrBuildStr(arena, &text, S("\n# The transparent theme (the \"Transparency\" command), in the scheme's colors. glass.window and glass.popup give tints of\n"
                                 "# their own, as #rrggbbaa whose last pair is the opacity: glass.window for what is behind the window, glass.popup for the blur\n"
-                                "# under menus, the palette and the other floating boxes. glass.opacity is the window tint's opacity alone in percent, where there\n"
-                                "# is no backdrop to choose, glass.popupOpacity the popups', and glass.blur is how far that blur reaches in pixels, 0 for none.\n"
+                                "# under menus, the palette and the other floating boxes, in every theme. glass.opacity is the window tint's opacity alone in\n"
+                                "# percent, where there is no backdrop to choose, glass.popupOpacity the popups', and glass.blur is how far that blur reaches, as\n"
+                                "# a gaussian's standard deviation in pixels, 0 for none and opaque popups.\n"
                                 "# glass.backdrop is what Windows draws behind the window: acrylic (its blur), mica, tabbed or none.\n"
-                                "# transparent = false\n# glass.opacity = 90\n# glass.popupOpacity = 35\n# glass.blur = 50\n# glass.backdrop = acrylic\n"));
+                                "# transparent = false\n# glass.opacity = 90\n# glass.popupOpacity = 82\n# glass.blur = 8\n# glass.backdrop = acrylic\n"));
     StrBuildStr(arena, &text, S("\n# Hotkeys, several separated by commas, and \"G G\" for G pressed twice; \"none\" removes a command's.\n"));
     Prog_State defaults = {0};
     (void)state;
@@ -1391,7 +1399,7 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                    Prog_OptionSwitch, 2, SInit("transparent") },
     [Prog_Option_WindowOpacity] = { TrInit("Window Opacity"), TrInit("How much the window's color covers what is behind it."),
                                     Prog_OptionControl_Slider, 0, 100, NULL, 0, SInit("glass.opacity") },
-    [Prog_Option_PopupBlur] = { TrInit("Popup Blur"), TrInit("How far menus and popups blur what is under them."), Prog_OptionControl_Slider, 0, 300,
+    [Prog_Option_PopupBlur] = { TrInit("Popup Blur"), TrInit("How far menus and popups blur what is under them."), Prog_OptionControl_Slider, 0, 100,
                                 NULL, 0, SInit("glass.blur") },
     [Prog_Option_PopupOpacity] = { TrInit("Popup Opacity"), TrInit("How much the color of menus and popups covers the blur under them."),
                                    Prog_OptionControl_Slider, 0, 100, NULL, 0, SInit("glass.popupOpacity") },
@@ -1629,7 +1637,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;
-    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity) Prog__ApplyTheme(state);
+    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog__ApplyTheme(state);
     if (option == Prog_Option_Spacing) state->spacingShift = value - 4;
     if (option == Prog_Option_InactiveOpacity) state->inactiveShift = value - 60;
 }

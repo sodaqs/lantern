@@ -109,6 +109,7 @@ typedef i64       GLsizeiptr;
     X(void,            GetProgramInfoLog,       GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) \
     X(void,            UseProgram,              GLuint program) \
     X(GLint,           GetUniformLocation,      GLuint program, const GLchar *name) \
+    X(void,            Uniform1f,               GLint location, GLfloat v0) \
     X(void,            Uniform2f,               GLint location, GLfloat v0, GLfloat v1) \
     X(void,            GenVertexArrays,         GLsizei n, GLuint *arrays) \
     X(void,            BindVertexArray,         GLuint array) \
@@ -180,7 +181,8 @@ typedef struct GL_Batch {
     R_Rect clip;
     u32    first;
     u32    count;
-    // A blur of the frame drawn so far under `region` (whole pixels, top-down), `radius` across, laid back in through its two instances.
+    // A blur of the frame drawn so far under `region` (whole pixels, top-down), by a gaussian's standard deviation of `radius` pixels, laid
+    // back in through its two instances.
     b32    blur;
     i32    region[4];
     f32    radius;
@@ -258,9 +260,11 @@ typedef struct GL_State {
     f32              rotation;
     i32              width;
     i32              height;
-    // Blurs, by the dual Kawase filter: the frame under a box copied at its size, halved level by level and grown back level by level.
+    // Blurs: the frame under a box copied at its size, then a gaussian at that size for a narrow blur, or for a wide one a dual Kawase filter
+    // that halves it level by level and grows it back one level, the composite's bilinear sample stretching it the rest of the way.
     GLuint           blurProgram;
-    GLint            blurSourceLocation, blurModeLocation, blurScaleLocation, blurTexelLocation, blurLimitLocation;
+    GLint            blurSourceLocation, blurModeLocation, blurScaleLocation, blurTexelLocation, blurLimitLocation, blurSigmaLocation;
+    GLuint           blurScratch;                    // where a gaussian keeps its pass across before the pass down, at the window's size
     GLuint           blurVertexArray;
     GLuint           framebuffer;
     GLuint           blurLevels[GL_BlurLevels + 1];  // the copy, then each level about half the one before
@@ -479,9 +483,10 @@ global const char GL_FragmentShader[] =
     "    fragColor = (vShape & 512) != 0 ? vec4((color.rgb + Dither(a)) * a, a) : vec4(color.rgb, a);\n"
     "}\n";
 
-// One triangle over the whole target, which is a level of the dual Kawase blur: mode 0 halves the source, mode 1 doubles it.
-// `uScale` maps the target's pixels to the source's coordinates, `uTexel` is half a source texel or more, and reads stay below `uLimit`,
-// the corner of the part of the source in use.
+// One triangle over the whole target: mode 0 halves the source and mode 1 doubles it, a dual Kawase blur's passes, and mode 2 is one pass of
+// a separable gaussian of standard deviation `uSigma` texels along `uTexel`, one texel, at the source's own size. `uScale` maps the target's
+// pixels to the source's coordinates, `uTexel` is a Kawase pass's offset, and reads stay below `uLimit`, the corner of the part in use.
+// The gaussian pairs neighboring taps into one bilinear read placed between them by their weights, which halves its reads.
 global const char GL_BlurVertexShader[] =
     "#version 330 core\n"
     "void main() {\n"
@@ -496,6 +501,7 @@ global const char GL_BlurFragmentShader[] =
     "uniform vec2 uScale;\n"
     "uniform vec2 uTexel;\n"
     "uniform vec2 uLimit;\n"
+    "uniform float uSigma;\n"
     "out vec4 fragColor;\n"
     "vec4 Read(vec2 uv) { return texture(uSource, min(uv, uLimit)); }\n"
     "void main() {\n"
@@ -504,6 +510,17 @@ global const char GL_BlurFragmentShader[] =
     "    vec2 uv = gl_FragCoord.xy * uScale, h = uTexel;\n"
     "    if (uMode == 0) {\n"
     "        fragColor = (Read(uv) * 4.0 + Read(uv - h) + Read(uv + h) + Read(uv + vec2(h.x, -h.y)) + Read(uv - vec2(h.x, -h.y))) / 8.0;\n"
+    "    } else if (uMode == 2) {\n"
+    "        float sigma = max(uSigma, 0.0001), reach = min(ceil(sigma * 3.0), 24.0), spread = 2.0 * sigma * sigma;\n"
+    "        vec4 total = Read(uv);\n"
+    "        float weight = 1.0;\n"
+    "        for (float inner = 1.0; inner <= reach; inner += 2.0) {\n"
+    "            float outer = inner + 1.0, wi = exp(-inner * inner / spread), wo = outer <= reach ? exp(-outer * outer / spread) : 0.0, pair = wi + wo;\n"
+    "            vec2 at = h * ((inner * wi + outer * wo) / pair);\n"
+    "            total += pair * (Read(uv + at) + Read(max(uv - at, vec2(0.0))));\n"
+    "            weight += 2.0 * pair;\n"
+    "        }\n"
+    "        fragColor = total / weight;\n"
     "    } else {\n"
     "        fragColor = (Read(uv + vec2(-2.0 * h.x, 0.0)) + Read(uv + vec2(-h.x, h.y)) * 2.0 + Read(uv + vec2(0.0, 2.0 * h.y)) + Read(uv + vec2(h.x, h.y)) * 2.0 +\n"
     "                     Read(uv + vec2(2.0 * h.x, 0.0)) + Read(uv + vec2(h.x, -h.y)) * 2.0 + Read(uv + vec2(0.0, -2.0 * h.y)) + Read(uv + vec2(-h.x, -h.y)) * 2.0) / 12.0;\n"
@@ -640,6 +657,7 @@ function b32 R_Init(void)
     GL.blurScaleLocation = GL.GetUniformLocation(GL.blurProgram, "uScale");
     GL.blurTexelLocation = GL.GetUniformLocation(GL.blurProgram, "uTexel");
     GL.blurLimitLocation = GL.GetUniformLocation(GL.blurProgram, "uLimit");
+    GL.blurSigmaLocation = GL.GetUniformLocation(GL.blurProgram, "uSigma");
     GL.GenVertexArrays(1, &GL.blurVertexArray);
     GL.GenFramebuffers(1, &GL.framebuffer);
 
@@ -965,8 +983,10 @@ function void R_BeginFrame(i32 width, i32 height, R_Color clear)
         if (GL.blurLevels[0]) GL.DeleteTextures(GL_BlurLevels + 1, GL.blurLevels);
         if (GL.layerTexture) GL.DeleteTextures(1, &GL.layerTexture);
         if (GL.sourceTexture) GL.DeleteTextures(1, &GL.sourceTexture);
+        if (GL.blurScratch) GL.DeleteTextures(1, &GL.blurScratch);
         GL.layerTexture = GL__BlurTexture(width, height);
         GL.sourceTexture = GL__BlurTexture(width, height);
+        GL.blurScratch = GL__BlurTexture(width, height);
         i32 levelWidth = width, levelHeight = height;
         for (u32 level = 0; level <= GL_BlurLevels; ++level) {
             GL.blurLevels[level] = GL__BlurTexture(levelWidth, levelHeight);
@@ -1110,6 +1130,68 @@ function GLuint GL__BlurTexture(i32 width, i32 height)
     return texture;
 }
 
+// How a blur of standard deviation `sigma` pixels runs. The widest blur that runs as a gaussian at full size; a dual Kawase blur this
+// narrow would pass through half size with too little spread to hide it, and a thin line would come back stepped.
+#define GL_BlurGaussianSigma 4.0f
+// How many times a dual Kawase blur can halve the image; each level doubles the radius, so six reach close to a hundred pixels.
+#define GL_BlurKawaseLevels 6
+#define GL_BlurKawaseShallowest 2
+#define GL_BlurKawaseStep 0.25f
+// The standard deviation a dual Kawase blur spreads a point to, divided by 2^levels, measured at offsets of 0, 0.25, 0.5 and on, with
+// its one pass up and the bilinear stretch it ends on. The rows are 2 and 3 levels, and the last one serves every deeper count, as the
+// ratio stops moving by then. Each row ends where its kernel would go hollow in its middle and show the blurred shape twice.
+global const f32 GL_BlurKawaseSpread[3][17] = {
+    { 0.484f, 0.484f, 0.484f, 0.505f, 0.525f, 0.651f, 0.741f, 0.825f, 0.896f, 0.958f, 1.015f, 1.077f, 1.136f, 1.242f, 1.335f, 1.423f, 1.502f },
+    { 0.48f, 0.48f, 0.48f, 0.501f, 0.522f, 0.659f, 0.749f, 0.831f, 0.9f, 0.962f, 1.02f, 1.085f, 1.145f, 1.251f, 1.343f, 1.434f, 1.516f },
+    { 0.479f, 0.479f, 0.479f, 0.5f, 0.521f, 0.667f, 0.756f, 0.835f, 0.901f, 0.962f, 1.02f, 1.085f, 1.148f, 1.253f, 1.346f, 1.437f, 1.52f },
+};
+
+typedef struct GL_BlurPlan {
+    b32 gaussian;  // two gaussian passes at full size, else a dual Kawase blur
+    f32 sigma;     // the gaussian's standard deviation in pixels
+    u32 levels;    // the Kawase blur's halvings, at least two
+    f32 offset;    // its taps' spread: a pass down reads this many half texels out, the pass up this many quarter texels
+    u32 settled;   // the level the blur ends on and is sampled from, one above the deepest; 0 for the gaussian
+    f32 reach;     // how far its passes read past a pixel, by which the region it copies grows
+} GL_BlurPlan;
+
+// The passes that spread a point as far as a gaussian of standard deviation `sigma` pixels: the fewest Kawase levels that reach, each
+// level costing a pass, and past the deepest level capped there.
+function GL_BlurPlan GL__BlurPlan(f32 sigma)
+{
+    GL_BlurPlan result = { .sigma = MaxF32(sigma, 0) };
+    if (result.sigma <= GL_BlurGaussianSigma) {
+        result.gaussian = true;
+        result.reach = ceilf(result.sigma * 3.0f) + 1;
+        return result;
+    }
+    u32 count = CArrayCount(GL_BlurKawaseSpread[0]);
+    for (u32 levels = GL_BlurKawaseShallowest;; ++levels) {
+        const f32 *spread = GL_BlurKawaseSpread[Min(levels - GL_BlurKawaseShallowest, (u32)CArrayCount(GL_BlurKawaseSpread) - 1)];
+        f32 scale = (f32)(1u << levels);
+        if (result.sigma > spread[count - 1] * scale && levels < GL_BlurKawaseLevels) continue;
+        f32 target = result.sigma / scale, step = 0;
+        u32 above = 0;
+        while (above < count && spread[above] < target) ++above;
+        if (above == count) step = (f32)(count - 1);
+        else if (above > 0) step = (f32)(above - 1) + (target - spread[above - 1]) / (spread[above] - spread[above - 1]);
+        result.levels = levels;
+        result.offset = step * GL_BlurKawaseStep;
+        result.settled = levels - 1;
+        // Every pass reaches half an offset and a bilinear texel out, in the texels it reads, the deepest level's 2^levels pixels wide.
+        result.reach = (result.offset * 0.5f + 1) * (scale * 2 - 1);
+        return result;
+    }
+}
+
+// A level's size: of the region copied, halved `level` times, and of the texture made for that level.
+function void GL__BlurLevelSize(u32 level, i32 regionWidth, i32 regionHeight, i32 *width, i32 *height, i32 *textureWidth, i32 *textureHeight)
+{
+    i32 w = regionWidth, h = regionHeight, tw = GL.width, th = GL.height;
+    for (u32 i = 0; i < level; ++i) w = (w + 1) / 2, h = (h + 1) / 2, tw = tw / 2 + 1, th = th / 2 + 1;
+    *width = w, *height = h, *textureWidth = tw, *textureHeight = th;
+}
+
 function b32 R_BlurBehind(R_Rect rect, f32 cornerRadius, f32 radius, f32 opacity)
 {
     // A layer's texture is not the frame, which the blur reads.
@@ -1122,19 +1204,22 @@ function b32 R_BlurBehind(R_Rect rect, f32 cornerRadius, f32 radius, f32 opacity
     // What is drawn around the box blurs into its edge, so the copy reaches past it by the blur's width; a box clipped away blurs nothing.
     R_Rect clip = GL__CurrentClip();
     if (MinF32(rect.x1, clip.x1) <= MaxF32(rect.x0, clip.x0) || MinF32(rect.y1, clip.y1) <= MaxF32(rect.y0, clip.y0)) return false;
-    f32 margin = ceilf(radius);
+    GL_BlurPlan plan = GL__BlurPlan(radius);
+    f32 margin = ceilf(plan.reach);
     i32 region[4] = {
         (i32)MaxF32(0, floorf(MaxF32(rect.x0, clip.x0) - margin)), (i32)MaxF32(0, floorf(MaxF32(rect.y0, clip.y0) - margin)),
         (i32)MinF32((f32)GL.width, ceilf(MinF32(rect.x1, clip.x1) + margin)), (i32)MinF32((f32)GL.height, ceilf(MinF32(rect.y1, clip.y1) + margin)),
     };
     if (region[2] <= region[0] || region[3] <= region[1]) return false;
-    // The blur ends in the first level, which holds the region at about half its size from its bottom-left corner, bottom row first, as the frame is.
+    // The blur ends in the level it settles at, which holds the region at that level's size from its bottom-left corner, bottom row first, as
+    // the frame is; the composite's bilinear sample stretches it back.
     f32 width = (f32)(region[2] - region[0]), height = (f32)(region[3] - region[1]);
-    f32 halfWidth = (f32)((region[2] - region[0] + 1) / 2), halfHeight = (f32)((region[3] - region[1] + 1) / 2);
-    f32 levelWidth = (f32)(GL.width / 2 + 1), levelHeight = (f32)(GL.height / 2 + 1);
+    i32 settledWidth, settledHeight, textureWidth, textureHeight;
+    GL__BlurLevelSize(plan.settled, region[2] - region[0], region[3] - region[1], &settledWidth, &settledHeight, &textureWidth, &textureHeight);
+    f32 sx = (f32)settledWidth / (f32)textureWidth, sy = (f32)settledHeight / (f32)textureHeight;
     R_Rect uv = {
-        (rect.x0 - (f32)region[0]) / width * halfWidth / levelWidth, ((f32)region[3] - rect.y0) / height * halfHeight / levelHeight,
-        (rect.x1 - (f32)region[0]) / width * halfWidth / levelWidth, ((f32)region[3] - rect.y1) / height * halfHeight / levelHeight,
+        (rect.x0 - (f32)region[0]) / width * sx, ((f32)region[3] - rect.y0) / height * sy,
+        (rect.x1 - (f32)region[0]) / width * sx, ((f32)region[3] - rect.y1) / height * sy,
     };
     GL_Batch *batch = ArrayAddClear(&GL.frameArena, GL.batches, 1);
     *batch = (GL_Batch){ .clip = clip, .first = (u32)GL.instances.header.count, .count = 2, .blur = true, .region = { region[0], region[1], region[2], region[3] }, .radius = radius,
@@ -1204,19 +1289,12 @@ function u64 GL__BlurKey(u64 index)
 // then laid back in through its two instances. `held` leaves the levels as they are, which hold this blur already.
 function void GL__Blur(const GL_Batch *batch, b32 held)
 {
+    GL_BlurPlan plan = GL__BlurPlan(batch->radius);
+    i32 regionWidth = batch->region[2] - batch->region[0], regionHeight = batch->region[3] - batch->region[1];
     i32 sizes[GL_BlurLevels + 1][2], textures[GL_BlurLevels + 1][2];
     for (u32 level = 0; level <= GL_BlurLevels; ++level) {
-        sizes[level][0] = level ? (sizes[level - 1][0] + 1) / 2 : batch->region[2] - batch->region[0];
-        sizes[level][1] = level ? (sizes[level - 1][1] + 1) / 2 : batch->region[3] - batch->region[1];
-        textures[level][0] = level ? textures[level - 1][0] / 2 + 1 : GL.width;
-        textures[level][1] = level ? textures[level - 1][1] / 2 + 1 : GL.height;
+        GL__BlurLevelSize(level, regionWidth, regionHeight, &sizes[level][0], &sizes[level][1], &textures[level][0], &textures[level][1]);
     }
-    // The blur widens with its radius all the way: its taps spread from one and a half to three texels apart, at the level whose texels keep
-    // them so, as taps spread wider leave gaps between them that show.
-    f32 spread = batch->radius * (2.0f / 3.0f);
-    u32 levels = 1;
-    while (spread >= 3 && levels < GL_BlurLevels) ++levels, spread *= 0.5f;
-    spread = MaxF32(spread, 1);
     GL.Scissor(0, 0, GL.width, GL.height);
     if (!held) {
         if (batch->fromSource) {
@@ -1231,21 +1309,38 @@ function void GL__Blur(const GL_Batch *batch, b32 held)
         GL.BindVertexArray(GL.blurVertexArray);
         GL.Uniform1i(GL.blurSourceLocation, 0);
         GL.BindFramebuffer(GL_FRAMEBUFFER, GL.framebuffer);
-    }
-    // Down to the smallest level, then back up to the first.
-    for (u32 pass = 0; pass < 2 * levels - 1 && !held; ++pass) {
-        b32 down = pass < levels;
-        u32 from = down ? pass : 2 * levels - pass, to = down ? pass + 1 : from - 1;
-        GL.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GL.blurLevels[to], 0);
-        GL.Viewport(0, 0, sizes[to][0], sizes[to][1]);
-        GL.Scissor(0, 0, sizes[to][0], sizes[to][1]);
-        f32 sourceWidth = (f32)textures[from][0], sourceHeight = (f32)textures[from][1];
-        GL.Uniform1i(GL.blurModeLocation, down ? 0 : 1);
-        GL.Uniform2f(GL.blurScaleLocation, (f32)sizes[from][0] / (f32)sizes[to][0] / sourceWidth, (f32)sizes[from][1] / (f32)sizes[to][1] / sourceHeight);
-        GL.Uniform2f(GL.blurTexelLocation, 0.5f * spread / sourceWidth, 0.5f * spread / sourceHeight);
-        GL.Uniform2f(GL.blurLimitLocation, ((f32)sizes[from][0] - 0.5f) / sourceWidth, ((f32)sizes[from][1] - 0.5f) / sourceHeight);
-        GL.BindTexture(GL_TEXTURE_2D, GL.blurLevels[from]);
-        GL.DrawArraysInstanced(GL_TRIANGLES, 0, 3, 1);
+        f32 fullWidth = (f32)textures[0][0], fullHeight = (f32)textures[0][1];
+        if (plan.gaussian) {
+            // Across into the scratch target, then down back into the copy's level, both at full size.
+            for (u32 pass = 0; pass < 2; ++pass) {
+                GL.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pass ? GL.blurLevels[0] : GL.blurScratch, 0);
+                GL.Viewport(0, 0, sizes[0][0], sizes[0][1]);
+                GL.Scissor(0, 0, sizes[0][0], sizes[0][1]);
+                GL.Uniform1i(GL.blurModeLocation, 2);
+                GL.Uniform1f(GL.blurSigmaLocation, plan.sigma);
+                GL.Uniform2f(GL.blurScaleLocation, 1.0f / fullWidth, 1.0f / fullHeight);
+                GL.Uniform2f(GL.blurTexelLocation, pass ? 0 : 1.0f / fullWidth, pass ? 1.0f / fullHeight : 0);
+                GL.Uniform2f(GL.blurLimitLocation, ((f32)sizes[0][0] - 0.5f) / fullWidth, ((f32)sizes[0][1] - 0.5f) / fullHeight);
+                GL.BindTexture(GL_TEXTURE_2D, pass ? GL.blurScratch : GL.blurLevels[0]);
+                GL.DrawArraysInstanced(GL_TRIANGLES, 0, 3, 1);
+            }
+        } else {
+            // Down to the deepest level, a pass down reading its taps `offset` half texels out, then one pass up, `offset` quarter texels out.
+            for (u32 pass = 0; pass <= plan.levels; ++pass) {
+                b32 down = pass < plan.levels;
+                u32 from = down ? pass : plan.levels, to = down ? pass + 1 : plan.settled;
+                GL.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GL.blurLevels[to], 0);
+                GL.Viewport(0, 0, sizes[to][0], sizes[to][1]);
+                GL.Scissor(0, 0, sizes[to][0], sizes[to][1]);
+                f32 sourceWidth = (f32)textures[from][0], sourceHeight = (f32)textures[from][1], part = down ? 0.5f : 0.25f;
+                GL.Uniform1i(GL.blurModeLocation, down ? 0 : 1);
+                GL.Uniform2f(GL.blurScaleLocation, (f32)sizes[from][0] / (f32)sizes[to][0] / sourceWidth, (f32)sizes[from][1] / (f32)sizes[to][1] / sourceHeight);
+                GL.Uniform2f(GL.blurTexelLocation, part * plan.offset / sourceWidth, part * plan.offset / sourceHeight);
+                GL.Uniform2f(GL.blurLimitLocation, ((f32)sizes[from][0] - 0.5f) / sourceWidth, ((f32)sizes[from][1] - 0.5f) / sourceHeight);
+                GL.BindTexture(GL_TEXTURE_2D, GL.blurLevels[from]);
+                GL.DrawArraysInstanced(GL_TRIANGLES, 0, 3, 1);
+            }
+        }
     }
     GL.BindFramebuffer(GL_FRAMEBUFFER, 0);
     GL.Viewport(0, 0, GL.width, GL.height);
@@ -1257,7 +1352,7 @@ function void GL__Blur(const GL_Batch *batch, b32 held)
     GL.BlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     GL__DrawInstance(batch->first, 0);
     GL.BlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
-    GL__DrawInstance(batch->first + 1, GL.blurLevels[1]);
+    GL__DrawInstance(batch->first + 1, GL.blurLevels[plan.settled]);
     GL.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 }
 
