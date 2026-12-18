@@ -842,7 +842,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->newTab = Prog_NewTab_Root;
     state->newTabView = Prog_NewTabView_Details;
     state->storeRecents = Prog_StoreRecents_Persistent;
-    state->tabStyle = Prog_TabStyle_Rounded;
+    state->tabStyle = Prog_TabStyle_Classic;
     state->archiveLevel = 9;
     state->videoCodec = 0;
     state->videoQuality = 20;
@@ -1163,7 +1163,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# The bar at the bottom of each panel, with the filter box, the item counts and the view; without it, the filter's box shows only while typing in it.\n# statusbar = false\n\n"
                                 "# The filter box at the top of the sidebar; without it, Filter Quick Access (Alt+F) shows it while typing in it.\n# sidebar.filter = false\n\n"
                                 "# The title bar's button for searching the tabs; without it, Search Tabs (Ctrl+Shift+A) still opens the list there.\n# tabs.list = false\n\n"
-                                "# How tabs look: rounded, apart from one another, or classic, the shown one joined to the toolbar.\n# tabs.style = rounded\n\n"
+                                "# How tabs look: classic, the shown one joined to the toolbar, or rounded, apart from one another.\n# tabs.style = classic\n\n"
                                 "# Whether emptying the Recycle Bin (the Trash) asks first.\n# trash.confirm = true\n\n"
                                 "# How hard the archives Lantern writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
     StrBuildStr(arena, &text, S("# What a start without folders to open shows: the last session, root (This PC) or home; what a new tab shows: root, home or current.\n"
@@ -2134,6 +2134,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_FontSize: return (i32)Prog_FontPixels;
         case Prog_Option_InspectorFontSize: return Prog_InspectorFontSize;
         case Prog_Option_InspectorLayout: return Prog_InspectorLayout_Auto;
+        case Prog_Option_TabStyle: return Prog_TabStyle_Classic;
         case Prog_Option_LightScheme: return Prog_LightScheme;
         case Prog_Option_Spacing: return 4;
         case Prog_Option_InactiveOpacity: return 60;
@@ -3000,6 +3001,7 @@ function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_
 function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
+    R_Color sheet = Prog__SheetTint(state);
     Prog__EnsureTab(state);
     b32 flush = caption && PlatformWindowIsMaximized();
     f32 bar = caption ? Prog__TitleStripHeight(m) : Prog__StripHeight(m);
@@ -3137,13 +3139,16 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 if (rounded && (shown || washed || lit)) {
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
+                    // Over a see-through window the shown tab is the sheet's tint, filled as the panels are rather than outlined.
+                    b32 tinted = shown && !lit && sheet.a > 0;
                     UI_SetNextFloatingOffset((UI_Vec2){ pillInset - tabInset, 0 });
                     UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, slot - 2 * pillInset)));
                     UI_SetNextPrefHeight(UI_Pixels(pillHeight));
                     UI_SetNextCornerRadius(pillRadius);
                     UI_SetNextBorderThickness(stroke);
-                    UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : shown ? theme->background : wash, .border = theme->tabBorder });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (shown && theme->background.a < 1 ? UI_Flag_DrawBorder : 0));
+                    if (tinted) UI_SetNextBlur(-1);
+                    UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : tinted ? sheet : shown ? theme->background : wash, .border = theme->tabBorder });
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (shown && !tinted && theme->background.a < 1 ? UI_Flag_DrawBorder : 0));
                 }
                 if (!rounded && (shown || hot)) {
                     // Floating offsets start inside the padding.
@@ -3151,6 +3156,21 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                     // Under a clear shown tab nothing covers its sides where they curve out, so they stop where the curves start; a side that stays
                     // straight, next to a hovered tab, is drawn on down by itself.
                     b32 clear = shown && theme->background.a <= 0;
+                    // Over a see-through window the shown tab is the sheet's tint down to the sheet, which it joins, under its outline.
+                    if (clear && sheet.a > 0 && !lit) {
+                        UI_SetNextFloatingOffset((UI_Vec2){ -tabInset, -tabTop });
+                        UI_SetNextPrefWidth(UI_Pixels(tabWidth));
+                        UI_SetNextPrefHeight(UI_Pixels(height));
+                        UI_Parent(UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip)) {
+                            UI_SetNextFloatingOffset((UI_Vec2){ edge, 0 });
+                            UI_SetNextPrefWidth(UI_Pixels(tabWidth - 2 * edge));
+                            UI_SetNextPrefHeight(UI_Pixels(height + hang));
+                            UI_SetNextCornerRadius(tabRadius);
+                            UI_SetNextBlur(-1);
+                            UI_SetNextColors((UI_Colors){ .background = sheet });
+                            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                        }
+                    }
                     UI_SetNextFloatingOffset((UI_Vec2){ -tabInset, -tabTop });
                     UI_SetNextPrefWidth(UI_Pixels(tabWidth));
                     UI_SetNextPrefHeight(UI_Pixels(clear ? height - flare : shown ? height : height - stroke));
@@ -3198,6 +3218,17 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                         UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : theme->background });
                         UI_Block *corner = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip);
                         UI_Parent(corner) {
+                            // Over a see-through window, what lies outside the curve is the sheet's tint, as the tab is.
+                            if (theme->background.a <= 0 && sheet.a > 0 && !lit) {
+                                UI_SetNextFloatingOffset((UI_Vec2){ side ? cover - ceilf(stroke) : stroke - flare, -flare });
+                                UI_SetNextPrefWidth(UI_Pixels(flare * 2));
+                                UI_SetNextPrefHeight(UI_Pixels(flare * 2));
+                                UI_SetNextCornerRadius(flare);
+                                UI_SetNextShape(R_Shape_Inverted);
+                                UI_SetNextBlur(-1);
+                                UI_SetNextColors((UI_Colors){ .background = sheet });
+                                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                            }
                             UI_SetNextFloatingOffset((UI_Vec2){ side ? cover - ceilf(stroke) : stroke - flare, -flare });
                             UI_SetNextPrefWidth(UI_Pixels(flare * 2));
                             UI_SetNextPrefHeight(UI_Pixels(flare * 2));
@@ -14919,10 +14950,9 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_Parent(slide) Prog__SidebarColumn(state, full + over, view.y1 - view.y0, scale, &wide);
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
-    // Over a see-through window the sheet is a tint under the panels, which are clear. A classic shown tab, clear over the chrome, would not
-    // join a tinted sheet, so with classic tabs the sheet is the window as the chrome is.
+    // Over a see-through window the sheet is a tint under the panels, which are clear; the shown tab is tinted as it is.
     R_Color sheet = Prog__SheetTint(state);
-    if (sheet.a > 0 && state->tabStyle == Prog_TabStyle_Rounded) {
+    if (sheet.a > 0) {
         f32 top = sheetTop + m->separator;
         UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });
         UI_SetNextPrefWidth(UI_Pixels(view.x1 - area.x0));
