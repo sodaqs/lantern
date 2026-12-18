@@ -1024,15 +1024,57 @@ function PlatformDoubleClick PlatformDoubleClickSettings(void)
     };
 }
 
+// The window's accent, which user32 exports without declaring: a blur of what is behind the window, drawn wherever its alpha is below one.
+typedef struct WinAccentPolicy {
+    u32 state;          // 0 off, 4 acrylic
+    u32 flags;
+    u32 gradientColor;  // the tint over the blur, 0xAABBGGRR
+    u32 animationId;
+} WinAccentPolicy;
+
+typedef struct WinCompositionData {
+    u32 attribute;      // 19, the accent policy
+    void *data;
+    u64 size;
+} WinCompositionData;
+
+typedef i32 (WINAPI *WinSetCompositionFunction)(HWND, WinCompositionData *);
+
+// Turns the accent's acrylic on or off; false where the system has none to set.
+function b32 Win__SetAcrylicAccent(b32 on)
+{
+    local_persist WinSetCompositionFunction set;
+    local_persist b32 looked;
+    if (!looked) {
+        looked = true;
+        HMODULE user = GetModuleHandleW(L"user32.dll");
+        if (user) set = (WinSetCompositionFunction)(void *)GetProcAddress(user, "SetWindowCompositionAttribute");
+    }
+    if (!set) return false;
+    // No tint of its own, but for the least alpha, without which it does not show: the window's own color tints it.
+    WinAccentPolicy accent = { .state = on ? 4 : 0, .gradientColor = on ? 0x01000000u : 0 };
+    WinCompositionData data = { .attribute = 19, .data = &accent, .size = sizeof(accent) };
+    return set(Win.window, &data) != 0;
+}
+
 function void PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop backdrop)
 {
-    // The client area becomes glass, and the frame's backdrop fills it wherever the alpha is below one.
-    // The glass grows up from the bottom edge over the whole window rather than in from every edge: extended from the top, the system draws its
-    // own caption buttons there over Lantern's.
-    MARGINS margins = transparent ? (MARGINS){ 0, 0, 0, 32767 } : (MARGINS){0};
+    // Acrylic is the accent's, as Sonora's is: a plain blur of what is behind the window, without the light layer the system's acrylic lays
+    // over it, kept while another window has the focus. The window's alpha reaches the compositor through blur behind with an empty region,
+    // which blurs nothing itself. Where the accent cannot be set, the system's acrylic stands in.
+    b32 acrylic = transparent && (backdrop >= PlatformBackdrop_Count || backdrop == PlatformBackdrop_Acrylic);
+    b32 accent = Win__SetAcrylicAccent(acrylic) && acrylic;
+    HRGN none = CreateRectRgn(0, 0, -1, -1);
+    DWM_BLURBEHIND behind = { .dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION, .fEnable = accent, .hRgnBlur = none };
+    DwmEnableBlurBehindWindow(Win.window, &behind);
+    if (none) DeleteObject(none);
+    // Otherwise the client area becomes glass, and the frame's backdrop fills it wherever the alpha is below one. The glass grows up from the
+    // bottom edge over the whole window rather than in from every edge: extended from the top, the system draws its own caption buttons there
+    // over Lantern's.
+    MARGINS margins = transparent && !accent ? (MARGINS){ 0, 0, 0, 32767 } : (MARGINS){0};
     DwmExtendFrameIntoClientArea(Win.window, &margins);
     local_persist const i32 types[PlatformBackdrop_Count] = { DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_NONE };
-    i32 type = transparent ? types[backdrop < PlatformBackdrop_Count ? backdrop : 0] : DWMSBT_AUTO;
+    i32 type = !transparent ? DWMSBT_AUTO : accent ? DWMSBT_NONE : types[backdrop < PlatformBackdrop_Count ? backdrop : 0];
     DwmSetWindowAttribute(Win.window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
     Win.transparent = transparent;
     // The frame takes its state again, the backdrop the one it keeps while see-through.

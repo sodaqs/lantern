@@ -26,7 +26,7 @@ restyled, so it can be as busy or as minimal as you like.
 **Look and feel**
 - Rounded, flat tabs, or classic ones joined to the toolbar
 - Menus and popups frosted over what is under them, with the blur and tint you choose
-- A see-through glass theme, with Windows' Acrylic or Mica behind it
+- A see-through glass theme over a blur of what is behind the window, or Windows' Mica
 - Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), your own schemes, and colors taken from
   your wallpaper
 - Sized as Sonora is: Inter at 14 pixels, a 36 pixel title bar and 32 pixel rows, the sidebar's toggle at the top left and the
