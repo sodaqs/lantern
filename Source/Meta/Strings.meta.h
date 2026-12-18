@@ -35,6 +35,8 @@ global const char *const Prog_Strings[] = {
     "Shows the filter box at the top of the sidebar. Without it, Filter Quick Access (Alt+F) still shows it while typing in it.",
     "Tab List Button",
     "Shows the button for searching the tabs in the title bar. Without it, Search Tabs (Ctrl+Shift+A) still opens the list there.",
+    "Tab Style",
+    "Rounded tabs stand apart from one another; classic ones join the toolbar under the shown tab.",
     "System Light / Dark Scheme",
     "Automatically adapt between light and dark color schemes based on system settings.",
     "Color Scheme",

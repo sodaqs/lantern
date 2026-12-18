@@ -729,6 +729,7 @@ function f32 Prog__ParseNumber(String value)
 
 // The words Settings.conf has for the choices of the start, new tabs and recents.
 global const String Prog_OptionStoreRecents[Prog_StoreRecents_Count] = { SInit("persistent"), SInit("session"), SInit("never") };
+global const String Prog_OptionTabStyles[Prog_TabStyle_Count] = { SInit("rounded"), SInit("classic") };
 // The notices shown, by Prog_NoticeKind: all of them, warnings and errors, errors, or none.
 global const String Prog_OptionVideoCodecs[] = { SInit("hevc"), SInit("h264"), SInit("av1") };
 global const String Prog_OptionNotices[Prog_NoticeKind_Count + 1] = { SInit("all"), SInit("warnings"), SInit("errors"), SInit("off") };
@@ -819,6 +820,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->newTab = Prog_NewTab_Root;
     state->newTabView = Prog_NewTabView_Details;
     state->storeRecents = Prog_StoreRecents_Persistent;
+    state->tabStyle = Prog_TabStyle_Rounded;
     state->archiveLevel = 9;
     state->videoCodec = 0;
     state->videoQuality = 20;
@@ -926,6 +928,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
                     if (!taken && Prog__EqualFolded(part, Prog_QuickActionNames[a])) state->quickOrder[state->quickCount++] = (u8)a;
                 }
             }
+        } else if (StrIsEqual(name, S("tabs.style"))) {
+            for (u32 i = 0; i < Prog_TabStyle_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionTabStyles[i])) state->tabStyle = (u8)i;
         } else if (StrIsEqual(name, S("tabs.list"))) {
             state->showTabList = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("sidebar.filter"))) {
@@ -1137,6 +1141,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# The bar at the bottom of each panel, with the filter box, the item counts and the view; without it, the filter's box shows only while typing in it.\n# statusbar = false\n\n"
                                 "# The filter box at the top of the sidebar; without it, Filter Quick Access (Alt+F) shows it while typing in it.\n# sidebar.filter = false\n\n"
                                 "# The title bar's button for searching the tabs; without it, Search Tabs (Ctrl+Shift+A) still opens the list there.\n# tabs.list = false\n\n"
+                                "# How tabs look: rounded, apart from one another, or classic, the shown one joined to the toolbar.\n# tabs.style = rounded\n\n"
                                 "# Whether emptying the Recycle Bin (the Trash) asks first.\n# trash.confirm = true\n\n"
                                 "# How hard the archives Lantern writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
     StrBuildStr(arena, &text, S("# What a start without folders to open shows: the last session, root (This PC) or home; what a new tab shows: root, home or current.\n"
@@ -1233,6 +1238,8 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                     Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("sidebar.filter") },
     [Prog_Option_TabList] = { TrInit("Tab List Button"), TrInit("Shows the button for searching the tabs in the title bar. Without it, Search Tabs (Ctrl+Shift+A) still opens the list there."),
                               Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("tabs.list") },
+    [Prog_Option_TabStyle] = { TrInit("Tab Style"), TrInit("Rounded tabs stand apart from one another; classic ones join the toolbar under the shown tab."),
+                               Prog_OptionControl_Choice, 0, 0, Prog_OptionTabStyles, CArrayCount(Prog_OptionTabStyles), SInit("tabs.style") },
     [Prog_Option_SystemScheme] = { TrInit("System Light / Dark Scheme"), TrInit("Automatically adapt between light and dark color schemes based on system settings."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("theme.system") },
     [Prog_Option_ColorScheme] = { TrInit("Color Scheme"), TrInit("Applies a color palette to all UI elements."),
@@ -1491,6 +1498,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_StatusBar: return state->showStatusBar;
         case Prog_Option_SidebarFilter: return state->showSidebarFilter;
         case Prog_Option_TabList: return state->showTabList;
+        case Prog_Option_TabStyle: return state->tabStyle;
         case Prog_Option_SystemScheme: return state->systemScheme;
         case Prog_Option_AlternatingRows: return state->alternatingRows;
         case Prog_Option_InactiveOpacity: return 60 + state->inactiveShift;
@@ -2889,7 +2897,7 @@ function void Prog__SidebarToggle(Prog_State *state, f32 button, const Prog_Metr
 }
 
 // Where a dragged tab would go in a strip, at the floating offset set before: a tab-shaped slot washed in the selection color and outlined with it.
-function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke, const Prog_Metrics *m)
+function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke, f32 hang, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_SetNextPrefWidth(UI_Pixels(width + m->separator));
@@ -2901,7 +2909,7 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
         fill.a *= theme->hoverAmount.r;
         UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
         UI_SetNextPrefWidth(UI_Pixels(width));
-        UI_SetNextPrefHeight(UI_Pixels(height + radius));
+        UI_SetNextPrefHeight(UI_Pixels(height + hang));
         UI_SetNextCornerRadius(radius);
         UI_SetNextBorderThickness(stroke);
         UI_SetNextColors((UI_Colors){ .background = fill, .border = theme->selection });
@@ -3005,6 +3013,10 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 tabRadius = floorf(9.6f * scale + 0.5f);
         f32 hang = tabRadius + stroke + 1;
         f32 flare = floorf(m->radius - 0.5f) + stroke;
+        // A rounded tab is a pill a few pixels clear of the strip's line, and of the screen's edge in a maximized window.
+        b32 rounded = state->tabStyle == Prog_TabStyle_Rounded;
+        f32 pillPad = floorf(4.0f * scale + 0.5f), pillTop = flush ? pillPad : 0, pillHeight = MaxF32(0, height - pillPad - pillTop);
+        f32 pillRadius = floorf(8.0f * scale + 0.5f);
         // Tabs sit at eased slot positions, so that they slide aside for a dragged tab and close up after one leaves.
         UI_SetNextPrefWidth(UI_Pixels(floorf(UI_Slide(UI_KeyFromStr(stripKey, S("Slots")), slots, slotSlide) * slot)));
         UI_SetNextPrefHeight(UI_Pixels(height));
@@ -3013,8 +3025,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         UI_Parent(tabs) for (u32 i = 0; i <= state->tabCount; ++i) {
             if (placeholder && i == dropSlot) {
                 f32 at = UI_Slide(UI_KeyFromStr(stripKey, S("Placeholder")), (f32)dropSlot, slotSlide);
-                UI_SetNextFloatingOffset((UI_Vec2){ floorf(at * slot), 0 });
-                Prog__TabPlaceholder(tabWidth, height, tabRadius, stroke, m);
+                UI_SetNextFloatingOffset((UI_Vec2){ floorf(at * slot), rounded ? pillTop : 0 });
+                if (rounded) Prog__TabPlaceholder(tabWidth, pillHeight, pillRadius, stroke, 0, m);
+                else Prog__TabPlaceholder(tabWidth, height, tabRadius, stroke, tabRadius, m);
             }
             if (i == state->tabCount) break;
             b32 shown = i == state->activeTab;
@@ -3035,7 +3048,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             f32 tabInset = floorf(14.0f * scale);
             // The tab's contents sit a little below its middle.
             f32 tabTop = floorf(0.8f * scale + 0.5f);
-            UI_SetNextChildrenPadding((UI_Padding){ tabInset, tabTop, floorf(5.6f * scale + 0.5f), 0 });
+            // A rounded tab's contents are centered on its pill.
+            UI_SetNextChildrenPadding((UI_Padding){ tabInset, tabTop + (rounded ? pillTop : 0), floorf(5.6f * scale + 0.5f), rounded ? pillPad : 0 });
             UI_Block *tab = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_MouseClickable);
             UI_Interaction interaction = UI_InteractionFromBlock(tab);
             // A tab is shown on the left button's release, so that one dragged away, as into a split, leaves the shown tab as it was; the right
@@ -3055,7 +3069,21 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 state->tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
             }
             UI_Parent(tab) {
-                if (shown || hot) {
+                // A rounded tab: the shown one filled as the toolbar is, with a thin outline, another one washed under the pointer as buttons are.
+                // Floating offsets start inside the padding.
+                b32 washed = hot && !shown && UI->hotKey != closeKey;
+                if (rounded && (shown || washed || lit)) {
+                    R_Color wash = theme->selection;
+                    wash.a *= theme->hoverAmount.r;
+                    UI_SetNextFloatingOffset((UI_Vec2){ edge - tabInset, -tabTop });
+                    UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, tabWidth - 2 * edge)));
+                    UI_SetNextPrefHeight(UI_Pixels(pillHeight));
+                    UI_SetNextCornerRadius(pillRadius);
+                    UI_SetNextBorderThickness(stroke);
+                    UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : shown ? theme->background : wash, .border = theme->tabBorder });
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (shown ? UI_Flag_DrawBorder : 0));
+                }
+                if (!rounded && (shown || hot)) {
                     // Floating offsets start inside the padding.
                     // A hovered tab has the shown tab's shape cut off square above the strip's bottom line.
                     // Under a clear shown tab nothing covers its sides where they curve out, so they stop where the curves start; a side that stays
@@ -3080,7 +3108,6 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                         UI_SetNextCornerRadius(tabRadius);
                         UI_SetNextBorderThickness(stroke);
                         // The shown tab is not washed, which also keeps its curved sides the same color as it.
-                        b32 washed = hot && !shown && UI->hotKey != closeKey;
                         UI_SetNextColors((UI_Colors){ .background = lit ? theme->selection : shown || washed ? theme->background : (R_Color){0}, .border = theme->tabBorder });
                         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
                         // Under the pointer another tab is washed in the selection color, unless the pointer is on its close button.
@@ -3099,7 +3126,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                 // The shown tab's sides curve out into the strip's bottom line: a square of the tab's color with a quarter of a strip-colored circle cut from it.
                 // Each square also covers the tab's own border columns, which the circle's border takes over.
                 // Next to a hovered tab the side stays straight, so that the curve does not cut into the hovered tab's corner.
-                if (shown) {
+                if (shown && !rounded) {
                     for (u32 side = 0; side < 2; ++side) {
                         if (Prog__TabHot(state, side ? (i64)i + 1 : (i64)i - 1)) continue;
                         f32 cover = ceilf(stroke) + edge;
@@ -3146,6 +3173,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
                     f32 closeWidth = Prog__ToolbarButtonWidth(m), closeHeight = floorf(23.2f * scale + 0.5f);
+                    // Inside a rounded tab's pill, clear of its edges.
+                    if (rounded) closeHeight = MinF32(closeHeight, pillHeight - 2 * floorf(2.0f * scale + 0.5f));
                     UI_SetNextPrefWidth(UI_Pixels(closeWidth));
                     UI_SetNextPrefHeight(UI_Pixels(closeHeight));
                     UI_SetNextCornerRadius(floorf(5.6f * scale + 0.5f));
@@ -3159,8 +3188,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
             b32 nextLit = i + 1 == state->activeTab || Prog__TabHot(state, (i64)i + 1);
             if (!shown && !hot && !nextLit) {
-                f32 part = floorf(height * 0.62f);
-                UI_SetNextFloatingOffset((UI_Vec2){ x + tabWidth, floorf((height - part) * 0.5f) });
+                f32 span = rounded ? pillHeight : height, part = floorf(span * 0.62f);
+                UI_SetNextFloatingOffset((UI_Vec2){ x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
                 UI_SetNextPrefWidth(UI_Pixels(m->separator));
                 UI_SetNextPrefHeight(UI_Pixels(part));
                 UI_SetNextColors((UI_Colors){ .background = theme->alternateRow });
@@ -3169,7 +3198,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         }
         // Not under the shown tab and its curved sides, which would show it through a translucent theme.
         f32 lineY = bar - top;
-        if (shownX < 0) {
+        if (shownX < 0 || rounded) {
             Prog__StripLine(0, width, lineY, m);
         } else {
             // Under a clear tab nothing covers where the line and a curve meet, so the line stops where the curve's own stroke starts.
@@ -3180,7 +3209,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         }
         Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
         // The buttons' washes past the tabs are a tab's close button's height and level with it, clear of the strip's line.
-        f32 wash = floorf(23.2f * scale + 0.5f), washGap = floorf((height - wash) * 0.5f + 0.5f);
+        // With rounded tabs, level with their pills' middle.
+        f32 wash = floorf(23.2f * scale + 0.5f), washGap = floorf(((rounded ? pillTop + pillHeight * 0.5f : height * 0.5f) - wash * 0.5f) + 0.5f);
         UI_SetNextPrefWidth(UI_Pixels(plus));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);

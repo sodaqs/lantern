@@ -3514,6 +3514,12 @@ Shows the filter box at the top of the sidebar. Without it, Filter Quick Access 
 Tab List Button
 = Кнопка списка вкладок
 
+Tab Style
+= Вид вкладок
+
+Rounded tabs stand apart from one another; classic ones join the toolbar under the shown tab.
+= Скруглённые вкладки стоят отдельно друг от друга; классические соединяют показанную вкладку с панелью под ней.
+
 Shows the button for searching the tabs in the title bar. Without it, Search Tabs (Ctrl+Shift+A) still opens the list there.
 = Показывает в заголовке кнопку поиска по вкладкам. Без неё команда «Поиск вкладок» (Ctrl+Shift+A) всё равно открывает список там же.
 

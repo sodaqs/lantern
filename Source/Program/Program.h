@@ -1024,6 +1024,7 @@ typedef enum Prog_Option {
     Prog_Option_StatusBar,
     Prog_Option_SidebarFilter,
     Prog_Option_TabList,
+    Prog_Option_TabStyle,
     Prog_Option_SystemScheme,
     Prog_Option_ColorScheme,
     Prog_Option_LightScheme,
@@ -1180,6 +1181,14 @@ typedef struct Prog_RecentRank {
 } Prog_RecentRank;
 
 // How long the recents are kept: across runs, until the app closes, or not at all.
+// How tabs are drawn: rounded rectangles apart from one another, as Brave's, or the shown one joined to the toolbar under it, its
+// sides curving out into the strip's line, as Chrome's.
+typedef enum Prog_TabStyle {
+    Prog_TabStyle_Rounded,
+    Prog_TabStyle_Classic,
+    Prog_TabStyle_Count,
+} Prog_TabStyle;
+
 typedef enum Prog_StoreRecents {
     Prog_StoreRecents_Persistent,
     Prog_StoreRecents_Session,
@@ -2066,6 +2075,7 @@ typedef struct Prog_State {
     enum8(Prog_NewTab) newTab;
     enum8(Prog_NewTabView) newTabView;  // the view new tabs and splits start in
     enum8(Prog_StoreRecents) storeRecents;
+    enum8(Prog_TabStyle) tabStyle;  // tabs.style
     u8 archiveLevel;  // the compression level of the archives Lantern writes, 0 to 9
     u8 videoCodec;    // what Compress Video encodes to, a Prog_OptionVideoCodecs index
     u8 audioFormat;   // what Convert Audio converts to, a Prog_AudioFormats index
