@@ -28,6 +28,18 @@ global const u8 Prog__RussianLanguage[] = {
 global const u8 Prog__ChineseLanguage[] = {
 #embed "../Resources/Languages/Chinese.lang"
 };
+// The interface's font, Inter, under the SIL Open Font License (Lib/Inter/LICENSE).
+global const u8 Prog__InterFont[] = {
+#embed "../Lib/Inter/Inter-Regular.ttf"
+};
+
+// Where a family's glyphs come from: Inter from the copy Lantern carries, falling back as the system's sans-serif font does, and any other
+// family from the system.
+function PlatformFontSource Prog_FontSource(String family)
+{
+    return StrIsEqual(family, Prog_DefaultFont) ? (PlatformFontSource){ .family = Prog_FallbackFont, .data = Prog__InterFont, .size = sizeof(Prog__InterFont) } : (PlatformFontSource){ .family = family };
+}
+
 global const struct { String name; String code; const u8 *text; u64 size; } Prog_BuiltInLanguages[] = {
     { NoTrInit("Deutsch"), SInit("de"), Prog__GermanLanguage, sizeof(Prog__GermanLanguage) },
     { SInit("Espa\u00F1ol"), SInit("es"), Prog__SpanishLanguage, sizeof(Prog__SpanishLanguage) },
@@ -1227,7 +1239,7 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
     [Prog_Option_Font] = { TrInit("Font"), TrInit("The system-installed font name that is applied to the entire UI."), Prog_OptionControl_Font, 0, 0, NULL, 0, SInit("font") },
     [Prog_Option_InspectorFont] = { TrInit("Inspector Font"), TrInit("The system-installed font used when previewing text contents in the inspector."), Prog_OptionControl_Font, 0, 0,
                                     NULL, 0, SInit("inspector.font") },
-    [Prog_Option_FontSize] = { TrInit("Font Size"), TrInit("Determines the scale of the whole UI."), Prog_OptionControl_Stepper, 6, 24, NULL, 0, SInit("scale") },
+    [Prog_Option_FontSize] = { TrInit("Font Size"), TrInit("Determines the scale of the whole UI."), Prog_OptionControl_Stepper, 9, 37, NULL, 0, SInit("scale") },
     [Prog_Option_InspectorFontSize] = { TrInit("Inspector Font Size"), TrInit("Specifies the font size used to display text contents in the inspector."), Prog_OptionControl_Stepper,
                                         Prog_InspectorFontMin, Prog_InspectorFontMax, NULL, 0, SInit("inspector.fontSize") },
     [Prog_Option_Borders] = { TrInit("Border Size"), TrInit("Thickness of the lines between areas and of the outlines of panels, tabs and popups."),
@@ -1493,7 +1505,7 @@ function u32 Prog_OptionMatches(Prog_State *state, u8 *found)
 function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
 {
     switch (option) {
-        case Prog_Option_FontSize: return (i32)floorf((state->uiScale > 0 ? state->uiScale : 1) * 9.0f + 0.5f);
+        case Prog_Option_FontSize: return (i32)floorf((state->uiScale > 0 ? state->uiScale : 1) * Prog_FontPixels + 0.5f);
         case Prog_Option_InspectorFontSize: return (i32)(state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize);
         case Prog_Option_InspectorLayout: return state->inspectorLayout;
         case Prog_Option_Animations: return !state->animationsOff;
@@ -1635,7 +1647,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     const Prog_OptionDesc *desc = option < Prog_Option_Count ? &Prog_Options[option] : NULL;
     if (!desc || desc->choices) return;
     value = Min(Max(value, desc->least), desc->most);
-    if (option == Prog_Option_FontSize) state->uiScale = (f32)value / 9.0f;
+    if (option == Prog_Option_FontSize) state->uiScale = (f32)value / Prog_FontPixels;
     if (option == Prog_Option_InspectorFontSize) state->inspectorFontSize = (u32)value;
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
@@ -2105,7 +2117,7 @@ function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
     const String *choices = Prog_OptionChoices(state, option, scratch.arena, &choiceCount);
     i32 least = choices ? 0 : desc->least, most = choices ? (i32)choiceCount - 1 : desc->most;
     value = Min(Max(value, least), most);
-    String text = choices ? choices[value] : option == Prog_Option_FontSize ? StrFormat(scratch.arena, "%.4f", (f64)value / 9.0) : StrFormat(scratch.arena, "%d", value);
+    String text = choices ? choices[value] : option == Prog_Option_FontSize ? StrFormat(scratch.arena, "%.4f", (f64)value / Prog_FontPixels) : StrFormat(scratch.arena, "%d", value);
     Prog__WriteSetting(state, desc->setting, text);
     ReleaseScratch(scratch);
     // What the folder lists, marks or measures changes with these, so it is listed again; applying the hidden files' does that itself.
@@ -2119,7 +2131,7 @@ function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
 function i32 Prog__OptionDefault(Prog_Option option)
 {
     switch (option) {
-        case Prog_Option_FontSize: return 9;
+        case Prog_Option_FontSize: return (i32)Prog_FontPixels;
         case Prog_Option_InspectorFontSize: return Prog_InspectorFontSize;
         case Prog_Option_InspectorLayout: return Prog_InspectorLayout_Auto;
         case Prog_Option_LightScheme: return Prog_LightScheme;
@@ -2203,24 +2215,47 @@ typedef struct Prog_Metrics {
     f32 scale;
     const R_Font *font;
     const R_Font *detail;  // the details columns beside the names
+    const R_Font *section; // the sidebar's section titles, Sonora's small text
     const R_Font *icons;
     const R_Font *iconsSmall;
     const R_Font *iconsMedium;
 } Prog_Metrics;
 
+// The text's size in pixels, its em, or as near as its line height tells where the font does not say.
+function f32 Prog__TextPixels(const R_Font *font)
+{
+    return font->pixelSize > 0 ? font->pixelSize : font->lineHeight / 1.2f;
+}
+
+// `design` pixels at the scale, as Sonora sizes its controls, or `lines` times the text's size where that is more, so that a larger text
+// still fits.
+function f32 Prog__Roomy(const R_Font *font, f32 design, f32 lines, f32 scale)
+{
+    return MaxF32(floorf(design * scale + 0.5f), floorf(Prog__TextPixels(font) * lines + 0.5f));
+}
+
+// A control's height, Sonora's: list rows, the column header, the sidebar's rows and the pills are as tall.
+function f32 Prog_RowHeight(const R_Font *font, f32 scale)
+{
+    return Prog__Roomy(font, 32.0f, 2.0f, scale);
+}
+
 function Prog_Metrics Prog__Metrics(const R_Font *font, const R_Font *icons, f32 scale)
 {
     f32 line = font->lineHeight;
+    // The title strip, a pixel shorter than the bar, is as tall as Sonora's title bar.
+    f32 title = Prog__Roomy(font, 36.0f, 2.4f, scale);
     return (Prog_Metrics){
         .font = font,
         .detail = font,
+        .section = font,
         .icons = icons,
         .iconsSmall = icons,
         .iconsMedium = icons,
         .line = line,
-        .row = floorf(line * 1.6f + 0.5f),
-        .bar = floorf(line * 2.1f + 0.5f),
-        .pill = floorf(line * 2.0f + 0.5f),
+        .row = Prog_RowHeight(font, scale),
+        .bar = title + floorf(0.8f * scale + 0.5f),
+        .pill = Prog_RowHeight(font, scale),
         .separator = MaxF32(1.0f, floorf(1.6f * scale + 0.5f)),
         .stroke = 1.2f * scale,
         .sidebar = floorf(Prog_SidebarDefault * scale + 0.5f),
@@ -2230,11 +2265,6 @@ function Prog_Metrics Prog__Metrics(const R_Font *font, const R_Font *icons, f32
         .radius = 3.0f * scale,
         .scale = scale,
     };
-}
-
-function f32 Prog_RowHeight(const R_Font *font)
-{
-    return floorf(font->lineHeight * 1.6f + 0.5f);
 }
 
 function f32 Prog__CaretWidth(const Prog_Metrics *m)
@@ -2377,9 +2407,15 @@ function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX,
     if (down != 0) UI->parent->last->props.childrenPadding.top += down * 2;
 }
 // Icon buttons are squares of one size, with one rounding of their corners, throughout the app.
-function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
-function f32 Prog__ButtonRadius(const Prog_Metrics *m) { return floorf(6.4f * m->scale + 0.5f); }
-function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(24.8f * m->scale + 0.5f); }
+// Sonora's small controls: 26 pixels square, rounded by 6.
+function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(26.0f * m->scale + 0.5f); }
+function f32 Prog__ButtonRadius(const Prog_Metrics *m) { return floorf(6.0f * m->scale + 0.5f); }
+function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(26.0f * m->scale + 0.5f); }
+// The sidebar's padding at its sides, Sonora's, where the sidebar's toggle stands off the window's left edge too.
+function f32 Prog__SidebarPad(const Prog_Metrics *m) { return floorf(12.0f * m->scale + 0.5f); }
+// How far into a sidebar row its icon or its section's title starts, and the room between an icon and its name.
+function f32 Prog__SidebarIndent(const Prog_Metrics *m) { return floorf(8.0f * m->scale + 0.5f); }
+function f32 Prog__SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f * m->scale + 0.5f); }
 
 
 // A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
@@ -5832,18 +5868,22 @@ function void Prog__AskSidebarRename(Prog_State *state, Prog_Group group, u64 in
 function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Block *row, const Prog_Metrics *m);
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path);
 
-function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title, String icon, const Prog_Metrics *m)
+// A section's title, as Sonora's sidebar sets them: its name in small dim letters where the rows' icons start, a small control tall and a pad
+// below what is over it, with the arrow that folds it at its right.
+function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Group/%S", title));
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, true, (String){0});
     b32 hot = UI->hotKey == key || state->groupDrag == (u32)group + 1 || keyed;
+    f32 height = Prog__ToolbarButtonHeight(m);
+    Prog__Spacer(UI_Flex(), UI_Pixels(floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefWidth(UI_Flex());
-    UI_SetNextPrefHeight(UI_Pixels(m->row));
+    UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ floorf(8.0f * m->scale + 0.5f), 0, floorf(10.4f * m->scale + 0.5f), 0 });
-    UI_SetNextCornerRadius(m->radius);
+    UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarIndent(m), 0, floorf(4.0f * m->scale + 0.5f), 0 });
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
     // The keyboard's row is lit as the items' are.
     UI_SetNextColors((UI_Colors){ .background = keyed ? theme->selection : theme->alternateRow });
     UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | (hot ? UI_Flag_DrawBackground : 0));
@@ -5862,12 +5902,15 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     // A right click opens the group's menu.
     if (interaction.pressed && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_GroupMenu, (u64)group, 0, interaction.pressOrder)->at = UI->mouse;
     UI_Parent(row) {
-        R_Color color = hot ? theme->text : theme->textHeading;
-        f32 slot = floorf(m->line * 1.5f) - floorf(2.4f * m->scale + 0.5f);
-        if (icon.length) Prog__Icon(icon, slot, m->row, color, 0, m);
-        if (state->layoutSaving && state->nameFor == 1 && (u32)group == Prog_Group_Count + state->nameGroup) Prog__SidebarNameBox(state, m->row, m);
-        else Prog__Label(title, UI_Flex(), m->row, 0, color, 0);
-        Prog__Icon(Prog__FoldGlyph(key, Prog_GroupShown(state, group)), m->line * 1.5f, m->row, color, 0.5f, m);
+        R_Color color = hot ? theme->text : theme->textDim;
+        if (state->layoutSaving && state->nameFor == 1 && (u32)group == Prog_Group_Count + state->nameGroup) {
+            Prog__SidebarNameBox(state, height, m);
+        } else {
+            UI_SetNextFont(m->section);
+            Prog__Label(title, UI_Flex(), height, 0, color, 0);
+        }
+        UI_SetNextFont(m->iconsSmall);
+        Prog__Label(Prog__FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
     }
 }
 
@@ -5990,8 +6033,8 @@ function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, 
         f32 target = !state->bookmarkGap ? 0 : index + 1 == state->bookmarkGap ? apart : index + 2 == state->bookmarkGap ? -apart : 0;
         if (target != 0 || UI_Kept(shiftKey) != 0) shift = floorf(UI_Animate(shiftKey, target, 0) + 0.5f);
     }
-    UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, floorf(m->line * 1.5f + m->gap * 0.5f) + floorf(3.2f * m->scale + 0.5f) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
-    UI_SetNextCornerRadius(m->radius);
+    UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, Prog__SidebarIndent(m) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
     // While the keyboard is in the sidebar, the row it is on is lit fully and the folder shown dimly, as the list lights its focus and its selection.
     R_Color fill = theme->selection;
     if (state->sidebarKeys && !hot) fill.a *= theme->hoverAmount.r;
@@ -6071,7 +6114,7 @@ function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, 
             UI_Interaction unfold = UI_InteractionFromBlock(UI_AddBlockFromKey(arrowKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (unfold.clicked) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, node, 0, unfold.clickOrder);
         }
-        f32 slot = (f32)state->iconSize + floorf(7.2f * m->scale + 0.5f);
+        f32 slot = (f32)state->iconSize + Prog__SidebarIconGap(m);
         // A drive spinning up a disc shows a spinner until it answers.
         const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
         if (spinner) UI_KeepAnimating();
@@ -6262,7 +6305,7 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
             if (clear.clicked) Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, clear.clickOrder);
         }
         // A line across the whole sidebar under the box, level with the toolbar's.
-        f32 side = floorf(m->gap * 0.75f);
+        f32 side = Prog__SidebarPad(m);
         UI_SetNextFloatingOffset((UI_Vec2){ -side, strip - m->separator });
         UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
         UI_SetNextPrefHeight(UI_Pixels(m->separator));
@@ -6276,11 +6319,15 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
 function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
+    // Its rows a control tall and a few pixels apart, as Sonora's are: a row takes the room between them too.
+    Prog_Metrics own = *m;
+    own.row = m->row + floorf(3.0f * m->scale + 0.5f);
+    m = &own;
     state->placesWanted = true;
     UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
     UI_SetNextPrefHeight(UI_Flex());
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ floorf(m->gap * 0.75f), 0, floorf(m->gap * 0.75f), m->gap });
+    UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarPad(m), 0, Prog__SidebarPad(m), m->gap });
     // The chrome's color, which the title bar over it has too.
     UI_SetNextColors((UI_Colors){ .background = theme->caption });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
@@ -6309,7 +6356,6 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     if (state->treeReveal && (!Prog_GroupOpen(state, Prog_Group_Storage) || state->sidebarFilter.length)) state->treeReveal = false;
     UI_Parent(sidebar) {
         if (state->showSidebarFilter || state->sidebarFiltering || state->sidebarFilter.length) Prog__SidebarFilterBox(state, m);
-        Prog__Spacer(UI_Flex(), UI_Pixels(floorf(4.8f * m->scale + 0.5f)));
         // The groups, in the order they were put in.
         // A group's title dragged opens a gap, easing, where it would go, as the bookmarks do for a folder dragged among them.
         f32 groupApart = floorf(12.8f * m->scale + 0.5f), groupGaps[Prog_SidebarGroupMax + 1] = {0};
@@ -6327,7 +6373,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     u64 indices[Prog_ShownRecentCount];
                     u32 shown = 0, listed = Prog_ShownRecents(state, indices);
                     for (u32 n = 0; n < listed; ++n) if (Prog__SidebarFinds(state, Prog_PathName(state, state->recents.v[indices[n]]))) indices[shown++] = indices[n];
-                    if (shown || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Recents, Tr("Recents"), Icon_Clock, m);
+                    if (shown || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Recents, Tr("Recents"), m);
                     UI_Block *body = shown || !state->sidebarFilter.length ? Prog__GroupBody(state, Prog_Group_Recents, m) : NULL;
                     if (body) UI_Parent(body) {
                         // Each row eases to its place by its folder, so that one opened again travels up over the others while they move down to make
@@ -6343,7 +6389,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                             UI_Block *empty = Prog__Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
                             UI_Parent(empty) {
                                 // In line with the folders' names, past where their icons are.
-                                f32 indent = floorf(m->line * 1.5f + m->gap * 0.5f) + floorf(3.2f * m->scale + 0.5f) + (f32)state->iconSize + floorf(7.2f * m->scale + 0.5f);
+                                f32 indent = Prog__SidebarIndent(m) + (f32)state->iconSize + Prog__SidebarIconGap(m);
                                 Prog__Spacer(UI_Pixels(indent), UI_Pixels(m->row));
                                 Prog__Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
                             }
@@ -6379,7 +6425,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, state->bookmarks.v[i])) ? 1 : 0;
                     // Explorer's pinned folders follow the bookmarks' own, while the option shows them.
                     for (const P_Place *pinned; (pinned = Prog__PinnedBookmark(state, count + pinnedCount)); ++pinnedCount) found += Prog__SidebarFinds(state, pinned->name) ? 1 : 0;
-                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Bookmarks, Tr("Bookmarks"), Icon_Bookmark, m);
+                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Bookmarks, Tr("Bookmarks"), m);
                     // A drag over the section pins its folders between the bookmarks the pointer is between, marked by a line there; the rects are the last layout's.
                     R_Rect title = sidebar->last ? sidebar->last->rect : (R_Rect){0}, zone = title;
                     u64 before = count;
@@ -6416,7 +6462,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     if (state->bookmarkGap) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
                         // Floating offsets start inside the sidebar's padding.
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - floorf(m->gap * 0.75f), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -6428,7 +6474,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     u64 found = 0;
                     for (u64 i = 0; i < state->drives.header.count; ++i) found += Prog__SidebarFinds(state, state->drives.v[i].name) ? 1 : 0;
                     for (u64 i = 0; i < state->shares.header.count; ++i) found += Prog__SidebarFinds(state, state->shares.v[i].name) ? 1 : 0;
-                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Storage, Tr("Storage"), Icon_HardDrive, m);
+                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Storage, Tr("Storage"), m);
                     UI_Block *body = found || !state->sidebarFilter.length ? Prog__GroupBody(state, Prog_Group_Storage, m) : NULL;
                     if (body) UI_Parent(body) {
                         for (u64 i = 0; i < state->drives.header.count; ++i) {
@@ -6453,7 +6499,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                         const P_Place *place = &state->places.v[i];
                         found += Prog__SidebarFinds(state, place->name) && (state->placesShowHidden || !Prog_PlaceHidden(state, place->path)) ? 1 : 0;
                     }
-                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Places, Tr("Places"), Icon_Folders, m);
+                    if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Places, Tr("Places"), m);
                     UI_Block *body = found || !state->sidebarFilter.length ? Prog__GroupBody(state, Prog_Group_Places, m) : NULL;
                     u64 before = count;
                     f32 lineY = 0;
@@ -6480,7 +6526,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     if (state->sidebarDragGroup == Prog_Group_Places + 1) state->sidebarGap = state->sidebarDrag && body && inZone && !state->sidebarFilter.length ? before + 1 : 0;
                     if (state->sidebarDragGroup == Prog_Group_Places + 1 && state->sidebarGap && lineY > 0) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - floorf(m->gap * 0.75f), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -6496,13 +6542,13 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     u64 count = userGroup->folders.header.count, found = 0;
                     for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, userGroup->folders.v[i])) ? 1 : 0;
                     if (!found && state->sidebarFilter.length) break;
-                    Prog__GroupTitle(state, (Prog_Group)id, userGroup->name, Icon_FolderFilled, m);
+                    Prog__GroupTitle(state, (Prog_Group)id, userGroup->name, m);
                     R_Rect zone = sidebar->last ? sidebar->last->rect : (R_Rect){0};
                     UI_Block *body = Prog__GroupBody(state, (Prog_Group)id, m);
                     u64 before = count;
                     f32 lineY = zone.y1;
                     if (body) UI_Parent(body) {
-                        if (!count) Prog__Label(Tr("Drag folders here"), UI_Flex(), m->row, floorf(m->line * 1.5f + m->gap * 0.5f) + floorf(3.2f * m->scale + 0.5f), theme->textDim, 0);
+                        if (!count) Prog__Label(Tr("Drag folders here"), UI_Flex(), m->row, Prog__SidebarIndent(m), theme->textDim, 0);
                         for (u64 i = 0; i < count; ++i) {
                             String path = userGroup->folders.v[i];
                             if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
@@ -6526,7 +6572,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     }
                     if ((dragging && inZone) || dropping) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - floorf(m->gap * 0.75f), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -6557,7 +6603,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
             state->groupGap = before == at || before == at + 1 ? 0 : before + 1;
             if (state->groupGap) {
                 f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                UI_SetNextFloatingOffset((UI_Vec2){ left - floorf(m->gap * 0.75f), floorf(lineY) - sidebar->rect.y0 });
+                UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                 UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                 UI_SetNextPrefHeight(UI_Pixels(thickness));
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -9146,7 +9192,7 @@ function const R_Font *Prog__FontPreview(Prog_State *state, u64 family, f32 pixe
     R_FontRelease(&slot->font);
     ArenaRelease(&slot->arena);
     *slot = (typeof(*slot)){ .family = family + 1, .frame = UI->frameIndex, .pixels = pixels };
-    slot->made = R_FontCreateLazy(&slot->arena, state->fontNames[family], pixels, &slot->font);
+    slot->made = R_FontCreateLazy(&slot->arena, Prog_FontSource(state->fontNames[family]), pixels, &slot->font);
     return slot->made ? &slot->font : NULL;
 }
 
@@ -14814,6 +14860,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     UI->squareCorners = state->squareCorners;
     UI->reverseScroll = state->reverseScroll;
     metrics.detail = state->smallFont ? state->smallFont : font;
+    metrics.section = state->sectionFont ? state->sectionFont : font;
     metrics.iconsSmall = state->smallIcons ? state->smallIcons : icons;
     metrics.iconsMedium = state->mediumIcons ? state->mediumIcons : icons;
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);

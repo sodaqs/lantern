@@ -69,7 +69,7 @@ public:
 
 struct WinFontFace {
     IDWriteFactory5 *factory;
-    IDWriteInMemoryFontFileLoader *loader;  // only for a font from memory, which then has no fallback
+    IDWriteInMemoryFontFileLoader *loader;  // only for a font from memory, which falls back as `family` does when one is given
     b32 loaderRegistered;
     IDWriteFontCollection *collection;
     IDWriteFontFallback *fallback;
@@ -121,6 +121,14 @@ extern "C" WinFontFace *WinFontOpen(const wchar *family, const u8 *data, u64 dat
             font->loaderRegistered = 1;
             if (FAILED(font->loader->CreateInMemoryFontFileReference(font->factory, data, (UINT32)dataSize, nullptr, &file)) ||
                 FAILED(font->factory->CreateFontFace(DWRITE_FONT_FACE_TYPE_TRUETYPE, 1, &file, 0, DWRITE_FONT_SIMULATIONS_NONE, &font->face))) break;
+            // Characters the file lacks come from the fonts the system picks for the installed family named with it, or for Segoe UI.
+            if (family[0] != 0 && SUCCEEDED(font->factory->GetSystemFontCollection(&font->collection, FALSE))) {
+                UINT32 familyIndex = 0;
+                BOOL exists = FALSE;
+                font->collection->FindFamilyName(family, &familyIndex, &exists);
+                lstrcpynW(font->family, exists ? family : L"Segoe UI", 128);
+                if (SUCCEEDED(font->factory->QueryInterface(__uuidof(IDWriteFactory2), reinterpret_cast<void **>(&factory2)))) factory2->GetSystemFontFallback(&font->fallback);
+            }
         } else {
             UINT32 familyIndex = 0;
             BOOL exists = FALSE;

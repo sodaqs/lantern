@@ -1425,8 +1425,12 @@ typedef struct Prog_FontName {
     char text[64];
 } Prog_FontName;
 
-// The families the UI and the inspector are drawn in without a font of the settings' own.
-#define Prog_DefaultFont S("Segoe UI")
+// The families the UI and the inspector are drawn in without a font of the settings' own. The UI's is Inter, as Sonora's is, which Lantern
+// carries (Lib/Inter); the characters it lacks come from the system's sans-serif font, Segoe UI on Windows.
+#define Prog_DefaultFont S("Inter")
+#define Prog_FallbackFont S("sans-serif")
+// The UI's text size in logical pixels at a scale of 1, Sonora's.
+#define Prog_FontPixels 14.0f
 #if defined(_WIN32)
 #define Prog_DefaultInspectorFont S("Consolas")
 #else
@@ -1697,7 +1701,7 @@ typedef struct Prog_Split {
 #define Prog_SidebarMin 120.0f
 #define Prog_SidebarMax 480.0f
 // Its width before its edge is dragged.
-#define Prog_SidebarDefault 179.2f
+#define Prog_SidebarDefault 195.0f
 
 // Where a dragged tab goes: a slot of a panel's strip, into a panel, a new panel on one of a panel's sides, or a new window.
 typedef enum Prog_TabDrop {
@@ -2546,8 +2550,9 @@ typedef struct Prog_State {
     P_DirectoryWatch configWatch;
     // "animations = false" in the settings: menus, scrolling and the caret change at once.
     b32 animationsOff;
-    // A point smaller than the main font, for the details columns; the main font while unset.
+    // The details columns' font, Sonora's label size, a little under the main font's; the main font while unset.
     const R_Font *smallFont;
+    const R_Font *sectionFont;  // the sidebar's section titles
     const R_Font *smallIcons;  // the icons at about two thirds of their size
     const R_Font *mediumIcons; // and at four fifths, for an icon that fills more of its square than those beside it
     // Set by the app so that the first listing loads shell extensions in the background; the first context menu would otherwise stall on them.
@@ -2645,7 +2650,7 @@ function void Prog__WriteSetting(Prog_State *state, String name, String value);
 function void Prog_ClosePanelSliding(Prog_State *state, u32 index);
 function void Prog_FinishClosingPanel(Prog_State *state);
 function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
-function f32 Prog_RowHeight(const R_Font *font);
+function f32 Prog_RowHeight(const R_Font *font, f32 scale);
 function const Prog_Icon *Prog_FileIcon(Prog_State *state, String directory, const Prog_Entry *entry);
 function const Prog_Icon *Prog_PathIcon(Prog_State *state, String path, P_FileKind kind);
 function const Prog_Icon *Prog_FolderIcon(Prog_State *state, String path);

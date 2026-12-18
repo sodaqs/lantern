@@ -4422,7 +4422,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_ToggleRecents: Prog_SetOption(state, Prog_Option_ShowRecents, !state->showRecents); break;
             case Prog_CommandKind_IncreaseFontSize: Prog_SetOption(state, Prog_Option_FontSize, Prog_OptionValue(state, Prog_Option_FontSize) + 1); break;
             case Prog_CommandKind_DecreaseFontSize: Prog_SetOption(state, Prog_Option_FontSize, Prog_OptionValue(state, Prog_Option_FontSize) - 1); break;
-            case Prog_CommandKind_ResetFontSize: Prog_SetOption(state, Prog_Option_FontSize, 9); break;
+            case Prog_CommandKind_ResetFontSize: Prog_SetOption(state, Prog_Option_FontSize, (i32)Prog_FontPixels); break;
             case Prog_CommandKind_IncreaseSpacing: Prog_SetOption(state, Prog_Option_Spacing, Prog_OptionValue(state, Prog_Option_Spacing) + 1); break;
             case Prog_CommandKind_DecreaseSpacing: Prog_SetOption(state, Prog_Option_Spacing, Prog_OptionValue(state, Prog_Option_Spacing) - 1); break;
             case Prog_CommandKind_ToggleFileExtension: Prog_SetOption(state, Prog_Option_ShowFileExtension, state->hideExtensions); break;

@@ -29,6 +29,7 @@ restyled, so it can be as busy or as minimal as you like.
 - A see-through glass theme, with Windows' Acrylic or Mica behind it
 - Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), your own schemes, and colors taken from
   your wallpaper
+- Sized as Sonora is: Inter at 14 pixels, a 36 pixel title bar and 32 pixel rows
 - Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off
 
 **Everyday tools**
@@ -49,6 +50,7 @@ It lives in `%APPDATA%\Lantern` on Windows and `~/.config/lantern` on Linux.
 | Setting | What it does |
 | --- | --- |
 | `theme` | The color scheme, built in or your own |
+| `font`, `scale` | The interface's font (Inter, which Lantern carries, unless you pick another) and its size: Font Size 14 is the usual size |
 | `transparent` | The see-through glass theme |
 | `tabs.style` | `rounded` (the default) or `classic` tabs |
 | `statusbar` | The bar at the bottom of each panel, off by default; it shows while you filter either way |

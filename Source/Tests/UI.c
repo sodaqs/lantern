@@ -40,7 +40,7 @@ function void R_DrawRectOutline(R_Rect rect, R_Color color, f32 cornerRadius, f3
     TestUIRecordDraw(rect, color, 1);
 }
 
-function b32 R_FontCreateLazy(Arena *arena, String family, f32 pixelSize, R_Font *font) { return false; }
+function b32 R_FontCreateLazy(Arena *arena, PlatformFontSource source, f32 pixelSize, R_Font *font) { return false; }
 function void R_FontRelease(R_Font *font) {}
 
 function void R_DrawText(const R_Font *font, f32 x, f32 y, R_Color color, String text)
@@ -876,7 +876,7 @@ function void TestProgramVirtualRows(void)
         UI_EndFrame();
         UI_Block *list = UI__Find(listKey);
         // The rows, and past them the overscroll's room, which once laid out is half the view.
-        f32 tall = (f32)state.directory.count * Prog_RowHeight(&TestUIFont), view = list ? list->rect.y1 - list->rect.y0 : 0;
+        f32 tall = (f32)state.directory.count * Prog_RowHeight(&TestUIFont, 1), view = list ? list->rect.y1 - list->rect.y0 : 0;
         Check(list && (list->contentSize.y == tall || (frame && list->contentSize.y == tall + floorf(view * 0.5f))));
         if (!list) break;
         u64 rows = 0, retained = 0;

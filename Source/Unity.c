@@ -72,6 +72,7 @@ typedef struct Prog_Loop {
     Arena fontArena;
     R_Font font;
     R_Font detailFont;
+    R_Font sectionFont;
     R_Font icons;
     R_Font smallIcons;
     R_Font mediumIcons;
@@ -109,9 +110,9 @@ typedef struct Prog_Loop {
 // The old fonts stay when the new ones fail.
 function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
 {
-    const f32 fontPixelSize = 9.0f * (96.0f / 72.0f);
+    const f32 fontPixelSize = Prog_FontPixels;
     Arena arena = {0};
-    R_Font font = {0}, detailFont = {0}, icons = {0}, smallIcons = {0}, mediumIcons = {0};
+    R_Font font = {0}, detailFont = {0}, sectionFont = {0}, icons = {0}, smallIcons = {0}, mediumIcons = {0};
     const Prog_FontName *name = &loop->state.font;
     String family = name->length ? StrMake(name->text, name->length) : Prog_DefaultFont;
     // The families the defaults are drawn in, as the system matches them, for Options to name.
@@ -120,14 +121,18 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     String terminal = P_TerminalFont(scratch.arena);
     String asked[2] = { Prog_DefaultFont, terminal.length ? terminal : Prog_DefaultInspectorFont };
     for (u32 i = 0; i < 2; ++i) {
-        String found = PlatformFontFamilyUsed(scratch.arena, asked[i]);
+        // Inter is Lantern's own, drawn as it is whatever the system has.
+        String found = i == 0 ? asked[i] : PlatformFontFamilyUsed(scratch.arena, asked[i]);
         used[i]->length = (u32)Min(found.length, sizeof(used[i]->text));
         MemCopy(used[i]->text, found.value, used[i]->length);
     }
     ReleaseScratch(scratch);
     // Icons are a little smaller than the text's line height, which gives their strokes the right weight.
-    b32 ok = R_FontCreate(&arena, family, fontPixelSize * scale, &font) &&
-             R_FontCreate(&arena, family, (fontPixelSize - 96.0f / 72.0f) * scale, &detailFont) &&
+    // The details columns in Sonora's label size, a little under the names', so that a date keeps its time in a column of the usual share.
+    b32 ok = R_FontCreate(&arena, Prog_FontSource(family), fontPixelSize * scale, &font) &&
+             R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 0.92f * scale + 0.5f), &detailFont) &&
+             // The sidebar's section titles in Sonora's small text.
+             R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 0.85f * scale + 0.5f), &sectionFont) &&
              R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f + 0.5f),
                                     Icon_FirstRune, Icon_FirstRune + Icon_Count - 1, &icons) &&
              R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.7f + 0.5f),
@@ -137,6 +142,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     if (!ok) {
         R_FontRelease(&font);
         R_FontRelease(&detailFont);
+        R_FontRelease(&sectionFont);
         R_FontRelease(&icons);
         R_FontRelease(&smallIcons);
         R_FontRelease(&mediumIcons);
@@ -145,6 +151,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     }
     R_FontRelease(&loop->font);
     R_FontRelease(&loop->detailFont);
+    R_FontRelease(&loop->sectionFont);
     R_FontRelease(&loop->icons);
     R_FontRelease(&loop->smallIcons);
     R_FontRelease(&loop->mediumIcons);
@@ -153,6 +160,8 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     loop->font = font;
     loop->detailFont = detailFont;
     loop->state.smallFont = &loop->detailFont;
+    loop->sectionFont = sectionFont;
+    loop->state.sectionFont = &loop->sectionFont;
     loop->icons = icons;
     loop->smallIcons = smallIcons;
     loop->state.smallIcons = &loop->smallIcons;
@@ -234,7 +243,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
                 String family = name->length ? StrMake(name->text, name->length) : terminal.length ? terminal : Prog_DefaultInspectorFont;
                 Arena arena = {0};
                 R_Font mono = {0};
-                if (R_FontCreate(&arena, family, pixels, &mono)) {
+                if (R_FontCreate(&arena, Prog_FontSource(family), pixels, &mono)) {
                     R_FontRelease(&loop->mono);
                     ArenaRelease(&loop->monoArena);
                     loop->monoArena = arena;
@@ -256,7 +265,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
                 local_persist const f32 points[4] = { 20, 14, 11, 30 };
                 String family = state->font.length ? StrMake(state->font.text, state->font.length) : Prog_DefaultFont;
                 b32 made = true;
-                for (u32 i = 0; i < CArrayCount(points); ++i) made = made && R_FontCreate(&loop->setupArena, family, points[i] * (96.0f / 72.0f) * scale, &loop->setupFonts[i]);
+                for (u32 i = 0; i < CArrayCount(points); ++i) made = made && R_FontCreate(&loop->setupArena, Prog_FontSource(family), points[i] * (96.0f / 72.0f) * scale, &loop->setupFonts[i]);
                 if (made) loop->setupScale = scale;
             }
         }

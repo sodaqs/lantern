@@ -4585,16 +4585,16 @@ function void TestTabs(TestFileFixture *fixture)
     ArenaRelease(&load.arena);
     // The options write their lines into Settings.conf, over the commented-out defaults, and apply at once; each keeps the others.
     {
-        Prog_SetOption(&state, Prog_Option_FontSize, 10);
+        Prog_SetOption(&state, Prog_Option_FontSize, 16);
         Prog_SetOption(&state, Prog_Option_Animations, 0);
         Prog_SetOption(&state, Prog_Option_InspectorLayout, Prog_InspectorLayout_Below);
         Prog_SetOption(&state, Prog_Option_PopupBlur, 500);
         // A slider being dragged shows its value without saving it, until it is let go.
-        Prog_PreviewOption(&state, Prog_Option_FontSize, 12);
-        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 12);
+        Prog_PreviewOption(&state, Prog_Option_FontSize, 18);
+        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 18);
         Prog_ReloadSettingsFile(&state);
-        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 10);
-        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 10 && state.uiScale > 1.1f && state.animationsOff);
+        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16);
+        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16 && state.uiScale > 1.1f && state.animationsOff);
         Check(state.inspectorLayout == Prog_InspectorLayout_Below && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 100);
         String settings = {0};
         Check(P_ReadFile(&driveArena, Prog_JoinPath(&driveArena, cache, S("Settings.conf")), &settings));

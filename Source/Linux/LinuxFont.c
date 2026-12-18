@@ -10,7 +10,7 @@ struct PlatformFontFace {
     Arena arena;  // the one it is in
     FT_Library library;
     FT_Face face;
-    FcPattern *pattern;  // the family asked for, which fallback fonts are matched against; NULL for a font from memory
+    FcPattern *pattern;  // the family asked for, which fallback fonts are matched against; NULL for a font from memory without one
     f32 pixelSize;
     FT_Face fallbacks[LinuxMaxFallbacks];
     u32 fallbackCount;
@@ -73,17 +73,20 @@ function PlatformFontFace *PlatformFontOpen(PlatformFontSource source, f32 pixel
     font->arena = arena;
     font->pixelSize = pixelSize;
     b32 ok = FT_Init_FreeType(&font->library) == 0;
+    // The family asked for, or for a font from memory the one whose fallbacks fill in what it lacks. fontconfig always returns its closest
+    // match, so unknown families fall back to the configured default.
+    if (ok && source.family.length) {
+        char name[128] = {0};
+        MemCopy(name, source.family.value, Min(source.family.length, (u64)sizeof(name) - 1));
+        font->pattern = FcNameParse((const FcChar8 *)name);
+        FcConfigSubstitute(NULL, font->pattern, FcMatchPattern);
+        FcDefaultSubstitute(font->pattern);
+    }
     if (ok && source.data != NULL) {
         ok = FT_New_Memory_Face(font->library, source.data, (FT_Long)source.size, 0, &font->face) == 0 &&
              FT_Set_Char_Size(font->face, 0, (FT_F26Dot6)(pixelSize * 64.0f), 72, 72) == 0;
     } else if (ok) {
-        char name[128] = {0};
-        MemCopy(name, source.family.value, Min(source.family.length, (u64)sizeof(name) - 1));
-        // fontconfig always returns its closest match, so unknown families fall back to the configured default.
-        font->pattern = FcNameParse((const FcChar8 *)name);
-        FcConfigSubstitute(NULL, font->pattern, FcMatchPattern);
-        FcDefaultSubstitute(font->pattern);
-        font->face = LinuxOpenMatch(font, font->pattern);
+        font->face = font->pattern ? LinuxOpenMatch(font, font->pattern) : NULL;
         ok = font->face != NULL;
     }
     if (!ok) {

@@ -3111,11 +3111,12 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_Fonts) {
         // Sorted by name, each family once, though a system lists some more than once.
         Prog_FontsListed *result = ArenaPushStruct(&job->arena, Prog_FontsListed);
+        // Inter, which Lantern carries, whether the system has it or not.
         ArrayStr found = PlatformFontFamilies(&job->arena);
-        String *names = ArenaPushArray(&job->arena, Max(found.header.count, (u64)1), String);
+        String *names = ArenaPushArray(&job->arena, found.header.count + 1, String);
         u64 count = 0;
-        for (u64 i = 0; i < found.header.count; ++i) {
-            String name = found.v[i];
+        for (u64 i = 0; i <= found.header.count; ++i) {
+            String name = i < found.header.count ? found.v[i] : Prog_DefaultFont;
             u64 at = count;
             while (at && Prog_CompareNames(names[at - 1], name) > 0) --at;
             if ((at && Prog__EqualFolded(names[at - 1], name)) || !name.length || name.value[0] == '@') continue;

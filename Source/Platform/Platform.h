@@ -307,8 +307,8 @@ typedef struct PlatformFontMetrics {
 // A font kept open at one pixel size, with the fonts it took fallback glyphs from.
 typedef struct PlatformFontFace PlatformFontFace;
 
-// An installed family, or font file bytes (TrueType/OpenType) when `data` is set.
-// Unknown families fall back to the system's default.
+// An installed family, or font file bytes (TrueType/OpenType) when `data` is set, with `family` then, when given, the installed family whose
+// fallback fonts draw the characters the file lacks, as they do for that family. Unknown families fall back to the system's default.
 typedef struct PlatformFontSource {
     String family;
     const u8 *data;
