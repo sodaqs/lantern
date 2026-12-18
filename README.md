@@ -76,8 +76,7 @@ Lantern uses these when they are on your `PATH`. Without them, their features st
 
 ## Install
 
-Releases are published on the [Releases](https://github.com/sodaqs/lantern/releases) page. Until the first one is out, [build Lantern
-from source](#build).
+Get the latest release from the [Releases](https://github.com/sodaqs/lantern/releases/latest) page, or [build Lantern from source](#build).
 
 ### Windows
 
