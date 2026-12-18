@@ -3045,8 +3045,12 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 pillGap = flush ? floorf(4.0f * scale + 0.5f) : top, pillTop = flush ? pillGap : 0, pillPad = pillGap + m->separator;
         f32 pillHeight = MaxF32(0, bar - top - pillTop - pillPad), pillRadius = floorf(8.0f * scale + 0.5f);
         f32 pillInset = MaxF32(1, floorf(1.6f * scale + 0.5f));
-        // With rounded tabs the plus is a square as tall as a pill, as far from the last tab as the tabs are from each other.
-        f32 plus = rounded ? pillHeight + 2 * pillInset : floorf(m->bar * 0.9f);
+        // With rounded tabs the plus is a square as tall as a pill, as far from the last tab as the tabs are from each other; with classic tabs
+        // a square as tall as a tab's close button, a couple of pixels past the last tab: level with the close button, its wash stays clear
+        // of the shown tab's sides, which curve out only at the strip's line.
+        f32 wash = floorf(23.2f * scale + 0.5f);
+        f32 addWidth = rounded ? pillHeight : wash, addLead = rounded ? 0 : floorf(2.0f * scale + 0.5f);
+        f32 plus = rounded ? pillHeight + 2 * pillInset : addLead + addWidth;
         f32 listWidth = state->showTabList ? button : 0, menuWidth = corner ? button : 0;
         f32 room = MaxF32(0, width - leadWidth - plus - listWidth - menuWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
@@ -3302,20 +3306,17 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             Prog__StripLine(lineStart, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
             Prog__StripLine(leadWidth + shownX + tabWidth + (rightFlare ? flare - overlap : 0), width, lineY, m);
         }
-        if (!rounded) Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
         // The buttons' washes past the tabs are a tab's close button's height and level with it, clear of the strip's line.
-        f32 wash = floorf(23.2f * scale + 0.5f), washGap = rounded ? pillTop : floorf((height - wash) * 0.5f + 0.5f);
+        f32 washGap = rounded ? pillTop : floorf((height - wash) * 0.5f + 0.5f);
         UI_SetNextPrefWidth(UI_Pixels(plus));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0 });
-        UI_SetNextChildrenPadding((UI_Padding){ 0, washGap, 0, 0 });
+        UI_SetNextChildrenAlignment((UI_Vec2){ rounded ? 0.5f : 0, 0 });
+        UI_SetNextChildrenPadding((UI_Padding){ addLead, washGap, 0, 0 });
         UI_Block *plusBox = UI_AddBlock(0);
         UI_Parent(plusBox) {
-            // As tall as a tab's close button and level with it; an even margin either side keeps it, and the bars in it, on whole pixels.
-            f32 addWidth = floorf(plus * 0.8f), addHeight = wash;
-            addWidth -= fmodf(plus - addWidth, 2);
-            if (rounded) addWidth = addHeight = pillHeight;
+            // As tall as a tab's close button and level with it.
+            f32 addHeight = rounded ? pillHeight : wash;
             UI_Interaction add = Prog__TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled,
                                                   state->tabCount < Prog_MaxTabs, m);
             if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_TabNew, 0, 0, add.clickOrder);
