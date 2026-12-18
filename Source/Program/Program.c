@@ -2980,7 +2980,15 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         if (lead) UI_Parent(leading) Prog__SidebarToggle(state, button, m);
         controls = controls && PlatformWindowHasButtons();
         f32 controlWidth = Prog__WindowButtonWidth(scale);
-        f32 plus = floorf(m->bar * 0.9f);
+        // A rounded tab is a pill as far from the strip's line as from its top (from the screen's edge in a maximized window), a few pixels
+        // in from its slot's sides: the slots meet, so that the pointer finds a tab anywhere along the strip, while the pills stand apart.
+        b32 rounded = state->tabStyle == Prog_TabStyle_Rounded;
+        // The strip's line is drawn in the last row of the tabs' height, so the gap under a pill counts it in.
+        f32 pillGap = flush ? floorf(4.0f * scale + 0.5f) : top, pillTop = flush ? pillGap : 0, pillPad = pillGap + m->separator;
+        f32 pillHeight = MaxF32(0, bar - top - pillTop - pillPad), pillRadius = floorf(8.0f * scale + 0.5f);
+        f32 pillInset = MaxF32(1, floorf(1.6f * scale + 0.5f));
+        // With rounded tabs the plus is a square as tall as a pill, as far from the last tab as the tabs are from each other.
+        f32 plus = rounded ? pillHeight + 2 * pillInset : floorf(m->bar * 0.9f);
         f32 listWidth = state->showTabList ? button : 0;
         f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
@@ -3013,10 +3021,6 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 tabRadius = floorf(9.6f * scale + 0.5f);
         f32 hang = tabRadius + stroke + 1;
         f32 flare = floorf(m->radius - 0.5f) + stroke;
-        // A rounded tab is a pill a few pixels clear of the strip's line, and of the screen's edge in a maximized window.
-        b32 rounded = state->tabStyle == Prog_TabStyle_Rounded;
-        f32 pillPad = floorf(4.0f * scale + 0.5f), pillTop = flush ? pillPad : 0, pillHeight = MaxF32(0, height - pillPad - pillTop);
-        f32 pillRadius = floorf(8.0f * scale + 0.5f);
         // Tabs sit at eased slot positions, so that they slide aside for a dragged tab and close up after one leaves.
         UI_SetNextPrefWidth(UI_Pixels(floorf(UI_Slide(UI_KeyFromStr(stripKey, S("Slots")), slots, slotSlide) * slot)));
         UI_SetNextPrefHeight(UI_Pixels(height));
@@ -3025,8 +3029,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         UI_Parent(tabs) for (u32 i = 0; i <= state->tabCount; ++i) {
             if (placeholder && i == dropSlot) {
                 f32 at = UI_Slide(UI_KeyFromStr(stripKey, S("Placeholder")), (f32)dropSlot, slotSlide);
-                UI_SetNextFloatingOffset((UI_Vec2){ floorf(at * slot), rounded ? pillTop : 0 });
-                if (rounded) Prog__TabPlaceholder(tabWidth, pillHeight, pillRadius, stroke, 0, m);
+                UI_SetNextFloatingOffset((UI_Vec2){ floorf(at * slot) + (rounded ? pillInset : 0), rounded ? pillTop : 0 });
+                if (rounded) Prog__TabPlaceholder(MaxF32(0, slot - 2 * pillInset), pillHeight, pillRadius, stroke, 0, m);
                 else Prog__TabPlaceholder(tabWidth, height, tabRadius, stroke, tabRadius, m);
             }
             if (i == state->tabCount) break;
@@ -3041,7 +3045,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             f32 x = floorf(UI_Slide(UI_KeyFromStr(key, S("Slot")), at, slotSlide) * slot);
             if (shown) shownX = x;
             UI_SetNextFloatingOffset((UI_Vec2){ x, 0 });
-            UI_SetNextPrefWidth(UI_Pixels(tabWidth));
+            UI_SetNextPrefWidth(UI_Pixels(rounded ? slot : tabWidth));
             UI_SetNextPrefHeight(UI_Pixels(height));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
@@ -3050,7 +3054,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             f32 tabTop = floorf(0.8f * scale + 0.5f);
             // A rounded tab's contents fill its pill and are centered on it; a classic tab's sit a little below the middle of the strip.
             f32 inner = rounded ? pillHeight : height;
-            UI_SetNextChildrenPadding((UI_Padding){ tabInset, rounded ? pillTop : tabTop, floorf(5.6f * scale + 0.5f), rounded ? pillPad : 0 });
+            UI_SetNextChildrenPadding((UI_Padding){ tabInset, rounded ? pillTop : tabTop, floorf(5.6f * scale + 0.5f) + (rounded ? pillInset : 0), rounded ? pillPad : 0 });
             UI_Block *tab = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_MouseClickable);
             UI_Interaction interaction = UI_InteractionFromBlock(tab);
             // A tab is shown on the left button's release, so that one dragged away, as into a split, leaves the shown tab as it was; the right
@@ -3071,15 +3075,15 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             }
             UI_Parent(tab) {
                 // A rounded tab, flat as Brave's: the shown one filled as the toolbar is, outlined only on a clear theme, another one washed under
-                // the pointer as buttons are, its close button included, whose own wash then shows over the tab's. The pills fill their slots,
-                // so that tabs meet without gaps. A classic tab is not washed while its close button is.
+                // the pointer as buttons are, its close button included, whose own wash then shows over the tab's. A classic tab is not washed
+                // while its close button is.
                 // Floating offsets start inside the padding.
                 b32 washed = hot && !shown && (rounded || UI->hotKey != closeKey);
                 if (rounded && (shown || washed || lit)) {
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
-                    UI_SetNextFloatingOffset((UI_Vec2){ -tabInset, 0 });
-                    UI_SetNextPrefWidth(UI_Pixels(tabWidth + m->separator));
+                    UI_SetNextFloatingOffset((UI_Vec2){ pillInset - tabInset, 0 });
+                    UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, slot - 2 * pillInset)));
                     UI_SetNextPrefHeight(UI_Pixels(pillHeight));
                     UI_SetNextCornerRadius(pillRadius);
                     UI_SetNextBorderThickness(stroke);
@@ -3190,9 +3194,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             }
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
             b32 nextLit = i + 1 == state->activeTab || Prog__TabHot(state, (i64)i + 1);
-            if (!shown && !hot && !nextLit) {
+            if (!shown && !hot && !nextLit && !(rounded && i + 1 == state->tabCount)) {
                 f32 span = rounded ? pillHeight : height, part = floorf(span * (rounded ? 0.5f : 0.62f));
-                UI_SetNextFloatingOffset((UI_Vec2){ x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
+                UI_SetNextFloatingOffset((UI_Vec2){ rounded ? x + slot - floorf(m->separator * 0.5f) : x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
                 UI_SetNextPrefWidth(UI_Pixels(m->separator));
                 UI_SetNextPrefHeight(UI_Pixels(part));
                 // Rounded tabs' lines are the outlines' color, as plain to see as Brave's.
@@ -3211,10 +3215,9 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             Prog__StripLine(0, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
             Prog__StripLine(leadWidth + shownX + tabWidth + (rightFlare ? flare - overlap : 0), width, lineY, m);
         }
-        Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
+        if (!rounded) Prog__Spacer(UI_Pixels(floorf(4.0f * scale + 0.5f)), UI_Pixels(height));
         // The buttons' washes past the tabs are a tab's close button's height and level with it, clear of the strip's line.
-        // With rounded tabs, level with their pills' middle.
-        f32 wash = floorf(23.2f * scale + 0.5f), washGap = floorf(((rounded ? pillTop + pillHeight * 0.5f : height * 0.5f) - wash * 0.5f) + 0.5f);
+        f32 wash = floorf(23.2f * scale + 0.5f), washGap = rounded ? pillTop : floorf((height - wash) * 0.5f + 0.5f);
         UI_SetNextPrefWidth(UI_Pixels(plus));
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -3225,6 +3228,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
             // As tall as a tab's close button and level with it; an even margin either side keeps it, and the bars in it, on whole pixels.
             f32 addWidth = floorf(plus * 0.8f), addHeight = wash;
             addWidth -= fmodf(plus - addWidth, 2);
+            if (rounded) addWidth = addHeight = pillHeight;
             UI_Interaction add = Prog__TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled,
                                                   state->tabCount < Prog_MaxTabs, m);
             if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_TabNew, 0, 0, add.clickOrder);
