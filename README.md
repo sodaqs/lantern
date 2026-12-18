@@ -27,7 +27,7 @@ restyled, so it can be as busy or as minimal as you like.
 - Rounded, flat tabs, or classic ones joined to the toolbar
 - Menus and popups frosted over what is under them, with the blur and tint you choose
 - A see-through glass theme, with Windows' Acrylic or Mica behind it
-- Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark), your own schemes, and colors taken from
+- Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), your own schemes, and colors taken from
   your wallpaper
 - Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off
 
