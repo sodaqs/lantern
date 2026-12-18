@@ -73,6 +73,19 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '/^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } } found' CHANGELOG.md > notes.md
           test -s notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          # GitHub shows each line break of a release's notes, so a paragraph's or a list item's wrapped lines are joined into one.
+          python3 - notes.md <<'EOF'
+          import re, sys
+          out = []
+          for line in open(sys.argv[1], encoding="utf-8").read().splitlines():
+              starts = re.match(r"\s*([-*+>#|]|\d+\.\s|\[|```)", line)
+              prior = out[-1].strip() if out else ""
+              if line.strip() and prior and not starts and not prior.startswith(("#", "```", "|", "[")):
+                  out[-1] = out[-1].rstrip() + " " + line.strip()
+              else:
+                  out.append(line)
+          open(sys.argv[1], "w", encoding="utf-8").write("\n".join(out) + "\n")
+          EOF
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
