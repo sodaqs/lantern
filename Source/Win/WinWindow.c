@@ -904,11 +904,23 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
         .right  = given ? desc.contentWidth : MulDiv(desc.width, (int)Win.dpi, USER_DEFAULT_SCREEN_DPI),
         .bottom = given ? desc.contentHeight : MulDiv(desc.height, (int)Win.dpi, USER_DEFAULT_SCREEN_DPI),
     };
+    // A first start, with no size of a last run's, keeps its shape where it does not fit nine tenths of the monitor's work area, shrinking
+    // to it, and opens in the middle of that, unless a last run placed it.
+    MONITORINFO monitor = { .cbSize = sizeof(monitor) };
+    b32 fresh = !given && GetMonitorInfoW(MonitorFromWindow(Win.window, MONITOR_DEFAULTTOPRIMARY), &monitor);
+    if (fresh) {
+        f32 roomWidth = (f32)(monitor.rcWork.right - monitor.rcWork.left) * 0.9f, roomHeight = (f32)(monitor.rcWork.bottom - monitor.rcWork.top) * 0.9f;
+        f32 fit = MinF32(1, MinF32(roomWidth / MaxF32((f32)rect.right, 1), roomHeight / MaxF32((f32)rect.bottom, 1)));
+        rect.right = (LONG)((f32)rect.right * fit), rect.bottom = (LONG)((f32)rect.bottom * fit);
+    }
     AdjustWindowRectExForDpi(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0, Win.dpi);
     // There is no caption above the client area.
     rect.top = 0;
-    SetWindowPos(Win.window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
-                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    i32 outerWidth = rect.right - rect.left, outerHeight = rect.bottom - rect.top;
+    b32 centered = fresh && !desc.placed;
+    i32 x = centered ? monitor.rcWork.left + (monitor.rcWork.right - monitor.rcWork.left - outerWidth) / 2 : 0;
+    i32 y = centered ? monitor.rcWork.top + (monitor.rcWork.bottom - monitor.rcWork.top - outerHeight) / 2 : 0;
+    SetWindowPos(Win.window, NULL, x, y, outerWidth, outerHeight, (centered ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
     // Loading the OpenGL driver takes over 100 ms, so the window is shown in the theme's colors first.
     // DWM composes it while this thread waits on the driver; the program's first frame then replaces it.

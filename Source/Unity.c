@@ -443,7 +443,8 @@ int main(void)
     b32 merged = single && !flagged && startPaths.header.count;
     for (u64 i = 0; merged && i < startPaths.header.count; ++i) ArrayPush(startup.arena, handed, startPaths.v[i]);
     if (flagged || merged) startPaths = (ArrayStr){0};
-    PlatformWindowDesc window = { .title = S("Lantern"), .width = 1280, .height = 800 };
+    // The first start's window is 16:10, as the README's screenshot shows it.
+    PlatformWindowDesc window = { .title = S("Lantern"), .width = 1440, .height = 900 };
     Prog_StartupWindow(configDirectory, &window);
     Prog_SessionWindow(configDirectory, &window);
     // Its first frame finds it as it opened, with nothing to set again.
