@@ -388,7 +388,7 @@ function P_FileError Prog_WriteAudioTags(Arena *arena, String path, String chang
     String folder = Prog_ParentPath(path), leaf = Prog_EntryLeaf(path);
     Index dot = StrIndexChar(leaf, '.', SSF_SearchBackwards);
     String extension = dot.exists ? StrFrom(leaf, dot.value + 1) : (String){0};
-    String written = Prog_JoinPath(scratch.arena, folder, StrFormat(scratch.arena, ".%S.filey-tags.%S", Prog__NameStem(leaf), extension));
+    String written = Prog_JoinPath(scratch.arena, folder, StrFormat(scratch.arena, ".%S.lantern-tags.%S", Prog__NameStem(leaf), extension));
     ArrayStr arguments = {0};
     const String start[] = { S("ffmpeg"), S("-v"), S("error"), S("-nostdin"), S("-y"), S("-i"), path };
     for (u32 i = 0; i < CArrayCount(start); ++i) ArrayPush(scratch.arena, arguments, start[i]);
@@ -860,20 +860,22 @@ function void Prog__FetchLine(Prog__Fetch *fetch, String line)
 {
     if (line.length && line.value[line.length - 1] == '\r') --line.length;
     Scratch scratch = GetScratch();
-    if (line.length > 11 && StrIsEqual(StrFromTo(line, 0, 11), S("FILEYTITLE "))) {
-        Prog__FetchKeep(fetch->title, sizeof(fetch->title), &fetch->titleLength, StrFrom(line, 11));
+    // The lines the app asked yt-dlp to print, each after its marker; the progress one's marker is a prefix of none of the others.
+    String title = S("LANTERNTITLE "), done = S("LANTERNDONE "), item = S("LANTERNITEM "), progress = S("LANTERN ");
+    if (line.length > title.length && Prog__StartsAt(line, 0, title)) {
+        Prog__FetchKeep(fetch->title, sizeof(fetch->title), &fetch->titleLength, StrFrom(line, title.length));
         if (fetch->progress) P_ProgressName(fetch->progress, StrMake(fetch->title, fetch->titleLength));
-    } else if (line.length > 10 && StrIsEqual(StrFromTo(line, 0, 10), S("FILEYDONE "))) {
-        ArrayPush(fetch->arena, *fetch->placed, StrCopy(fetch->arena, StrFrom(line, 10)));
+    } else if (line.length > done.length && Prog__StartsAt(line, 0, done)) {
+        ArrayPush(fetch->arena, *fetch->placed, StrCopy(fetch->arena, StrFrom(line, done.length)));
         fetch->partLength = 0;
         if (fetch->progress) atomic_store(&fetch->progress->doneItems, fetch->placed->header.count - fetch->placedBefore);
-    } else if (line.length > 10 && StrIsEqual(StrFromTo(line, 0, 10), S("FILEYITEM "))) {
+    } else if (line.length > item.length && Prog__StartsAt(line, 0, item)) {
         // A playlist's video count, "NA" for a video alone.
-        u64 count = (u64)Prog__MediaNumber(StrFrom(line, 10));
+        u64 count = (u64)Prog__MediaNumber(StrFrom(line, item.length));
         if (fetch->progress && count > 1) atomic_store(&fetch->progress->totalItems, count);
-    } else if (line.length > 6 && StrIsEqual(StrFromTo(line, 0, 6), S("FILEY "))) {
+    } else if (line.length > progress.length && Prog__StartsAt(line, 0, progress)) {
         // Downloaded, total, estimated total, speed and seconds left, "NA" for those not known yet, then the part's name, which may hold spaces.
-        String fields[5] = {0}, rest = StrFrom(line, 6);
+        String fields[5] = {0}, rest = StrFrom(line, progress.length);
         for (u32 i = 0; i < 5; ++i) {
             Index space = StrIndexChar(rest, ' ', SSF_CountOnFail);
             fields[i] = StrFromTo(rest, 0, (i64)space.value);
@@ -938,10 +940,10 @@ function P_FileError Prog_DownloadUrl(Arena *arena, String url, String folder, b
         Prog__Argument(S("-f")), Prog__Argument(S("bv*+ba/b")), Prog__Argument(S("--merge-output-format")), Prog__Argument(S("mp4"));
     }
     Prog__Argument(S("--progress-template"));
-    Prog__Argument(S("download:FILEY %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(progress.tmpfilename)s"));
-    Prog__Argument(S("--print")), Prog__Argument(S("before_dl:FILEYITEM %(playlist_count)s"));
-    Prog__Argument(S("--print")), Prog__Argument(S("before_dl:FILEYTITLE %(title)s"));
-    Prog__Argument(S("--print")), Prog__Argument(S("after_move:FILEYDONE %(filepath)s"));
+    Prog__Argument(S("download:LANTERN %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(progress.tmpfilename)s"));
+    Prog__Argument(S("--print")), Prog__Argument(S("before_dl:LANTERNITEM %(playlist_count)s"));
+    Prog__Argument(S("--print")), Prog__Argument(S("before_dl:LANTERNTITLE %(title)s"));
+    Prog__Argument(S("--print")), Prog__Argument(S("after_move:LANTERNDONE %(filepath)s"));
     Prog__Argument(S("-o")), Prog__Argument(S("%(title)s.%(ext)s")), Prog__Argument(S("--")), Prog__Argument(url);
 #undef Prog__Argument
     Prog__Fetch *fetch = ArenaPushStruct(scratch.arena, Prog__Fetch);

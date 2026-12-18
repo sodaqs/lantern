@@ -1,11 +1,11 @@
-# Filey language: 简体中文
-# Each entry is Filey's English text on one line and its translation on the next, after "= ".
+# Lantern language: 简体中文
+# Each entry is Lantern's English text on one line and its translation on the next, after "= ".
 
 Language
 = 语言
 
-The language of Filey's text. Create Custom Language starts a translation of your own, as a file to fill in.
-= Filey 界面的语言。“创建自定义语言”会生成一个待填写的文件，用于开始你自己的翻译。
+The language of Lantern's text. Create Custom Language starts a translation of your own, as a file to fill in.
+= Lantern 界面的语言。“创建自定义语言”会生成一个待填写的文件，用于开始你自己的翻译。
 
 Font
 = 字体
@@ -349,8 +349,8 @@ Ask before permanently deleting everything in the Recycle Bin.
 Compression Level
 = 压缩级别
 
-How hard archives Filey makes or adds to are compressed: 0 stores, 9 is smallest and slowest.
-= Filey 创建或添加内容的压缩文件的压缩强度：0 为仅存储，9 为体积最小、速度最慢。
+How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smallest and slowest.
+= Lantern 创建或添加内容的压缩文件的压缩强度：0 为仅存储，9 为体积最小、速度最慢。
 
 Notifications
 = 通知
@@ -511,8 +511,8 @@ Location to open in a new tab.
 Open In One Window
 = 在同一窗口中打开
 
-Starting Filey or opening a folder from elsewhere uses the open window, in a new tab.
-= 启动 Filey 或从其他地方打开文件夹时，在已打开的窗口中以新标签页打开。
+Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab.
+= 启动 Lantern 或从其他地方打开文件夹时，在已打开的窗口中以新标签页打开。
 
 VSync
 = 垂直同步
@@ -670,8 +670,8 @@ A crash report was saved. Report on GitHub opens a new issue and copies the repo
 A crash report was saved. Report on GitHub opens a new issue with the report filled in, to look over before submitting.
 = 已保存崩溃报告。“在 GitHub 上报告”会新建一个已填好报告的 issue，请在提交前检查。
 
-Filey closed unexpectedly
-= Filey 意外关闭
+Lantern closed unexpectedly
+= Lantern 意外关闭
 
 Report on GitHub
 = 在 GitHub 上报告
@@ -1129,14 +1129,14 @@ Add to PATH:
 Set as default:
 = 设为默认：
 
-Creates a shortcut on the desktop for quick access to Filey.
-= 在桌面上创建快捷方式，以便快速打开 Filey。
+Creates a shortcut on the desktop for quick access to Lantern.
+= 在桌面上创建快捷方式，以便快速打开 Lantern。
 
-Allows Filey to be launched from the command line using Filey.exe.
-= 允许在命令行中通过 Filey.exe 启动 Filey。
+Allows Lantern to be launched from the command line using Lantern.exe.
+= 允许在命令行中通过 Lantern.exe 启动 Lantern。
 
-Opens folders with Filey and assigns it to the Win+E shortcut.
-= 使用 Filey 打开文件夹，并将其分配给 Win+E 快捷键。
+Opens folders with Lantern and assigns it to the Win+E shortcut.
+= 使用 Lantern 打开文件夹，并将其分配给 Win+E 快捷键。
 
 All options can be enabled or disabled after install.
 = 所有选项都可在安装后启用或禁用。
@@ -1924,8 +1924,8 @@ Copy selected file paths to the clipboard, adding quotes only when needed.
 Copy Version
 = 复制版本号
 
-Copy Filey's version to the clipboard, as for a bug report.
-= 将 Filey 的版本号复制到剪贴板，例如用于错误报告。
+Copy Lantern's version to the clipboard, as for a bug report.
+= 将 Lantern 的版本号复制到剪贴板，例如用于错误报告。
 
 Paste Shortcut
 = 粘贴快捷方式
@@ -2224,8 +2224,8 @@ Open the OS native console on the currently opened file path.
 Close Window
 = 关闭窗口
 
-Close the window and quit Filey.
-= 关闭窗口并退出 Filey。
+Close the window and quit Lantern.
+= 关闭窗口并退出 Lantern。
 
 Toggle Inspector
 = 切换检查器
@@ -2263,8 +2263,8 @@ Open the options popup to customize the application behavior.
 Create Custom Language
 = 创建自定义语言
 
-Write a language file of every text Filey shows, with the shown language's translations, to translate in an editor; it is chosen at once.
-= 写入一个包含 Filey 所有显示文本及当前语言翻译的语言文件，以便在编辑器中翻译；该语言会立即被选用。
+Write a language file of every text Lantern shows, with the shown language's translations, to translate in an editor; it is chosen at once.
+= 写入一个包含 Lantern 所有显示文本及当前语言翻译的语言文件，以便在编辑器中翻译；该语言会立即被选用。
 
 Edit Settings File
 = 编辑设置文件
@@ -2476,11 +2476,11 @@ Open File Explorer
 Open the OS native file explorer on the currently opened file path.
 = 在当前打开的路径中打开系统自带的文件管理器。
 
-Filey Setup
-= Filey 安装程序
+Lantern Setup
+= Lantern 安装程序
 
-Install or uninstall Filey, with options to create Desktop and Start menu shortcuts and add it to the PATH.
-= 安装或卸载 Filey，可选择创建桌面和“开始”菜单快捷方式并将其添加到 PATH。
+Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
+= 安装或卸载 Lantern，可选择创建桌面和“开始”菜单快捷方式并将其添加到 PATH。
 
 Restore Muted Notifications
 = 恢复已静音的通知
@@ -2990,17 +2990,17 @@ Turn the inspector's sound off, or on again.
 Context menu:
 = 上下文菜单：
 
-Adds Filey to Explorer's right-click menus: Show in Filey on files, Open in Filey on folders and Open Filey here inside one.
-= 将 Filey 添加到文件资源管理器的右键菜单：文件上的“在 Filey 中显示”、文件夹上的“在 Filey 中打开”，以及文件夹内的“在此处打开 Filey”。
+Adds Lantern to Explorer's right-click menus: Show in Lantern on files, Open in Lantern on folders and Open Lantern here inside one.
+= 将 Lantern 添加到文件资源管理器的右键菜单：文件上的“在 Lantern 中显示”、文件夹上的“在 Lantern 中打开”，以及文件夹内的“在此处打开 Lantern”。
 
-Show in Filey
-= 在 Filey 中显示
+Show in Lantern
+= 在 Lantern 中显示
 
-Open in Filey
-= 在 Filey 中打开
+Open in Lantern
+= 在 Lantern 中打开
 
-Open Filey here
-= 在此处打开 Filey
+Open Lantern here
+= 在此处打开 Lantern
 
 Delete Finished Torrents
 = 删除已完成的种子
@@ -3086,11 +3086,11 @@ Gigantic (over 4 GB)
 Update Check
 = 检查更新
 
-Asks GitHub once a day whether a newer Filey is out, and offers to update to it.
-= 每天询问一次 GitHub 是否有更新版本的 Filey，并提供更新。
+Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
+= 每天询问一次 GitHub 是否有更新版本的 Lantern，并提供更新。
 
-Update to Filey %S
-= 更新到 Filey %S
+Update to Lantern %S
+= 更新到 Lantern %S
 
 There is no folder to download into.
 = 没有可下载到的文件夹。
@@ -3098,20 +3098,20 @@ There is no folder to download into.
 The download failed.
 = 下载失败。
 
-The download holds no Filey for this system.
-= 下载的内容中没有适用于此系统的 Filey。
+The download holds no Lantern for this system.
+= 下载的内容中没有适用于此系统的 Lantern。
 
-Downloading Filey %S...
-= 正在下载 Filey %S...
+Downloading Lantern %S...
+= 正在下载 Lantern %S...
 
-Couldn't start the new Filey
-= 无法启动新版 Filey
+Couldn't start the new Lantern
+= 无法启动新版 Lantern
 
-Filey %S is out
-= Filey %S 已发布
+Lantern %S is out
+= Lantern %S 已发布
 
-Update downloads it and starts Filey again in it, with the panels and tabs as they are.
-= “更新”会下载新版本并用它重新启动 Filey，窗格和标签页保持原样。
+Update downloads it and starts Lantern again in it, with the panels and tabs as they are.
+= “更新”会下载新版本并用它重新启动 Lantern，窗格和标签页保持原样。
 
 Its page has the downloads.
 = 可在其页面上下载。
@@ -3119,8 +3119,8 @@ Its page has the downloads.
 Open Page
 = 打开页面
 
-Filey is up to date
-= Filey 已是最新版本
+Lantern is up to date
+= Lantern 已是最新版本
 
 %S is the latest version.
 = %S 是最新版本。
@@ -3131,20 +3131,20 @@ Couldn't check for updates
 GitHub did not answer, or curl is missing.
 = GitHub 没有响应，或缺少 curl。
 
-Couldn't update Filey
-= 无法更新 Filey
+Couldn't update Lantern
+= 无法更新 Lantern
 
 Check For Updates
 = 检查更新
 
-Ask GitHub whether a newer Filey is out, and offer to update to it.
-= 询问 GitHub 是否有更新版本的 Filey，并提供更新。
+Ask GitHub whether a newer Lantern is out, and offer to update to it.
+= 询问 GitHub 是否有更新版本的 Lantern，并提供更新。
 
-Update Filey
-= 更新 Filey
+Update Lantern
+= 更新 Lantern
 
-Download the newer Filey and start again in it, with the panels and tabs as they are.
-= 下载新版 Filey 并用它重新启动，窗格和标签页保持原样。
+Download the newer Lantern and start again in it, with the panels and tabs as they are.
+= 下载新版 Lantern 并用它重新启动，窗格和标签页保持原样。
 
 Open in New Tab
 = 在新标签页中打开
@@ -3707,8 +3707,8 @@ Free:
 No recent folders yet
 = 暂无最近的文件夹
 
-Open Filey's page on GitHub.
-= 打开 Filey 的 GitHub 页面。
+Open Lantern's page on GitHub.
+= 打开 Lantern 的 GitHub 页面。
 
 Couldn't open the page
 = 无法打开页面
@@ -3716,8 +3716,8 @@ Couldn't open the page
 Agent Access
 = 智能体访问
 
-Lets AI agents see what Filey shows and act in it, through filey --mcp, which an agent starts as an MCP server.
-= 让 AI 智能体通过 filey --mcp 查看 Filey 显示的内容并在其中操作，智能体会将其作为 MCP 服务器启动。
+Lets AI agents see what Lantern shows and act in it, through lantern --mcp, which an agent starts as an MCP server.
+= 让 AI 智能体通过 lantern --mcp 查看 Lantern 显示的内容并在其中操作，智能体会将其作为 MCP 服务器启动。
 
 No room to split
 = 没有空间拆分
@@ -3830,8 +3830,8 @@ An Ogg or Opus file's cover is one of its tags, which saving would lose
 Sign out or restart once to use Win+E
 = 注销或重启一次即可使用 Win+E
 
-Win+E opens Filey from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then.
-= 下次登录或重启后，Win+E 将打开 Filey。Windows 现在会提前启动资源管理器，在此之前它会占用该快捷键。
+Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then.
+= 下次登录或重启后，Win+E 将打开 Lantern。Windows 现在会提前启动资源管理器，在此之前它会占用该快捷键。
 
 Type the server's password...
 = 输入服务器的密码...

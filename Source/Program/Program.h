@@ -2,7 +2,7 @@
 
 #include "../Platform/Files.h"
 
-// The version Filey shows; a release build passes its own through EXTRA_CFLAGS.
+// The version Lantern shows; a release build passes its own through EXTRA_CFLAGS.
 // Translation: the text shown for `english` in the chosen language, English where the language has none. Tr() takes a literal, TrF() a
 // format for StrFormat, whose translation keeps its conversions; TrInit() marks a literal in a table as one to translate where it shows. The
 // build lists every one of them (Meta/Strings.meta.h) for new language files.
@@ -28,8 +28,8 @@ function const char *Prog_TrPlural(u64 count, const char *one, const char *other
 #define Prog_RepositoryUrl "https://github.com/" Prog_Repository
 #define Prog_IssuesUrl Prog_RepositoryUrl "/issues/new"
 
-#ifndef FILEY_VERSION
-#define FILEY_VERSION "0.1.0"
+#ifndef LANTERN_VERSION
+#define LANTERN_VERSION "0.1.0"
 #endif
 
 // The first values match P_FileOrderKey, which carries them to the platform.
@@ -252,7 +252,7 @@ struct Prog_Command {
     f32 atRight;  // menus: when nonzero, the right edge they line up with instead of at.x
 };
 
-// An item of Filey's own menus, which queues `kind` with `row`; Prog_CommandKind_None is a separator.
+// An item of Lantern's own menus, which queues `kind` with `row`; Prog_CommandKind_None is a separator.
 typedef struct Prog_MenuCommand {
     enum16(Prog_CommandKind) kind;
     u64 row;
@@ -1306,7 +1306,7 @@ typedef enum Prog_LayoutAsk {
 // Default and the reference's six, which the custom schemes follow.
 #define Prog_BuiltInSchemes 7
 // The first built-in scheme, shown where the settings name none, and the light one that "light" names.
-#define Prog_DefaultScheme "filey-dark"
+#define Prog_DefaultScheme "lantern-dark"
 #define Prog_LightScheme 2
 // A custom scheme's file in the settings folder ends so, after its name.
 #define Prog_SchemeExtension S(".scheme")
@@ -1857,7 +1857,7 @@ typedef struct Prog_State {
     String menuMoved;         // the label of the item last pinned or unpinned, in menuArena, which slides to its place lit
     u32 menuDepth;            // open submenu levels below the top one
     u32 menuHighlight;        // item index, or UINT32_MAX for none
-    Prog_MenuCommand *menuCommands;  // per item of Filey's own menus; NULL for the system's
+    Prog_MenuCommand *menuCommands;  // per item of Lantern's own menus; NULL for the system's
     UI_Key menuHot;           // hot block when the menu was last built
     Prog_TextEdit menuSearch; // typed into a system menu, which then shows only its top items holding it
     enum16(Prog_CommandKind) menuOpener;  // the button whose menu is open, which stays lit; None for other menus
@@ -1889,7 +1889,7 @@ typedef struct Prog_State {
     b32 moveRequested;
     b32 dragging;
     f32 listWash;             // how far the list being built is washed toward the selection color, as under a drag into its folder
-    // The paths of what Filey's own drag carries, in draggedArena, which cannot be dropped into themselves wherever the drag goes.
+    // The paths of what Lantern's own drag carries, in draggedArena, which cannot be dropped into themselves wherever the drag goes.
     Arena draggedArena;
     String *draggedPaths;
     u64 draggedCount;
@@ -1916,7 +1916,7 @@ typedef struct Prog_State {
     u8 selectText[1024];      // select this name in the next listing of panel `selectPanel`, which Prog_SelectNext sets
     u32 selectLength;
     u64 selectPanel;
-    b32 selectRename;         // and rename it, for items Filey just created
+    b32 selectRename;         // and rename it, for items Lantern just created
     // The command palette, which takes the keyboard while open; the highlight indexes Prog_PaletteMatches.
     b32 paletteOpen;
     b32 paletteShown;         // it was open last frame, so that a close starts its fade
@@ -2039,7 +2039,7 @@ typedef struct Prog_State {
     // git.fetch: the shown folder's repository is fetched from its remote now and then, which keeps the commits to pull counted.
     // The last ones fetched, by the hash of their folder, and when, so that each is fetched at most every few minutes.
     b32 gitFetch;
-    b32 mcp;         // the settings' mcp: agents reach the window through `filey --mcp`, on the control channel
+    b32 mcp;         // the settings' mcp: agents reach the window through `lantern --mcp`, on the control channel
     b32 mcpWanted;   // and whether the channel listens, as it was asked to
     u64 mcpRetryAt;  // when a listen that failed, as another window held the channel, is tried again
     // ponytail: the last 1024 repositories only, the Git columns' included; one pushed out of them is fetched again on its next visit.
@@ -2066,7 +2066,7 @@ typedef struct Prog_State {
     enum8(Prog_NewTab) newTab;
     enum8(Prog_NewTabView) newTabView;  // the view new tabs and splits start in
     enum8(Prog_StoreRecents) storeRecents;
-    u8 archiveLevel;  // the compression level of the archives Filey writes, 0 to 9
+    u8 archiveLevel;  // the compression level of the archives Lantern writes, 0 to 9
     u8 videoCodec;    // what Compress Video encodes to, a Prog_OptionVideoCodecs index
     u8 audioFormat;   // what Convert Audio converts to, a Prog_AudioFormats index
     u8 audioFolder[128];  // and the folder beside the files it goes into, the format's own when empty
@@ -2098,7 +2098,7 @@ typedef struct Prog_State {
     b32 noHighlight;          // inspector.highlight = false: the inspector shows code in one color
     // The families of the UI's text and of the inspector's, by name.
     Prog_FontName font, inspectorFont;
-    // The language Filey shows its text in by its name, empty for English, and the custom ones in the settings folder (<name>.lang).
+    // The language Lantern shows its text in by its name, empty for English, and the custom ones in the settings folder (<name>.lang).
     Prog_FontName language;
     Arena languagesArena;
     ArrayStr languageNames;
@@ -2189,7 +2189,7 @@ typedef struct Prog_State {
     ArrayStr layoutNames, layoutTexts;
     // The Save Layout box while open, with the name typed into it.
     b32 layoutSaving;
-    // Filey Setup, a page in place of the panels while open, on Windows only: the install as it was found, its switches as set on the page,
+    // Lantern Setup, a page in place of the panels while open, on Windows only: the install as it was found, its switches as set on the page,
     // the logo, and the page's text at its three sizes, which the frame makes while it is open.
     b32 setupOpen;
     Arena setupArena;
@@ -2805,7 +2805,7 @@ function u32 Prog_TabMatches(const Prog_State *state, u32 *out);
 // How long an index saved by a finished walk serves as it is before another walk of the drives starts, as one an administrator's run
 // read from the drives' file tables is worth keeping.
 #define Prog_IndexFreshSeconds (24 * 60 * 60)
-#define Prog_IndexFileMagic S("Filey index 1\n")
+#define Prog_IndexFileMagic S("Lantern index 1\n")
 // The searched index's entry `entry` as a whole path, in `arena`.
 function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry);
 // When the entry was last changed as the list shows it, in `arena`; made only for the rows shown, since a big tree has millions.

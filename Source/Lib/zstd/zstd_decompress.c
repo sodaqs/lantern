@@ -42,7 +42,7 @@
 #define MESSAGE(...)  fprintf(stderr, "" __VA_ARGS__)
 #endif
 
-/// Filey: an error jumps back to the caller's setjmp through zstd_error_jump,
+/// Lantern: an error jumps back to the caller's setjmp through zstd_error_jump,
 /// one for each thread, rather than exiting the program; what was allocated
 /// by then is not freed.
 #include <setjmp.h>

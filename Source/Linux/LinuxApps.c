@@ -21,7 +21,7 @@ typedef struct P__AppData {
 } P__AppData;
 
 // Loaded once on first use and read-only afterwards.
-// ponytail: applications installed while Filey runs show after a restart; watch the applications folders if that matters.
+// ponytail: applications installed while Lantern runs show after a restart; watch the applications folders if that matters.
 global P__AppData P__apps;
 global pthread_once_t P__appsOnce = PTHREAD_ONCE_INIT;
 
@@ -119,7 +119,7 @@ function i32 P__CompareFolded(String a, String b)
     return a.length == b.length ? 0 : a.length < b.length ? -1 : 1;
 }
 
-// The defaults chosen while Filey runs, which mimeapps.list, read once, does not hold yet: an application's desktop file ID for each type.
+// The defaults chosen while Lantern runs, which mimeapps.list, read once, does not hold yet: an application's desktop file ID for each type.
 // ponytail: a fixed table under a lock; the newest choice for a type replaces the last.
 global struct { char mime[128]; char id[256]; } P__chosenDefaults[32];
 global u32 P__chosenDefaultCount;
@@ -873,16 +873,16 @@ function b32 P_OpensInApp(String path)
     pthread_once(&P__appsOnce, P__LoadGlobalApps);
     Index slash = StrIndexChar(path, '/', SSF_SearchBackwards);
     const P__App *app = P__ChosenApp(&P__apps, P__MimeForName(slash.exists ? StrFrom(path, slash.value + 1) : path, false));
-    return app && !StrIsEqual(app->id, S("filey.desktop"));
+    return app && !StrIsEqual(app->id, S("lantern.desktop"));
 }
 
 function P_FileError P_OpenFileExplorer(Arena *arena, String path)
 {
     pthread_once(&P__appsOnce, P__LoadGlobalApps);
     P__App *chosen = P__ChosenApp(&P__apps, S("inode/directory")), *apps[32];
-    if (chosen && StrIsEqual(chosen->id, S("filey.desktop"))) chosen = NULL;
+    if (chosen && StrIsEqual(chosen->id, S("lantern.desktop"))) chosen = NULL;
     u64 count = P__AppsFor(&P__apps, S("inode/directory"), false, apps, CArrayCount(apps));
-    for (u64 i = 0; i < count && !chosen; ++i) if (!StrIsEqual(apps[i]->id, S("filey.desktop"))) chosen = apps[i];
+    for (u64 i = 0; i < count && !chosen; ++i) if (!StrIsEqual(apps[i]->id, S("lantern.desktop"))) chosen = apps[i];
     if (chosen) return P__LaunchApp(arena, chosen, &path, 1, path);
     return P__OpenPath(arena, &P__apps, path);
 }
@@ -981,7 +981,7 @@ function void *P__EjectThread(void *user)
     b32 done = P_RunCommand(scratch.arena, S("/"), arguments, CArrayCount(arguments), 60000, &output, true);
     arguments[2] = S("-u");
     if (!done && !P_RunCommand(scratch.arena, S("/"), arguments, CArrayCount(arguments), 60000, &output, true)) {
-        fprintf(stderr, "Filey: ejecting %s failed: %.*s\n", target, (i32)output.length, output.value);
+        fprintf(stderr, "Lantern: ejecting %s failed: %.*s\n", target, (i32)output.length, output.value);
     }
     ReleaseScratch(scratch);
     free(target);
@@ -1205,7 +1205,7 @@ function b32 P__ReadAction(Arena *arena, String file, String folder, String dire
     return true;
 }
 
-// Every item is something Filey carries out itself: Open and Rename by their verbs, Open With and Open in Terminal through P_ContextMenuInvoke, the rest by their actions.
+// Every item is something Lantern carries out itself: Open and Rename by their verbs, Open With and Open in Terminal through P_ContextMenuInvoke, the rest by their actions.
 function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *names, u64 count, P_ContextMenu *menu)
 {
     *menu = (P_ContextMenu){0};
@@ -1230,7 +1230,7 @@ function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *nam
                        : StrFormat(arena, "%S%s%S", directory, directory.value[directory.length - 1] == '/' ? "" : "/", names[i]);
     }
     if (!count) data->paths[0] = data->directory;
-    // Folders open in Filey itself, so Open With and the terminal are offered for one folder or for files.
+    // Folders open in Lantern itself, so Open With and the terminal are offered for one folder or for files.
     // The trash is a place to look in, as Windows' Recycle Bin is, rather than a folder to copy or delete; the program adds emptying it.
     Scratch scratch = GetScratchEx(arena);
     b32 trash = count == 1 && P_IsTrashFolder(data->paths[0]);
@@ -1259,7 +1259,7 @@ function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *nam
         itemTerminal[itemCount] = true;
         items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open in Terminal"), .verb = S("openterminal") };
     }
-    // A folder, or the one shown, in a window of Filey's own run as root, as Nemo offers, where pkexec is there to ask for the password.
+    // A folder, or the one shown, in a window of Lantern's own run as root, as Nemo offers, where pkexec is there to ask for the password.
     data->rootItem = UINT32_MAX;
     if (!trash && !inTrash && (!count || oneFolder) && geteuid() != 0) {
         Scratch probe = GetScratchEx(arena);
@@ -1518,7 +1518,7 @@ function P_FileError P_ContextMenuInvoke(Arena *arena, P_ContextMenu *menu, u32 
                 StrBuildStr(scratch.arena, &uris, StrFormat(scratch.arena, "%S\n", P__FileUri(scratch.arena, data->paths[i])));
                 args[i + 1] = P__FilePathCString(scratch.arena, StrFrom(data->paths[i], StrIndexChar(data->paths[i], '/', SSF_SearchBackwards | SSF_IndexPlusOne).value));
             }
-            // The script's own environment is Filey's with Nemo's variables, rather than Filey's changed while other threads read it.
+            // The script's own environment is Lantern's with Nemo's variables, rather than Lantern's changed while other threads read it.
             u64 own = 0;
             while (environ[own]) ++own;
             char **variables = ArenaPushArray(scratch.arena, own + 4, char *);

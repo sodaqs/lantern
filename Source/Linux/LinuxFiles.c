@@ -263,7 +263,7 @@ function void P__OnCrash(i32 signal)
         u64 at = 0;
         time_t now = time(NULL);
         P__CrashAppend(path, sizeof(path), &at, P__crashFolder, 0, 0);
-        P__CrashAppend(path, sizeof(path), &at, "/Filey-", 0, 0);
+        P__CrashAppend(path, sizeof(path), &at, "/Lantern-", 0, 0);
         P__CrashAppend(path, sizeof(path), &at, P__crashVersion, 0, 0);
         P__CrashAppend(path, sizeof(path), &at, "-", 0, 0);
         P__CrashAppend(path, sizeof(path), &at, NULL, (u64)now, 1);
@@ -272,7 +272,7 @@ function void P__OnCrash(i32 signal)
         if (file >= 0) {
             char head[96];
             u64 used = 0;
-            P__CrashAppend(head, sizeof(head), &used, "Filey ", 0, 0);
+            P__CrashAppend(head, sizeof(head), &used, "Lantern ", 0, 0);
             P__CrashAppend(head, sizeof(head), &used, P__crashVersion, 0, 0);
             P__CrashAppend(head, sizeof(head), &used, " stopped on signal ", 0, 0);
             P__CrashAppend(head, sizeof(head), &used, NULL, (u64)signal, 1);
@@ -335,7 +335,7 @@ function char *P__FindExecutable(Arena *arena, String name, u32 *error)
     return NULL;
 }
 
-// Starts `executable` with `args` in `directory` (the current one when NULL), detached from Filey, with `quiet` its input and outputs no one's.
+// Starts `executable` with `args` in `directory` (the current one when NULL), detached from Lantern, with `quiet` its input and outputs no one's.
 // Returns the error of starting it, which includes a failed exec.
 function u32 P__SpawnWith(const char *executable, char **args, const char *directory, b32 quiet, char **variables)
 {
@@ -1000,7 +1000,7 @@ function u32 P__ArchiveWriteFile(void *reader, String path, i64 modified, u64 *r
     char *native = NULL;
     i32 file = -1, lock = -1;
     for (u32 n = 1; !error && file < 0 && n < 100; ++n) {
-        String part = n == 1 ? StrFormat(scratch.arena, "%S.%S.filey.part", folder, leaf) : StrFormat(scratch.arena, "%S.%S.filey-%u.part", folder, leaf, n);
+        String part = n == 1 ? StrFormat(scratch.arena, "%S.%S.lantern.part", folder, leaf) : StrFormat(scratch.arena, "%S.%S.lantern-%u.part", folder, leaf, n);
         native = P__FilePathCString(scratch.arena, part);
         if (!native) error = EINVAL;
         else if ((file = open(native, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666)) < 0 && errno != EEXIST) error = (u32)errno;
@@ -1101,9 +1101,9 @@ function String P_RunFolder(Arena *arena)
 {
     const char *base = getenv("TMPDIR");
     if (!base || !*base) base = "/tmp";
-    String filey = StrFormat(arena, "%s/filey-%u", base, (u32)getuid()), folder = StrFormat(arena, "%S/%d", filey, (i32)getpid());
+    String lantern = StrFormat(arena, "%s/lantern-%u", base, (u32)getuid()), folder = StrFormat(arena, "%S/%d", lantern, (i32)getpid());
     Scratch scratch = GetScratchEx(arena);
-    char *top = P__FilePathCString(scratch.arena, filey), *own = P__FilePathCString(scratch.arena, folder);
+    char *top = P__FilePathCString(scratch.arena, lantern), *own = P__FilePathCString(scratch.arena, folder);
     mkdir(top, 0700);
     // Only a folder of this user's, not a link another user left in its place.
     struct stat info = {0};
@@ -1851,7 +1851,7 @@ function b32 P__ControlAddress(String key, struct sockaddr_un *address, socklen_
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     if (!runtime || !runtime[0]) return false;
     *address = (struct sockaddr_un){ .sun_family = AF_UNIX };
-    i32 length = snprintf(address->sun_path, sizeof(address->sun_path), "%s/filey-control-%016" PRIx64 ".sock", runtime, MapHashBytes(key.value, key.length) | 1);
+    i32 length = snprintf(address->sun_path, sizeof(address->sun_path), "%s/lantern-control-%016" PRIx64 ".sock", runtime, MapHashBytes(key.value, key.length) | 1);
     if (length <= 0 || (u64)length >= sizeof(address->sun_path)) return false;
     *size = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + (u64)length + 1);
     return true;
@@ -2506,22 +2506,29 @@ function P_ArrayPlace P_Drives(Arena *arena)
     return result;
 }
 
-// "filey" under $<variable> or ~/<fallback>, or FILEY_CONFIG_DIR when set, created when missing.
-function String P__AppDirectory(Arena *arena, const char *variable, const char *fallback)
+// "lantern" under $<variable> or ~/<fallback>, or LANTERN_CONFIG_DIR when set, created when missing. With `moveOld`, the folder the app
+// left there while it was called Filey becomes Lantern's, the first time, while Lantern has none.
+function String P__AppDirectory(Arena *arena, const char *variable, const char *fallback, b32 moveOld)
 {
-    const char *override = getenv("FILEY_CONFIG_DIR"), *config = getenv(variable), *home = getenv("HOME");
+    const char *override = getenv("LANTERN_CONFIG_DIR"), *config = getenv(variable), *home = getenv("HOME");
     String base = config && config[0] == '/' ? StrFromCStr(config) : home && home[0] == '/' ? StrFormat(arena, "%s/%s", home, fallback) : (String){0};
-    String result = override && override[0] == '/' ? P_AbsolutePath(arena, StrFromCStr(override)) : base.length ? StrFormat(arena, "%S/filey", base) : (String){0};
+    String result = override && override[0] == '/' ? P_AbsolutePath(arena, StrFromCStr(override)) : base.length ? StrFormat(arena, "%S/lantern", base) : (String){0};
     if (!result.length) return result;
     Scratch scratch = GetScratchEx(arena);
-    if (base.length && !(override && override[0] == '/')) mkdir(P__FilePathCString(scratch.arena, base), 0700);
+    if (base.length && !(override && override[0] == '/')) {
+        mkdir(P__FilePathCString(scratch.arena, base), 0700);
+        struct stat seen;
+        char *from = P__FilePathCString(scratch.arena, StrFormat(scratch.arena, "%S/filey", base)), *to = P__FilePathCString(scratch.arena, result);
+        if (moveOld && from && to && stat(to, &seen) != 0 && stat(from, &seen) == 0) rename(from, to);
+    }
     b32 ok = mkdir(P__FilePathCString(scratch.arena, result), 0700) == 0 || errno == EEXIST;
     ReleaseScratch(scratch);
     return ok ? result : (String){0};
 }
 
-function String P_ConfigDirectory(Arena *arena) { return P__AppDirectory(arena, "XDG_CONFIG_HOME", ".config"); }
-function String P_CacheDirectory(Arena *arena) { return P__AppDirectory(arena, "XDG_CACHE_HOME", ".cache"); }
+function String P_ConfigDirectory(Arena *arena) { return P__AppDirectory(arena, "XDG_CONFIG_HOME", ".config", true); }
+// The cache is not moved: it holds nothing that is not made again.
+function String P_CacheDirectory(Arena *arena) { return P__AppDirectory(arena, "XDG_CACHE_HOME", ".cache", false); }
 
 // A file's contents are read only from a regular file: opening a pipe would wait for a writer, and a device such as /dev/zero has no end.
 function i32 P__OpenRegular(const char *native)
@@ -2625,7 +2632,7 @@ function b32 P__RunCommand(Arena *conflict, String directory, const String *argu
         close(ends[1]);
         if (reads[0] >= 0) {
             close(reads[0]);
-            // A program that quits before reading it would otherwise end Filey with SIGPIPE, which the window ignores already but the tests do not.
+            // A program that quits before reading it would otherwise end Lantern with SIGPIPE, which the window ignores already but the tests do not.
             signal(SIGPIPE, SIG_IGN);
             if (child > 0) for (u64 at = 0; at < input.length;) {
                 ssize_t wrote = write(reads[1], input.value + at, input.length - at);

@@ -160,7 +160,7 @@ function P_ContextMenu Prog__ShapeMenu(Prog_State *state, P_ContextMenu base)
     return (P_ContextMenu){ .items = items, .count = kept + children, .rootCount = kept, .native = base.native };
 }
 
-// The system's menu items that are Filey's own, as Linux's are, in the language shown; these are their English texts, for the language files.
+// The system's menu items that are Lantern's own, as Linux's are, in the language shown; these are their English texts, for the language files.
 global const String Prog__OwnMenuWords[] = { TrInit("Open"), TrInit("Open With"), TrInit("Open in Terminal"), TrInit("Cut"), TrInit("Copy"), TrInit("Duplicate"),
                                              TrInit("Copy As Path"), TrInit("Rename"), TrInit("Trash"), TrInit("Delete"), TrInit("Paste"), TrInit("New"),
                                              TrInit("Folder"), TrInit("File"), TrInit("Eject"), TrInit("Disconnect"), TrInit("Set as Default"), TrInit("Scripts"), TrInit("Open as Root") };
@@ -252,7 +252,7 @@ function u32 Prog_MenuVisible(const P_ContextMenu *menu, u32 first, u32 count, S
     return result;
 }
 
-// What the system menu's search narrows `level` to; only its top level is searched, and Filey's own menus are not.
+// What the system menu's search narrows `level` to; only its top level is searched, and Lantern's own menus are not.
 function String Prog_MenuFilter(const Prog_State *state, u32 level)
 {
     return level == 0 && !state->menuCommands ? Prog_EditText(&state->menuSearch) : (String){0};
@@ -434,7 +434,7 @@ function b32 Prog__QuickActionItem(const Prog_State *state, const P_MenuItem *it
     return false;
 }
 
-// Opens Filey's own menu of `items` with its corner at `at`.
+// Opens Lantern's own menu of `items` with its corner at `at`.
 function void Prog_OpenCommandMenu(Prog_State *state, const Prog_MenuCommand *items, u32 count, UI_Vec2 at)
 {
     Prog_CloseMenu(state);
@@ -1356,7 +1356,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     }
     // Something typed searches a short list, as one list ranked by score, as the reference's Go To does: the drives, the places, the
     // folders the system names (Prog_SearchPlaces), the recents, files among them, the bookmarks, the folders of the user's own groups, and
-    // Filey's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
+    // Lantern's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
     // drive is not searched.
     u64 grouped = 0;
     for (u32 g = 0; g < state->userGroupCount; ++g) grouped += state->userGroups[g].folders.header.count;
@@ -1391,7 +1391,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 MapsPut(arena, state->gotoSeen, path, true);
                 Prog__GoToPool(state, frame, (Prog_GoToItem){ path, Prog_GoToSection_Found, false, false, StrCopy(arena, drive->name), NULL }, Prog__GoToRank(score));
             }
-            // Filey's own settings files, as the reference offers its own.
+            // Lantern's own settings files, as the reference offers its own.
             String settingsFiles[] = { S("Settings.conf"), S("Session.conf") };
             u64 settingsCount = state->configDirectory.length ? CArrayCount(settingsFiles) : 0;
             for (u64 i = 0; i < nearby + settingsCount; ++i) {
@@ -1699,7 +1699,7 @@ function String Prog__CrumbTarget(Prog_State *state, u64 row)
     return StrFromTo(path, 0, (i64)(path.value[row - 1] == ':' ? row + 1 : row));
 }
 
-// Filey's menus beside the views and tabs: the view, the folder's history, the tabs and everything else.
+// Lantern's menus beside the views and tabs: the view, the folder's history, the tabs and everything else.
 function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
 {
     Scratch scratch = GetScratch();
@@ -1761,10 +1761,10 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             // Last, a newer version to update to, and the version, which a click copies.
             Prog__Item(.kind = Prog_CommandKind_None);
             if (state->update.version.length) {
-                Prog__Item(.kind = Prog_CommandKind_UpdateInstall, .label = StrFormat(scratch.arena, TrF("Update to Filey %S"), state->update.version), .icon = Icon_Download,
+                Prog__Item(.kind = Prog_CommandKind_UpdateInstall, .label = StrFormat(scratch.arena, TrF("Update to Lantern %S"), state->update.version), .icon = Icon_Download,
                            .disabled = state->updateJob != NULL || state->updateReady);
             }
-            Prog__Item(.kind = Prog_CommandKind_CopyVersion, .label = StrFormat(scratch.arena, NoTrF("Filey %s"), FILEY_VERSION), .icon = Icon_Info);
+            Prog__Item(.kind = Prog_CommandKind_CopyVersion, .label = StrFormat(scratch.arena, NoTrF("Lantern %s"), LANTERN_VERSION), .icon = Icon_Info);
         } break;
         // The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
         // act on the inspector's own panel for that folder.
@@ -1978,7 +1978,7 @@ function void Prog__MenuDropRepeats(Prog_State *state)
     state->menu.rootCount = kept;
 }
 
-// Puts Filey's own `item`, with `icon` when one is given, and a line after it at the top of the open menu.
+// Puts Lantern's own `item`, with `icon` when one is given, and a line after it at the top of the open menu.
 function void Prog__MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
 {
     // A line parts it from the rest, where there is any.
@@ -2717,7 +2717,7 @@ function void Prog__InvokeMenu(Prog_State *state, u32 index)
         if (chosen.panel) queued->panel = chosen.panel;
         return;
     }
-    // A sidebar folder's menu: Open shows it here, and of Filey's own items, which act on the list's selection, only Copy As Path applies.
+    // A sidebar folder's menu: Open shows it here, and of Lantern's own items, which act on the list's selection, only Copy As Path applies.
     // Its Rename edits its row, and a Miller column's item is renamed in its folder's list, gone to with it picked.
     if (state->menuTarget.length && state->menuSidebar && StrIsEqual(item.verb, S("rename"))) {
         u32 group = state->menuSidebar - 1;
@@ -2748,8 +2748,8 @@ function void Prog__InvokeMenu(Prog_State *state, u32 index)
         else if (!item.action) Prog_RequestDirectory(state, target, true, 0);
         return;
     }
-    // "Open" stays inside Filey: folders open here and files go through the same job as double-click.
-    // The shell's Rename needs an Explorer view to edit in, so Filey edits the name itself.
+    // "Open" stays inside Lantern: folders open here and files go through the same job as double-click.
+    // The shell's Rename needs an Explorer view to edit in, so Lantern edits the name itself.
     if (StrIsEqual(item.verb, S("rename")) && state->menuRowCount == 1) {
         u64 row = state->menuRows[0];
         Prog_CloseMenu(state);
@@ -2768,7 +2768,7 @@ function void Prog__InvokeMenu(Prog_State *state, u32 index)
         Prog_UserGroupAdd(state, item.id, &folders, UINT64_MAX);
         return;
     }
-    // Items Filey implements itself, which are all of them on Linux.
+    // Items Lantern implements itself, which are all of them on Linux.
     if (item.action) {
         static_assert(P_MenuAction_Count == 22);
         local_persist const Prog_CommandKind actions[P_MenuAction_Count] = {
@@ -3124,7 +3124,7 @@ function String Prog__FreeName(Arena *arena, String directory, String stem, Stri
     return name;
 }
 
-// Filey's own file commands; Windows context menus run the shell's versions instead.
+// Lantern's own file commands; Windows context menus run the shell's versions instead.
 // A press on row `row` of Miller column `slot` goes to that column's folder with the item selected, as a press on it there would; a double
 // press opens the item.
 function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
@@ -3209,7 +3209,7 @@ function void Prog__OpenColorPicker(Prog_State *state, Prog_Option option)
     Prog_RgbToHsb(color, &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness);
 }
 
-// Reads the install for the Filey Setup page, whose switches then show it; a first install starts with the PATH on.
+// Reads the install for the Lantern Setup page, whose switches then show it; a first install starts with the PATH on.
 function void Prog__ReadSetup(Prog_State *state)
 {
     ArenaClear(&state->setupArena);
@@ -3220,7 +3220,7 @@ function void Prog__ReadSetup(Prog_State *state)
     state->setupMenu = state->setup.installed && state->setup.contextMenu;
 }
 
-// The Filey Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
+// The Lantern Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
 function void Prog__OpenSetup(Prog_State *state)
 {
     if (!P_CanInstall()) return;
@@ -3734,7 +3734,7 @@ function void Prog__OpenInTabs(Prog_State *state, u64 row)
     }
 }
 
-// Whether `path` is one of the items Filey's own drag carries.
+// Whether `path` is one of the items Lantern's own drag carries.
 function b32 Prog__Dragged(const Prog_State *state, String path)
 {
     for (u64 i = 0; state->dragging && i < state->draggedCount; ++i) {
@@ -4347,7 +4347,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     Prog__MenuPrepend(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Empty %S"), Prog_PathName(state, path)), .action = P_MenuAction_EmptyTrash }, path);
                 }
                 Prog__MenuAddGroups(state, !file && !StrIsEqual(path, Prog_ThisPC) && !P_IsTrashFolder(path));
-                // Filey's own cut, copy, duplicate and delete act on the list's selection, so for a sidebar folder they are shown disabled,
+                // Lantern's own cut, copy, duplicate and delete act on the list's selection, so for a sidebar folder they are shown disabled,
                 // and its rename, which edits its row, is left out where it does not rename; a Miller column's item is renamed in its folder's list.
                 // That is done before the pins order the menu, whose items a pin's toggle orders again, so that it keeps them.
                 for (u32 i = 0; i < state->menu.count; ++i) {
@@ -4649,7 +4649,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_SetupUninstall: {
                 b32 install = command->kind == Prog_CommandKind_SetupInstall;
                 // The right-click entries are written in the language shown.
-                P_MenuLabels labels = { Tr("Show in Filey"), Tr("Open in Filey"), Tr("Open Filey here") };
+                P_MenuLabels labels = { Tr("Show in Lantern"), Tr("Open in Lantern"), Tr("Open Lantern here") };
                 P_FileError error = install ? P_InstallApply(&state->frameArena, state->setupDesktop, state->setupOnPath, state->setupDefault, state->setupMenu, labels)
                                             : P_Uninstall(&state->frameArena);
                 if (error.code) {
@@ -4830,10 +4830,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                         PlatformClipboardSetFiles(&zipPath, 1, false);
                     }
                 }
-                String attach = attached.length ? StrFormat(frame, NoTrF("Paste the crash report here (Ctrl+V): Filey copied `%S`. Or drag it here from the tab Filey opened.\n\n"), attached)
-                                                : NoTr("Please attach the crash report: drag it here from the tab Filey just opened.\n\n");
-                String body = StrFormat(frame, "**Filey version:** %s\n**System:** %S\n\n%S**What were you doing when Filey closed?**\n\n",
-                                        FILEY_VERSION, system, details.length ? StrFormat(frame, "```\n%S\n```\n\n", details) : attach);
+                String attach = attached.length ? StrFormat(frame, NoTrF("Paste the crash report here (Ctrl+V): Lantern copied `%S`. Or drag it here from the tab Lantern opened.\n\n"), attached)
+                                                : NoTr("Please attach the crash report: drag it here from the tab Lantern just opened.\n\n");
+                String body = StrFormat(frame, "**Lantern version:** %s\n**System:** %S\n\n%S**What were you doing when Lantern closed?**\n\n",
+                                        LANTERN_VERSION, system, details.length ? StrFormat(frame, "```\n%S\n```\n\n", details) : attach);
                 String url = StrFormat(frame, "%s?title=%S&body=%S", Prog_IssuesUrl, Prog_UrlEncode(frame, S("Crash: ")), Prog_UrlEncode(frame, body));
                 P_FileError error = P_OpenUrl(frame, url);
                 if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("crash.open"), Tr("Couldn't open the issue page"), error.message);
@@ -5675,8 +5675,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_FilesPopupClose: Prog__CloseFilesPopup(state); break;
             case Prog_CommandKind_CopyVersion: {
-                PlatformClipboardSetText(S(FILEY_VERSION));
-                Prog_Notify(state, Prog_NoticeKind_Info, S("version.copied"), Tr("Version copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), S(FILEY_VERSION)));
+                PlatformClipboardSetText(S(LANTERN_VERSION));
+                Prog_Notify(state, Prog_NoticeKind_Info, S("version.copied"), Tr("Version copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), S(LANTERN_VERSION)));
             } break;
             case Prog_CommandKind_ToggleFolders:
             case Prog_CommandKind_ToggleFiles: {
@@ -5909,7 +5909,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
         for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog__CrumbFolder(path, ends[i]), state->filesFolder);
         if (!there) Prog__CloseFilesPopup(state);
     }
-    // Files dropped where the system leaves them to Filey go as a paste does, with its progress, questions about taken names and undo.
+    // Files dropped where the system leaves them to Lantern go as a paste does, with its progress, questions about taken names and undo.
     String dropFolder = {0};
     b32 dropMove = false;
     ArrayStr dropped = P_TakeDroppedFiles(&state->frameArena, &dropFolder, &dropMove);
@@ -6252,7 +6252,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             state->tabDragCancelled = true;
             continue;
         }
-        // Filey Setup takes the keyboard while it shows, and Escape goes back to the panels.
+        // Lantern Setup takes the keyboard while it shows, and Escape goes back to the panels.
         if (state->setupOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_SetupBack, 0, 0, order);
             continue;

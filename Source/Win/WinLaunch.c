@@ -219,7 +219,7 @@ function wchar *P__PhotosLink(Arena *arena, String path)
     return P__FilePathWide(arena, StrMake((const char *)link, length));
 }
 
-// The files of `directory` in Filey's order, for the launched app to step through.
+// The files of `directory` in Lantern's order, for the launched app to step through.
 function P__FileQuery *P__NeighborQuery(const wchar *directory, P_FileOrder order)
 {
     local_persist const wchar *properties[P_FileOrderKey_Count] = {
@@ -339,7 +339,7 @@ function LONG WINAPI P__OnCrash(EXCEPTION_POINTERS *exception)
     SYSTEMTIME now;
     GetLocalTime(&now);
     wchar path[MAX_PATH + 64];
-    swprintf(path, CArrayCount(path), L"%ls\\Filey-%ls-%04u%02u%02u-%02u%02u%02u.dmp", P__crashFolder, P__crashVersion, now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    swprintf(path, CArrayCount(path), L"%ls\\Lantern-%ls-%04u%02u%02u-%02u%02u%02u.dmp", P__crashFolder, P__crashVersion, now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
     HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file != INVALID_HANDLE_VALUE) {
         // The plain kind: the threads, their stacks and the modules, not the rest of memory.
@@ -383,7 +383,7 @@ function P_FileError P_OpenPath(Arena *arena, String path, P_FileOrder order)
         wchar appId[256] = {0};
         b32 packaged = P__PackagedHandler(wide, appId, CArrayCount(appId));
         b32 launched = false;
-        // ponytail: Photos orders the folder itself; pass Filey's order once its link takes one.
+        // ponytail: Photos orders the folder itself; pass Lantern's order once its link takes one.
         if (packaged && wcsncmp(appId, L"Microsoft.Windows.Photos_", 25) == 0) {
             wchar *link = P__PhotosLink(scratch.arena, absolute);
             SHELLEXECUTEINFOW info = {.cbSize = sizeof(info), .fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, .lpVerb = L"open", .lpFile = link, .nShow = SW_SHOWNORMAL};

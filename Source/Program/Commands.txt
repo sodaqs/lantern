@@ -966,7 +966,7 @@ command CopyAsPath {
 
 command CopyVersion {
     label   = "Copy Version^about,build,release"
-    tooltip = "Copy Filey's version to the clipboard, as for a bug report."
+    tooltip = "Copy Lantern's version to the clipboard, as for a bug report."
     repeat  = "false"
 }
 
@@ -1424,7 +1424,7 @@ command WindowToggleMaximize {
 // Closes the window and quits, as Ctrl+W closes one tab; Alt+F4 does it too, through the system.
 command WindowClose {
     label   = "Close Window^quit,exit"
-    tooltip = "Close the window and quit Filey."
+    tooltip = "Close the window and quit Lantern."
     hotkey  = "Ctrl+Shift+W"
     repeat  = "false"
 }
@@ -1498,7 +1498,7 @@ command OpenOptions {
 
 command LanguageCreate {
     label   = "Create Custom Language^translation,locale,localization,translate"
-    tooltip = "Write a language file of every text Filey shows, with the shown language's translations, to translate in an editor; it is chosen at once."
+    tooltip = "Write a language file of every text Lantern shows, with the shown language's translations, to translate in an editor; it is chosen at once."
     repeat  = "false"
 }
 
@@ -1604,7 +1604,7 @@ command PaletteToggleDetails {
     tooltip = "Show or hide the descriptions under the commands in the palette."
 }
 
-// Filey's own menus, opened from their buttons at Prog_Command.at.
+// Lantern's own menus, opened from their buttons at Prog_Command.at.
 command ViewMenu {
 }
 
@@ -1973,15 +1973,15 @@ command ExplorerOpen {
 }
 
 command SetupOpen {
-    label   = "Filey Setup^install,uninstall,shortcut,start menu,desktop,path"
-    tooltip = "Install or uninstall Filey, with options to create Desktop and Start menu shortcuts and add it to the PATH."
+    label   = "Lantern Setup^install,uninstall,shortcut,start menu,desktop,path"
+    tooltip = "Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH."
 }
 
-// A switch of the Filey Setup page; carries 0 for the desktop shortcut and 1 for the PATH.
+// A switch of the Lantern Setup page; carries 0 for the desktop shortcut and 1 for the PATH.
 command SetupToggle {
 }
 
-// Installs Filey, or applies the page's switches to the install.
+// Installs Lantern, or applies the page's switches to the install.
 command SetupInstall {
 }
 
@@ -1991,7 +1991,7 @@ command SetupUninstall {
 command SetupBack {
 }
 
-// Setup's logo clicked, which opens Filey's page on GitHub.
+// Setup's logo clicked, which opens Lantern's page on GitHub.
 command SetupHomepage {
 }
 
@@ -2108,12 +2108,12 @@ command GroupsRestore {
 
 command CheckForUpdates {
     label   = "Check For Updates^update,upgrade,version,release,new,github"
-    tooltip = "Ask GitHub whether a newer Filey is out, and offer to update to it."
+    tooltip = "Ask GitHub whether a newer Lantern is out, and offer to update to it."
 }
 
 command UpdateInstall {
-    label   = "Update Filey^upgrade,install,new,version,release"
-    tooltip = "Download the newer Filey and start again in it, with the panels and tabs as they are."
+    label   = "Update Lantern^upgrade,install,new,version,release"
+    tooltip = "Download the newer Lantern and start again in it, with the panels and tabs as they are."
 }
 
 // A notice's own button, as a crash report's Report on GitHub: the issue page with the details filled in, and the report selected in a new tab

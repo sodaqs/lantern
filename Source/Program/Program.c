@@ -6,7 +6,7 @@
 #include "Meta/Icons.meta.h"
 #include "Meta/Strings.meta.h"
 
-// The languages built into Filey: their names as they call themselves, and their text, as a language file has it.
+// The languages built into Lantern: their names as they call themselves, and their text, as a language file has it.
 global const u8 Prog__GermanLanguage[] = {
 #embed "../Resources/Languages/German.lang"
 };
@@ -288,8 +288,8 @@ function void Prog_ListLanguages(Prog_State *state)
 function String Prog_LanguageTemplate(Arena *arena, String name)
 {
     StrBuilder text = {0};
-    StrBuildStr(arena, &text, StrFormat(arena, "# Filey language: %S\n"
-                                               "# Each entry is Filey's English text on one line and its translation on the next, after \"= \".\n"
+    StrBuildStr(arena, &text, StrFormat(arena, "# Lantern language: %S\n"
+                                               "# Each entry is Lantern's English text on one line and its translation on the next, after \"= \".\n"
                                                "# An entry left empty shows in English. Keep the %%u, %%S and other conversions of a line, in their order.\n"
                                                "# Saved, the file applies at once while this language is chosen in Options.\n", name));
     // The rule the shown language counts by, which a translation into another may change: "french", for two forms with 0 counted as one,
@@ -409,7 +409,7 @@ global const Prog_Theme Prog_ThemeCustom = {
     .disabledAmount           = Prog_Hex(0x595959),
 };
 
-// The built-in schemes' colors, popular themes' palettes and Filey's own dark one, in Prog_OptionSchemes' order, each by Prog_Option_ColorClear's
+// The built-in schemes' colors, popular themes' palettes and Lantern's own dark one, in Prog_OptionSchemes' order, each by Prog_Option_ColorClear's
 // order of the groups.
 global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = {
     { 0x191919, 0x1F1F1F, 0x191919, 0x1F1F1F, 0x383C3D, 0x191919, 0x383838, 0x1F1F1F, 0x1C1C1C, 0x1C1C1C, 0x9A9A9A, 0xDDDEE0, 0x6B7078, 0x999999, 0xDDDEE0, 0xDDDEE0, 0xFF6358, 0x0079A6, 0x505050, 0x00ADEE, 0x00AAFF, 0x595959, 0x595959, 0x595959, 0xDDDEE0, 0xDDDEE0, 0xA4A5A6, 0x757C80, 0xA5AEB3, 0x464A4D, 0x00B9FF, 0x00AAFF, 0x44B8E3, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
@@ -573,7 +573,7 @@ function b32 Prog__ParseColor(String text, R_Color *color)
 // The first is the default, and Prog_LightScheme the light one that "light" names.
 global const String Prog_OptionSchemes[] = { SInit(Prog_DefaultScheme), SInit("catppuccin-frappe"), SInit("catppuccin-latte"), SInit("nord"), SInit("gruvbox"), SInit("tokyo-night"),
                                              SInit("one-dark") };
-global const char *const Prog_OptionSchemeLabels[] = { NoTrF("Filey Dark"), NoTrF("Catppuccin Frappé"), NoTrF("Catppuccin Latte"), NoTrF("Nord"), NoTrF("Gruvbox"),
+global const char *const Prog_OptionSchemeLabels[] = { NoTrF("Lantern Dark"), NoTrF("Catppuccin Frappé"), NoTrF("Catppuccin Latte"), NoTrF("Nord"), NoTrF("Gruvbox"),
                                                         NoTrF("Tokyo Night"), NoTrF("One Dark") };
 static_assert(Prog_LightScheme < Prog_BuiltInSchemes, "the light scheme built in");
 static_assert(CArrayCount(Prog_OptionSchemeLabels) == Prog_BuiltInSchemes, "the built-in schemes labeled");
@@ -1105,12 +1105,12 @@ function void Prog_ApplySettings(Prog_State *state, String text)
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
 {
     StrBuilder text = {0};
-    StrBuildStr(arena, &text, S("# Filey settings, applied as soon as this file is saved.\n"
+    StrBuildStr(arena, &text, S("# Lantern settings, applied as soon as this file is saved.\n"
                                 "# Lines are \"name = value\", switches true or false; remove the # in front of a setting to change it.\n\n"
                                 "# The size of everything, beyond the display's own scale.\n# scale = 1\n\n"
-                                "# A scheme by its name: filey-dark, catppuccin-frappe, catppuccin-latte, nord, gruvbox, tokyo-night, one-dark\n"
-                                "# or a custom one; colors set before this line are replaced.\n# theme = filey-dark\n"
-                                "# Without a theme line, the system's light mode brings theme.light, and its dark mode filey-dark.\n# theme.light = catppuccin-latte\n\n"
+                                "# A scheme by its name: lantern-dark, catppuccin-frappe, catppuccin-latte, nord, gruvbox, tokyo-night, one-dark\n"
+                                "# or a custom one; colors set before this line are replaced.\n# theme = lantern-dark\n"
+                                "# Without a theme line, the system's light mode brings theme.light, and its dark mode lantern-dark.\n# theme.light = catppuccin-latte\n\n"
                                 "# How the lists look: the space between items from 0 to 13, the corners, every other row tinted,\n"
                                 "# and how much of inactive panels shows, from 0 to 100.\n# spacing = 4\n# corners = round\n# rows.alternate = false\n# inactive.opacity = 60\n\n"
                                 "# The thickness of the outlines, in pixels: 1, 1.5, 2, 2.5 or 3; the lines between areas take the nearest whole pixels.\n# borders = 1\n\n"
@@ -1138,18 +1138,18 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# The filter box at the top of the sidebar; without it, Filter Quick Access (Alt+F) shows it while typing in it.\n# sidebar.filter = false\n\n"
                                 "# The title bar's button for searching the tabs; without it, Search Tabs (Ctrl+Shift+A) still opens the list there.\n# tabs.list = false\n\n"
                                 "# Whether emptying the Recycle Bin (the Trash) asks first.\n# trash.confirm = true\n\n"
-                                "# How hard the archives Filey writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
+                                "# How hard the archives Lantern writes are compressed, from 0 (stored) to 9 (smallest, slowest).\n# archive.level = 9\n\n"));
     StrBuildStr(arena, &text, S("# What a start without folders to open shows: the last session, root (This PC) or home; what a new tab shows: root, home or current.\n"
                                 "# startup = session\n# newtab = root\n"
                                 "# The view a new tab or split starts in: details, list, columns, icons, large or xlarge.\n"
                                 "# newtab.view = details\n\n"
-                                "# Whether starting Filey, or opening a folder in it from elsewhere, brings the open window forward, the folder in a new tab, rather\n"
+                                "# Whether starting Lantern, or opening a folder in it from elsewhere, brings the open window forward, the folder in a new tab, rather\n"
                                 "# than opening another window.\n# instances.single = true\n\n"
-                                "# Whether AI agents can see what Filey shows and act in it, through `filey --mcp`, which an agent starts as an MCP server.\n# mcp = false\n\n"
+                                "# Whether AI agents can see what Lantern shows and act in it, through `lantern --mcp`, which an agent starts as an MCP server.\n# mcp = false\n\n"
                                 "# The notices in the window's corner: all, warnings (and errors), errors or off.\n# notices = all\n"
                                 "# Whether they and the progress of copies and downloads stack at the bottom of the sidebar while it shows, not in a panel's corner.\n"
                                 "# notices.sidebar = true\n\n"
-                                "# Whether GitHub is asked once a day for a newer Filey, which the main menu and a notice then offer to update to.\n# updates.check = true\n\n"
+                                "# Whether GitHub is asked once a day for a newer Lantern, which the main menu and a notice then offer to update to.\n# updates.check = true\n\n"
                                 "# How long recently visited folders are kept: persistent, session or never; whether lists mark them and sort them first.\n"
                                 "# recents.store = persistent\n# recents.highlight = false\n# recents.sort = false\n\n"
                                 "# Frames wait for the display's refresh, which saves power at the cost of slight input lag.\n# vsync = true\n\n"
@@ -1179,8 +1179,8 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "\n# Whether the address of a video in a playlist downloads the whole playlist rather than the video alone.\n# download.playlist = false\n"
                                 "\n# Whether a torrent downloaded whole, every file in it, sends its .torrent file to the bin.\n# torrents.delete = false\n"
                                 "\n# How loud the inspector plays audio files, from 0 to 100.\n# audio.volume = 100\n"));
-    StrBuildStr(arena, &text, StrFormat(arena, "\n# The language of Filey's text by its name: English, a built-in one, or a custom <name>.lang file in this folder.\n"
-                                               "# Unset, the system's language when Filey has it built in, and English otherwise.\n# language = %S\n", Prog_SystemLanguage()));
+    StrBuildStr(arena, &text, StrFormat(arena, "\n# The language of Lantern's text by its name: English, a built-in one, or a custom <name>.lang file in this folder.\n"
+                                               "# Unset, the system's language when Lantern has it built in, and English otherwise.\n# language = %S\n", Prog_SystemLanguage()));
     StrBuildStr(arena, &text, S("\n# The transparent theme (the \"Transparency\" command), in the scheme's colors. glass.window and glass.popup give tints of\n"
                                 "# their own, as #rrggbbaa whose last pair is the opacity: glass.window for what is behind the window, glass.popup for the blur\n"
                                 "# under menus, the palette and the other floating boxes. glass.opacity is the window tint's opacity alone in percent, where there\n"
@@ -1206,7 +1206,7 @@ global const String Prog_OptionLayouts[] = { SInit("auto"), SInit("right"), SIni
 global const String Prog_OptionThumbnails[] = { SInit("never"), SInit("local"), SInit("always") };
 global const String Prog_OptionBorders[] = { SInit("1"), SInit("1.5"), SInit("2"), SInit("2.5"), SInit("3") };
 global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
-    [Prog_Option_Language] = { TrInit("Language"), TrInit("The language of Filey's text. Create Custom Language starts a translation of your own, as a file to fill in."),
+    [Prog_Option_Language] = { TrInit("Language"), TrInit("The language of Lantern's text. Create Custom Language starts a translation of your own, as a file to fill in."),
                                Prog_OptionControl_Choice, 0, 0, Prog_OptionLanguages, CArrayCount(Prog_OptionLanguages), SInit("language") },
     [Prog_Option_Font] = { TrInit("Font"), TrInit("The system-installed font name that is applied to the entire UI."), Prog_OptionControl_Font, 0, 0, NULL, 0, SInit("font") },
     [Prog_Option_InspectorFont] = { TrInit("Inspector Font"), TrInit("The system-installed font used when previewing text contents in the inspector."), Prog_OptionControl_Font, 0, 0,
@@ -1305,7 +1305,7 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
     [Prog_Option_GitFetch] = { TrInit("Fetch Repositories"),
                                TrInit("Fetch the shown folder's git repository now and then, at most every five minutes, to count its commits to pull, and those the Git column lists; one that needs a sign-in is left alone."),
                                Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("git.fetch") },
-    [Prog_Option_CompressionLevel] = { TrInit("Compression Level"), TrInit("How hard archives Filey makes or adds to are compressed: 0 stores, 9 is smallest and slowest."),
+    [Prog_Option_CompressionLevel] = { TrInit("Compression Level"), TrInit("How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smallest and slowest."),
                                        Prog_OptionControl_Slider, 0, 9, NULL, 0, SInit("archive.level") },
     [Prog_Option_VideoCodec] = { TrInit("Video Codec"), TrInit("What Compress Video encodes to, on the graphics card when it has an encoder for it: NVENC, AMF or Quick Sync."),
                                  Prog_OptionControl_Choice, 0, 0, Prog_OptionVideoCodecs, CArrayCount(Prog_OptionVideoCodecs), SInit("video.codec") },
@@ -1327,7 +1327,7 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
     [Prog_Option_NoticesInSidebar] = { TrInit("Notifications In Sidebar"),
                                        TrInit("Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner."),
                                        Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("notices.sidebar") },
-    [Prog_Option_CheckUpdates] = { TrInit("Update Check"), TrInit("Asks GitHub once a day whether a newer Filey is out, and offers to update to it."),
+    [Prog_Option_CheckUpdates] = { TrInit("Update Check"), TrInit("Asks GitHub once a day whether a newer Lantern is out, and offers to update to it."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("updates.check") },
     [Prog_Option_StoreRecents] = { TrInit("Store Recents"), TrInit("Determines how recently accessed files are stored."), Prog_OptionControl_Choice, 0, 0,
                                    Prog_OptionStoreRecents, CArrayCount(Prog_OptionStoreRecents), SInit("recents.store") },
@@ -1374,9 +1374,9 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                  Prog_OptionNewTabs, CArrayCount(Prog_OptionNewTabs), SInit("newtab") },
     [Prog_Option_NewTabView] = { TrInit("New Tab View"), TrInit("View new tabs and splits start in."), Prog_OptionControl_Choice, 0, 0,
                                  Prog_OptionNewTabViews, CArrayCount(Prog_OptionNewTabViews), SInit("newtab.view") },
-    [Prog_Option_SingleWindow] = { TrInit("Open In One Window"), TrInit("Starting Filey or opening a folder from elsewhere uses the open window, in a new tab."),
+    [Prog_Option_SingleWindow] = { TrInit("Open In One Window"), TrInit("Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("instances.single") },
-    [Prog_Option_Mcp] = { TrInit("Agent Access"), TrInit("Lets AI agents see what Filey shows and act in it, through filey --mcp, which an agent starts as an MCP server."),
+    [Prog_Option_Mcp] = { TrInit("Agent Access"), TrInit("Lets AI agents see what Lantern shows and act in it, through lantern --mcp, which an agent starts as an MCP server."),
                           Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("mcp") },
     [Prog_Option_VSync] = { TrInit("VSync"), TrInit("Reduces hardware demands during high activity, such as rapid mouse movements. This comes at the cost of slight input lag."),
                             Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("vsync") },
@@ -2585,7 +2585,7 @@ function UI_Interaction Prog__CloseButton(String identity, const Prog_Metrics *m
     return Prog__TextButton(identity, Icon_X, m->icons, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, true, m);
 }
 
-// Toolbar button that opens one of Filey's menus below it, lit in the selection color while that menu is open, `height` tall or the
+// Toolbar button that opens one of Lantern's menus below it, lit in the selection color while that menu is open, `height` tall or the
 // toolbar's at 0. A button in the window's right half lines its menu up with its right edge.
 function void Prog__MenuButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, f32 height, const Prog_Metrics *m)
 {
@@ -3333,7 +3333,7 @@ function String Prog__GoToWhere(Prog_State *state, String path)
     return P_NativePath(&state->frameArena, path);
 }
 
-// "C:/Git/Filey" -> "This PC" › "Local Disk (C:)" › "Git" › "Filey", and a folder inside one of the path roots from that root on, as "Pictures" › "Screenshots".
+// "C:/Git/Lantern" -> "This PC" › "Local Disk (C:)" › "Git" › "Lantern", and a folder inside one of the path roots from that root on, as "Pictures" › "Screenshots".
 // Every segment but the current one opens its folder. The crumb under the pointer comes back, as the length of its path, 0 for This PC, or
 // UINT64_MAX for none.
 function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, const Prog_Metrics *m)
@@ -6986,7 +6986,7 @@ function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
 }
 
-// A system menu item that runs a Filey command, as one, so that it shows the command's hotkeys and a choice its ring; NULL for the rest.
+// A system menu item that runs a Lantern command, as one, so that it shows the command's hotkeys and a choice its ring; NULL for the rest.
 function const Prog_MenuCommand *Prog__OwnMenuCommand(const P_MenuItem *item, Prog_MenuCommand *own)
 {
     if (item->action != P_MenuAction_Command) return NULL;
@@ -6994,7 +6994,7 @@ function const Prog_MenuCommand *Prog__OwnMenuCommand(const P_MenuItem *item, Pr
     return own;
 }
 
-// The Filey command that does what a system menu's verb does, whose hotkeys its row shows; None for the rest.
+// The Lantern command that does what a system menu's verb does, whose hotkeys its row shows; None for the rest.
 function Prog_CommandKind Prog__VerbCommand(String verb)
 {
     if (StrIsEqual(verb, S("cut"))) return Prog_CommandKind_CutSelection;
@@ -7029,7 +7029,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     // Rows inset from the panel edge, an icon column that every label lines up after, and hairline separators that lie on the boundary
     // between two rows rather than taking room of their own.
     f32 itemHeight = m->row, line = m->separator, separatorHeight = 0, pad = floorf(6.0f * m->scale + 0.5f);
-    // Filey's own menus show each hotkey in a chip and toggles as a box at the end.
+    // Lantern's own menus show each hotkey in a chip and toggles as a box at the end.
     f32 chipGap = floorf(3.2f * m->scale + 0.5f);
     f32 box = floorf(16.0f * m->scale + 0.5f);
     Prog_HotkeyChip *chips = ArenaPushArray(&state->frameArena, Max(shown, 1u) * 3, Prog_HotkeyChip);
@@ -7051,7 +7051,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
         f32 labelWidth = R_TextWidth(m->font, item->label) + depths[i] * indent, hotkeyWidth = 0;
         anySubmenu |= item->childCount != 0;
         if (!item->separator) {
-            // A system item shows the hotkeys of the Filey command that does the same.
+            // A system item shows the hotkeys of the Lantern command that does the same.
             Prog_MenuCommand own;
             const Prog_MenuCommand *command = state->menuCommands ? &state->menuCommands[visible[i]] : Prog__OwnMenuCommand(item, &own);
             u32 mouse = command && command->mouse.length ? 1 : 0;
@@ -14506,7 +14506,7 @@ function void Prog__SetupLine(Prog_State *state, f32 middle, f32 y, const Prog_M
     UI_AddBlock(UI_Flag_Floating | (state->setupFade.u64[0] ? UI_Flag_DrawImage : 0));
 }
 
-// Filey Setup, in place of the panels: the logo over the version, a line, where the install goes and its switches, then the buttons that
+// Lantern Setup, in place of the panels: the logo over the version, a line, where the install goes and its switches, then the buttons that
 // install it or change it, uninstall it and go back. A press on the page's empty space moves the window.
 function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
 {
@@ -14545,24 +14545,24 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefWidth(UI_Pixels(size));
             UI_SetNextPrefHeight(UI_Pixels(size));
             UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ size, size }, (R_Color){ 1, 1, 1, shown });
-            // A click opens Filey's page on GitHub, when the project has one.
+            // A click opens Lantern's page on GitHub, when the project has one.
             UI_Interaction click = UI_InteractionFromBlock(UI_AddBlockFromKey(logoKey, UI_Flag_Floating | UI_Flag_DrawImage | (Prog_HasRepository ? UI_Flag_LeftMouseClickable : 0) |
                                                                               (grown == 1 ? 0 : UI_Flag_ImageSubpixel)));
             if (Prog_HasRepository) {
                 if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, click.clickOrder);
-                Prog__PopupTooltip(state, Tr("Open Filey's page on GitHub."));
+                Prog__PopupTooltip(state, Tr("Open Lantern's page on GitHub."));
             }
         }
-        String name = NoTr("Filey");
+        String name = NoTr("Lantern");
         R_Color nameInk = theme->icon;
         nameInk.a *= named;
         Prog__SetupText(name, title, nameInk, middle - floorf(R_TextWidth(title, name) * 0.5f), floorf(220.0f * s + 0.5f));
         // What runs and what is installed: the version in a brighter color.
         String before, version, after;
         if (setup->running) {
-            before = StrFormat(frame, "%S ", Tr("Installed version")), version = S(FILEY_VERSION), after = S(".");
+            before = StrFormat(frame, "%S ", Tr("Installed version")), version = S(LANTERN_VERSION), after = S(".");
         } else if (!setup->installed) {
-            before = StrFormat(frame, "%S ", Tr("Standalone version")), version = S(FILEY_VERSION), after = S(".");
+            before = StrFormat(frame, "%S ", Tr("Standalone version")), version = S(LANTERN_VERSION), after = S(".");
         } else if (setup->same) {
             before = Tr("The same version is already installed at:"), version = after = (String){0};
         } else {
@@ -14587,10 +14587,10 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
         Prog__SetupText(folder, fine, theme->textDim, boxLeft + floorf(8.8f * s + 0.5f), boxTop + floorf(boxHeight * 0.5f));
         // The switches, each after its name, in two columns of two rows.
         local_persist const String names[4] = { TrInit("Desktop shortcut:"), TrInit("Add to PATH:"), TrInit("Set as default:"), TrInit("Context menu:") };
-        local_persist const String tips[4] = { TrInit("Creates a shortcut on the desktop for quick access to Filey."),
-                                                TrInit("Allows Filey to be launched from the command line using Filey.exe."),
-                                                TrInit("Opens folders with Filey and assigns it to the Win+E shortcut."),
-                                                TrInit("Adds Filey to Explorer's right-click menus: Show in Filey on files, Open in Filey on folders and Open Filey here inside one.") };
+        local_persist const String tips[4] = { TrInit("Creates a shortcut on the desktop for quick access to Lantern."),
+                                                TrInit("Allows Lantern to be launched from the command line using Lantern.exe."),
+                                                TrInit("Opens folders with Lantern and assigns it to the Win+E shortcut."),
+                                                TrInit("Adds Lantern to Explorer's right-click menus: Show in Lantern on files, Open in Lantern on folders and Open Lantern here inside one.") };
         b32 values[4] = { state->setupDesktop, state->setupOnPath, state->setupDefault, state->setupMenu };
         u32 columns[4] = { 0, 1, 1, 0 }, rows[4] = { 0, 1, 0, 1 };
         f32 wide = floorf(45.6f * s + 0.5f), tall = floorf(28.8f * s + 0.5f);
@@ -14616,9 +14616,9 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
         b32 changed = state->setupDesktop != setup->desktopShortcut || state->setupOnPath != setup->onPath || state->setupDefault != setup->setDefault ||
                       state->setupMenu != setup->contextMenu;
         String word = !setup->installed ? Tr("Install") : setup->same ? Tr("Modify") : Tr("Install & Replace");
-        String tip = !setup->installed ? StrFormat(frame, TrF("This will install version %s on your PC."), FILEY_VERSION)
+        String tip = !setup->installed ? StrFormat(frame, TrF("This will install version %s on your PC."), LANTERN_VERSION)
                    : setup->same ? Tr("This will apply modifications to the existing installation.")
-                                 : StrFormat(frame, TrF("This will overwrite the existing version %S with version %s."), setup->version, FILEY_VERSION);
+                                 : StrFormat(frame, TrF("This will overwrite the existing version %S with version %s."), setup->version, LANTERN_VERSION);
         Prog__SetupButton(state, S("SetupInstall"), word, tip, Prog_CommandKind_SetupInstall, !setup->installed || !setup->same || changed, middle, floorf(608.0f * s + 0.5f), large, m);
         Prog__SetupLine(state, middle, floorf(646.4f * s + 0.5f), m);
         if (setup->installed) {
@@ -14630,13 +14630,13 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
 }
 
 #if defined(DEBUG)
-// FILEY_ICON_SHEET=1 covers a debug build's window with every icon glyph at the three sizes drawn, each under its number in Icons.txt, then the icons drawn by hand, so that they can be compared side by side.
+// LANTERN_ICON_SHEET=1 covers a debug build's window with every icon glyph at the three sizes drawn, each under its number in Icons.txt, then the icons drawn by hand, so that they can be compared side by side.
 function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
 {
     local_persist i32 wanted = -1;
     if (wanted < 0) {
         Scratch scratch = GetScratch();
-        wanted = P_EnvironmentValue(scratch.arena, S("FILEY_ICON_SHEET")).length != 0;
+        wanted = P_EnvironmentValue(scratch.arena, S("LANTERN_ICON_SHEET")).length != 0;
         ReleaseScratch(scratch);
     }
     if (!wanted) return;

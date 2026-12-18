@@ -33,7 +33,7 @@ typedef struct WinWindowState {
     wchar highSurrogate;
     b32 mouseCaptured;
     b32 trackingLeave;  // asked to be told when the pointer leaves the window
-    b32 postedPointer;  // FILEY_POSTED_POINTER: the pointer comes from posted messages while the real one is elsewhere, so it never leaves
+    b32 postedPointer;  // LANTERN_POSTED_POINTER: the pointer comes from posted messages while the real one is elsewhere, so it never leaves
     KeyMods postedMods; // and Shift, Ctrl and Alt from posted key messages, as the real keyboard's are someone else's
     POINT postedPoint;  // and where the last posted pointer message put it, in the window
     b32 sizing;
@@ -51,14 +51,14 @@ global WinWindowState Win;
 
 // One window for each settings folder: a named mutex says a run has it, and that run's window carries the folder's hash as a property, by
 // which a later run finds it to hand it its folders.
-#define WinInstanceProperty L"FileyInstance"
+#define WinInstanceProperty L"LanternInstance"
 #define WinOpenPathsMagic 0x46494C59u
 global HANDLE WinInstanceMutex;
 global u64 WinInstanceKey;
 
 function HWND Win__InstanceWindow(u64 key)
 {
-    for (HWND window = NULL; (window = FindWindowExW(NULL, window, L"FileyWindow", NULL));) {
+    for (HWND window = NULL; (window = FindWindowExW(NULL, window, L"LanternWindow", NULL));) {
         if ((u64)(uintptr_t)GetPropW(window, WinInstanceProperty) == key && IsWindowVisible(window)) return window;
     }
     return NULL;
@@ -68,7 +68,7 @@ function b32 PlatformInstanceClaim(String key, ArrayStr paths)
 {
     WinInstanceKey = MapHashBytes(key.value, key.length) | 1;
     wchar name[64];
-    swprintf(name, CArrayCount(name), L"Local\\Filey-%016llx", (unsigned long long)WinInstanceKey);
+    swprintf(name, CArrayCount(name), L"Local\\Lantern-%016llx", (unsigned long long)WinInstanceKey);
     HANDLE mutex = CreateMutexW(NULL, FALSE, name);
     if (!mutex) return true;
     if (GetLastError() != ERROR_ALREADY_EXISTS) {
@@ -121,10 +121,10 @@ function void PlatformDragGhost(const u32 *bgra, i32 width, i32 height, i32 hotX
     }
     if (!WinGhost) {
         HINSTANCE instance = GetModuleHandleW(NULL);
-        WNDCLASSEXW ghostClass = { .cbSize = sizeof(ghostClass), .lpfnWndProc = DefWindowProcW, .hInstance = instance, .lpszClassName = L"FileyGhost" };
+        WNDCLASSEXW ghostClass = { .cbSize = sizeof(ghostClass), .lpfnWndProc = DefWindowProcW, .hInstance = instance, .lpszClassName = L"LanternGhost" };
         RegisterClassExW(&ghostClass);
         // Layered and transparent to the pointer, so that what is under it, another window included, is what letting go lands on.
-        WinGhost = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"FileyGhost", L"", WS_POPUP,
+        WinGhost = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"LanternGhost", L"", WS_POPUP,
                                    0, 0, width, height, Win.window, NULL, instance, NULL);
         if (!WinGhost) return;
     }
@@ -155,7 +155,7 @@ function HWND Win__OtherWindowAt(POINT pointer)
     HWND window = WindowFromPoint(pointer);
     window = window ? GetAncestor(window, GA_ROOT) : NULL;
     wchar name[32] = {0};
-    if (!window || window == Win.window || !GetClassNameW(window, name, CArrayCount(name)) || lstrcmpW(name, L"FileyWindow") != 0) return NULL;
+    if (!window || window == Win.window || !GetClassNameW(window, name, CArrayCount(name)) || lstrcmpW(name, L"LanternWindow") != 0) return NULL;
     return window;
 }
 
@@ -231,7 +231,7 @@ function DWORD WINAPI Win__ControlThread(void *first)
                 whole = StrIndexChar(StrMake(buffer, got), '\n', SSF_None).exists;
             }
             Index end = StrIndexChar(text.buffer, '\n', SSF_None);
-            String reply = S("{\"error\":\"Filey did not answer.\"}");
+            String reply = S("{\"error\":\"Lantern did not answer.\"}");
             EnterCriticalSection(&WinControl.lock);
             WinControl.request = end.exists ? StrFromTo(text.buffer, 0, (i64)end.value) : text.buffer;
             WinControl.reply = (String){0};
@@ -311,7 +311,7 @@ function void PlatformInstanceRelease(void)
 #define WinWakeMessage (WM_APP + 1)
 #define WinShellChangeMessage (WM_APP + 2)
 
-// The executable's icon resource (Resources/Filey.rc), loaded at the sizes the window's DPI asks for so the title bar and taskbar get sharp images.
+// The executable's icon resource (Resources/Lantern.rc), loaded at the sizes the window's DPI asks for so the title bar and taskbar get sharp images.
 function void WinSetIcons(void)
 {
     HINSTANCE instance = GetModuleHandleW(NULL);
@@ -417,7 +417,7 @@ function void WinDropPointer(DWORD keys, POINTL point)
     event->x = (f32)client.x;
     event->y = (f32)client.y;
     event->mods = ((keys & MK_SHIFT) ? KeyMod_Shift : 0) | ((keys & MK_CONTROL) ? KeyMod_Control : 0) | ((keys & MK_ALT) ? KeyMod_Alt : 0);
-    // Filey's own drag runs the system's modal loop instead of the main loop.
+    // Lantern's own drag runs the system's modal loop instead of the main loop.
     if (P__drop.dragging) Platform__RunModalFrame();
 }
 
@@ -800,7 +800,7 @@ function DWORD WINAPI WinContextThread(void *unused)
 
 function void PlatformWarmStart(void)
 {
-    // A context of its own opens the graphics driver as Filey's window does, which reads its files off the disk the first time after sign-in.
+    // A context of its own opens the graphics driver as Lantern's window does, which reads its files off the disk the first time after sign-in.
     HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 1, 1, NULL, NULL, GetModuleHandleW(NULL), NULL);
     HDC dc = window ? GetDC(window) : NULL;
     PIXELFORMATDESCRIPTOR format = {
@@ -858,7 +858,7 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
         .lpfnWndProc   = WinWindowProc,
         .hInstance     = instance,
         .hCursor       = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW),
-        .lpszClassName = L"FileyWindow",
+        .lpszClassName = L"LanternWindow",
     };
     if (!RegisterClassExW(&windowClass)) {
         return false;
@@ -868,7 +868,7 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     wchar title[256] = {0};
     MultiByteToWideChar(CP_UTF8, 0, desc.title.value, (int)Min(desc.title.length, (u64)200), title, (int)CArrayCount(title) - 1);
 
-    Win.postedPointer = GetEnvironmentVariableW(L"FILEY_POSTED_POINTER", NULL, 0) > 0;
+    Win.postedPointer = GetEnvironmentVariableW(L"LANTERN_POSTED_POINTER", NULL, 0) > 0;
     Win.window = CreateWindowExW(0, windowClass.lpszClassName, title, WS_OVERLAPPEDWINDOW,
                                  CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
                                  NULL, NULL, instance, NULL);
@@ -1021,7 +1021,7 @@ function void PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop bac
 {
     // The client area becomes glass, and the frame's backdrop fills it wherever the alpha is below one.
     // The glass grows up from the bottom edge over the whole window rather than in from every edge: extended from the top, the system draws its
-    // own caption buttons there over Filey's.
+    // own caption buttons there over Lantern's.
     MARGINS margins = transparent ? (MARGINS){ 0, 0, 0, 32767 } : (MARGINS){0};
     DwmExtendFrameIntoClientArea(Win.window, &margins);
     local_persist const i32 types[PlatformBackdrop_Count] = { DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_NONE };
@@ -1149,7 +1149,7 @@ function String PlatformClipboardGetText(Arena *arena)
 
 function void PlatformClipboardSetFiles(const String *paths, u64 count, b32 cut)
 {
-    // A device's items go as the shell's own data object, which Explorer and Filey both paste from.
+    // A device's items go as the shell's own data object, which Explorer and Lantern both paste from.
     b32 device = false;
     for (u64 i = 0; i < count && !device; ++i) device = P__IsDevicePath(paths[i]);
     if (device) {
@@ -1218,7 +1218,7 @@ function b32 PlatformClipboardGetFiles(Arena *arena, ArrayStr *paths, b32 *cut)
 {
     *paths = (ArrayStr){0};
     *cut = false;
-    // Without a list of paths, the shell's items, such as a device's, which have none, by the paths Filey names them by.
+    // Without a list of paths, the shell's items, such as a device's, which have none, by the paths Lantern names them by.
     if (!IsClipboardFormatAvailable(CF_HDROP)) {
         IDataObject *data = NULL;
         IShellItemArray *items = NULL;

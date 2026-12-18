@@ -30,7 +30,7 @@ function P_Audio *P_AudioOpen(Arena *arena, u32 rate, u32 channels)
     P__PulseSpec spec = { .format = 3, .rate = rate, .channels = (u8)channels };
     P__PulseBuffer buffer = { .maxlength = UINT32_MAX, .tlength = rate * channels * 2 / 8, .prebuf = UINT32_MAX, .minreq = UINT32_MAX, .fragsize = UINT32_MAX };
     i32 error = 0;
-    void *stream = open(NULL, "Filey", 1, NULL, "Inspector", &spec, NULL, &buffer, &error);
+    void *stream = open(NULL, "Lantern", 1, NULL, "Inspector", &spec, NULL, &buffer, &error);
     if (!stream) return NULL;
     P_Audio *audio = ArenaPushStruct(arena, P_Audio);
     *audio = (P_Audio){ .stream = stream, .rate = rate, .channels = channels };

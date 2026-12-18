@@ -335,7 +335,7 @@ function void Prog_WarmThumbnail(Prog_State *state, String directory, const Prog
 {
     if (state->iconSize <= 0 || entry->drive || entry->file.kind != P_FileKind_File || entry->file.online || !Prog_ShowsThumbnails(state)) return;
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
-    // Models are drawn by Filey, not by the system's cache.
+    // Models are drawn by Lantern, not by the system's cache.
     if (Prog_IsModel(path) || Prog_IsBlp(path)) return;
     String key = StrFormat(&state->frameArena, "%S|%lld|%llu", P_FileThumbnailKey(&state->frameArena, path, P_FileKind_File), (long long)entry->file.modifiedTimeUnix,
                            (unsigned long long)entry->file.size);

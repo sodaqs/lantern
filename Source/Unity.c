@@ -98,7 +98,7 @@ typedef struct Prog_Loop {
     u32 shownFrames;  // frames presented, up to the warm-up after the first
     // A frame that is running; the system's modal loops can call back for a frame while one is, and that one is skipped.
     b32 inFrame;
-    // FILEY_CAPTURE_DIR: each presented frame is written there as frame.bmp, or with FILEY_CAPTURE_SEQUENCE as numbered files named after their time,
+    // LANTERN_CAPTURE_DIR: each presented frame is written there as frame.bmp, or with LANTERN_CAPTURE_SEQUENCE as numbered files named after their time,
     // for comparing screenshots without the window on screen, where the OS may not keep what is drawn.
     String captureDirectory;
     b32 captureSequence;
@@ -342,7 +342,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
 #if defined(PROFILE)
 function void Prog__WriteProfile(void)
 {
-    const char *path = "Filey.trace.json";
+    const char *path = "Lantern.trace.json";
     FILE *file = fopen(path, "wb");
     if (file != NULL) {
         u64 written = P_ProfileWriteTrace(file);
@@ -356,8 +356,8 @@ function void Prog__WriteProfile(void)
 
 // What -h and --help print.
 #define Prog_HelpText \
-    "Filey " FILEY_VERSION ", a file manager.\n\n" \
-    "Usage: filey [options] [folder or file ...]\n\n" \
+    "Lantern " LANTERN_VERSION ", a file manager.\n\n" \
+    "Usage: lantern [options] [folder or file ...]\n\n" \
     "Folders open in tabs of the open window, or of a new one; a file opens its folder with it selected.\n\n" \
     "Options:\n" \
     "  -h, --help          Print this help and quit.\n" \
@@ -366,11 +366,11 @@ function void Prog__WriteProfile(void)
     "  --split[=bottom]    Show the folders in a new split, on the right or below.\n" \
     "  --inspect           Show a file given in the inspector.\n" \
     "  --this-pc           Open This PC.\n" \
-    "  --mcp               Serve MCP over the standard input and output, for AI agents to see what Filey shows and act in it;\n" \
+    "  --mcp               Serve MCP over the standard input and output, for AI agents to see what Lantern shows and act in it;\n" \
     "                      the window answers while its settings have mcp = on (Options, Agent Access).\n" \
-    "  --uninstall         Open Filey Setup to uninstall.\n\n" \
+    "  --uninstall         Open Lantern Setup to uninstall.\n\n" \
     "Environment:\n" \
-    "  FILEY_CONFIG_DIR    The folder the settings, session and lists are kept in.\n"
+    "  LANTERN_CONFIG_DIR    The folder the settings, session and lists are kept in.\n"
 
 int main(void)
 {
@@ -383,7 +383,7 @@ int main(void)
     }
 #endif
     b32 ok = false;
-    // -h or --help says how Filey is started, and starts nothing.
+    // -h or --help says how Lantern is started, and starts nothing.
     if (P_StartupFlag(S("-h")) || P_StartupFlag(S("--help"))) {
         P_StdoutWrite(S(Prog_HelpText));
         return 0;
@@ -404,7 +404,7 @@ int main(void)
     ArrayStr startPaths = P_StartupPaths(startup.arena);
     // With one window for the settings, a later run hands its folders to the one already open and quits; New Window's runs get their own.
     b32 separateWindow = P_StartupFlag(S("--new-window"));
-    // The system's list of installed apps uninstalls through the Filey Setup page, in a window of its own.
+    // The system's list of installed apps uninstalls through the Lantern Setup page, in a window of its own.
     b32 uninstall = P_StartupFlag(S("--uninstall"));
     separateWindow |= uninstall;
     // This PC, which is no folder, comes as a flag from a window that opens another for it.
@@ -434,7 +434,7 @@ int main(void)
     b32 merged = single && !flagged && startPaths.header.count;
     for (u64 i = 0; merged && i < startPaths.header.count; ++i) ArrayPush(startup.arena, handed, startPaths.v[i]);
     if (flagged || merged) startPaths = (ArrayStr){0};
-    PlatformWindowDesc window = { .title = S("Filey"), .width = 1280, .height = 800 };
+    PlatformWindowDesc window = { .title = S("Lantern"), .width = 1280, .height = 800 };
     Prog_StartupWindow(configDirectory, &window);
     Prog_SessionWindow(configDirectory, &window);
     // Its first frame finds it as it opened, with nothing to set again.
@@ -445,18 +445,18 @@ int main(void)
         fprintf(stderr, "Failed to open the window\n");
         return 1;
     }
-    // A file given, as Explorer's Show in Filey passes one, opens its folder with it selected.
+    // A file given, as Explorer's Show in Lantern passes one, opens its folder with it selected.
     String first = startPaths.header.count ? startPaths.v[0] : S(""), picked = {0};
     if (first.length && P_PathExists(first) && !P_IsDirectory(first)) picked = Prog__FolderName(first), first = Prog_ParentPath(first);
     ProfileScope("InitProgram") ok = Prog_Init(&loop.state, first, Prog__Wake, NULL);
     if (ok) Prog_LoadSettings(&loop.state, configDirectory, P_CacheDirectory(startup.arena));
     // A crash from here on leaves a report in the cache folder, and one the last run left is offered to be reported.
     if (ok && loop.state.cacheDirectory.length) {
-        P_CatchCrashes(Prog_CrashFolder(startup.arena, &loop.state), S(FILEY_VERSION));
+        P_CatchCrashes(Prog_CrashFolder(startup.arena, &loop.state), S(LANTERN_VERSION));
         Prog_CheckCrashes(&loop.state);
 #if defined(DEBUG)
-        // FILEY_TEST_CRASH=1 has a debug build crash as it starts, to try the crash report.
-        if (getenv("FILEY_TEST_CRASH")) {
+        // LANTERN_TEST_CRASH=1 has a debug build crash as it starts, to try the crash report.
+        if (getenv("LANTERN_TEST_CRASH")) {
             volatile i32 *nowhere = NULL;
             *nowhere = 1;
         }
@@ -487,10 +487,10 @@ int main(void)
     // A tab moved out of another window brings its zoom and focused item.
     String traits = ok ? P_StartupOption(startup.arena, S("--tab=")) : (String){0};
     if (traits.length) Prog_ApplyTabTraits(&loop.state, traits);
-    const char *capture = getenv("FILEY_CAPTURE_DIR");
+    const char *capture = getenv("LANTERN_CAPTURE_DIR");
     if (capture && capture[0]) {
         loop.captureDirectory = StrFromCStr(capture);
-        loop.captureSequence = getenv("FILEY_CAPTURE_SEQUENCE") != NULL;
+        loop.captureSequence = getenv("LANTERN_CAPTURE_SEQUENCE") != NULL;
     }
     ReleaseScratch(startup);
     if (!ok) {

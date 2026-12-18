@@ -11,7 +11,7 @@
 #pragma pop_macro("function")
 
 // Phones, cameras and other devices that the shell shows under This PC have no file paths.
-// Filey names them and what is on them by the names shown, under the folder that lists the drives, as "This PC/Phone/Internal storage/DCIM".
+// Lantern names them and what is on them by the names shown, under the folder that lists the drives, as "This PC/Phone/Internal storage/DCIM".
 // The file APIs cannot reach them, so these have no Win32 form; the shell reaches them by their item id lists, learned as their folders are listed.
 function b32 P__IsDevicePath(String path)
 {
@@ -217,7 +217,7 @@ function u32 P__ArchiveWriteFile(void *reader, String path, i64 modified, u64 *r
     wchar *wide = NULL;
     HANDLE file = INVALID_HANDLE_VALUE;
     for (u32 n = 1; !error && file == INVALID_HANDLE_VALUE && n < 100; ++n) {
-        part = n == 1 ? StrFormat(scratch.arena, "%S.%S.filey.part", folder, leaf) : StrFormat(scratch.arena, "%S.%S.filey-%u.part", folder, leaf, n);
+        part = n == 1 ? StrFormat(scratch.arena, "%S.%S.lantern.part", folder, leaf) : StrFormat(scratch.arena, "%S.%S.lantern-%u.part", folder, leaf, n);
         wide = P__FilePathWide(scratch.arena, part);
         if (!wide) error = ERROR_INVALID_NAME;
         else if ((file = CreateFileW(wide, GENERIC_WRITE | DELETE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL)) == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) error = GetLastError();
@@ -1484,7 +1484,7 @@ function String P_ExpandVariables(Arena *arena, String text, b32 final)
 // The control channel's pipe for the settings folder `key`, the same for the window that serves it and the run that asks it.
 function void P__ControlPipeName(wchar name[96], String key)
 {
-    swprintf(name, 96, L"\\\\.\\pipe\\Filey-Control-%016" PRIx64, MapHashBytes(key.value, key.length) | 1);
+    swprintf(name, 96, L"\\\\.\\pipe\\Lantern-Control-%016" PRIx64, MapHashBytes(key.value, key.length) | 1);
 }
 
 // Writes `text` and a line break to `handle`, false when it could not.
@@ -1710,7 +1710,7 @@ function ArrayStr P_StartupPaths(Arena *arena)
         // The shell quotes "%1", so a drive comes as "C:\", whose backslash the parsing took for an escaped quote; no path holds a quote.
         i32 length = lstrlenW(argument);
         if (length && argument[length - 1] == L'"') argument[length - 1] = 0;
-        // Win+E passes its own shell folder, "::{52205fd8-...}", which starts Filey as it starts without a folder; flags are not folders.
+        // Win+E passes its own shell folder, "::{52205fd8-...}", which starts Lantern as it starts without a folder; flags are not folders.
         if ((argument[0] == L':' && argument[1] == L':') || (argument[0] == L'-' && argument[1] == L'-')) continue;
         u32 needed = GetLongPathNameW(argument, NULL, 0);
         if (needed) {
@@ -1817,7 +1817,7 @@ function String P__CommandLine(Arena *arena, const String *arguments, u32 count)
 }
 
 // The programs a command runs are kept in a job object, so that pausing or stopping it does the same to what it started, as yt-dlp's ffmpeg.
-// With `together` they also end when it does, or when Filey does.
+// With `together` they also end when it does, or when Lantern does.
 // Without, as for git's status, helpers such as its file system monitor outlive a command that finished.
 function b32 P__RunCommand(Arena *conflict, String directory, const String *arguments, u32 count, const String *environment, u32 environmentCount, b32 errors,
                            u32 timeoutMilliseconds, P_CommandOutput *output, void *user, const P_CancelToken *cancel, P_Progress *progress, b32 together, String input)
@@ -2026,9 +2026,9 @@ function String P_RunFolder(Arena *arena)
     if (!length || length >= CArrayCount(temporary)) return (String){0};
     String base = P_AbsolutePath(arena, P__FileStringWide(arena, temporary, (i32)length));
     while (base.length > 3 && base.value[base.length - 1] == '/') --base.length;
-    String filey = StrFormat(arena, "%S/Filey", base), folder = StrFormat(arena, "%S/%u", filey, (u32)GetCurrentProcessId());
+    String lantern = StrFormat(arena, "%S/Lantern", base), folder = StrFormat(arena, "%S/%u", lantern, (u32)GetCurrentProcessId());
     Scratch scratch = GetScratchEx(arena);
-    CreateDirectoryW(P__FilePathWide(scratch.arena, filey), NULL);
+    CreateDirectoryW(P__FilePathWide(scratch.arena, lantern), NULL);
     CreateDirectoryW(P__FilePathWide(scratch.arena, folder), NULL);
     ReleaseScratch(scratch);
     return P_IsDirectory(folder) ? folder : (String){0};

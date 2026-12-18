@@ -798,7 +798,7 @@ function b32 P__RunAndWait(char *const *args, u32 seconds, const P_CancelToken *
     if (posix_spawn_file_actions_init(&actions) != 0) return false;
     posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
-    // The thumbnailer gets SIGPIPE's default back, which Filey ignores.
+    // The thumbnailer gets SIGPIPE's default back, which Lantern ignores.
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);
     sigset_t pipes;
@@ -875,7 +875,7 @@ function String P__ThumbnailTemporary(Arena *arena, const P__ThumbnailEntry *ent
     mkdir(P__FilePathCString(arena, entry->base), 0700);
     mkdir(P__FilePathCString(arena, entry->root), 0700);
     mkdir(P__FilePathCString(arena, entry->folder), 0700);
-    return StrFormat(arena, "%S/.filey-%d-%u.png", entry->folder, (i32)getpid(), atomic_fetch_add(&taken, 1));
+    return StrFormat(arena, "%S/.lantern-%d-%u.png", entry->folder, (i32)getpid(), atomic_fetch_add(&taken, 1));
 }
 
 // `png` tagged with the file's URI and modification time and put in the cache under its name, readable by the user alone as the cache's files
@@ -1278,7 +1278,7 @@ function String P__MimeComment(Arena *arena, String mime)
         String xml = P__ReadFile(scratch.arena, StrFormat(scratch.arena, "%S/mime/%S.xml", icons->dataDirs.v[d], mime));
         Index open = {0};
         u64 start = 0;
-        // The language alone, then with a region, as "pt_BR" or, in newer databases, "pt-BR"; Chinese is Filey's simplified Chinese,
+        // The language alone, then with a region, as "pt_BR" or, in newer databases, "pt-BR"; Chinese is Lantern's simplified Chinese,
         // "zh-Hans-CN" or, in older databases, "zh_CN", never the traditional one.
         b32 chinese = StrIsEqual(language, S("zh"));
         String tags[] = { S("\""), chinese ? S("-Hans") : S("_"), chinese ? S("_CN\"") : S("-") };

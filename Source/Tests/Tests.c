@@ -70,7 +70,7 @@ function void TestExpandVariables(void)
 #if defined(_WIN32)
     String root = P_ExpandVariables(&arena, S("%SYSTEMROOT%\\Fonts"), false);
     Check(root.length > 8 && root.value[1] == ':' && StrIsEqual(StrFrom(root, root.length - 6), S("\\Fonts")));
-    Check(StrIsEqual(P_ExpandVariables(&arena, S("%FILEY_NO_SUCH_VARIABLE%"), true), S("%FILEY_NO_SUCH_VARIABLE%")));
+    Check(StrIsEqual(P_ExpandVariables(&arena, S("%LANTERN_NO_SUCH_VARIABLE%"), true), S("%LANTERN_NO_SUCH_VARIABLE%")));
     Check(StrIsEqual(P_ExpandVariables(&arena, S("%SYSTEMROOT"), true), S("%SYSTEMROOT")));
     String home = P_ExpandVariables(&arena, S("%USERPROFILE%"), true);
     Check(StrIsEqual(P_ExpandVariables(&arena, S("~\\a"), false), StrFormat(&arena, "%S\\a", home)));
@@ -85,7 +85,7 @@ function void TestExpandVariables(void)
     Check(StrIsEqual(P_ExpandVariables(&arena, S("%HOME%"), false), home));
     // A name still being typed at the end waits for the end.
     Check(StrIsEqual(P_ExpandVariables(&arena, S("$HOME"), false), S("$HOME")) && StrIsEqual(P_ExpandVariables(&arena, S("$HOME"), true), home));
-    Check(StrIsEqual(P_ExpandVariables(&arena, S("$FILEY_NO_SUCH_VARIABLE/a"), true), S("$FILEY_NO_SUCH_VARIABLE/a")));
+    Check(StrIsEqual(P_ExpandVariables(&arena, S("$LANTERN_NO_SUCH_VARIABLE/a"), true), S("$LANTERN_NO_SUCH_VARIABLE/a")));
 #endif
     ArenaRelease(&arena);
 }
@@ -576,26 +576,26 @@ function void TestCommandLine(void)
 function void TestInstallPath(void)
 {
     Scratch scratch = GetScratch();
-    const wchar *folder = L"C:\\Users\\Me\\AppData\\Local\\Filey";
+    const wchar *folder = L"C:\\Users\\Me\\AppData\\Local\\Lantern";
     Check(!lstrcmpW(P__EditPath(scratch.arena, NULL, folder, true), folder));
-    Check(!lstrcmpW(P__EditPath(scratch.arena, L"C:\\Tools;%USERPROFILE%\\bin", folder, true), L"C:\\Tools;%USERPROFILE%\\bin;C:\\Users\\Me\\AppData\\Local\\Filey"));
-    const wchar *added = L"C:\\Tools;c:\\users\\me\\appdata\\local\\filey\\;D:\\Bin";
-    Check(P__PathHas(added, folder) && !P__PathHas(L"C:\\Tools;C:\\Users\\Me\\AppData\\Local\\Filey2", folder));
+    Check(!lstrcmpW(P__EditPath(scratch.arena, L"C:\\Tools;%USERPROFILE%\\bin", folder, true), L"C:\\Tools;%USERPROFILE%\\bin;C:\\Users\\Me\\AppData\\Local\\Lantern"));
+    const wchar *added = L"C:\\Tools;c:\\users\\me\\appdata\\local\\lantern\\;D:\\Bin";
+    Check(P__PathHas(added, folder) && !P__PathHas(L"C:\\Tools;C:\\Users\\Me\\AppData\\Local\\Lantern2", folder));
     Check(!lstrcmpW(P__EditPath(scratch.arena, added, folder, false), L"C:\\Tools;D:\\Bin"));
     Check(!lstrcmpW(P__EditPath(scratch.arena, folder, folder, false), L""));
     // Set as default, written under a classes key of the test's own rather than the user's; taking it back leaves another program's command.
-    const wchar *classes = L"Software\\FileyTest\\Classes";
-    wchar *command = P__OpenCommand(scratch.arena, L"C:\\Users\\Me\\AppData\\Local\\Filey\\Filey.exe");
-    Check(!lstrcmpW(command, L"\"C:\\Users\\Me\\AppData\\Local\\Filey\\Filey.exe\" \"%1\""));
+    const wchar *classes = L"Software\\LanternTest\\Classes";
+    wchar *command = P__OpenCommand(scratch.arena, L"C:\\Users\\Me\\AppData\\Local\\Lantern\\Lantern.exe");
+    Check(!lstrcmpW(command, L"\"C:\\Users\\Me\\AppData\\Local\\Lantern\\Lantern.exe\" \"%1\""));
     Check(!P__DefaultIs(HKEY_CURRENT_USER, classes, command));
     Check(!P__SetDefault(HKEY_CURRENT_USER, classes, command, true) && P__DefaultIs(HKEY_CURRENT_USER, classes, command));
     Check(!P__SetDefault(HKEY_CURRENT_USER, classes, command, false) && !P__DefaultIs(HKEY_CURRENT_USER, classes, command));
     HKEY left = NULL;
-    Check(RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\FileyTest\\Classes\\Directory\\shell\\open", 0, KEY_READ, &left) != ERROR_SUCCESS);
-    Check(RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\FileyTest\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}", 0, KEY_READ, &left) != ERROR_SUCCESS);
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\LanternTest\\Classes\\Directory\\shell\\open", 0, KEY_READ, &left) != ERROR_SUCCESS);
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\LanternTest\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}", 0, KEY_READ, &left) != ERROR_SUCCESS);
     Check(!P__SetDefault(HKEY_CURRENT_USER, classes, L"\"C:\\Other.exe\" \"%1\"", true));
     Check(!P__SetDefault(HKEY_CURRENT_USER, classes, command, false) && P__DefaultIs(HKEY_CURRENT_USER, classes, L"\"C:\\Other.exe\" \"%1\""));
-    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\FileyTest");
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\LanternTest");
     ReleaseScratch(scratch);
 }
 

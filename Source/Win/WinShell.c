@@ -1,4 +1,4 @@
-// Shell context menus: the IContextMenu of a selection or folder background is read into P_MenuItems for Filey's own menu UI and invoked by command id.
+// Shell context menus: the IContextMenu of a selection or folder background is read into P_MenuItems for Lantern's own menu UI and invoked by command id.
 // Drag and drop uses the shell's data objects and folder drop targets, so other programs see the same drags as Explorer's.
 // Requires WinFiles.c and WinIcons.c (P__EnsureCom).
 
@@ -482,9 +482,9 @@ function DWORD WINAPI P__MenuThread(void *started)
     OleInitialize(NULL);
     P__EnsureCom();
     for (u32 i = 0; i < P__MenuSlots; ++i) P__menus.slots[i].invoked = CreateEventW(NULL, TRUE, FALSE, NULL);
-    WNDCLASSEXW windowClass = { .cbSize = sizeof(windowClass), .lpfnWndProc = P__MenuWindowProc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"FileyMenus" };
+    WNDCLASSEXW windowClass = { .cbSize = sizeof(windowClass), .lpfnWndProc = P__MenuWindowProc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"LanternMenus" };
     RegisterClassExW(&windowClass);
-    P__menus.window = CreateWindowExW(0, L"FileyMenus", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, windowClass.hInstance, NULL);
+    P__menus.window = CreateWindowExW(0, L"LanternMenus", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, windowClass.hInstance, NULL);
     SetEvent((HANDLE)started);
     MSG message;
     while (P__menus.window && GetMessageW(&message, NULL, 0, 0) > 0) {
@@ -590,7 +590,7 @@ function void P_ContextMenuClose(P_ContextMenu *menu)
     *menu = (P_ContextMenu){0};
 }
 
-// Drags over the window are forwarded to the shell drop target of the folder Filey points at, which copies, moves, links and asks like Explorer does.
+// Drags over the window are forwarded to the shell drop target of the folder Lantern points at, which copies, moves, links and asks like Explorer does.
 // WinWindow.c registers the window's IDropTarget that calls these.
 typedef struct P__Drop {
     IDataObject *data;    // the drag over the window
@@ -1153,7 +1153,7 @@ function String P_ShellLocation(Arena *arena, String text)
             result = P__FileStringWide(arena, path, lstrlenW(path));
             for (u64 i = 0; i < result.length; ++i) if (result.value[i] == '\\') ((char *)result.value)[i] = '/';
         } else {
-            // The folders with no path of their own that Filey shows: the computer, the bin and the network.
+            // The folders with no path of their own that Lantern shows: the computer, the bin and the network.
             local_persist const i32 known[] = { CSIDL_DRIVES, CSIDL_BITBUCKET, CSIDL_NETWORK };
             for (u32 k = 0; k < CArrayCount(known) && !result.length; ++k) {
                 PIDLIST_ABSOLUTE other = NULL;
@@ -1338,7 +1338,7 @@ function P_FileError P_RestoreTrash(Arena *arena, String bin, const String *path
         wchar *recordWide = P__FileExtendedPath(scratch.arena, record);
         if (recordWide) DeleteFileW(recordWide);
     }
-    // The bin's own item, which the desktop and Filey draw full or empty.
+    // The bin's own item, which the desktop and Lantern draw full or empty.
     PIDLIST_ABSOLUTE recycleBin = NULL;
     if (SUCCEEDED(SHGetSpecialFolderLocation(NULL, CSIDL_BITBUCKET, &recycleBin))) {
         SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_IDLIST | SHCNF_FLUSH, (const wchar *)recycleBin, NULL);
@@ -1693,7 +1693,7 @@ function PIDLIST_ABSOLUTE P__DeviceIdList(String path, b32 *folder)
     return NULL;
 }
 
-// The path Filey names the shell item `item` by: its file's, or a device's item's under This PC, by the names of the items it is in; empty for any other item.
+// The path Lantern names the shell item `item` by: its file's, or a device's item's under This PC, by the names of the items it is in; empty for any other item.
 function String P__ShellItemPath(Arena *arena, IShellItem *item)
 {
     String result = {0};
@@ -1912,11 +1912,12 @@ function P_ArrayPlace P_Drives(Arena *arena)
     return result;
 }
 
-// "Filey" under the known folder, or FILEY_CONFIG_DIR when set, created when missing.
-function String P__AppDirectory(Arena *arena, const GUID *folder)
+// "Lantern" under the known folder, or LANTERN_CONFIG_DIR when set, created when missing. With `moveOld`, the folder the app left there
+// while it was called Filey becomes Lantern's, the first time, while Lantern has none.
+function String P__AppDirectory(Arena *arena, const GUID *folder, b32 moveOld)
 {
     wchar override[1024];
-    u32 length = GetEnvironmentVariableW(L"FILEY_CONFIG_DIR", override, (u32)CArrayCount(override));
+    u32 length = GetEnvironmentVariableW(L"LANTERN_CONFIG_DIR", override, (u32)CArrayCount(override));
     String result = {0};
     if (length && length < CArrayCount(override)) {
         Scratch scratch = GetScratchEx(arena);
@@ -1925,7 +1926,13 @@ function String P__AppDirectory(Arena *arena, const GUID *folder)
     } else {
         String known = P__KnownFolder(arena, folder);
         if (!known.length) return known;
-        result = StrFormat(arena, "%S/Filey", known);
+        result = StrFormat(arena, "%S/Lantern", known);
+        if (moveOld) {
+            Scratch scratch = GetScratchEx(arena);
+            wchar *from = P__FilePathWide(scratch.arena, StrFormat(scratch.arena, "%S/Filey", known)), *to = P__FilePathWide(scratch.arena, result);
+            if (from && to && GetFileAttributesW(to) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(from) != INVALID_FILE_ATTRIBUTES) MoveFileW(from, to);
+            ReleaseScratch(scratch);
+        }
     }
     Scratch scratch = GetScratchEx(arena);
     wchar *wide = P__FilePathWide(scratch.arena, result);
@@ -1934,10 +1941,11 @@ function String P__AppDirectory(Arena *arena, const GUID *folder)
     return ok ? result : (String){0};
 }
 
-function String P_CacheDirectory(Arena *arena) { return P__AppDirectory(arena, &P__FolderLocalData); }
-function String P_ConfigDirectory(Arena *arena) { return P__AppDirectory(arena, &P__FolderRoamingData); }
+// The cache is not moved: it holds nothing that is not made again, and an old install of the app may run from its folder.
+function String P_CacheDirectory(Arena *arena) { return P__AppDirectory(arena, &P__FolderLocalData, false); }
+function String P_ConfigDirectory(Arena *arena) { return P__AppDirectory(arena, &P__FolderRoamingData, true); }
 
-// The install: Filey.exe in "Filey" under the local application data, beside the drive index, and its shortcuts in the Start menu and on the desktop.
+// The install: Lantern.exe in "Lantern" under the local application data, beside the drive index, and its shortcuts in the Start menu and on the desktop.
 global const GUID P__FolderPrograms = { 0xA77F5D77, 0x2E2B, 0x44C3, { 0xA6, 0xA2, 0xAB, 0xA6, 0x01, 0x05, 0x4A, 0x51 } };
 
 typedef struct P__InstallPaths {
@@ -1954,14 +1962,14 @@ function P__InstallPaths P__InstallPathsGet(Arena *arena)
     wchar running[1024];
     u32 length = GetModuleFileNameW(NULL, running, (u32)CArrayCount(running));
     if (!local.length || !length || length >= CArrayCount(running)) return result;
-    result.folder = P__FilePathWide(arena, StrFormat(arena, "%S/Filey", local));
-    result.executable = P__FilePathWide(arena, StrFormat(arena, "%S/Filey/Filey.exe", local));
+    result.folder = P__FilePathWide(arena, StrFormat(arena, "%S/Lantern", local));
+    result.executable = P__FilePathWide(arena, StrFormat(arena, "%S/Lantern/Lantern.exe", local));
     // A copy that was running when another replaced it is moved aside here, and goes once nothing runs it.
-    result.aside = P__FilePathWide(arena, StrFormat(arena, "%S/Filey/Filey.old.exe", local));
+    result.aside = P__FilePathWide(arena, StrFormat(arena, "%S/Lantern/Lantern.old.exe", local));
     result.running = ArenaPushArray(arena, (u64)length + 1, wchar);
     MemCopy(result.running, running, (u64)length * sizeof(wchar));
-    if (programs.length) result.startLink = P__FilePathWide(arena, StrFormat(arena, "%S/Filey.lnk", programs));
-    if (desktop.length) result.desktopLink = P__FilePathWide(arena, StrFormat(arena, "%S/Filey.lnk", desktop));
+    if (programs.length) result.startLink = P__FilePathWide(arena, StrFormat(arena, "%S/Lantern.lnk", programs));
+    if (desktop.length) result.desktopLink = P__FilePathWide(arena, StrFormat(arena, "%S/Lantern.lnk", desktop));
     return result;
 }
 
@@ -1983,7 +1991,7 @@ function b32 P__ShortcutStarts(Arena *arena, const wchar *link, const wchar *tar
     return result;
 }
 
-// `app` marks the shortcut as Filey's own, with the program's icon and name.
+// `app` marks the shortcut as Lantern's own, with the program's icon and name.
 function b32 P__WriteShortcut(const wchar *link, const wchar *target, const wchar *folder, b32 app)
 {
     P__EnsureCom();
@@ -1994,7 +2002,7 @@ function b32 P__WriteShortcut(const wchar *link, const wchar *target, const wcha
         shell->lpVtbl->SetPath(shell, target);
         shell->lpVtbl->SetWorkingDirectory(shell, folder);
         if (app) {
-            shell->lpVtbl->SetDescription(shell, L"Filey");
+            shell->lpVtbl->SetDescription(shell, L"Lantern");
             shell->lpVtbl->SetIconLocation(shell, target, 0);
         }
         if (SUCCEEDED(shell->lpVtbl->QueryInterface(shell, &P__IID_IPersistFile, (void **)&file))) {
@@ -2134,7 +2142,7 @@ function u32 P__SetUserPath(Arena *arena, const wchar *folder, b32 on)
     Scratch scratch = GetScratchEx(arena);
     DWORD type;
     wchar *path = P__UserPath(scratch.arena, key, &type);
-    // A PATH there but not read, of another type or grown while read, is left as it is rather than written over with Filey's folder alone.
+    // A PATH there but not read, of another type or grown while read, is left as it is rather than written over with Lantern's folder alone.
     DWORD size = 0;
     LSTATUS missing = path ? ERROR_FILE_NOT_FOUND : RegQueryValueExW(key, L"Path", NULL, NULL, NULL, &size);
     if (missing != ERROR_FILE_NOT_FOUND) error = missing == ERROR_SUCCESS ? ERROR_INVALID_DATA : (u32)missing;
@@ -2154,7 +2162,7 @@ function u32 P__SetUserPath(Arena *arena, const wchar *folder, b32 on)
 global const wchar *P__DefaultKeys[4] = { L"Directory\\shell", L"Drive\\shell", L"CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell", L"CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell" };
 global const wchar *P__DefaultVerbs[4] = { L"open", L"open", L"opennewwindow", L"open" };
 
-// Whether the command of `P__DefaultKeys[i]` under `classes` is `command`, which tells Filey's apart from what something else wrote.
+// Whether the command of `P__DefaultKeys[i]` under `classes` is `command`, which tells Lantern's apart from what something else wrote.
 function b32 P__DefaultCommandIs(HKEY root, const wchar *classes, u32 i, const wchar *command)
 {
     wchar key[512], value[1100];
@@ -2216,16 +2224,16 @@ function b32 P__ExplorerPreloads(void)
     return RegGetValueW(HKEY_CURRENT_USER, key, L"microsoft.windows.explorer", RRF_RT_ANY, NULL, NULL, NULL) == ERROR_SUCCESS;
 }
 
-// Against the preload Filey owns Win+E: Explorer leaves the key alone from its next start once E is in its DisabledHotkeys, and `filey --hotkey`,
+// Against the preload Lantern owns Win+E: Explorer leaves the key alone from its next start once E is in its DisabledHotkeys, and `lantern --hotkey`,
 // started at sign-in, registers it.
 #define P__RunKey L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define P__AdvancedKey L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"
-#define P__WinEEntry L"Filey Win+E"
-#define P__WinEHost L"Local\\Filey.WinEHost"
-#define P__WinEOwned L"Local\\Filey.WinEOwned"
-#define P__WinEQuit L"Local\\Filey.WinEQuit"
-// Where Filey notes that the E in DisabledHotkeys is its own, so that one the user put there is left when the default is taken back.
-#define P__OwnKey L"Software\\Filey"
+#define P__WinEEntry L"Lantern Win+E"
+#define P__WinEHost L"Local\\Lantern.WinEHost"
+#define P__WinEOwned L"Local\\Lantern.WinEOwned"
+#define P__WinEQuit L"Local\\Lantern.WinEQuit"
+// Where Lantern notes that the E in DisabledHotkeys is its own, so that one the user put there is left when the default is taken back.
+#define P__OwnKey L"Software\\Lantern"
 #define P__OwnDisabledE L"DisabledWinE"
 
 function b32 P__WinEEntryThere(void)
@@ -2240,7 +2248,7 @@ function void P__WinEHostStart(const wchar *executable)
         CloseHandle(running);
         return;
     }
-    // A host started by a Filey run as an administrator would start every Filey of Win+E so too, so it is left to the one the sign-in starts.
+    // A host started by a Lantern run as an administrator would start every Lantern of Win+E so too, so it is left to the one the sign-in starts.
     HANDLE token = NULL;
     TOKEN_ELEVATION elevation = {0};
     DWORD size = 0;
@@ -2251,7 +2259,7 @@ function void P__WinEHostStart(const wchar *executable)
     if (elevation.TokenIsElevated) return;
     wchar line[MAX_PATH + 32], system[MAX_PATH + 1];
     swprintf(line, CArrayCount(line), L"\"%ls\" --hotkey", executable);
-    // It runs until sign-out, so it works from the system folder rather than holding the one Filey started in.
+    // It runs until sign-out, so it works from the system folder rather than holding the one Lantern started in.
     u32 length = GetSystemDirectoryW(system, (u32)CArrayCount(system));
     STARTUPINFOW startup = { .cb = sizeof(startup) };
     PROCESS_INFORMATION process = {0};
@@ -2295,7 +2303,7 @@ function u32 P__SetWinEKey(const wchar *executable, b32 on)
                 Sleep(20);
             }
         }
-        // Only the E Filey put there goes.
+        // Only the E Lantern put there goes.
         b32 ours = RegGetValueW(HKEY_CURRENT_USER, P__OwnKey, P__OwnDisabledE, RRF_RT_REG_DWORD, NULL, NULL, NULL) == ERROR_SUCCESS;
         RegDeleteKeyValueW(HKEY_CURRENT_USER, P__OwnKey, P__OwnDisabledE);
         RegDeleteKeyW(HKEY_CURRENT_USER, P__OwnKey);
@@ -2360,7 +2368,7 @@ function i32 P_WinEKeyServe(void (*warm)(void))
             if (message.message == WM_QUIT || (message.message == WM_TIMER && !P__WinEEntryThere())) done = true;
             else if (message.message == WM_TIMER && dated && GetFileAttributesExW(executable, GetFileExInfoStandard, &now) && CompareFileTime(&now.ftLastWriteTime, &started.ftLastWriteTime)) done = replaced = true;
             else if (message.message == WM_HOTKEY) {
-                // The key press lets this process bring a window forward, which it passes on to the Filey it starts or hands over to.
+                // The key press lets this process bring a window forward, which it passes on to the Lantern it starts or hands over to.
                 AllowSetForegroundWindow(ASFW_ANY);
                 STARTUPINFOW startup = { .cb = sizeof(startup) };
                 PROCESS_INFORMATION process = {0};
@@ -2384,9 +2392,9 @@ function i32 P_WinEKeyServe(void (*warm)(void))
     return 0;
 }
 
-// Explorer's right-click entries, under the user's classes too: a file shown in its folder, a folder opened, and Filey opened in a folder's or
+// Explorer's right-click entries, under the user's classes too: a file shown in its folder, a folder opened, and Lantern opened in a folder's or
 // the desktop's background, which the shell passes as %V.
-global const wchar *P__MenuKeys[4] = { L"*\\shell\\Filey", L"Directory\\shell\\Filey", L"Directory\\Background\\shell\\Filey", L"DesktopBackground\\shell\\Filey" };
+global const wchar *P__MenuKeys[4] = { L"*\\shell\\Lantern", L"Directory\\shell\\Lantern", L"Directory\\Background\\shell\\Lantern", L"DesktopBackground\\shell\\Lantern" };
 
 function wchar *P__MenuCommand(Arena *arena, const wchar *executable, u32 entry)
 {
@@ -2396,7 +2404,7 @@ function wchar *P__MenuCommand(Arena *arena, const wchar *executable, u32 entry)
     return result;
 }
 
-// Whether every entry starts `executable`, which tells Filey's apart from what something else wrote.
+// Whether every entry starts `executable`, which tells Lantern's apart from what something else wrote.
 function b32 P__ContextMenuIs(Arena *arena, const wchar *executable)
 {
     b32 result = true;
@@ -2437,8 +2445,8 @@ function u32 P__SetContextMenu(Arena *arena, const wchar *executable, b32 on, P_
     return error;
 }
 
-// The install's entry in the system's list of installed apps, whose Uninstall starts the copy with --uninstall, on its Filey Setup page.
-#define P__UninstallKey L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Filey"
+// The install's entry in the system's list of installed apps, whose Uninstall starts the copy with --uninstall, on its Lantern Setup page.
+#define P__UninstallKey L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lantern"
 
 function String P__FileVersion(Arena *arena, const wchar *path);
 
@@ -2458,14 +2466,14 @@ function u32 P__SetUninstallEntry(Arena *arena, const P__InstallPaths *paths, b3
     DWORD kilobytes = GetFileAttributesExW(paths->executable, GetFileExInfoStandard, &file) ? (DWORD)((((u64)file.nFileSizeHigh << 32) | file.nFileSizeLow) / 1024) : 0;
     DWORD yes = 1;
     struct { const wchar *name; const wchar *text; } texts[] = {
-        { L"DisplayName", L"Filey" }, { L"DisplayVersion", version ? version : L"" }, { L"DisplayIcon", icon }, { L"InstallLocation", paths->folder },
+        { L"DisplayName", L"Lantern" }, { L"DisplayVersion", version ? version : L"" }, { L"DisplayIcon", icon }, { L"InstallLocation", paths->folder },
         { L"UninstallString", uninstall },
     };
     u32 error = ERROR_SUCCESS;
     for (u32 i = 0; i < CArrayCount(texts) && !error; ++i) {
         error = (u32)RegSetKeyValueW(HKEY_CURRENT_USER, P__UninstallKey, texts[i].name, REG_SZ, texts[i].text, (DWORD)(((u64)lstrlenW(texts[i].text) + 1) * sizeof(wchar)));
     }
-    // It changes on its Filey Setup page, which Uninstall opens too.
+    // It changes on its Lantern Setup page, which Uninstall opens too.
     if (!error) error = (u32)RegSetKeyValueW(HKEY_CURRENT_USER, P__UninstallKey, L"NoModify", REG_DWORD, &yes, sizeof(yes));
     if (!error) error = (u32)RegSetKeyValueW(HKEY_CURRENT_USER, P__UninstallKey, L"NoRepair", REG_DWORD, &yes, sizeof(yes));
     if (!error) error = (u32)RegSetKeyValueW(HKEY_CURRENT_USER, P__UninstallKey, L"EstimatedSize", REG_DWORD, &kilobytes, sizeof(kilobytes));
@@ -2485,13 +2493,13 @@ function b32 P_RefreshInstallEntry(void)
         u32 held = 0;
         for (u32 i = 0; i < CArrayCount(P__DefaultKeys); ++i) held += P__DefaultCommandIs(HKEY_CURRENT_USER, P__UserClasses, i, command) ? 1 : 0;
         if (held && held < CArrayCount(P__DefaultKeys)) P__SetDefault(HKEY_CURRENT_USER, P__UserClasses, command, true);
-        // The preload, which can come with an update after the default was set, has Filey take Win+E over then.
+        // The preload, which can come with an update after the default was set, has Lantern take Win+E over then.
         if (held && P__ExplorerPreloads()) {
             if (!P__WinEEntryThere()) P__SetWinEKey(paths.executable, true);
             else P__WinEHostStart(paths.executable);
             waits = P_WinEKeyWaits();
         } else if (!held) {
-            // A default taken back without Filey Setup takes Win+E back with it.
+            // A default taken back without Lantern Setup takes Win+E back with it.
             P__SetWinEKey(paths.executable, false);
         }
     }
@@ -2507,7 +2515,7 @@ function b32 P_RefreshInstallEntry(void)
     return waits;
 }
 
-// `"<executable>" "%1"`, the command the shell starts Filey with for a folder.
+// `"<executable>" "%1"`, the command the shell starts Lantern with for a folder.
 function wchar *P__OpenCommand(Arena *arena, const wchar *executable)
 {
     u64 length = (u64)lstrlenW(executable) + 8;
@@ -2570,7 +2578,7 @@ function P_FileError P_InstallApply(Arena *arena, b32 desktopShortcut, b32 onPat
     P__InstallPaths paths = P__InstallPathsGet(scratch.arena);
     u32 error = paths.folder ? ERROR_SUCCESS : ERROR_PATH_NOT_FOUND;
     if (!error && !CreateDirectoryW(paths.folder, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) error = GetLastError();
-    // A copy that another Filey runs cannot be written over, but it can be moved aside.
+    // A copy that another Lantern runs cannot be written over, but it can be moved aside.
     if (!error && !P__SamePathWide(paths.running, paths.executable)) {
         DeleteFileW(paths.aside);
         if (GetFileAttributesW(paths.executable) != INVALID_FILE_ATTRIBUTES && !DeleteFileW(paths.executable)) MoveFileExW(paths.executable, paths.aside, MOVEFILE_REPLACE_EXISTING);
@@ -2605,12 +2613,12 @@ function P_FileError P_Uninstall(Arena *arena)
         DeleteFileW(paths.aside);
         // The running copy cannot be deleted, but it can move to the temporary folder, which is on the same drive under the profile, and its
         // folder then goes with it.
-        // ponytail: a temporary folder on another drive leaves the copy where it is, until it is uninstalled from another Filey.
+        // ponytail: a temporary folder on another drive leaves the copy where it is, until it is uninstalled from another Lantern.
         if (P__SamePathWide(paths.running, paths.executable)) {
             wchar temp[MAX_PATH + 1], moved[MAX_PATH + 40];
             u32 length = GetTempPathW((u32)CArrayCount(temp), temp);
             if (length && length < CArrayCount(temp)) {
-                swprintf(moved, CArrayCount(moved), L"%lsFiley-%lu.exe", temp, GetCurrentProcessId());
+                swprintf(moved, CArrayCount(moved), L"%lsLantern-%lu.exe", temp, GetCurrentProcessId());
                 MoveFileExW(paths.executable, moved, MOVEFILE_REPLACE_EXISTING);
             }
         } else {

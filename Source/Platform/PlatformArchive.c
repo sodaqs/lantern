@@ -575,7 +575,7 @@ function P_FileError P__SevenZipExtract(Arena *arena, String program, String arc
 {
     Scratch scratch = GetScratchEx(arena);
     String made = {0};
-    P_FileError result = P_CreateItem(scratch.arena, directory, S(".filey-7z"), true, &made);
+    P_FileError result = P_CreateItem(scratch.arena, directory, S(".lantern-7z"), true, &made);
     String through = P__ArchiveJoin(scratch.arena, directory, made);
     String *arguments = ArenaPushArray(scratch.arena, count + 7, String);
     u32 used = 0;

@@ -506,10 +506,10 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Arena fetchArena = {0};
             ArrayStr fetchedFiles = {0};
             Prog__Fetch fetch = { .progress = &fetched, .arena = &fetchArena, .placed = &fetchedFiles };
-            Prog__FetchOutput(&fetch, S("FILEYITEM 3\nFILEYTITLE Me at the zoo\nFILEY 1024 NA 4096 2048.5 3 Me at the zoo.f1.mp4.part\n[info] noise\nERROR: Gone\n"));
+            Prog__FetchOutput(&fetch, S("LANTERNITEM 3\nLANTERNTITLE Me at the zoo\nLANTERN 1024 NA 4096 2048.5 3 Me at the zoo.f1.mp4.part\n[info] noise\nERROR: Gone\n"));
             Check(atomic_load(&fetched.totalBytes) == 4096 && atomic_load(&fetched.doneBytes) == 1024 && StrIsEqual(StrMake(fetch.part, fetch.partLength), S("Me at the zoo.f1.mp4.part")));
             Check(atomic_load(&fetched.totalItems) == 3 && StrIsEqual(StrMake(fetch.message, fetch.messageLength), S("Gone")));
-            Prog__FetchOutput(&fetch, S("FILEYDONE C:/v/Me.mp4\nFILEYITEM NA\nFILEYDONE C:/v/Next.mp4\n"));
+            Prog__FetchOutput(&fetch, S("LANTERNDONE C:/v/Me.mp4\nLANTERNITEM NA\nLANTERNDONE C:/v/Next.mp4\n"));
             Check(fetchedFiles.header.count == 2 && StrIsEqual(fetchedFiles.v[0], S("C:/v/Me.mp4")) && StrIsEqual(fetchedFiles.v[1], S("C:/v/Next.mp4")));
             Check(atomic_load(&fetched.doneItems) == 2 && atomic_load(&fetched.totalItems) == 3 && !fetch.partLength);
             ArenaRelease(&fetchArena);
@@ -1114,15 +1114,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     // encoded.
     {
         Check(P__TestMakeDirectory(fixture, S("CrashCache")) && P__TestMakeDirectory(fixture, S("CrashCache/Crashes")) &&
-              P__TestWriteFile(fixture, S("CrashCache/Crashes/Filey-0.1.0-1.dmp"), 4, false));
+              P__TestWriteFile(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.dmp"), 4, false));
         Prog_State crashed = { .cacheDirectory = Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache")) };
         Prog_CheckCrashes(&crashed);
-        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.crashReport, S("Filey-0.1.0-1.seen.dmp")));
-        Check(P_PathExists(Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache/Crashes/Filey-0.1.0-1.seen.dmp"))));
+        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
+        Check(P_PathExists(Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"))));
         Prog_CheckCrashes(&crashed);
         Check(crashed.noticeCount == 1);
         Check(StrIsEqual(Prog_UrlEncode(&state.frameArena, S("a b/c\n~")), S("a%20b%2Fc%0A~")));
-        Check(P__TestRemovePath(fixture, S("CrashCache/Crashes/Filey-0.1.0-1.seen.dmp"), false) && P__TestRemovePath(fixture, S("CrashCache/Crashes"), true) &&
+        Check(P__TestRemovePath(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"), false) && P__TestRemovePath(fixture, S("CrashCache/Crashes"), true) &&
               P__TestRemovePath(fixture, S("CrashCache"), true));
     }
     // A folder shown that is then deleted lists the folder above it when listed again, as a stale tab does, in its place in the history.
@@ -1364,16 +1364,16 @@ function void TestFileIcons(TestFileFixture *fixture)
     Check(StrIsEqual(git.branch, S("topic")) && git.ahead == -1 && git.behind == -1 && StrIsEqual(git.root, fixture->path));
     // A command's own environment reaches it, over the program's, as git's quieting does; git var prints the editor it was given.
     {
-        String editor[] = { S("GIT_EDITOR=filey-test-editor") }, asked[] = { S("git"), S("var"), S("GIT_EDITOR") }, said = {0};
+        String editor[] = { S("GIT_EDITOR=lantern-test-editor") }, asked[] = { S("git"), S("var"), S("GIT_EDITOR") }, said = {0};
         Check(P_RunCommandWith(&arena, fixture->path, asked, CArrayCount(asked), editor, CArrayCount(editor), 10000, &said, false, NULL));
-        Check(StrIndexStr(said, S("filey-test-editor"), SSF_None).exists);
+        Check(StrIndexStr(said, S("lantern-test-editor"), SSF_None).exists);
         // Git runs without asking: ssh in BatchMode, unless a program of the user's own takes no ssh options.
         String quiet[Prog_GitQuietCount], batch = S(" -o BatchMode=yes");
         Check(Prog__GitQuiet(&arena, fixture->path, false, quiet) == 3 && StrIsEqual(quiet[2], S("GIT_ASKPASS=")));
         u32 quietCount = Prog__GitQuiet(&arena, fixture->path, true, quiet);
         Check(quietCount >= 3 && StrIsEqual(quiet[0], S("GIT_TERMINAL_PROMPT=0")));
         Check(quietCount == 3 || (quiet[3].length > batch.length && StrIsEqual(StrFrom(quiet[3], quiet[3].length - batch.length), batch)));
-        Check(P_EnvironmentValue(&arena, S("PATH")).length && !P_EnvironmentValue(&arena, S("FILEY_TEST_UNSET_VARIABLE")).length);
+        Check(P_EnvironmentValue(&arena, S("PATH")).length && !P_EnvironmentValue(&arena, S("LANTERN_TEST_UNSET_VARIABLE")).length);
     }
     Check(P__TestRemovePath(fixture, S(".git/HEAD"), false) && P__TestRemovePath(fixture, S(".git"), true));
     String part = {0};
@@ -1435,7 +1435,7 @@ function void TestFileIcons(TestFileFixture *fixture)
 #if !defined(_WIN32)
             // One left by an extraction cut short, which no run holds and none has written to for a minute, goes rather than another being
             // made beside it; one an extraction under way holds stays.
-            String stale = Prog_JoinPath(&arena, again, S(".a.txt.filey.part"));
+            String stale = Prog_JoinPath(&arena, again, S(".a.txt.lantern.part"));
             Check(!P_WriteFile(&arena, stale, S("stale")).code);
             // One no run holds but made a moment ago is left to its maker to lock, and the extraction goes under the next name.
             Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, again, NULL, NULL).code && P_PathExists(stale));
@@ -1458,7 +1458,7 @@ function void TestFileIcons(TestFileFixture *fixture)
             String from = {0}, into = {0};
             Check(!P_CreateItem(&arena, fixture->path, S("PartFrom"), true, &from).code && !P_CreateItem(&arena, fixture->path, S("PartInto"), true, &into).code);
             from = Prog_JoinPath(&arena, fixture->path, S("PartFrom")), into = Prog_JoinPath(&arena, fixture->path, S("PartInto"));
-            String names[2] = { S(".a.txt.filey.part"), S("a.txt") }, files[2] = { Prog_JoinPath(&arena, from, names[0]), Prog_JoinPath(&arena, from, names[1]) };
+            String names[2] = { S(".a.txt.lantern.part"), S("a.txt") }, files[2] = { Prog_JoinPath(&arena, from, names[0]), Prog_JoinPath(&arena, from, names[1]) };
             String packed = Prog_JoinPath(&arena, fixture->path, S("parts.zip"));
             Check(!P_WriteFile(&arena, files[0], S("part")).code && !P_WriteFile(&arena, files[1], S("hi")).code);
             Check(!P_AddToArchive(&arena, packed, (String){0}, files, 2, 1, NULL, NULL).code);
@@ -1471,8 +1471,8 @@ function void TestFileIcons(TestFileFixture *fixture)
 #endif
             Check(P_ReadFile(&arena, Prog_JoinPath(&arena, into, names[0]), &contents) && StrIsEqual(contents, S("part")));
             Check(P_ReadFile(&arena, Prog_JoinPath(&arena, into, names[1]), &contents) && StrIsEqual(contents, S("hi")));
-            Check(P__TestRemovePath(fixture, S("PartFrom/.a.txt.filey.part"), false) && P__TestRemovePath(fixture, S("PartFrom/a.txt"), false) && P__TestRemovePath(fixture, S("PartFrom"), true));
-            Check(P__TestRemovePath(fixture, S("PartInto/.a.txt.filey.part"), false) && P__TestRemovePath(fixture, S("PartInto/a.txt"), false) && P__TestRemovePath(fixture, S("PartInto"), true));
+            Check(P__TestRemovePath(fixture, S("PartFrom/.a.txt.lantern.part"), false) && P__TestRemovePath(fixture, S("PartFrom/a.txt"), false) && P__TestRemovePath(fixture, S("PartFrom"), true));
+            Check(P__TestRemovePath(fixture, S("PartInto/.a.txt.lantern.part"), false) && P__TestRemovePath(fixture, S("PartInto/a.txt"), false) && P__TestRemovePath(fixture, S("PartInto"), true));
             Check(P__TestRemovePath(fixture, S("parts.zip"), false));
         }
         // An audio file's tags go in and read back, an emptied one goes, and a picture becomes its cover, which is drawn and saved beside it.
@@ -1493,7 +1493,7 @@ function void TestFileIcons(TestFileFixture *fixture)
             Check(Prog_AudioCover(&arena, song, NULL, 64, &cover, &coverWidth, &coverHeight) && coverWidth == 32 && coverHeight == 32);
             String saved = {0};
             Check(!Prog_ExtractCover(&arena, song, NULL, &saved).code && TestEndsWith(saved, S("/song cover.png")) && P_PathExists(saved));
-            Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S(".song.filey-tags.mp3"))));
+            Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S(".song.lantern-tags.mp3"))));
             // Two files share what they have alike, and differ in the rest; a tag written into both is shared then.
             String other = Prog_JoinPath(&arena, fixture->path, S("other.mp3")), both[2] = { song, other };
             Check(P_RunCommand(&arena, fixture->path, (String[]){ S("ffmpeg"), S("-v"), S("error"), S("-y"), S("-f"), S("lavfi"), S("-i"), S("sine=d=1"), S("-metadata"), S("title=Other"), other }, 11, 30000, &said, true));
@@ -1864,7 +1864,7 @@ function void TestRename(TestFileFixture *fixture)
         Check(P_NameError(&arena, S("NUL.log")).code && !P_NameError(&arena, S("plain.txt")).code);
         String longName = StrFormat(&arena, "%0256d", 0);
         Check(StrIndexStr(P_CreateItem(&arena, fixture->path, longName, true, &made).message, S("255"), SSF_None).exists);
-        // Shell locations name their folders as Explorer's address bar takes them; the computer, the bin and the network by Filey's own names.
+        // Shell locations name their folders as Explorer's address bar takes them; the computer, the bin and the network by Lantern's own names.
         Check(TestEndsWith(P_ShellLocation(&arena, S("shell:Windows")), S("/Windows")) && P_ShellLocation(&arena, S("shell:Windows")).value[1] == ':');
         Check(StrIsEqual(P_ShellLocation(&arena, S("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")), S("This PC")));
         Check(StrIsEqual(P_ShellLocation(&arena, S("shell:RecycleBinFolder")), P_TrashFolder(&arena)));
@@ -2169,7 +2169,7 @@ function void TestSchemeFiles(TestFileFixture *fixture)
 {
     Prog_State state = { .configDirectory = fixture->path };
     Arena arena = {0};
-    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("Wallpaper.scheme")), S("# Filey's colors from the wallpaper\r\nBackground = #102030\r\nText = #e2e2e9\r\n")).code);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("Wallpaper.scheme")), S("# Lantern's colors from the wallpaper\r\nBackground = #102030\r\nText = #e2e2e9\r\n")).code);
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("autumn.scheme")), S("Background = #302010\n")).code);
     Prog_LoadSchemes(&state);
     Check(state.schemeNames.header.count == 2 && StrIsEqual(state.schemeNames.v[0], S("autumn")) && StrIsEqual(state.schemeNames.v[1], S("Wallpaper")));
@@ -2210,7 +2210,7 @@ function void TestStartupWindowColor(TestFileFixture *fixture)
     Arena arena = {0};
     String settings = Prog_JoinPath(&arena, fixture->path, S("Settings.conf"));
     Check(TestStartupColor(fixture->path) == Prog_SchemeColors[P_PrefersDarkColors() ? 0 : Prog_LightScheme][0]);
-    Check(!P_WriteFile(&arena, settings, S("theme = filey-dark\n")).code && TestStartupColor(fixture->path) == 0x191919);
+    Check(!P_WriteFile(&arena, settings, S("theme = lantern-dark\n")).code && TestStartupColor(fixture->path) == 0x191919);
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("Night.scheme")), S("Clear = #0a0b0c\r\n")).code);
     Check(!P_WriteFile(&arena, settings, S("theme = night\n")).code && TestStartupColor(fixture->path) == 0x0A0B0C);
     Check(!P_WriteFile(&arena, settings, S("color.window = #123456\ntheme = night\n")).code && TestStartupColor(fixture->path) == 0x0A0B0C);
@@ -2484,7 +2484,7 @@ function void TestRepoFetch(TestFileFixture *fixture)
 }
 
 #if defined(__linux__)
-// A repository's own config naming commands, as an unpacked one could, runs none of them when Filey shows its status or fetches it: not its
+// A repository's own config naming commands, as an unpacked one could, runs none of them when Lantern shows its status or fetches it: not its
 // fsmonitor hook, a worktree's included, nor its clean filter, required or not, nor on a fetch its upload-pack program or hooks.
 function void TestGitDistrust(TestFileFixture *fixture)
 {
@@ -3209,7 +3209,7 @@ function void TestFileOperations(TestFileFixture *fixture)
         P_RunLanes(2, TestPausedTransferLane, &run);
         Check(!run.early && !run.failed && atomic_load(&run.progress.doneItems) == 1 && TestListing(&arena, fixture, S("Parts")).header.count == 3);
         // A file too big for another file system fails before anything is written, as /dev/shm is its own.
-        char shmDir[] = "/dev/shm/filey-tests-XXXXXX";
+        char shmDir[] = "/dev/shm/lantern-tests-XXXXXX";
         struct statvfs shm;
         struct stat here, there;
         if (statvfs("/dev/shm", &shm) == 0 && mkdtemp(shmDir)) {
@@ -3651,8 +3651,8 @@ function void TestUpdates(TestFileFixture *fixture)
     Check(!Prog_VersionNewer(S("1.2.0"), S("1.2.0")) && !Prog_VersionNewer(S("1.2.0"), S("1.2.0-3-gabc1234-dirty")) && !Prog_VersionNewer(S("1.2"), S("1.2.0")));
     Check(!Prog_VersionNewer((String){0}, S("0.1.0")) && !Prog_VersionNewer(S("1.1.9"), S("1.2.0")));
     String answer = S("{\"url\": \"x\", \"html_url\": \"https://example.com/releases/tag/v1.3.0\", \"tag_name\": \"v1.3.0\", \"assets\": ["
-                      "{\"name\": \"Filey-1.3.0-windows-x64.zip\", \"browser_download_url\": \"https:\\/\\/example.com/Filey-1.3.0-windows-x64.zip\"},"
-                      "{\"name\": \"filey-1.3.0-linux-x64.tar.gz\", \"browser_download_url\" : \"https://example.com/filey-1.3.0-linux-x64.tar.gz\"}]}");
+                      "{\"name\": \"Lantern-1.3.0-windows-x64.zip\", \"browser_download_url\": \"https:\\/\\/example.com/Lantern-1.3.0-windows-x64.zip\"},"
+                      "{\"name\": \"lantern-1.3.0-linux-x64.tar.gz\", \"browser_download_url\" : \"https://example.com/lantern-1.3.0-linux-x64.tar.gz\"}]}");
     Prog_LatestRelease release = Prog_ParseRelease(&arena, answer);
     Check(release.fetched && StrIsEqual(release.version, S("1.3.0")) && StrIsEqual(release.page, S(Prog_RepositoryUrl "/releases/tag/v1.3.0")));
     Check(TestEndsWith(release.asset, Prog_ReleaseArchive) && StrIsEqual(StrFromTo(release.asset, 0, 20), S("https://example.com/")));
@@ -4187,11 +4187,11 @@ function void TestMcp(TestFileFixture *fixture)
         Check(StrIndexStr(Prog_ControlAnswer(&state, &arena, S("{\"name\":\"open_path\",\"arguments\":{\"path\":\"/no/such/folder\"}}")), S("\"error\""), SSF_None).exists);
         // A path naming an environment variable opens where it points, as typed in the path bar.
 #if defined(_WIN32)
-        SetEnvironmentVariableW(L"FILEY_TEST_DIR", P__FilePathWide(&arena, fixture->path));
-        String named = S("%FILEY_TEST_DIR%/Folder2");
+        SetEnvironmentVariableW(L"LANTERN_TEST_DIR", P__FilePathWide(&arena, fixture->path));
+        String named = S("%LANTERN_TEST_DIR%/Folder2");
 #else
-        setenv("FILEY_TEST_DIR", StrFormat(&arena, "%S", fixture->path).value, 1);
-        String named = S("$FILEY_TEST_DIR/Folder2");
+        setenv("LANTERN_TEST_DIR", StrFormat(&arena, "%S", fixture->path).value, 1);
+        String named = S("$LANTERN_TEST_DIR/Folder2");
 #endif
         answer = Prog_ControlAnswer(&state, &arena, StrFormat(&arena, "{\"name\":\"open_path\",\"arguments\":{\"path\":%S}}", Prog_JsonQuote(&arena, named)));
         Check(!StrIndexStr(answer, S("\"error\""), SSF_None).exists && TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
@@ -4696,7 +4696,7 @@ function void TestNoticeCopy(TestFileFixture *fixture)
     u64 now = 1;
     for (u32 withAction = 0; withAction < 2; ++withAction) {
         state.noticeCount = 0;
-        if (withAction) Prog_NotifyAction(&state, Prog_NoticeKind_Info, S("test.action"), S("Filey 9.9.9 is out"), S("Whats new"), Prog_CommandKind_UpdateInstall, S("Update"));
+        if (withAction) Prog_NotifyAction(&state, Prog_NoticeKind_Info, S("test.action"), S("Lantern 9.9.9 is out"), S("Whats new"), Prog_CommandKind_UpdateInstall, S("Update"));
         else Prog_Notify(&state, Prog_NoticeKind_Error, S("test.copy"), S("Couldn't do it"), S("The reason why"));
         for (u32 i = 0; i < 4; ++i) TestWindowFrame(&state, NULL, 0, now++);
         Check(state.noticeCount == 1);
@@ -4720,7 +4720,7 @@ function void TestNoticeCopy(TestFileFixture *fixture)
         TestWindowFrame(&state, click, 1, now++);
         TestWindowFrame(&state, click + 1, 2, now++);
         TestWindowFrame(&state, NULL, 0, now++);
-        Check(StrIsEqual(TestClipboard, withAction ? S("Filey 9.9.9 is out: Whats new") : S("Couldn't do it: The reason why")));
+        Check(StrIsEqual(TestClipboard, withAction ? S("Lantern 9.9.9 is out: Whats new") : S("Couldn't do it: The reason why")));
     }
     Prog_Release(&state);
 }
@@ -5298,7 +5298,7 @@ function void TestSettings(void)
         u32 schemeChoices = 0;
         Prog_OptionChoices(&look, Prog_Option_ColorScheme, &look.frameArena, &schemeChoices);
         // The built-in ones show their themes' own names, and a custom one its.
-        Check(StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_ColorScheme, S("filey-dark")), S("Filey Dark")) &&
+        Check(StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_ColorScheme, S("lantern-dark")), S("Lantern Dark")) &&
               StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_LightScheme, S("catppuccin-latte")), S("Catppuccin Latte")) &&
               StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_ColorScheme, S("Mine")), S("Mine")));
         Check(schemeChoices == Prog_BuiltInSchemes + 1 && Prog_ForkScheme(&look, Prog_BuiltInSchemes, Prog_Option_ColorScheme) && look.schemeNames.header.count == 2);

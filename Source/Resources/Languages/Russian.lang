@@ -1,11 +1,11 @@
-# Filey language: Русский
-# Each entry is Filey's English text on one line and its translation on the next, after "= ".
+# Lantern language: Русский
+# Each entry is Lantern's English text on one line and its translation on the next, after "= ".
 
 Language
 = Язык
 
-The language of Filey's text. Create Custom Language starts a translation of your own, as a file to fill in.
-= Язык интерфейса Filey. Команда «Создать свой язык» начинает собственный перевод в виде файла для заполнения.
+The language of Lantern's text. Create Custom Language starts a translation of your own, as a file to fill in.
+= Язык интерфейса Lantern. Команда «Создать свой язык» начинает собственный перевод в виде файла для заполнения.
 
 Font
 = Шрифт
@@ -349,8 +349,8 @@ Ask before permanently deleting everything in the Recycle Bin.
 Compression Level
 = Степень сжатия
 
-How hard archives Filey makes or adds to are compressed: 0 stores, 9 is smallest and slowest.
-= Насколько сильно сжимаются архивы, которые Filey создаёт или пополняет: 0 — без сжатия, 9 — меньше всего и дольше всего.
+How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smallest and slowest.
+= Насколько сильно сжимаются архивы, которые Lantern создаёт или пополняет: 0 — без сжатия, 9 — меньше всего и дольше всего.
 
 Notifications
 = Уведомления
@@ -511,8 +511,8 @@ Location to open in a new tab.
 Open In One Window
 = Открывать в одном окне
 
-Starting Filey or opening a folder from elsewhere uses the open window, in a new tab.
-= Запуск Filey или открытие папки извне идёт в уже открытое окно, новой вкладкой.
+Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab.
+= Запуск Lantern или открытие папки извне идёт в уже открытое окно, новой вкладкой.
 
 VSync
 = Вертикальная синхронизация
@@ -670,8 +670,8 @@ A crash report was saved. Report on GitHub opens a new issue and copies the repo
 A crash report was saved. Report on GitHub opens a new issue with the report filled in, to look over before submitting.
 = Сохранён отчёт о сбое. Кнопка «Сообщить на GitHub» открывает новое обращение с уже вставленным отчётом — проверьте его перед отправкой.
 
-Filey closed unexpectedly
-= Filey неожиданно закрылся
+Lantern closed unexpectedly
+= Lantern неожиданно закрылся
 
 Report on GitHub
 = Сообщить на GitHub
@@ -1128,14 +1128,14 @@ Add to PATH:
 Set as default:
 = По умолчанию:
 
-Creates a shortcut on the desktop for quick access to Filey.
-= Создаёт ярлык на рабочем столе для быстрого запуска Filey.
+Creates a shortcut on the desktop for quick access to Lantern.
+= Создаёт ярлык на рабочем столе для быстрого запуска Lantern.
 
-Allows Filey to be launched from the command line using Filey.exe.
-= Позволяет запускать Filey из командной строки как Filey.exe.
+Allows Lantern to be launched from the command line using Lantern.exe.
+= Позволяет запускать Lantern из командной строки как Lantern.exe.
 
-Opens folders with Filey and assigns it to the Win+E shortcut.
-= Открывает папки в Filey и назначает ему сочетание Win+E.
+Opens folders with Lantern and assigns it to the Win+E shortcut.
+= Открывает папки в Lantern и назначает ему сочетание Win+E.
 
 All options can be enabled or disabled after install.
 = Все параметры можно включить или выключить после установки.
@@ -1923,8 +1923,8 @@ Copy selected file paths to the clipboard, adding quotes only when needed.
 Copy Version
 = Копировать версию
 
-Copy Filey's version to the clipboard, as for a bug report.
-= Скопировать версию Filey в буфер обмена, например для отчёта об ошибке.
+Copy Lantern's version to the clipboard, as for a bug report.
+= Скопировать версию Lantern в буфер обмена, например для отчёта об ошибке.
 
 Paste Shortcut
 = Вставить ярлык
@@ -2223,8 +2223,8 @@ Open the OS native console on the currently opened file path.
 Close Window
 = Закрыть окно
 
-Close the window and quit Filey.
-= Закрыть окно и выйти из Filey.
+Close the window and quit Lantern.
+= Закрыть окно и выйти из Lantern.
 
 Toggle Inspector
 = Инспектор
@@ -2262,8 +2262,8 @@ Open the options popup to customize the application behavior.
 Create Custom Language
 = Создать свой язык
 
-Write a language file of every text Filey shows, with the shown language's translations, to translate in an editor; it is chosen at once.
-= Записать языковой файл со всеми текстами Filey и переводами текущего языка, чтобы переводить в редакторе; он сразу выбирается.
+Write a language file of every text Lantern shows, with the shown language's translations, to translate in an editor; it is chosen at once.
+= Записать языковой файл со всеми текстами Lantern и переводами текущего языка, чтобы переводить в редакторе; он сразу выбирается.
 
 Edit Settings File
 = Изменить файл настроек
@@ -2475,11 +2475,11 @@ Open File Explorer
 Open the OS native file explorer on the currently opened file path.
 = Открыть системный файловый менеджер в текущей папке.
 
-Filey Setup
-= Установка Filey
+Lantern Setup
+= Установка Lantern
 
-Install or uninstall Filey, with options to create Desktop and Start menu shortcuts and add it to the PATH.
-= Установить или удалить Filey, с ярлыками на рабочем столе и в меню «Пуск» и добавлением в PATH.
+Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
+= Установить или удалить Lantern, с ярлыками на рабочем столе и в меню «Пуск» и добавлением в PATH.
 
 Restore Muted Notifications
 = Вернуть отключённые уведомления
@@ -2989,17 +2989,17 @@ Turn the inspector's sound off, or on again.
 Context menu:
 = Контекстное меню:
 
-Adds Filey to Explorer's right-click menus: Show in Filey on files, Open in Filey on folders and Open Filey here inside one.
-= Добавляет Filey в контекстное меню Проводника: «Показать в Filey» для файлов, «Открыть в Filey» для папок и «Открыть Filey здесь» внутри папки.
+Adds Lantern to Explorer's right-click menus: Show in Lantern on files, Open in Lantern on folders and Open Lantern here inside one.
+= Добавляет Lantern в контекстное меню Проводника: «Показать в Lantern» для файлов, «Открыть в Lantern» для папок и «Открыть Lantern здесь» внутри папки.
 
-Show in Filey
-= Показать в Filey
+Show in Lantern
+= Показать в Lantern
 
-Open in Filey
-= Открыть в Filey
+Open in Lantern
+= Открыть в Lantern
 
-Open Filey here
-= Открыть Filey здесь
+Open Lantern here
+= Открыть Lantern здесь
 
 Delete Finished Torrents
 = Удалять завершённые торренты
@@ -3085,11 +3085,11 @@ Gigantic (over 4 GB)
 Update Check
 = Проверка обновлений
 
-Asks GitHub once a day whether a newer Filey is out, and offers to update to it.
-= Раз в день спрашивает GitHub, не вышла ли новая версия Filey, и предлагает обновиться.
+Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
+= Раз в день спрашивает GitHub, не вышла ли новая версия Lantern, и предлагает обновиться.
 
-Update to Filey %S
-= Обновить до Filey %S
+Update to Lantern %S
+= Обновить до Lantern %S
 
 There is no folder to download into.
 = Нет папки для загрузки.
@@ -3097,20 +3097,20 @@ There is no folder to download into.
 The download failed.
 = Загрузка не удалась.
 
-The download holds no Filey for this system.
-= В загрузке нет Filey для этой системы.
+The download holds no Lantern for this system.
+= В загрузке нет Lantern для этой системы.
 
-Downloading Filey %S...
-= Загрузка Filey %S...
+Downloading Lantern %S...
+= Загрузка Lantern %S...
 
-Couldn't start the new Filey
-= Не удалось запустить новый Filey
+Couldn't start the new Lantern
+= Не удалось запустить новый Lantern
 
-Filey %S is out
-= Вышел Filey %S
+Lantern %S is out
+= Вышел Lantern %S
 
-Update downloads it and starts Filey again in it, with the panels and tabs as they are.
-= «Обновить» загрузит его и перезапустит Filey в нём, с панелями и вкладками как есть.
+Update downloads it and starts Lantern again in it, with the panels and tabs as they are.
+= «Обновить» загрузит его и перезапустит Lantern в нём, с панелями и вкладками как есть.
 
 Its page has the downloads.
 = Загрузки на его странице.
@@ -3118,8 +3118,8 @@ Its page has the downloads.
 Open Page
 = Открыть страницу
 
-Filey is up to date
-= Filey обновлён
+Lantern is up to date
+= Lantern обновлён
 
 %S is the latest version.
 = %S — последняя версия.
@@ -3130,20 +3130,20 @@ Couldn't check for updates
 GitHub did not answer, or curl is missing.
 = GitHub не ответил или нет curl.
 
-Couldn't update Filey
-= Не удалось обновить Filey
+Couldn't update Lantern
+= Не удалось обновить Lantern
 
 Check For Updates
 = Проверить обновления
 
-Ask GitHub whether a newer Filey is out, and offer to update to it.
-= Спросить GitHub, не вышла ли новая версия Filey, и предложить обновиться.
+Ask GitHub whether a newer Lantern is out, and offer to update to it.
+= Спросить GitHub, не вышла ли новая версия Lantern, и предложить обновиться.
 
-Update Filey
-= Обновить Filey
+Update Lantern
+= Обновить Lantern
 
-Download the newer Filey and start again in it, with the panels and tabs as they are.
-= Загрузить новую версию Filey и перезапуститься в ней, с панелями и вкладками как есть.
+Download the newer Lantern and start again in it, with the panels and tabs as they are.
+= Загрузить новую версию Lantern и перезапуститься в ней, с панелями и вкладками как есть.
 
 Open in New Tab
 = Открыть в новой вкладке
@@ -3724,8 +3724,8 @@ Free:
 No recent folders yet
 = Недавних папок пока нет
 
-Open Filey's page on GitHub.
-= Открыть страницу Filey на GitHub.
+Open Lantern's page on GitHub.
+= Открыть страницу Lantern на GitHub.
 
 Couldn't open the page
 = Не удалось открыть страницу
@@ -3733,8 +3733,8 @@ Couldn't open the page
 Agent Access
 = Доступ агентов
 
-Lets AI agents see what Filey shows and act in it, through filey --mcp, which an agent starts as an MCP server.
-= Позволяет ИИ-агентам видеть, что показывает Filey, и действовать в нём через filey --mcp, который агент запускает как MCP-сервер.
+Lets AI agents see what Lantern shows and act in it, through lantern --mcp, which an agent starts as an MCP server.
+= Позволяет ИИ-агентам видеть, что показывает Lantern, и действовать в нём через lantern --mcp, который агент запускает как MCP-сервер.
 
 No room to split
 = Нет места для разделения
@@ -3847,8 +3847,8 @@ An Ogg or Opus file's cover is one of its tags, which saving would lose
 Sign out or restart once to use Win+E
 = Выйдите или перезагрузитесь для Win+E
 
-Win+E opens Filey from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then.
-= Win+E будет открывать Filey после следующего входа в систему или перезагрузки. Windows теперь заранее запускает Проводник, который до тех пор удерживает это сочетание.
+Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then.
+= Win+E будет открывать Lantern после следующего входа в систему или перезагрузки. Windows теперь заранее запускает Проводник, который до тех пор удерживает это сочетание.
 
 Type the server's password...
 = Введите пароль сервера...

@@ -1,4 +1,4 @@
-// The MCP server, `filey --mcp`, which an agent starts and talks JSON-RPC to over the standard input and output, and the window's half of it:
+// The MCP server, `lantern --mcp`, which an agent starts and talks JSON-RPC to over the standard input and output, and the window's half of it:
 // the server answers what it can alone, the tools it offers above all, and hands each tool's call to the window over the control channel, whose answer, as JSON, is what the agent gets. The window listens only while its settings have `mcp = on`.
 // -----------------------------------------------------------------------------
 
@@ -144,11 +144,11 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog__Json
     // A full panel is the agent's to hear of, not a notice in the user's window.
     if (newTab && state->tabCount >= Prog_MaxTabs) return Prog__ToolError(arena, StrFormat(arena, "The panel has its most tabs, %u, open; close one first.", Prog_MaxTabs));
     if (!StrIsEqual(path, Prog_ThisPC) && !P_IsDirectory(path)) {
-        if (!Prog_ShowInFolder(state, path, newTab)) return Prog__ToolError(arena, StrFormat(arena, "Filey cannot show %S in its folder.", given));
+        if (!Prog_ShowInFolder(state, path, newTab)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot show %S in its folder.", given));
         return S("{\"opened\":\"file\"}");
     }
     if (newTab) {
-        if (!Prog_OpenTab(state, path, state->activeTab + 1, true)) return Prog__ToolError(arena, StrFormat(arena, "Filey cannot open %S in a new tab.", given));
+        if (!Prog_OpenTab(state, path, state->activeTab + 1, true)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot open %S in a new tab.", given));
     } else {
         Prog_RequestDirectory(state, path, true, 0);
     }
@@ -313,19 +313,19 @@ function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String reque
 
 // The tools, as tools/list gives them.
 #define Prog_McpTools \
-    "[{\"name\":\"get_state\",\"description\":\"What Filey shows in its active panel: the folder, the focused item, the selected items (names relative to the folder), the tabs and the panels.\"," \
+    "[{\"name\":\"get_state\",\"description\":\"What Lantern shows in its active panel: the folder, the focused item, the selected items (names relative to the folder), the tabs and the panels.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}," \
-    "{\"name\":\"open_path\",\"description\":\"Shows a folder in Filey, in the active tab or a new one, optionally with some of its items selected; a file opens its folder with it selected.\"," \
+    "{\"name\":\"open_path\",\"description\":\"Shows a folder in Lantern, in the active tab or a new one, optionally with some of its items selected; a file opens its folder with it selected.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"An absolute path, or one starting with ~ or naming environment variables, as %APPDATA% on Windows or $HOME on Linux.\"}," \
     "\"newTab\":{\"type\":\"boolean\",\"description\":\"Open in a new tab rather than the active one.\"}," \
     "\"select\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Names of items in the folder to select once it is listed.\"}},\"required\":[\"path\"]}}," \
-    "{\"name\":\"select\",\"description\":\"Selects items of the folder Filey shows by their names, replacing the selection.\"," \
+    "{\"name\":\"select\",\"description\":\"Selects items of the folder Lantern shows by their names, replacing the selection.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"names\"]}}," \
-    "{\"name\":\"list_commands\",\"description\":\"Lists Filey's commands with their names, labels, descriptions and whether each would do anything now; a query narrows them.\"," \
+    "{\"name\":\"list_commands\",\"description\":\"Lists Lantern's commands with their names, labels, descriptions and whether each would do anything now; a query narrows them.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}}}}," \
-    "{\"name\":\"run_command\",\"description\":\"Runs one of Filey's commands by its name, as its hotkey would, on the selection or the focused item where it acts on items. Destructive ones still ask in Filey's window.\"," \
+    "{\"name\":\"run_command\",\"description\":\"Runs one of Lantern's commands by its name, as its hotkey would, on the selection or the focused item where it acts on items. Destructive ones still ask in Lantern's window.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"A command's name from list_commands, such as ToggleTreeView.\"}},\"required\":[\"name\"]}}," \
-    "{\"name\":\"search\",\"description\":\"Finds files and folders by name as Filey's Go To does: drives, places, bookmarks, recents, and the drive index if it has been built.\"," \
+    "{\"name\":\"search\",\"description\":\"Finds files and folders by name as Lantern's Go To does: drives, places, bookmarks, recents, and the drive index if it has been built.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"description\":\"At most this many, 20 unless given.\"}},\"required\":[\"query\"]}}]"
 
 // Whether the settings in `configDirectory` turn the control channel on, read without the rest of them.
@@ -349,11 +349,11 @@ function String Prog_McpRespond(Arena *arena, String configDirectory, String mes
     String result = {0};
     if (StrIsEqual(method, S("initialize"))) {
         String version = Prog_JsonText(arena, Prog__JsonGet(params, S("protocolVersion")));
-        result = StrFormat(arena, "{\"protocolVersion\":%S,\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"filey\",\"version\":%S},"
+        result = StrFormat(arena, "{\"protocolVersion\":%S,\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lantern\",\"version\":%S},"
                                   "\"instructions\":%S}",
-                           Prog_JsonQuote(arena, version.length ? version : S("2025-06-18")), Prog_JsonQuote(arena, S(FILEY_VERSION)),
-                           Prog_JsonQuote(arena, S("Filey is the user's file manager. get_state says what they are looking at and have selected; open_path and select "
-                                                   "show them what you made or found; run_command does what Filey's own commands do.")));
+                           Prog_JsonQuote(arena, version.length ? version : S("2025-06-18")), Prog_JsonQuote(arena, S(LANTERN_VERSION)),
+                           Prog_JsonQuote(arena, S("Lantern is the user's file manager. get_state says what they are looking at and have selected; open_path and select "
+                                                   "show them what you made or found; run_command does what Lantern's own commands do.")));
     } else if (StrIsEqual(method, S("ping"))) {
         result = S("{}");
     } else if (StrIsEqual(method, S("tools/list"))) {
@@ -375,9 +375,9 @@ function String Prog_McpRespond(Arena *arena, String configDirectory, String mes
         String why = {0};
         if (!answered && reached) {
             // One that listens and does not answer is busy, not gone; another is not started for it.
-            why = S("Filey did not answer in time.");
+            why = S("Lantern did not answer in time.");
         } else if (!answered && !Prog_McpEnabled(arena, configDirectory)) {
-            why = S("Filey's MCP access is off. Turn on Agent Access in Filey's Options (Startup and Window), or add `mcp = on` to its Settings.conf.");
+            why = S("Lantern's MCP access is off. Turn on Agent Access in Lantern's Options (Startup and Window), or add `mcp = on` to its Settings.conf.");
         } else if (!answered && mayStart && P_StartSelf()) {
             // A window started now listens once it has read its settings.
             for (u32 tries = 0; tries < 40 && !answered && !reached; ++tries) {
@@ -385,7 +385,7 @@ function String Prog_McpRespond(Arena *arena, String configDirectory, String mes
                 answered = P_ControlAsk(arena, configDirectory, request, &reply, 60000, &reached);
             }
         }
-        if (!answered && !why.length) why = reached ? S("Filey did not answer in time.") : S("Filey is not running and could not be started.");
+        if (!answered && !why.length) why = reached ? S("Lantern did not answer in time.") : S("Lantern is not running and could not be started.");
         b32 failed = !answered || (reply.length > 9 && StrIsEqual(StrFromTo(reply, 0, 9), S("{\"error\":")));
         String text = answered ? reply : why;
         result = StrFormat(arena, "{\"content\":[{\"type\":\"text\",\"text\":%S}],\"isError\":%s}", Prog_JsonQuote(arena, text), failed ? "true" : "false");

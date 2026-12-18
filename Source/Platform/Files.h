@@ -103,17 +103,17 @@ function String P_RunFolder(Arena *arena);
 // still runs, or may, as one of another user's, stays. P__RemoveStaleRunFolders does it in the folder `root` that holds them, but for `own`.
 function void P_RemoveStaleRunFolders(void);
 // Brings the installed copy's entry in the system's list of installed apps up to its own version and size, as an update leaves the entry
-// Filey Setup wrote as it was; any other copy, or one with no entry, changes nothing. Nothing on Linux.
+// Lantern Setup wrote as it was; any other copy, or one with no entry, changes nothing. Nothing on Linux.
 // A default set before Windows started Explorer ahead of time takes Win+E over too; the result is P_WinEKeyWaits'.
 function b32 P_RefreshInstallEntry(void);
 // Asks the user for a file with the system's dialog, titled `title`, among those matching `patterns`, as "*.jpg *.png", which it calls `kind`.
 // It waits for the answer, so it is called off the main thread; empty when none is chosen, or where there is no dialog to ask with.
 function String P_PickFile(Arena *arena, String title, String kind, String patterns);
-// Whether Filey is set to take Win+E over from the Explorer that newer Windows starts ahead of time, but does not have it yet, as Explorer
+// Whether Lantern is set to take Win+E over from the Explorer that newer Windows starts ahead of time, but does not have it yet, as Explorer
 // lets it go only once it starts again, at the next sign-in. Always false on Linux.
 function b32 P_WinEKeyWaits(void);
-// What `filey --hotkey` runs: it holds Win+E and starts Filey with it, until the default is taken back. As it starts it runs `warm` on a
-// thread of its own, so that Filey's first start after sign-in finds what it reads already in memory. Nothing on Linux.
+// What `lantern --hotkey` runs: it holds Win+E and starts Lantern with it, until the default is taken back. As it starts it runs `warm` on a
+// thread of its own, so that Lantern's first start after sign-in finds what it reads already in memory. Nothing on Linux.
 function i32 P_WinEKeyServe(void (*warm)(void));
 function void P__RemoveStaleRunFolders(String root, u32 own);
 
@@ -143,7 +143,7 @@ function b32 P_IsVirtualFolder(String path);
 // What P_LoadFileIcon takes for the icon of the computer, which lists the drives; empty where there is none to load.
 function String P_ComputerIconPath(void);
 // The folder that lists the computers on the network, as P_EnumerateDirectory lists it: a folder each, named by the computer, as "NAS" for
-// "//NAS", this computer among them. It is no folder on disk, so it has no Win32 form. Empty where Filey lists none, as on Linux, whose
+// "//NAS", this computer among them. It is no folder on disk, so it has no Win32 form. Empty where Lantern lists none, as on Linux, whose
 // servers have no paths of their own yet.
 function String P_NetworkFolder(void);
 // Whether two paths that differ only in case name the same file, as on Windows; on Linux they are two.
@@ -161,7 +161,7 @@ function ArrayStr P_StartupPaths(Arena *arena);
 // left as it is unless `final`. Names without a value stay as they are.
 function String P_ExpandVariables(Arena *arena, String text, b32 final);
 // Adds to the program search path what the user's saved one has and it lacks, as a run started by the shell's own launchers, such as Win+E,
-// can get an older or shortened one, which would leave the tools Filey runs, such as ffmpeg, unfound. Nothing on Linux.
+// can get an older or shortened one, which would leave the tools Lantern runs, such as ffmpeg, unfound. Nothing on Linux.
 function void P_CompleteSearchPath(void);
 // Asks the window that listens on the control channel for `key` (PlatformControlListen), `request` a line without its line break, and puts its answer in `reply`, waiting up to `timeoutMs` for it; false when no window listens or it did not answer.
 // `reached` says whether one listened, which one too slow to answer did.
@@ -203,16 +203,16 @@ typedef struct P_FileOrder {
 function P_FileError P_OpenPath(Arena *arena, String path, P_FileOrder order);
 // Opens the web address `url` in the default browser.
 function P_FileError P_OpenUrl(Arena *arena, String url);
-// From now on a crash leaves a report in `folder`, named after Filey's `version` and the time: a minidump on Windows (the threads' stacks and
+// From now on a crash leaves a report in `folder`, named after Lantern's `version` and the time: a minidump on Windows (the threads' stacks and
 // what they point at), the stack's addresses and functions as text on Linux. Main thread, once, early.
 function void P_CatchCrashes(String folder, String version);
 // Whether a program set to open files like `path` does, other than a file manager: the system's own, as Explorer's view of a zip is, or
-// Filey. An archive without one opens as a folder.
+// Lantern. An archive without one opens as a folder.
 function b32 P_OpensInApp(String path);
 // Opens the system's own file manager on the folder `path`: Explorer on Windows, and on Linux the application the desktop opens folders with,
-// Filey's own entry left out.
+// Lantern's own entry left out.
 function P_FileError P_OpenFileExplorer(Arena *arena, String path);
-// Starts another Filey window, a process of its own, showing the folder `path`, with `option`, when not empty, as one more argument.
+// Starts another Lantern window, a process of its own, showing the folder `path`, with `option`, when not empty, as one more argument.
 function P_FileError P_OpenWindow(Arena *arena, String path, String option);
 // The running program's file.
 function String P_ExecutablePath(Arena *arena);
@@ -266,7 +266,7 @@ function P_FileError P_MountRemote(Arena *arena, String address, String password
 // Gives the item at `path` the permission bits `mode`, as P_File's are; where the system has none, as on Windows, it fails.
 function P_FileError P_SetMode(Arena *arena, String path, u16 mode);
 
-// File operations Filey carries out itself.
+// File operations Lantern carries out itself.
 // Each may touch slow disks or many files, so run them in jobs.
 //
 // Creates an empty folder or file called `name` inside `directory`, numbering the name when it is taken ("New folder (2)"), and returns the name used in `created`.
@@ -384,7 +384,7 @@ typedef struct P_VolumeTree {
 // an administrator's rights or on another file system than NTFS, and always on Linux.
 function b32 P_ReadVolumeTree(Arena *arena, String root, u64 most, const P_CancelToken *cancel, P_VolumeTree *tree);
 // Whether the system limits the programs that do not ask past it to paths of 260 characters, as Windows does unless its LongPathsEnabled
-// is set; Filey's own paths go past it either way.
+// is set; Lantern's own paths go past it either way.
 function b32 P_HasPathLimit(void);
 // Whether programs may use paths longer than 260 characters: Windows' LongPathsEnabled.
 function b32 P_LongPathsEnabled(void);
@@ -437,10 +437,10 @@ function ArrayStr P_SearchPlaces(Arena *arena);
 function P_ArrayPlace P_ServerShares(Arena *arena, String server, const P_CancelToken *cancel);
 // Mounted drives with their sizes; network drives may be slow to answer, so run it in a job.
 function P_ArrayPlace P_Drives(Arena *arena);
-// The folder Filey keeps its settings in, created when missing; empty when there is none.
-// FILEY_CONFIG_DIR, when set, names the folder instead, for portable or test setups.
+// The folder Lantern keeps its settings in, created when missing; empty when there is none.
+// LANTERN_CONFIG_DIR, when set, names the folder instead, for portable or test setups.
 function String P_ConfigDirectory(Arena *arena);
-// The folder for what is kept for this machine only, such as the drive index; the settings folder when FILEY_CONFIG_DIR is set.
+// The folder for what is kept for this machine only, such as the drive index; the settings folder when LANTERN_CONFIG_DIR is set.
 function String P_CacheDirectory(Arena *arena);
 // The whole file; false when it cannot be read.
 function b32 P_ReadFile(Arena *arena, String path, String *contents);
@@ -507,7 +507,7 @@ typedef struct P_Image {
     i32 height;
 } P_Image;
 
-// Installing Filey for this user, which only Windows has: the running executable copied into a folder of its own under the local
+// Installing Lantern for this user, which only Windows has: the running executable copied into a folder of its own under the local
 // application data, a Start menu shortcut to that copy, an entry in the system's list of installed apps, which uninstalls it, and on request
 // a desktop shortcut, the folder on the user's PATH, the copy as what opens folders in place of Explorer, and entries in Explorer's
 // right-click menus. Nothing needs elevation, and only what the install made is taken away again.
@@ -580,7 +580,7 @@ function String P_FileTypeName(Arena *arena, String name, P_FileKind kind);
 function void P_SetTypeWords(String language, String folder, String file, String fileOf);
 
 // Context menus.
-// Windows reads the shell's own menu, extensions included; Linux offers the actions Filey implements itself.
+// Windows reads the shell's own menu, extensions included; Linux offers the actions Lantern implements itself.
 // Those items carry an action, which the program carries out instead of P_ContextMenuInvoke.
 typedef enum P_MenuAction {
     P_MenuAction_None,
@@ -618,7 +618,7 @@ typedef struct P_MenuItem {
     b8 separator;
     b8 disabled;
     b8 isDefault;
-    b8 own;            // the label is Filey's own English, as Linux's menu has, which the program shows translated
+    b8 own;            // the label is Lantern's own English, as Linux's menu has, which the program shows translated
     b8 choice;         // one of a set, drawn as a ring with a dot in the one chosen, which isDefault marks
     enum8(P_MenuAction) action;
 } P_MenuItem;
@@ -646,7 +646,7 @@ function void P_ContextMenuWarm(String directory, String name);
 function P_FileError P_ContextMenuInvoke(Arena *arena, P_ContextMenu *menu, u32 id);
 function void P_ContextMenuClose(P_ContextMenu *menu);
 
-// Drag and drop between Filey and other programs, through the system's own drag protocol.
+// Drag and drop between Lantern and other programs, through the system's own drag protocol.
 // Main thread only.
 //
 // Starts a drag of `names` inside `directory` and returns once they are dropped (true) or the drag is cancelled.
@@ -665,9 +665,9 @@ function void P_SetDropKeeps(P_DropKeep keeps);
 function void P_SetDropOnFile(b32 onFile);
 // What was dropped and kept since the last call while P_SetDropKeeps kept something, copied into `arena`.
 function ArrayStr P_TakeDroppedKept(Arena *arena);
-// A drag, Filey's own or another program's, is over the window.
+// A drag, Lantern's own or another program's, is over the window.
 function b32 P_DropPending(void);
-// Where the system leaves dropped files to Filey, as on Linux and for a folder inside an archive on Windows, the files dropped into a folder
+// Where the system leaves dropped files to Lantern, as on Linux and for a folder inside an archive on Windows, the files dropped into a folder
 // since the last call, copied into `arena`, with that folder and whether they move, for the program to copy or move as a paste does.
 // Windows' shell carries other drops out itself.
 function ArrayStr P_TakeDroppedFiles(Arena *arena, String *directory, b32 *move);

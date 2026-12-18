@@ -1,4 +1,4 @@
-# Every pull request, and every push to main, builds Filey on Windows and Linux and runs the tests on both, with the release's toolchains.
+# Every pull request, and every push to main, builds Lantern on Windows and Linux and runs the tests on both, with the release's toolchains.
 name: CI
 
 on:

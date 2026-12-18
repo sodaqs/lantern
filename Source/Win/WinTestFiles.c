@@ -117,7 +117,7 @@ function void P__TestDropForwarding(TestFileFixture *fixture)
     ReleaseScratch(scratch);
 }
 
-// The query handed to packaged apps lists the fixture's files in Filey's order. Nothing is launched.
+// The query handed to packaged apps lists the fixture's files in Lantern's order. Nothing is launched.
 function void P__TestNeighborQuery(TestFileFixture *fixture)
 {
     local_persist const IID storageItem = { 0x4207A996, 0xCA2F, 0x42F7, { 0xBD, 0xE8, 0x8B, 0x10, 0x45, 0x7A, 0x7F, 0x30 } };

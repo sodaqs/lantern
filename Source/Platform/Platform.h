@@ -226,7 +226,7 @@ function void PlatformWindowHide(void);
 function b32  PlatformInstanceClaim(String key, ArrayStr paths);
 // Lets a later run open a window of its own, as this one closes.
 function void PlatformInstanceRelease(void);
-// The control channel for `key`, the settings folder, by which another process of the user's, as `filey --mcp`, asks the window for what it shows and has it act: a request is a line of text, which comes as a ControlRequest event, and its answer a line back, PlatformControlReply's.
+// The control channel for `key`, the settings folder, by which another process of the user's, as `lantern --mcp`, asks the window for what it shows and has it act: a request is a line of text, which comes as a ControlRequest event, and its answer a line back, PlatformControlReply's.
 // A named pipe on Windows that no other computer reaches; a socket in the user's own runtime folder on Linux.
 function b32  PlatformControlListen(String key);
 function void PlatformControlReply(u64 id, String reply);
@@ -258,7 +258,7 @@ function void   PlatformClipboardSetText(String text);
 // Files on the clipboard as full paths, the way file managers exchange them, and whether they were cut rather than copied.
 function void   PlatformClipboardSetFiles(const String *paths, u64 count, b32 cut);
 function b32    PlatformClipboardGetFiles(Arena *arena, ArrayStr *paths, b32 *cut);
-// A number that changes whenever the clipboard is set again, by Filey or another program.
+// A number that changes whenever the clipboard is set again, by Lantern or another program.
 function u32    PlatformClipboardSequence(void);
 
 // Returns the events received since the previous call.

@@ -2418,7 +2418,7 @@ function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *env
 }
 
 // A repository's own config, and a worktree's, can name commands git runs on its own: an fsmonitor hook and clean filters on a status, and on
-// a fetch an ssh command, an upload-pack program and hooks. An unpacked or copied repository could bring those along, and Filey runs status
+// a fetch an ssh command, an upload-pack program and hooks. An unpacked or copied repository could bring those along, and Lantern runs status
 // and fetch in folders only shown, so `-c` options in `arguments` turn those set there off; the user's own, as Git LFS's filter, stay. The
 // upload-pack program, which several lines can name, is given to the fetch itself.
 // An ssh command of the repository's own is kept only when it runs ssh, as one choosing a key does.
@@ -3734,11 +3734,11 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_UpdateCheck) {
         // With curl, which comes with Windows 10 and later and with Linux desktops; what it found is kept for the next runs.
         Prog_LatestRelease *result = ArenaPushStruct(&job->arena, Prog_LatestRelease);
-        String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("20"), S("-H"), S("Accept: application/vnd.github+json"), S("-H"), S("User-Agent: Filey"), input->name };
+        String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("20"), S("-H"), S("Accept: application/vnd.github+json"), S("-H"), S("User-Agent: Lantern"), input->name };
         String answer = {0};
         if (P_RunCommand(&job->arena, Prog_ParentPath(input->path), arguments, CArrayCount(arguments), 30000, &answer, false)) *result = Prog_ParseRelease(&job->arena, answer);
         if (result->fetched) {
-            result->notify = Prog_VersionNewer(result->version, S(FILEY_VERSION)) && !StrIsEqual(result->version, input->newName);
+            result->notify = Prog_VersionNewer(result->version, S(LANTERN_VERSION)) && !StrIsEqual(result->version, input->newName);
             P_WriteFile(&job->arena, input->path, Prog__UpdateText(&job->arena, P_NowUnix(), result, result->notify ? result->version : input->newName));
         }
         job->result = result;
@@ -3753,13 +3753,13 @@ function void Prog__DirectoryJob(P_Job *job)
         String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("600"), S("-o"), archive, input->name };
         if (!error->code && !P_RunCommand(&job->arena, folder, arguments, CArrayCount(arguments), 660000, &output, true)) *error = (P_FileError){ 1, TrMark("The download failed.") };
 #if defined(_WIN32)
-        String inner = {0}, name = S("Filey.exe");
+        String inner = {0}, name = S("Lantern.exe");
 #else
-        String inner = StrFormat(&job->arena, "filey-%S", input->newName), name = S("filey");
+        String inner = StrFormat(&job->arena, "lantern-%S", input->newName), name = S("lantern");
 #endif
         if (!error->code) *error = P_ExtractArchive(&job->arena, archive, inner, &name, 1, folder, NULL, &job->cancelToken);
         String executable = Prog_JoinPath(&job->arena, folder, name);
-        if (!error->code && !P_PathExists(executable)) *error = (P_FileError){ 1, TrMark("The download holds no Filey for this system.") };
+        if (!error->code && !P_PathExists(executable)) *error = (P_FileError){ 1, TrMark("The download holds no Lantern for this system.") };
         if (!error->code) *error = P_ReplaceExecutable(&job->arena, input->path, executable);
         job->result = error;
         return;
@@ -4527,7 +4527,7 @@ function void Prog_CheckCrashes(Prog_State *state)
         state->crashReport = StrCopy(&state->settingsArena, newest);
         // Without a repository to report it to, the report is only kept, in the cache folder's Crashes.
         if (!Prog_HasRepository) {
-            Prog_Notify(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Filey closed unexpectedly"), Tr("A crash report was saved in the Crashes folder of Filey's cache."));
+            Prog_Notify(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Lantern closed unexpectedly"), Tr("A crash report was saved in the Crashes folder of Lantern's cache."));
             ReleaseScratch(scratch);
             return;
         }
@@ -4536,7 +4536,7 @@ function void Prog_CheckCrashes(Prog_State *state)
 #else
         String message = Tr("A crash report was saved. Report on GitHub opens a new issue with the report filled in, to look over before submitting.");
 #endif
-        Prog_NotifyAction(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Filey closed unexpectedly"), message, Prog_CommandKind_CrashReport, Tr("Report on GitHub"));
+        Prog_NotifyAction(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Lantern closed unexpectedly"), message, Prog_CommandKind_CrashReport, Tr("Report on GitHub"));
     }
     ReleaseScratch(scratch);
 }
@@ -4559,7 +4559,7 @@ function void Prog__VersionNumbers(String version, u64 numbers[3])
     }
 }
 
-// Whether version `release` comes after `current`, as FILEY_VERSION names this build; a build past a release's tag is that release's or later.
+// Whether version `release` comes after `current`, as LANTERN_VERSION names this build; a build past a release's tag is that release's or later.
 function b32 Prog_VersionNewer(String release, String current)
 {
     u64 a[3] = {0}, b[3] = {0};
@@ -4645,13 +4645,13 @@ function void Prog__ReadUpdate(Prog_State *state)
         else if (StrIsEqual(word, S("asset"))) state->update.asset = value;
         else if (StrIsEqual(word, S("shown"))) state->updateShown = value;
     }
-    if (!Prog_VersionNewer(state->update.version, S(FILEY_VERSION))) state->update = (Prog_LatestRelease){0};
+    if (!Prog_VersionNewer(state->update.version, S(LANTERN_VERSION))) state->update = (Prog_LatestRelease){0};
 }
 
-// GitHub's answer for the latest release, or FILEY_UPDATE_URL's in its place, as a test gives a file's; none without a repository.
+// GitHub's answer for the latest release, or LANTERN_UPDATE_URL's in its place, as a test gives a file's; none without a repository.
 function String Prog__ReleasesUrl(Arena *arena)
 {
-    String url = P_EnvironmentValue(arena, S("FILEY_UPDATE_URL"));
+    String url = P_EnvironmentValue(arena, S("LANTERN_UPDATE_URL"));
     if (url.length || !Prog_HasRepository) return url;
     return StrFormat(arena, "https://api.github.com/repos/%s/releases/latest", Prog_Repository);
 }
@@ -4698,7 +4698,7 @@ function void Prog_InstallUpdate(Prog_State *state)
     state->updateJob = job;
     state->updateInstalling = true;
     P_JobSubmit(job);
-    Prog_Notify(state, Prog_NoticeKind_Info, S("update.downloading"), StrFormat(&state->frameArena, TrF("Downloading Filey %S..."), state->update.version), (String){0});
+    Prog_Notify(state, Prog_NoticeKind_Info, S("update.downloading"), StrFormat(&state->frameArena, TrF("Downloading Lantern %S..."), state->update.version), (String){0});
 }
 
 // `text` with every byte but letters, digits and -._~ written as %XX, for a web address.
@@ -4714,13 +4714,13 @@ function String Prog_UrlEncode(Arena *arena, String text)
     return out.buffer;
 }
 
-// Win+E, which newer Windows' Explorer keeps for itself, comes to Filey once Explorer starts again; until the user signs out the notice stays.
+// Win+E, which newer Windows' Explorer keeps for itself, comes to Lantern once Explorer starts again; until the user signs out the notice stays.
 function void Prog_NotifyWinEKey(Prog_State *state)
 {
     u32 before = state->noticeCount;
     u64 id = state->noticeIds;
     Prog_Notify(state, Prog_NoticeKind_Warning, S("default.winE"), Tr("Sign out or restart once to use Win+E"),
-                Tr("Win+E opens Filey from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
+                Tr("Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
     if (state->noticeCount < before || state->noticeIds == id || !state->noticeCount) return;
     state->notices[state->noticeCount - 1].stays = true;
 }
@@ -5500,7 +5500,7 @@ function void Prog__NoteFolders(Prog_State *state, String path, const Prog_Entry
     }
 }
 
-// Bookmarks and recents at or inside items Filey moved or renamed from `from` to `to` follow them, as Explorer's pinned folders do.
+// Bookmarks and recents at or inside items Lantern moved or renamed from `from` to `to` follow them, as Explorer's pinned folders do.
 function void Prog__SetUserGroups(Prog_State *state, const Prog_UserGroup *groups, u32 count);
 
 // Where `path` is after the items `from` moved to `to`: in the place of the one it was or was inside, else where it was.
@@ -7207,7 +7207,7 @@ function void Prog__SetFolderViewKey(Prog_State *state, String key, String also,
     }
     String path = key;
     if (view) {
-        // The grouping only when there is one, so that a line without it still reads in an older Filey.
+        // The grouping only when there is one, so that a line without it still reads in an older Lantern.
         String groupBy = view->groupBy ? StrFormat(scratch.arena, "%u ", (u32)view->groupBy) : (String){0};
         lines[kept++] = StrFormat(scratch.arena, "%u %u %u %u %S%S %S", view->zoom, (u32)view->sort, view->descending ? 1u : 0u, (u32)view->folders, groupBy,
                                   Prog_ColumnsText(scratch.arena, view->columns), path);
@@ -7979,7 +7979,7 @@ function void Prog_OpenPaths(Prog_State *state, String text)
             if (file && inspect) state->previewShown = true;
             continue;
         }
-        // A file, as Show in Filey passes one, opens its folder with it selected.
+        // A file, as Show in Lantern passes one, opens its folder with it selected.
         if (file) {
             if (Prog_ShowInFolder(state, path, true) && inspect) state->previewShown = true;
             continue;
@@ -8184,7 +8184,7 @@ function void Prog__TakePartial(Prog_State *state, Prog_Directory *listed, Arena
         if (focus.length && StrIsEqual(focus, entry->file.name)) { state->hasFocus = true; state->focusedRow = i; }
         if (anchor.length && StrIsEqual(anchor, entry->file.name)) { state->hasAnchor = true; state->anchorRow = i; }
     }
-    // The menu's rows index the listing being replaced; Filey's own menus have none.
+    // The menu's rows index the listing being replaced; Lantern's own menus have none.
     if (!state->menuCommands) Prog_CloseMenu(state);
     ArenaRelease(&state->directoryArena);
     state->directoryArena = arena;
@@ -8406,7 +8406,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         if (!busy) {
             state->updateReady = false;
             P_FileError error = P_Restart(&state->frameArena, state->updateExecutable);
-            if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't start the new Filey"), error.message);
+            if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't start the new Lantern"), error.message);
             else PlatformWindowClose();
         }
     }
@@ -9335,7 +9335,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             state->updateManual = false;
             if (release && release->fetched) {
                 // What the job kept, now here: the release while it is newer, and the version offered last.
-                b32 newer = Prog_VersionNewer(release->version, S(FILEY_VERSION));
+                b32 newer = Prog_VersionNewer(release->version, S(LANTERN_VERSION));
                 String shown = StrCopy(&state->frameArena, release->notify ? release->version : state->updateShown);
                 ArenaClear(&state->updateArena);
                 state->updateShown = StrCopy(&state->updateArena, shown);
@@ -9343,11 +9343,11 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                                                                               StrCopy(&state->updateArena, release->asset), true, false };
                 if (newer && (release->notify || manual)) {
                     b32 own = release->asset.length != 0;
-                    Prog_NotifyAction(state, Prog_NoticeKind_Info, S("update.available"), StrFormat(&state->frameArena, TrF("Filey %S is out"), release->version),
-                                      own ? Tr("Update downloads it and starts Filey again in it, with the panels and tabs as they are.") : Tr("Its page has the downloads."),
+                    Prog_NotifyAction(state, Prog_NoticeKind_Info, S("update.available"), StrFormat(&state->frameArena, TrF("Lantern %S is out"), release->version),
+                                      own ? Tr("Update downloads it and starts Lantern again in it, with the panels and tabs as they are.") : Tr("Its page has the downloads."),
                                       Prog_CommandKind_UpdateInstall, own ? Tr("Update") : Tr("Open Page"));
                 } else if (manual && !newer) {
-                    Prog_Notify(state, Prog_NoticeKind_Info, S("update.none"), Tr("Filey is up to date"), StrFormat(&state->frameArena, TrF("%S is the latest version."), S(FILEY_VERSION)));
+                    Prog_Notify(state, Prog_NoticeKind_Info, S("update.none"), Tr("Lantern is up to date"), StrFormat(&state->frameArena, TrF("%S is the latest version."), S(LANTERN_VERSION)));
                 }
             } else if (manual) {
                 Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't check for updates"), Tr("GitHub did not answer, or curl is missing."));
@@ -9361,7 +9361,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->updateExecutable = StrCopy(&state->updateArena, input->path);
                 state->updateReady = true;
             } else {
-                Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't update Filey"), error ? Prog_Tr(error->message) : (String){0});
+                Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't update Lantern"), error ? Prog_Tr(error->message) : (String){0});
             }
             changed = true;
         } else if (input->kind == Prog_JobKind_Shares) {
@@ -9651,7 +9651,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                             state->history.v[state->historyAt] = StrCopy(&state->historyArena, result->path);
                         }
                     }
-                    // The menu's rows index the listing being replaced; Filey's own menus have none.
+                    // The menu's rows index the listing being replaced; Lantern's own menus have none.
                     if (!state->menuCommands) Prog_CloseMenu(state);
                     ArenaRelease(&state->directoryArena);
                     state->directoryArena = job->arena;

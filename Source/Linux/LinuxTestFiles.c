@@ -43,7 +43,7 @@ function b32 P__TestRemovePath(TestFileFixture *fixture, String name, b32 direct
 
 function b32 P__TestCreateFixture(TestFileFixture *fixture)
 {
-    char path[] = "/tmp/filey-tests-XXXXXX";
+    char path[] = "/tmp/lantern-tests-XXXXXX";
     if (!mkdtemp(path)) return false;
     fixture->path = StrCopy(&fixture->arena, StrFromCStr(path));
     fixture->created = true;

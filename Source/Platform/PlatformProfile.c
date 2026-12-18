@@ -67,6 +67,6 @@ function u64 P_ProfileWriteTrace(FILE *file)
                 event->name, event->thread, event->begin, event->duration);
     }
     // A closing metadata event keeps every real event followed by a comma.
-    fprintf(file, "{\"name\":\"process_name\",\"ph\":\"M\",\"pid\":1,\"args\":{\"name\":\"Filey\"}}\n]}\n");
+    fprintf(file, "{\"name\":\"process_name\",\"ph\":\"M\",\"pid\":1,\"args\":{\"name\":\"Lantern\"}}\n]}\n");
     return count;
 }

@@ -52,7 +52,7 @@ typedef struct LinuxWindowState {
     u32 dragSerial;
     u32 dragAction;           // what the compositor settled on for that offer
     struct wl_data_source *source;
-    // A drag that Filey started; its own drops read the list from here instead of through a pipe this thread would have to fill.
+    // A drag that Lantern started; its own drops read the list from here instead of through a pipe this thread would have to fill.
     struct wl_data_source *dragSource;
     // A tab dragged out of the window: the drag the compositor runs for it, and its icon, the program's picture of the tab in a buffer of
     // its own, which the compositor moves with the pointer.
@@ -75,10 +75,10 @@ typedef struct LinuxWindowState {
     u32 pointerSerial;        // of the latest button press, which starting a drag needs
     u32 enterSerial;          // of the pointer's arrival, which setting its shape needs; 0 while it is elsewhere
     PlatformCursor cursor;
-    Arena clipboardArena;     // what Filey offers while it owns the selection
-    u32 clipboardSequence;    // up one each time Filey offers something and each time another program takes the selection from it
-    // Clipboard managers such as wl-clip-persist take the selection the moment Filey offers it, to keep it once Filey quits. The file
-    // list Filey offered is kept, and the selection counts as taken only once it offers something else, as the next selection checked.
+    Arena clipboardArena;     // what Lantern offers while it owns the selection
+    u32 clipboardSequence;    // up one each time Lantern offers something and each time another program takes the selection from it
+    // Clipboard managers such as wl-clip-persist take the selection the moment Lantern offers it, to keep it once Lantern quits. The file
+    // list Lantern offered is kept, and the selection counts as taken only once it offers something else, as the next selection checked.
     Arena handedArena;
     String handedFiles;
     struct wl_data_offer *handedChecked;
@@ -538,8 +538,8 @@ global const char *const LinuxTextMimes[] = { "text/plain;charset=utf-8", "UTF8_
 // File lists, preferred first: GNOME's says whether the files were cut.
 global const char *const LinuxFileMimes[] = { "x-special/gnome-copied-files", "text/uri-list" };
 
-// What a tab dragged out of the window is offered as, which only Filey's windows take: its path and traits, a tab apart.
-global const char LinuxTabMime[] = "application/x-filey-tab";
+// What a tab dragged out of the window is offered as, which only Lantern's windows take: its path and traits, a tab apart.
+global const char LinuxTabMime[] = "application/x-lantern-tab";
 
 function void DataOfferOffer(void *data, struct wl_data_offer *offer, const char *mime)
 {
@@ -609,7 +609,7 @@ function void LinuxDragPointer(wl_fixed_t x, wl_fixed_t y)
 }
 
 // Files are taken as uri-lists, copied by default and moved when the source or the user asks for it.
-// Filey's own drags move, as the drop then decides by the keys held.
+// Lantern's own drags move, as the drop then decides by the keys held.
 function void LinuxAcceptDrag(void)
 {
     if (!Wl.dragOffer) return;
@@ -680,7 +680,7 @@ function String LinuxClipboardReceive(Arena *arena, const char *mime);
 function String LinuxClipboardOwn(const char *mime);
 function String LinuxReceive(Arena *arena, struct wl_data_offer *offer, const char *mime);
 
-// Filey's own drops follow Explorer's keys, which compositors such as Hyprland do not pass on as the drop's action:
+// Lantern's own drops follow Explorer's keys, which compositors such as Hyprland do not pass on as the drop's action:
 // Ctrl copies, Shift moves, and otherwise files move within their file system and are copied onto another.
 function b32 LinuxOwnDropMoves(String target)
 {
@@ -732,7 +732,7 @@ function void DataDeviceDrop(void *data, struct wl_data_device *device)
         b32 cut = false;
         P__ParseFileList(scratch.arena, list, strcmp(Wl.dragFiles, LinuxFileMimes[0]) == 0, &paths, &cut);
         b32 move = own ? LinuxOwnDropMoves(folder) : Wl.dragAction == WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
-        // Filey's own files moved back where they are stay put; copied there, they are duplicated, as Explorer's Ctrl+drag does.
+        // Lantern's own files moved back where they are stay put; copied there, they are duplicated, as Explorer's Ctrl+drag does.
         if (!(own && move && StrIsEqual(folder, Wl.dragFolder))) P__KeepDroppedFiles(&paths, folder, move);
         if (wl_data_offer_get_version(Wl.dragOffer) >= 3) wl_data_offer_finish(Wl.dragOffer);
         ReleaseScratch(scratch);
@@ -813,7 +813,7 @@ function void DataSourceCancelled(void *data, struct wl_data_source *source)
         String files = LinuxClipboardOwn(LinuxFileMimes[0]);
         ArenaClear(&Wl.handedArena);
         Wl.handedFiles = files.length ? StrCopy(&Wl.handedArena, files) : (String){0};
-        // The selection Filey's offer was is not the next one, which may come after this.
+        // The selection Lantern's offer was is not the next one, which may come after this.
         Wl.handedChecked = Wl.selection;
         if (!files.length) ++Wl.clipboardSequence;
     }
@@ -1107,7 +1107,7 @@ function f32 LinuxHyprlandRounding(void)
     return grow > 0 ? radius * grow : radius;
 }
 
-// Linux keeps no process running ahead of Filey to warm anything for it.
+// Linux keeps no process running ahead of Lantern to warm anything for it.
 function void PlatformWarmStart(void) {}
 
 // The EGL context is made current as the window opens.
@@ -1115,7 +1115,7 @@ function b32 PlatformWindowCreateContext(void) { return true; }
 
 function b32 PlatformWindowOpen(PlatformWindowDesc desc)
 {
-    // A pipe whose reader went, as a paste's reader that took enough, or a program given input that quit, fails its write rather than ending Filey; the programs Filey starts get the default back.
+    // A pipe whose reader went, as a paste's reader that took enough, or a program given input that quit, fails its write rather than ending Lantern; the programs Lantern starts get the default back.
     signal(SIGPIPE, SIG_IGN);
     Wl.display = wl_display_connect(NULL);
     if (Wl.display == NULL) {
@@ -1156,7 +1156,7 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     char title[256] = {0};
     MemCopy(title, desc.title.value, Min(desc.title.length, (u64)CArrayCount(title) - 1));
     xdg_toplevel_set_title(Wl.toplevel, title);
-    xdg_toplevel_set_app_id(Wl.toplevel, "filey");
+    xdg_toplevel_set_app_id(Wl.toplevel, "lantern");
 
     // The first configure must be acknowledged before anything is drawn.
     wl_surface_commit(Wl.surface);
@@ -1297,7 +1297,7 @@ function b32 LinuxPeerIsUs(i32 fd)
 function b32 LinuxInstanceAddress(String key, struct sockaddr_un *address, socklen_t *size)
 {
     *address = (struct sockaddr_un){ .sun_family = AF_UNIX };
-    i32 length = snprintf(address->sun_path + 1, sizeof(address->sun_path) - 1, "filey-%u-%016llx", (u32)getuid(), (unsigned long long)MapHashBytes(key.value, key.length));
+    i32 length = snprintf(address->sun_path + 1, sizeof(address->sun_path) - 1, "lantern-%u-%016llx", (u32)getuid(), (unsigned long long)MapHashBytes(key.value, key.length));
     *size = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + (u64)length);
     return length > 0;
 }
@@ -1307,7 +1307,7 @@ function b32 LinuxInstanceAddress(String key, struct sockaddr_un *address, sockl
 // answers its calls by handing their paths over that socket, as a later run does: ShowItems and ShowItemProperties select each item in its
 // folder, the latter with the inspector, and ShowFolders opens each folder.
 // ponytail: only the first window's run answers, and only when no other file manager holds the name; installing a D-Bus service file would
-// start Filey for it too.
+// start Lantern for it too.
 typedef struct LinuxBus {
     void *(*get)(i32 type, void *error);
     i32 (*requestName)(void *connection, const char *name, u32 flags, void *error);
@@ -1509,7 +1509,7 @@ function void PlatformDragGhost(const u32 *bgra, i32 width, i32 height, i32 hotX
         Wl.tabIcon = wl_compositor_create_surface(Wl.compositor);
         if (Wl.viewporter) Wl.tabViewport = wp_viewporter_get_viewport(Wl.viewporter, Wl.tabIcon);
         // The pixels live in shared memory the compositor reads; a picture of another size later is left out rather than reallocated.
-        i32 fd = memfd_create("filey-tab", MFD_CLOEXEC);
+        i32 fd = memfd_create("lantern-tab", MFD_CLOEXEC);
         u64 bytes = (u64)width * (u64)height * 4;
         void *memory = fd >= 0 && ftruncate(fd, (off_t)bytes) == 0 ? mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
         if (memory != MAP_FAILED) {
@@ -1829,7 +1829,7 @@ function void LinuxClipboardOffer(void)
     wl_display_flush(Wl.display);
 }
 
-// The data Filey offers for `mime` while it owns the selection.
+// The data Lantern offers for `mime` while it owns the selection.
 function String LinuxClipboardOwn(const char *mime)
 {
     for (u32 i = 0; i < Wl.clipboardCount; ++i) {
