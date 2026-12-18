@@ -112,7 +112,8 @@ struct UI_Block {
 };
 
 // A value that eases toward a target, kept while its key is used every frame.
-typedef struct UI_Animation { UI_Key key; f32 value; u64 startMicroseconds, lastFrameTouched; } UI_Animation;
+// `velocity` is a spring's speed, in value per second, which UI_SpringStep keeps.
+typedef struct UI_Animation { UI_Key key; f32 value, velocity; u64 startMicroseconds, lastFrameTouched; } UI_Animation;
 #define UI_MaxAnimations 2048
 
 #define UI_HashSlotCount 1024
@@ -232,6 +233,9 @@ function f32 UI_Animate(UI_Key key, f32 target, f32 initial);
 function f32 UI_Slide(UI_Key key, f32 target, f32 cap);
 // The value kept under `key`, starting at `target`, moved toward it at a steady pace that covers 1 in `seconds`, for a curve to ease.
 function f32 UI_Steady(UI_Key key, f32 target, f32 seconds);
+// Moves `animation` a frame along a spring towards `target`, as Apple's interface springs move: `response` seconds for a swing, and
+// `damping` 1 to come to rest without going past the target, less to go a little past it and settle back. False once at rest on it.
+function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f32 damping);
 // The value kept under `key`, which rises to `target` at once and eases only on the way down, as hover washes fade.
 function f32 UI_Fall(UI_Key key, f32 target);
 // The value last kept under `key`, or 0 without one, without keeping it for another frame.

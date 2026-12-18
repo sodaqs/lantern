@@ -14146,19 +14146,17 @@ function void Prog__PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect ar
     b32 below = state->inspectorLayout == Prog_InspectorLayout_Below || (state->inspectorLayout == Prog_InspectorLayout_Auto && mainHeight > width);
     if (inspecting) state->inspectorBelow = below;
     f32 share = state->inspectorShare > 0 ? state->inspectorShare : 0.5f;
-    // The inspector slides open, easing with a 20 ms time constant, and shut with a 12 ms one, the list giving it room as it comes.
-    // Each tab slides its own, so that switching to one shows its inspector as it was.
+    // The inspector springs open as Apple's panels do: quickly, a little past its width and back, settling in about a third of a second;
+    // it shuts on a stiffer spring that stops at the edge without swinging past. The list gives it room as it comes.
+    // Each tab springs its own, so that switching to one shows its inspector as it was.
     f32 open = inspecting ? 1.0f : 0.0f;
     u64 tab = state->tabCount ? state->tabs[state->activeTab].id : 0;
     UI_Animation *slide = UI__Animation(UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorSlide/%" PRIu64, tab)), open);
     state->inspectorSliding = false;
-    if (slide && UI->animate && fabsf(open - slide->value) > 0.002f) {
-        slide->value += (open - slide->value) * (1.0f - expf(-UI->dt / (inspecting ? 0.020f : 0.012f)));
-        open = slide->value;
+    if (slide && UI_SpringStep(slide, open, inspecting ? 0.28f : 0.2f, inspecting ? 0.76f : 1.0f)) {
+        open = MaxF32(0, slide->value);
         state->inspectorSliding = true;
         UI_KeepAnimating();
-    } else if (slide) {
-        slide->value = open;
     }
     f32 previewWidth = open > 0 && !below ? floorf((width - m->separator) * share * open) : 0;
     f32 previewHeight = open > 0 && below ? floorf((mainHeight - m->separator) * share * open) : 0;

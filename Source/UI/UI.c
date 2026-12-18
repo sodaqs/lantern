@@ -92,6 +92,29 @@ function f32 UI_Animate(UI_Key key, f32 target, f32 initial)
     return animation->value;
 }
 
+function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f32 damping)
+{
+    f32 x = animation->value, v = animation->velocity;
+    // At rest once within a thousandth of the way and nearly still, or at once without animations.
+    if (!UI->animate || (fabsf(x - target) < 0.001f && fabsf(v) < 0.01f)) {
+        animation->value = target;
+        animation->velocity = 0;
+        return false;
+    }
+    // A damped spring, stepped in slices of at most a 240th of a second for steadiness; a stalled frame advances it no more than a 20th.
+    f32 omega = 6.2831853f / MaxF32(response, 0.01f), dt = MinF32(UI->dt, 0.05f);
+    u32 steps = (u32)ceilf(dt * 240.0f);
+    f32 h = steps ? dt / (f32)steps : 0;
+    for (u32 i = 0; i < steps; ++i) {
+        v += (-omega * omega * (x - target) - 2.0f * damping * omega * v) * h;
+        x += v * h;
+    }
+    animation->value = x;
+    animation->velocity = v;
+    UI->animating = true;
+    return true;
+}
+
 function f32 UI_Slide(UI_Key key, f32 target, f32 cap)
 {
     UI_Animation *animation = UI__Animation(key, target);
