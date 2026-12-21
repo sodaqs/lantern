@@ -61,33 +61,6 @@ Inline Submenus
 Opens a menu's submenus inside it, under their item, rather than beside it.
 = Открывает подменю внутри меню, под его пунктом, а не сбоку.
 
-System Light / Dark Scheme
-= Светлая или тёмная схема по системе
-
-Automatically adapt between light and dark color schemes based on system settings.
-= Переключает светлую и тёмную цветовые схемы вслед за настройками системы.
-
-Color Scheme
-= Цветовая схема
-
-Applies a color palette to all UI elements.
-= Палитра цветов для всех элементов интерфейса.
-
-Light Color Scheme
-= Светлая цветовая схема
-
-Color theme applied when the system uses bright colors.
-= Цветовая схема, когда в системе светлое оформление.
-
-Dark Color Scheme
-= Тёмная цветовая схема
-
-Color theme applied when the system uses dark colors.
-= Цветовая схема, когда в системе тёмное оформление.
-
-Exposes the individual components of the selected color scheme.
-= Показывает отдельные цвета выбранной схемы.
-
 Clear
 = Фон окна
 
@@ -643,9 +616,6 @@ Not a number or a sum that makes one.
 %u muted
 = Отключено: %u
 
-Select an option...
-= Выберите параметр...
-
 Select a command...
 = Выберите команду...
 
@@ -681,14 +651,8 @@ Custom language ready
 
 Open %S in a text editor and write the translations; each save shows at once.
 = Откройте %S в текстовом редакторе и впишите переводы — каждое сохранение сразу видно.
-Couldn't save the color schemes
-= Не удалось сохранить цветовые схемы
-
 Panel Menu
 = Меню панели
-
-Main Menu
-= Главное меню
 
 History
 = История
@@ -909,12 +873,6 @@ Restore all
 Remove from the muted ones, which shows it again.
 = Убрать из отключённых, чтобы снова показывать.
 
-Create an editable copy of this color scheme.
-= Создать редактируемую копию этой цветовой схемы.
-
-Delete color scheme.
-= Удалить цветовую схему.
-
 Ok
 = ОК
 
@@ -929,9 +887,6 @@ Save
 
 Update
 = Обновить
-
-Delete the custom color scheme "%S"?
-= Удалить пользовательскую цветовую схему «%S»?
 
 Delete the layout "%S"?
 = Удалить раскладку «%S»?
@@ -2256,9 +2211,6 @@ Make the last rename or move that Undo reversed again.
 Options
 = Параметры
 
-Open the options popup to customize the application behavior.
-= Открыть окно параметров для настройки приложения.
-
 Create Custom Language
 = Создать свой язык
 
@@ -2324,12 +2276,6 @@ Search Tabs
 
 Find an open tab by its folder's name or path.
 = Найти открытую вкладку по имени или пути папки.
-
-Menu
-= Меню
-
-Open the top left main menu.
-= Открыть главное меню в левом верхнем углу.
 
 New Window
 = Новое окно
@@ -3088,9 +3034,6 @@ Update Check
 Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
 = Раз в день спрашивает GitHub, не вышла ли новая версия Lantern, и предлагает обновиться.
 
-Update to Lantern %S
-= Обновить до Lantern %S
-
 There is no folder to download into.
 = Нет папки для загрузки.
 
@@ -3697,21 +3640,6 @@ Show every group's items again.
 Appearance
 = Внешний вид
 
-Archives and Media
-= Архивы и медиа
-
-Notices and Updates
-= Уведомления и обновления
-
-Recents and Sizes
-= Недавние и размеры
-
-Mouse and Keyboard
-= Мышь и клавиатура
-
-Startup and Window
-= Запуск и окно
-
 Middle Click
 = Средняя кнопка
 
@@ -3966,3 +3894,153 @@ Explorer's Pinned Folders
 
 Lists the folders pinned to Explorer's Quick access after the sidebar's bookmarks.
 = Показывает папки, закреплённые в панели быстрого доступа Проводника, после закладок боковой панели.
+
+Settings
+= Настройки
+
+Open the settings, which customize how Lantern looks and works.
+= Открыть настройки внешнего вида и работы Lantern.
+
+Search settings
+= Поиск настроек
+
+No settings found
+= Настройки не найдены
+
+General
+= Общие
+
+Mouse and Keys
+= Мышь и клавиши
+
+Inspector and Media
+= Инспектор и медиа
+
+Shortcuts
+= Сочетания клавиш
+
+System
+= Система
+
+About
+= О программе
+
+Window
+= Окно
+
+Interface
+= Интерфейс
+
+Layout
+= Расположение
+
+Showing
+= Отображение
+
+Paths and Sidebar
+= Пути и боковая панель
+
+Folder Sizes
+= Размеры папок
+
+Safety and Git
+= Безопасность и Git
+
+Clicking
+= Щелчки
+
+Pointing
+= Наведение
+
+Scrolling
+= Прокрутка
+
+Typing
+= Ввод
+
+Audio and Video
+= Аудио и видео
+
+Downloads
+= Загрузки
+
+Archives
+= Архивы
+
+Follow the System
+= Как в системе
+
+Use the light theme while the system is in light mode, and the dark theme while it is in dark mode.
+= Светлая тема, пока система в светлом режиме, и тёмная, пока в тёмном.
+
+Theme
+= Тема
+
+The colors Lantern is drawn in.
+= Цвета, которыми нарисован Lantern.
+
+Light Theme
+= Светлая тема
+
+The theme while the system is in light mode.
+= Тема, пока система в светлом режиме.
+
+Dark Theme
+= Тёмная тема
+
+The theme while the system is in dark mode.
+= Тема, пока система в тёмном режиме.
+
+Theme Colors
+= Цвета темы
+
+The theme's colors, each for a part of the window; a built-in theme is copied first to change them.
+= Цвета темы, у каждой части окна свой; встроенную тему для изменения сначала копируют.
+
+The colors Lantern is drawn in: one of them, or the light and dark ones following the system.
+= Цвета, которыми нарисован Lantern: одна тема или светлая и тёмная вслед за системой.
+
+Version
+= Версия
+
+Version %s
+= Версия %s
+
+The version of Lantern this is, which a click copies, as for a bug report.
+= Версия Lantern; щелчок копирует её, например для сообщения об ошибке.
+
+Copy the version, as for a bug report.
+= Скопировать версию, например для сообщения об ошибке.
+
+Source Code
+= Исходный код
+
+Lantern's repository on GitHub, with its code, its releases and its issues.
+= Репозиторий Lantern на GitHub: код, выпуски и задачи.
+
+Couldn't save the themes
+= Не удалось сохранить темы
+
+Create an editable copy of this theme.
+= Создать копию этой темы для изменения.
+
+Delete theme.
+= Удалить тему.
+
+Delete the custom theme "%S"?
+= Удалить свою тему «%S»?
+
+Copy to Edit
+= Копировать для изменения
+
+Hide Colors
+= Скрыть цвета
+
+Edit Colors
+= Изменить цвета
+
+Update to %S
+= Обновить до %S
+
+Open Setup
+= Открыть установку

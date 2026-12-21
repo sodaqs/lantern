@@ -4355,7 +4355,7 @@ function void TestTabs(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2/")));
     Prog__EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
-    Prog__KeepHighlight(&state, Prog_Option_Count);
+    Prog__KeepHighlight(&state);
     Check(state.paletteHighlight == UINT32_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
     Check(TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
@@ -4623,29 +4623,61 @@ function void TestTabs(TestFileFixture *fixture)
             state.configDirectory = folder;
             Prog_ReloadSettingsFile(&state);
         }
-        // Options are a mode of the palette, found by their words.
+        // The Settings screen, in place of the panels, finds options by their words and goes to them: their tab shows, scrolled to them,
+        // which are lit for a moment.
         TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
-        Prog__EditReplace(&state.palette, (const u8 *)"anim", 4);
-        u8 options[Prog_OptionRows];
-        Check(state.paletteOpen && state.paletteMode == Prog_PaletteMode_Options && Prog_OptionMatches(&state, options) == 1 && options[0] == Prog_Option_Animations);
-        TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(state.animationsOff && state.paletteOpen);
+        Check(state.settingsOpen && !state.paletteOpen);
+        Prog__EditReplace(&state.settingsSearch, (const u8 *)"anim", 4);
+        u32 found[6];
+        Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
+        TestBrowsingCommand(&state, Prog_CommandKind_SettingsGo, found[0]);
+        Check(state.settingsTab == Prog_SettingsTab_Appearance && state.settingsJump == Prog_Option_Animations + 1 && state.settingsMarked == Prog_Option_Animations + 1);
+        // Commands are found too, on Shortcuts, after the settings.
+        state.settingsSearch = (Prog_TextEdit){0};
+        Prog__EditReplace(&state.settingsSearch, (const u8 *)"Command Palette", 15);
+        u32 shown = Prog_SettingsFind(&state, found, CArrayCount(found));
+        b32 command = false;
+        for (u32 i = 0; i < shown; ++i) command |= found[i] == Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette;
+        Check(command && Prog_SettingsRowTab(Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette, NULL) == Prog_SettingsTab_Shortcuts);
         // In another language they are found by their English words too, and by what was typed with the other keyboard layout on.
         Prog_SetOptionText(&state, Prog_Option_Language, S("Русский"));
         Check(StrIsEqual(Prog_Tr(Prog_Options[Prog_Option_SidebarTree].label), S("Дерево папок на боковой панели")));
         const char *typings[] = { "Sidebar Folder Tree", "Lhtdj gfgjr yf ,jrjdjq gfytkb", "дерево" };
         for (u32 t = 0; t < CArrayCount(typings); ++t) {
-            state.palette = (Prog_TextEdit){0};
-            Prog__EditReplace(&state.palette, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
-            u32 shown = Prog_OptionMatches(&state, options);
-            b32 found = false;
-            for (u32 i = 0; i < shown; ++i) found |= options[i] == Prog_Option_SidebarTree;
-            Check(found);
+            state.settingsSearch = (Prog_TextEdit){0};
+            Prog__EditReplace(&state.settingsSearch, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
+            u32 count = Prog_SettingsFind(&state, found, CArrayCount(found));
+            b32 hit = false;
+            for (u32 i = 0; i < count; ++i) hit |= found[i] == Prog_Option_SidebarTree;
+            Check(hit);
         }
         Check(StrIsEqual(Prog_OtherLayout(&state.frameArena, S("Ыфму")), S("Save")) && !Prog_OtherLayout(&state.frameArena, S("1 2")).length);
         Prog_SetOptionText(&state, Prog_Option_Language, S("English"));
-        state.palette = (Prog_TextEdit){0};
-        // A key alone that types nothing, such as the Windows key, leaves the list where the wheel scrolled it, and typing brings it back.
+        // The System card follows the system's light and dark mode, which is having no theme line; a theme's card keeps that theme, and
+        // System again leaves it. While following, theme.dark is the dark one.
+        Prog_SetOption(&state, Prog_Option_ColorScheme, 3);
+        Check(!state.systemScheme && Prog_ShownScheme(&state, NULL) == 3);
+        Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
+        Check(state.systemScheme);
+        Prog_SetOptionText(&state, Prog_Option_DarkScheme, S("nord"));
+        Check(state.systemScheme && Prog_OptionValue(&state, Prog_Option_DarkScheme) == 3);
+        Prog_SetOption(&state, Prog_Option_SystemScheme, 0);
+        Check(!state.systemScheme);
+        Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
+        Check(state.systemScheme);
+        // Typing goes into the search box, and Escape clears it, then leaves it, then closes the screen.
+        state.settingsSearch = (Prog_TextEdit){0};
+        PlatformEvent typing[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' } };
+        TestRenameInput(&state, typing, CArrayCount(typing));
+        Check(state.settingsTyping && state.settingsSearch.length == 1);
+        for (u32 i = 0; i < 3; ++i) {
+            PlatformEvent escape[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Escape } };
+            TestRenameInput(&state, escape, CArrayCount(escape));
+            Check(i == 0 ? state.settingsTyping && !state.settingsSearch.length : i == 1 ? state.settingsOpen && !state.settingsTyping : !state.settingsOpen);
+        }
+        // The palette: a key alone that types nothing, such as the Windows key, leaves the list where the wheel scrolled it, and typing
+        // brings it back.
+        TestBrowsingCommand(&state, Prog_CommandKind_CommandPalette, 0);
         state.paletteWheeled = true;
         PlatformEvent alone[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Super }, { .kind = PlatformEventKind_KeyDown, .key = Key_None } };
         TestRenameInput(&state, alone, CArrayCount(alone));
@@ -5250,20 +5282,29 @@ function void TestSettings(void)
     // An option that narrows the one above it shows only while that one is on.
     {
         Prog_State options = {0};
-        u8 found[Prog_OptionRows];
-        u32 shown = Prog_OptionMatches(&options, found);
+        u32 *rows = ArenaPushArray(&options.frameArena, Prog_SettingsMaxRows, u32);
+        u8 *groups = ArenaPushArray(&options.frameArena, Prog_SettingsMaxRows, u8);
+        u32 files = Prog_SettingsTabRows(&options, Prog_SettingsTab_Files, rows, groups), mouse = Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups);
+        u32 general = Prog_SettingsTabRows(&options, Prog_SettingsTab_General, rows, groups);
         options.noFolderSizes = true;
-        Check(Prog_OptionMatches(&options, found) == shown - 3);
+        Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Files, rows, groups) == files - 3);
         options.singleClick = true;
-        Check(Prog_OptionMatches(&options, found) == shown - 2);
+        Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups) == mouse + 1);
         String muted[] = { S("undo.nothing") };
         Prog__SetList(&options.mutedArena, &options.mutedNotices, muted, 1);
-        Check(Prog_OptionMatches(&options, found) == shown - 1);
+        Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_General, rows, groups) == general + 1);
         ArenaRelease(&options.mutedArena);
-        // A folded section keeps its heading and leaves out its options, until something is typed.
-        u32 all = Prog_OptionMatches(&options, found);
-        options.optionsFolded = 0xFF;
-        Check(Prog_OptionMatches(&options, found) == Prog_OptionSectionCount && Prog_OptionHeading(found[0]) && all > Prog_OptionSectionCount);
+        // Every option is on one tab, once, but those the themes' cards stand for and the theme's colors, which follow Theme Colors.
+        u8 seen[Prog_Option_Count] = {0};
+        for (u32 i = 0; i < CArrayCount(Prog_SettingsRows); ++i) if (Prog_SettingsRows[i].row < Prog_Option_Count) ++seen[Prog_SettingsRows[i].row];
+        for (u32 o = 0; o < Prog_Option_Count; ++o) {
+            b32 card = o == Prog_Option_SystemScheme || o == Prog_Option_ColorScheme, color = o >= Prog_Option_ColorClear && o <= Prog_Option_ColorCodeHeading;
+            Check(seen[o] == (card || color ? 0 : 1));
+        }
+        // Rows are in their groups' order, each group on one tab.
+        for (u32 i = 1; i < CArrayCount(Prog_SettingsRows); ++i) Check(Prog_SettingsRows[i].group >= Prog_SettingsRows[i - 1].group);
+        // A custom theme's colors show while Theme Colors is open; a built-in theme has none to show.
+        Check(!Prog_SettingsRowShown(&options, Prog_Option_ColorText) && Prog_SettingsRowShown(&options, Prog_Option_ColorGroups));
         // A path 200 folders deep has a crumb for every one of them.
         String built = S("/root");
         for (u32 i = 0; i < 200; ++i) built = StrFormat(&options.frameArena, "%S/a", built);

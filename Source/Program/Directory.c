@@ -4472,7 +4472,7 @@ function String Prog__NoticeKey(Arena *arena, String verb)
     return key.buffer;
 }
 
-// A kind of notice as Options lists it: "rename.failed" as "Rename failed", the rest by their own names.
+// A kind of notice as the Settings screen lists it: "rename.failed" as "Rename failed", the rest by their own names.
 function String Prog_NoticeKindName(Arena *arena, String key)
 {
     if (StrIsEqual(key, S("pull.failed"))) return Tr("Couldn't pull");

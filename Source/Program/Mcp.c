@@ -377,7 +377,7 @@ function String Prog_McpRespond(Arena *arena, String configDirectory, String mes
             // One that listens and does not answer is busy, not gone; another is not started for it.
             why = S("Lantern did not answer in time.");
         } else if (!answered && !Prog_McpEnabled(arena, configDirectory)) {
-            why = S("Lantern's MCP access is off. Turn on Agent Access in Lantern's Options (Startup and Window), or add `mcp = on` to its Settings.conf.");
+            why = S("Lantern's MCP access is off. Turn on Agent Access in Lantern's Settings (General, System), or add `mcp = on` to its Settings.conf.");
         } else if (!answered && mayStart && P_StartSelf()) {
             // A window started now listens once it has read its settings.
             for (u32 tries = 0; tries < 40 && !answered && !reached; ++tries) {

@@ -1490,8 +1490,8 @@ command Redo {
 }
 
 command OpenOptions {
-    label   = "Options^preferences,settings,config,theme,scale,animations"
-    tooltip = "Open the options popup to customize the application behavior."
+    label   = "Settings^options,preferences,config,theme,scale,animations"
+    tooltip = "Open the settings, which customize how Lantern looks and works."
     hotkey  = "Ctrl+Comma"
     repeat  = "false"
 }
@@ -1510,6 +1510,18 @@ command OpenSettings {
 
 // An option's control; carries the Prog_Option and, as its target, the value it gets.
 command OptionSet {
+}
+
+// The Settings screen's tabs; carries the Prog_SettingsTab.
+command SettingsTab {
+}
+
+// A result of the Settings screen's search, clicked or Enter: `row` is the row it found, whose tab shows, scrolled to it and lit for a moment.
+command SettingsGo {
+}
+
+// The Settings screen's search box pressed, which then takes the keyboard, or a press elsewhere, which leaves it; carries 1 to type.
+command SettingsType {
 }
 
 // An option's restore button and Backspace over it: `row` is the option, set back to its default.
@@ -1620,13 +1632,6 @@ command TabList {
     label   = "Search Tabs^tabs,switch,find,list"
     tooltip = "Find an open tab by its folder's name or path."
     hotkey  = "Ctrl+Shift+A"
-    repeat  = "false"
-}
-
-command MainMenu {
-    label   = "Menu"
-    tooltip = "Open the top left main menu."
-    hotkey  = "F10"
     repeat  = "false"
 }
 

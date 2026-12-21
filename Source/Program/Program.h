@@ -992,7 +992,6 @@ typedef enum Prog_PaletteMode {
     Prog_PaletteMode_Commands,
     Prog_PaletteMode_Tabs,
     Prog_PaletteMode_GoTo,
-    Prog_PaletteMode_Options,
     Prog_PaletteMode_Layouts,
     Prog_PaletteMode_Fonts,
     Prog_PaletteMode_Count,
@@ -1007,7 +1006,7 @@ typedef enum Prog_QuickAction {
     Prog_QuickAction_Count,
 } Prog_QuickAction;
 
-// The options the Options popup lists, each kept in Settings.conf.
+// The options the Settings screen shows, each kept in Settings.conf.
 typedef enum Prog_Option {
     Prog_Option_Language,
     Prog_Option_Font,
@@ -1128,11 +1127,53 @@ typedef enum Prog_Option {
     Prog_Option_Count,
 } Prog_Option;
 
-// The Options popup's rows: the options, and while nothing is typed, the headings of their sections, as Prog_Option_Count and past it.
-enum { Prog_OptionSectionCount = 8, Prog_OptionRows = Prog_Option_Count + Prog_OptionSectionCount };
-static_assert(Prog_OptionRows <= 256, "the Options rows fit a byte");
-function b32 Prog_OptionHeading(u8 row);
-function u32 Prog_OptionSection(u32 option);
+// The Settings screen's tabs, across its top under the search box.
+typedef enum Prog_SettingsTab {
+    Prog_SettingsTab_General,
+    Prog_SettingsTab_Appearance,
+    Prog_SettingsTab_Files,
+    Prog_SettingsTab_Mouse,
+    Prog_SettingsTab_Inspector,
+    Prog_SettingsTab_Shortcuts,
+    Prog_SettingsTab_Count,
+} Prog_SettingsTab;
+
+// The groups of the Settings screen's tabs, each named at the left of its rows; Shortcuts has the commands' groups instead.
+typedef enum Prog_SettingsGroup {
+    Prog_SettingsGroup_General,
+    Prog_SettingsGroup_Notifications,
+    Prog_SettingsGroup_System,
+    Prog_SettingsGroup_About,
+    Prog_SettingsGroup_Theme,
+    Prog_SettingsGroup_Window,
+    Prog_SettingsGroup_Interface,
+    Prog_SettingsGroup_Layout,
+    Prog_SettingsGroup_Showing,
+    Prog_SettingsGroup_Paths,
+    Prog_SettingsGroup_FolderSizes,
+    Prog_SettingsGroup_Recents,
+    Prog_SettingsGroup_Safety,
+    Prog_SettingsGroup_Clicking,
+    Prog_SettingsGroup_Pointing,
+    Prog_SettingsGroup_Scrolling,
+    Prog_SettingsGroup_Typing,
+    Prog_SettingsGroup_Inspector,
+    Prog_SettingsGroup_Media,
+    Prog_SettingsGroup_Downloads,
+    Prog_SettingsGroup_Archives,
+    Prog_SettingsGroup_Count,
+} Prog_SettingsGroup;
+
+// A row of the Settings screen: an option, one of the rows past them that are not, or on Shortcuts a command, by its kind past
+// Prog_SettingsRow_Command.
+enum {
+    Prog_SettingsRow_Themes = Prog_Option_Count,  // the themes' cards
+    Prog_SettingsRow_About,                       // the logo, the name and the version
+    Prog_SettingsRow_Update,                      // a newer version to update to
+    Prog_SettingsRow_Setup,                       // Lantern Setup
+    Prog_SettingsRow_Source,                      // the repository on GitHub
+    Prog_SettingsRow_Command = 0x1000,
+};
 
 typedef enum Prog_OptionControl {
     Prog_OptionControl_Switch,
@@ -1319,7 +1360,7 @@ typedef enum Prog_LayoutAsk {
 #define Prog_LightScheme 2
 // A custom scheme's file in the settings folder ends so, after its name.
 #define Prog_SchemeExtension S(".scheme")
-// The colors a scheme is made of, its groups, as the Options list them from Prog_Option_ColorClear on.
+// The colors a scheme is made of, its groups, as the Settings screen lists them from Prog_Option_ColorClear on.
 #define Prog_ColorGroupCount 37
 
 // The installed font families, sorted by name and each once.
@@ -1956,12 +1997,11 @@ typedef struct Prog_State {
     b32 updateReady;
     b32 checkUpdates;         // updates.check
     u64 wakeAt;               // when the frame wants another without input, for what shows only after a while; 0 for no such time
-    u8 optionHovered;         // the Options row under the pointer, plus one
+    u8 optionHovered;         // the Settings screen's option under the pointer, plus one
     b32 paletteWheeled;       // the wheel scrolled the list last, which keeps its place rather than following the highlight until a key is pressed
     f32 paletteWheelRows;     // the wheel's turn not yet a whole row, as a fine wheel or a touchpad gives it in small steps
     u16 paletteFolded;        // bits by Prog_CommandGroup, the groups shown closed; all open at first
-    u8 optionsFolded;         // bits by the Options' sections, those shown closed
-    // The palette's group or the Options' section easing open or shut, as a list's group does, since when; its rows stay listed while it shuts.
+    // The palette's group easing open or shut, as a list's group does, since when; its rows stay listed while it shuts.
     u64 paletteEaseStart;
     u8 paletteEaseGroup;
     b32 paletteEaseFolding;
@@ -1972,14 +2012,15 @@ typedef struct Prog_State {
     // What Settings.conf last set the inspector's text size and layout to: they apply when the file changes them, and the inspector's own controls change them meanwhile.
     u32 settingInspectorFontSize;
     u8 settingInspectorLayout;  // its value + 1, 0 before any
-    u8 scheme;                  // the settings' Color Scheme, by its place among the built-in schemes and then the custom ones
+    u8 scheme;                  // the settings' Theme, by its place among the built-in schemes and then the custom ones
     u8 lightScheme;             // the one the system's light mode brings, as `scheme`
     Prog_FontName schemeName, lightSchemeName;  // their names
+    Prog_FontName darkSchemeName;               // theme.dark's, the one the system's dark mode brings while following it
     // Custom color schemes, a "<name>.scheme" file each in the settings folder: their names and their colors as "Group = #rrggbb" lines.
     Arena schemesArena;
     ArrayStr schemeNames, schemeTexts;
     u32 schemeGroups[Prog_ColorGroupCount];      // the shown scheme's colors as 0xRRGGBB, by Prog_Option_ColorClear's order
-    b32 colorsExpanded;         // Options shows the scheme's colors
+    b32 colorsExpanded;         // the Settings screen shows the custom theme's colors
     // The schemes' dropdown under a scheme option while open: that option + 1, and its highlighted row.
     u8 schemesOpen;
     u32 schemesHighlight;
@@ -2207,6 +2248,21 @@ typedef struct Prog_State {
     // Lantern Setup, a page in place of the panels while open, on Windows only: the install as it was found, its switches as set on the page,
     // the logo, and the page's text at its three sizes, which the frame makes while it is open.
     b32 setupOpen;
+    // The Settings screen, in place of the panels while open: its tab, its search box, which has the keyboard while `settingsTyping`, and
+    // the result highlighted under it; how far its page is scrolled and can be, in pixels; a row to bring into sight on the next build, and
+    // the row lit after a search went to it, since when, each the row + 1.
+    b32 settingsOpen;
+    u8 settingsTab;
+    b32 settingsTyping;
+    Prog_TextEdit settingsSearch;
+    u32 settingsHighlight;
+    f32 settingsScroll, settingsScrollMax;
+    u32 settingsJump;
+    u32 settingsMarked;
+    u64 settingsMarkedAt;
+    R_Rect settingsSearchRect;  // the search box and its results as last built, outside which a press stops typing
+    R_Rect settingsPageRect;    // the page's rows' room, which the wheel scrolls
+    f32 settingsGrab;           // the scroll where the scroll bar's thumb was taken
     Arena setupArena;
     P_Install setup;
     b32 setupDesktop, setupOnPath, setupDefault, setupMenu;
@@ -2236,14 +2292,9 @@ typedef struct Prog_State {
     b32 fontPreviewsShown;  // the picker drew this frame, so that its fonts are kept
     P_Job *fontsJob;
     enum8(Prog_Option) fontOption;
-    // Options as the font dropdown found it, its search, highlight and scroll, which come back as the dropdown closes.
-    Prog_TextEdit optionsPalette;
-    u32 optionsHighlight, optionsScroll;
-    b32 optionsWheeled;       // Options were scrolled by the wheel, away from their highlight, where they stay under the font dropdown
-    // The families the defaults are drawn in, as the system matches them, which Options name.
+    // The families the defaults are drawn in, as the system matches them, which the Settings screen names.
     Prog_FontName fontUsed, inspectorFontUsed;
     R_Rect fontAnchor;        // where the font dropdown's button was last seen, which it stays under while the button is out of sight
-    b32 fontsOver;            // Options are being drawn under the font dropdown, whose button shows it open
     // The layout Load On Startup names, which takes the place of `startup` while there is one.
     u8 startupLayout[256];
     u32 startupLayoutLength;
@@ -2269,8 +2320,8 @@ typedef struct Prog_State {
     b32 hotkeyAsking;
     UI_Vec2 hotkeyAskAt;
     b32 hotkeyChipShown;      // the build drew the chip, which stops recording once it is out of sight
-    UI_Vec2 mainMenuAt;       // where the main menu opens from its button, for its hotkey too
-    f32 mainMenuRight;        // and the right edge it lines up with, its button's in the window's right half; 0 to open rightward from `mainMenuAt`
+    UI_Vec2 hotkeyMenuAt;     // where a menu its hotkey opens opens, under the title bar at its right
+    f32 hotkeyMenuRight;      // and the right edge it lines up with
     UI_Vec2 tabMenuAt;        // and the tab menu, under the active panel's shown tab
     UI_Vec2 pathMenuAt;       // and the path menu, under the active panel's path bar
     enum8(Prog_CharacterKeys) characterKeys;
@@ -2554,6 +2605,7 @@ typedef struct Prog_State {
     // The details columns' font, Sonora's label size, a little under the main font's; the main font while unset.
     const R_Font *smallFont;
     const R_Font *sectionFont;  // the sidebar's section titles
+    const R_Font *titleFont;    // the Settings screen's page titles, Sonora's title size
     const R_Font *smallIcons;  // the icons at about two thirds of their size
     const R_Font *mediumIcons; // and at four fifths, for an icon that fills more of its square than those beside it
     // Set by the app so that the first listing loads shell extensions in the background; the first context menu would otherwise stall on them.
@@ -2739,7 +2791,9 @@ function Prog_ColumnSet Prog_PanelColumns(const Prog_State *state);
 function f32 Prog_ColumnShare(Prog_ColumnKind kind);
 function void Prog_EditColumns(Prog_State *state, Prog_CommandKind kind, u64 column, u64 value);
 global const Prog_OptionDesc Prog_Options[Prog_Option_Count];
-function u32 Prog_OptionMatches(Prog_State *state, u8 *found);
+function u32 Prog_SettingsFind(Prog_State *state, u32 *out, u32 max);
+function u32 Prog_SettingsRowTab(u32 row, u32 *group);
+function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function const String *Prog_OptionChoices(const Prog_State *state, Prog_Option option, Arena *arena, u32 *count);
 function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option);
 function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value);

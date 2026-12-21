@@ -62,33 +62,6 @@ Inline Submenus
 Opens a menu's submenus inside it, under their item, rather than beside it.
 = Abre os submenus de um menu dentro dele, abaixo do item, em vez de ao lado.
 
-System Light / Dark Scheme
-= Esquema Claro / Escuro do Sistema
-
-Automatically adapt between light and dark color schemes based on system settings.
-= Alterna automaticamente entre esquemas de cores claro e escuro conforme as configurações do sistema.
-
-Color Scheme
-= Esquema de Cores
-
-Applies a color palette to all UI elements.
-= Aplica uma paleta de cores a todos os elementos da interface.
-
-Light Color Scheme
-= Esquema de Cores Claro
-
-Color theme applied when the system uses bright colors.
-= Tema de cores aplicado quando o sistema usa cores claras.
-
-Dark Color Scheme
-= Esquema de Cores Escuro
-
-Color theme applied when the system uses dark colors.
-= Tema de cores aplicado quando o sistema usa cores escuras.
-
-Exposes the individual components of the selected color scheme.
-= Mostra os componentes individuais do esquema de cores selecionado.
-
 Clear
 = Fundo Vazio
 
@@ -644,9 +617,6 @@ Not a number or a sum that makes one.
 %u muted
 = %u silenciadas
 
-Select an option...
-= Selecione uma opção...
-
 Select a command...
 = Selecione um comando...
 
@@ -683,14 +653,8 @@ Custom language ready
 Open %S in a text editor and write the translations; each save shows at once.
 = Abra %S em um editor de texto e escreva as traduções; cada salvamento aparece na hora.
 
-Couldn't save the color schemes
-= Não foi possível salvar os esquemas de cores
-
 Panel Menu
 = Menu do Painel
-
-Main Menu
-= Menu Principal
 
 History
 = Histórico
@@ -911,12 +875,6 @@ Restore all
 Remove from the muted ones, which shows it again.
 = Remove das silenciadas, o que faz aparecer de novo.
 
-Create an editable copy of this color scheme.
-= Cria uma cópia editável deste esquema de cores.
-
-Delete color scheme.
-= Excluir esquema de cores.
-
 Ok
 = OK
 
@@ -931,9 +889,6 @@ Save
 
 Update
 = Atualizar
-
-Delete the custom color scheme "%S"?
-= Excluir o esquema de cores personalizado "%S"?
 
 Delete the layout "%S"?
 = Excluir o layout "%S"?
@@ -2258,9 +2213,6 @@ Make the last rename or move that Undo reversed again.
 Options
 = Opções
 
-Open the options popup to customize the application behavior.
-= Abre a janela de opções para personalizar o comportamento do aplicativo.
-
 Create Custom Language
 = Criar Idioma Personalizado
 
@@ -2326,12 +2278,6 @@ Search Tabs
 
 Find an open tab by its folder's name or path.
 = Encontra uma guia aberta pelo nome ou caminho da pasta.
-
-Menu
-= Menu
-
-Open the top left main menu.
-= Abre o menu principal no canto superior esquerdo.
 
 New Window
 = Nova Janela
@@ -3090,9 +3036,6 @@ Update Check
 Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
 = Pergunta ao GitHub uma vez por dia se há um Lantern mais novo e oferece a atualização para ele.
 
-Update to Lantern %S
-= Atualizar para o Lantern %S
-
 There is no folder to download into.
 = Não há pasta para onde baixar.
 
@@ -3675,21 +3618,6 @@ Show every group's items again.
 Appearance
 = Aparência
 
-Archives and Media
-= Arquivos Compactados e Mídia
-
-Notices and Updates
-= Avisos e Atualizações
-
-Recents and Sizes
-= Recentes e Tamanhos
-
-Mouse and Keyboard
-= Mouse e Teclado
-
-Startup and Window
-= Inicialização e Janela
-
 Middle Click
 = Clique do Meio
 
@@ -3944,3 +3872,153 @@ Explorer's Pinned Folders
 
 Lists the folders pinned to Explorer's Quick access after the sidebar's bookmarks.
 = Lista as pastas fixadas no Acesso rápido do Explorador depois dos favoritos da barra lateral.
+
+Settings
+= Configurações
+
+Open the settings, which customize how Lantern looks and works.
+= Abrir as configurações, que ajustam a aparência e o funcionamento do Lantern.
+
+Search settings
+= Pesquisar configurações
+
+No settings found
+= Nenhuma configuração encontrada
+
+General
+= Geral
+
+Mouse and Keys
+= Mouse e Teclas
+
+Inspector and Media
+= Inspetor e Mídia
+
+Shortcuts
+= Atalhos
+
+System
+= Sistema
+
+About
+= Sobre
+
+Window
+= Janela
+
+Interface
+= Interface
+
+Layout
+= Disposição
+
+Showing
+= Exibição
+
+Paths and Sidebar
+= Caminhos e Barra Lateral
+
+Folder Sizes
+= Tamanhos de Pastas
+
+Safety and Git
+= Segurança e Git
+
+Clicking
+= Cliques
+
+Pointing
+= Ponteiro
+
+Scrolling
+= Rolagem
+
+Typing
+= Digitação
+
+Audio and Video
+= Áudio e Vídeo
+
+Downloads
+= Downloads
+
+Archives
+= Arquivos Compactados
+
+Follow the System
+= Seguir o Sistema
+
+Use the light theme while the system is in light mode, and the dark theme while it is in dark mode.
+= O tema claro enquanto o sistema está no modo claro, e o escuro enquanto está no modo escuro.
+
+Theme
+= Tema
+
+The colors Lantern is drawn in.
+= As cores com que o Lantern é desenhado.
+
+Light Theme
+= Tema Claro
+
+The theme while the system is in light mode.
+= O tema enquanto o sistema está no modo claro.
+
+Dark Theme
+= Tema Escuro
+
+The theme while the system is in dark mode.
+= O tema enquanto o sistema está no modo escuro.
+
+Theme Colors
+= Cores do Tema
+
+The theme's colors, each for a part of the window; a built-in theme is copied first to change them.
+= As cores do tema, cada uma para uma parte da janela; um tema embutido é copiado primeiro para alterá-las.
+
+The colors Lantern is drawn in: one of them, or the light and dark ones following the system.
+= As cores com que o Lantern é desenhado: um tema, ou o claro e o escuro seguindo o sistema.
+
+Version
+= Versão
+
+Version %s
+= Versão %s
+
+The version of Lantern this is, which a click copies, as for a bug report.
+= A versão deste Lantern, que um clique copia, como para um relatório de erro.
+
+Copy the version, as for a bug report.
+= Copiar a versão, como para um relatório de erro.
+
+Source Code
+= Código-Fonte
+
+Lantern's repository on GitHub, with its code, its releases and its issues.
+= O repositório do Lantern no GitHub, com o código, as versões e os problemas relatados.
+
+Couldn't save the themes
+= Não foi possível salvar os temas
+
+Create an editable copy of this theme.
+= Criar uma cópia editável deste tema.
+
+Delete theme.
+= Excluir tema.
+
+Delete the custom theme "%S"?
+= Excluir o tema personalizado "%S"?
+
+Copy to Edit
+= Copiar para Editar
+
+Hide Colors
+= Ocultar Cores
+
+Edit Colors
+= Editar Cores
+
+Update to %S
+= Atualizar para %S
+
+Open Setup
+= Abrir Instalação

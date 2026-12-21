@@ -61,33 +61,6 @@ Inline Submenus
 Opens a menu's submenus inside it, under their item, rather than beside it.
 = 在菜单内部、其所属项下方打开子菜单，而不是在旁边打开。
 
-System Light / Dark Scheme
-= 跟随系统浅色/深色方案
-
-Automatically adapt between light and dark color schemes based on system settings.
-= 根据系统设置自动在浅色和深色配色方案之间切换。
-
-Color Scheme
-= 配色方案
-
-Applies a color palette to all UI elements.
-= 为所有界面元素应用一套调色板。
-
-Light Color Scheme
-= 浅色配色方案
-
-Color theme applied when the system uses bright colors.
-= 系统使用浅色时应用的配色方案。
-
-Dark Color Scheme
-= 深色配色方案
-
-Color theme applied when the system uses dark colors.
-= 系统使用深色时应用的配色方案。
-
-Exposes the individual components of the selected color scheme.
-= 显示所选配色方案的各个组成颜色。
-
 Clear
 = 窗口底色
 
@@ -643,9 +616,6 @@ Not a number or a sum that makes one.
 %u muted
 = 已静音 %u 项
 
-Select an option...
-= 选择选项...
-
 Select a command...
 = 选择命令...
 
@@ -682,14 +652,8 @@ Custom language ready
 Open %S in a text editor and write the translations; each save shows at once.
 = 在文本编辑器中打开 %S 并写入翻译；每次保存后都会立即生效。
 
-Couldn't save the color schemes
-= 无法保存配色方案
-
 Panel Menu
 = 窗格菜单
-
-Main Menu
-= 主菜单
 
 History
 = 历史记录
@@ -910,12 +874,6 @@ Restore all
 Remove from the muted ones, which shows it again.
 = 从已静音中移除，使其重新显示。
 
-Create an editable copy of this color scheme.
-= 创建此配色方案的可编辑副本。
-
-Delete color scheme.
-= 删除配色方案。
-
 Ok
 = 确定
 
@@ -930,9 +888,6 @@ Save
 
 Update
 = 更新
-
-Delete the custom color scheme "%S"?
-= 删除自定义配色方案“%S”？
 
 Delete the layout "%S"?
 = 删除布局“%S”？
@@ -2257,9 +2212,6 @@ Make the last rename or move that Undo reversed again.
 Options
 = 选项
 
-Open the options popup to customize the application behavior.
-= 打开选项弹出窗口以自定义应用程序行为。
-
 Create Custom Language
 = 创建自定义语言
 
@@ -2325,12 +2277,6 @@ Search Tabs
 
 Find an open tab by its folder's name or path.
 = 按文件夹名称或路径查找已打开的标签页。
-
-Menu
-= 菜单
-
-Open the top left main menu.
-= 打开左上角的主菜单。
 
 New Window
 = 新建窗口
@@ -3089,9 +3035,6 @@ Update Check
 Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
 = 每天询问一次 GitHub 是否有更新版本的 Lantern，并提供更新。
 
-Update to Lantern %S
-= 更新到 Lantern %S
-
 There is no folder to download into.
 = 没有可下载到的文件夹。
 
@@ -3674,21 +3617,6 @@ Show every group's items again.
 Appearance
 = 外观
 
-Archives and Media
-= 压缩包和媒体
-
-Notices and Updates
-= 通知和更新
-
-Recents and Sizes
-= 最近和大小
-
-Mouse and Keyboard
-= 鼠标和键盘
-
-Startup and Window
-= 启动和窗口
-
 Middle Click
 = 中键单击
 
@@ -3943,3 +3871,153 @@ Explorer's Pinned Folders
 
 Lists the folders pinned to Explorer's Quick access after the sidebar's bookmarks.
 = 在侧边栏书签之后列出固定到资源管理器“快速访问”的文件夹。
+
+Settings
+= 设置
+
+Open the settings, which customize how Lantern looks and works.
+= 打开设置，自定义 Lantern 的外观和行为。
+
+Search settings
+= 搜索设置
+
+No settings found
+= 未找到设置
+
+General
+= 常规
+
+Mouse and Keys
+= 鼠标与按键
+
+Inspector and Media
+= 检查器与媒体
+
+Shortcuts
+= 快捷键
+
+System
+= 系统
+
+About
+= 关于
+
+Window
+= 窗口
+
+Interface
+= 界面
+
+Layout
+= 布局
+
+Showing
+= 显示
+
+Paths and Sidebar
+= 路径与侧边栏
+
+Folder Sizes
+= 文件夹大小
+
+Safety and Git
+= 安全与 Git
+
+Clicking
+= 点击
+
+Pointing
+= 指向
+
+Scrolling
+= 滚动
+
+Typing
+= 输入
+
+Audio and Video
+= 音频与视频
+
+Downloads
+= 下载
+
+Archives
+= 压缩包
+
+Follow the System
+= 跟随系统
+
+Use the light theme while the system is in light mode, and the dark theme while it is in dark mode.
+= 系统为浅色模式时使用浅色主题，为深色模式时使用深色主题。
+
+Theme
+= 主题
+
+The colors Lantern is drawn in.
+= Lantern 界面所用的颜色。
+
+Light Theme
+= 浅色主题
+
+The theme while the system is in light mode.
+= 系统为浅色模式时的主题。
+
+Dark Theme
+= 深色主题
+
+The theme while the system is in dark mode.
+= 系统为深色模式时的主题。
+
+Theme Colors
+= 主题颜色
+
+The theme's colors, each for a part of the window; a built-in theme is copied first to change them.
+= 主题的颜色，每种对应窗口的一部分；内置主题需先复制才能修改。
+
+The colors Lantern is drawn in: one of them, or the light and dark ones following the system.
+= Lantern 界面所用的颜色：一个主题，或跟随系统的浅色与深色主题。
+
+Version
+= 版本
+
+Version %s
+= 版本 %s
+
+The version of Lantern this is, which a click copies, as for a bug report.
+= 当前 Lantern 的版本，点击即可复制，例如用于错误报告。
+
+Copy the version, as for a bug report.
+= 复制版本号，例如用于错误报告。
+
+Source Code
+= 源代码
+
+Lantern's repository on GitHub, with its code, its releases and its issues.
+= Lantern 在 GitHub 上的仓库，包含代码、版本发布和问题。
+
+Couldn't save the themes
+= 无法保存主题
+
+Create an editable copy of this theme.
+= 创建此主题的可编辑副本。
+
+Delete theme.
+= 删除主题。
+
+Delete the custom theme "%S"?
+= 删除自定义主题“%S”？
+
+Copy to Edit
+= 复制以编辑
+
+Hide Colors
+= 隐藏颜色
+
+Edit Colors
+= 编辑颜色
+
+Update to %S
+= 更新到 %S
+
+Open Setup
+= 打开安装程序

@@ -62,33 +62,6 @@ Inline Submenus
 Opens a menu's submenus inside it, under their item, rather than beside it.
 = Ouvre les sous-menus d'un menu à l'intérieur, sous leur élément, plutôt qu'à côté.
 
-System Light / Dark Scheme
-= Thème clair / sombre du système
-
-Automatically adapt between light and dark color schemes based on system settings.
-= Passe automatiquement du jeu de couleurs clair au sombre selon les paramètres du système.
-
-Color Scheme
-= Jeu de couleurs
-
-Applies a color palette to all UI elements.
-= Applique une palette de couleurs à tous les éléments de l'interface.
-
-Light Color Scheme
-= Jeu de couleurs clair
-
-Color theme applied when the system uses bright colors.
-= Jeu de couleurs appliqué quand le système utilise des couleurs claires.
-
-Dark Color Scheme
-= Jeu de couleurs sombre
-
-Color theme applied when the system uses dark colors.
-= Jeu de couleurs appliqué quand le système utilise des couleurs sombres.
-
-Exposes the individual components of the selected color scheme.
-= Affiche les couleurs individuelles du jeu de couleurs sélectionné.
-
 Clear
 = Fond de fenêtre
 
@@ -644,9 +617,6 @@ Not a number or a sum that makes one.
 %u muted
 = %u désactivées
 
-Select an option...
-= Sélectionnez une option...
-
 Select a command...
 = Sélectionnez une commande...
 
@@ -683,14 +653,8 @@ Custom language ready
 Open %S in a text editor and write the translations; each save shows at once.
 = Ouvrez %S dans un éditeur de texte et écrivez les traductions ; chaque enregistrement s'affiche aussitôt.
 
-Couldn't save the color schemes
-= Impossible d'enregistrer les jeux de couleurs
-
 Panel Menu
 = Menu du panneau
-
-Main Menu
-= Menu principal
 
 History
 = Historique
@@ -911,12 +875,6 @@ Restore all
 Remove from the muted ones, which shows it again.
 = Retirer des notifications désactivées, pour l'afficher de nouveau.
 
-Create an editable copy of this color scheme.
-= Créer une copie modifiable de ce jeu de couleurs.
-
-Delete color scheme.
-= Supprimer le jeu de couleurs.
-
 Ok
 = OK
 
@@ -931,9 +889,6 @@ Save
 
 Update
 = Mettre à jour
-
-Delete the custom color scheme "%S"?
-= Supprimer le jeu de couleurs personnalisé « %S » ?
 
 Delete the layout "%S"?
 = Supprimer la disposition « %S » ?
@@ -2258,9 +2213,6 @@ Make the last rename or move that Undo reversed again.
 Options
 = Options
 
-Open the options popup to customize the application behavior.
-= Ouvrir la fenêtre des options pour personnaliser le comportement de l'application.
-
 Create Custom Language
 = Créer une langue personnalisée
 
@@ -2326,12 +2278,6 @@ Search Tabs
 
 Find an open tab by its folder's name or path.
 = Trouver un onglet ouvert par le nom ou le chemin de son dossier.
-
-Menu
-= Menu
-
-Open the top left main menu.
-= Ouvrir le menu principal en haut à gauche.
 
 New Window
 = Nouvelle fenêtre
@@ -3090,9 +3036,6 @@ Update Check
 Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
 = Demande une fois par jour à GitHub si une nouvelle version de Lantern est sortie, et propose de l'installer.
 
-Update to Lantern %S
-= Mettre à jour vers Lantern %S
-
 There is no folder to download into.
 = Aucun dossier où télécharger.
 
@@ -3675,21 +3618,6 @@ Show every group's items again.
 Appearance
 = Apparence
 
-Archives and Media
-= Archives et médias
-
-Notices and Updates
-= Notifications et mises à jour
-
-Recents and Sizes
-= Récents et tailles
-
-Mouse and Keyboard
-= Souris et clavier
-
-Startup and Window
-= Démarrage et fenêtre
-
 Middle Click
 = Clic du milieu
 
@@ -3944,3 +3872,153 @@ Explorer's Pinned Folders
 
 Lists the folders pinned to Explorer's Quick access after the sidebar's bookmarks.
 = Affiche les dossiers épinglés à l'Accès rapide de l'Explorateur après les signets de la barre latérale.
+
+Settings
+= Paramètres
+
+Open the settings, which customize how Lantern looks and works.
+= Ouvrir les paramètres, qui règlent l'apparence et le fonctionnement de Lantern.
+
+Search settings
+= Rechercher dans les paramètres
+
+No settings found
+= Aucun paramètre trouvé
+
+General
+= Général
+
+Mouse and Keys
+= Souris et touches
+
+Inspector and Media
+= Inspecteur et médias
+
+Shortcuts
+= Raccourcis
+
+System
+= Système
+
+About
+= À propos
+
+Window
+= Fenêtre
+
+Interface
+= Interface
+
+Layout
+= Disposition
+
+Showing
+= Affichage
+
+Paths and Sidebar
+= Chemins et barre latérale
+
+Folder Sizes
+= Tailles des dossiers
+
+Safety and Git
+= Sécurité et Git
+
+Clicking
+= Clics
+
+Pointing
+= Survol
+
+Scrolling
+= Défilement
+
+Typing
+= Saisie
+
+Audio and Video
+= Audio et vidéo
+
+Downloads
+= Téléchargements
+
+Archives
+= Archives
+
+Follow the System
+= Suivre le système
+
+Use the light theme while the system is in light mode, and the dark theme while it is in dark mode.
+= Le thème clair tant que le système est en mode clair, et le thème sombre tant qu'il est en mode sombre.
+
+Theme
+= Thème
+
+The colors Lantern is drawn in.
+= Les couleurs dans lesquelles Lantern est dessiné.
+
+Light Theme
+= Thème clair
+
+The theme while the system is in light mode.
+= Le thème tant que le système est en mode clair.
+
+Dark Theme
+= Thème sombre
+
+The theme while the system is in dark mode.
+= Le thème tant que le système est en mode sombre.
+
+Theme Colors
+= Couleurs du thème
+
+The theme's colors, each for a part of the window; a built-in theme is copied first to change them.
+= Les couleurs du thème, une par partie de la fenêtre ; un thème intégré est d'abord copié pour les modifier.
+
+The colors Lantern is drawn in: one of them, or the light and dark ones following the system.
+= Les couleurs dans lesquelles Lantern est dessiné : un thème, ou le clair et le sombre qui suivent le système.
+
+Version
+= Version
+
+Version %s
+= Version %s
+
+The version of Lantern this is, which a click copies, as for a bug report.
+= La version de ce Lantern, qu'un clic copie, par exemple pour un rapport de bogue.
+
+Copy the version, as for a bug report.
+= Copier la version, par exemple pour un rapport de bogue.
+
+Source Code
+= Code source
+
+Lantern's repository on GitHub, with its code, its releases and its issues.
+= Le dépôt de Lantern sur GitHub, avec son code, ses versions et ses tickets.
+
+Couldn't save the themes
+= Impossible d'enregistrer les thèmes
+
+Create an editable copy of this theme.
+= Créer une copie modifiable de ce thème.
+
+Delete theme.
+= Supprimer le thème.
+
+Delete the custom theme "%S"?
+= Supprimer le thème personnalisé « %S » ?
+
+Copy to Edit
+= Copier pour modifier
+
+Hide Colors
+= Masquer les couleurs
+
+Edit Colors
+= Modifier les couleurs
+
+Update to %S
+= Mettre à jour vers %S
+
+Open Setup
+= Ouvrir l'installation

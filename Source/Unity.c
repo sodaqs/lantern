@@ -73,6 +73,7 @@ typedef struct Prog_Loop {
     R_Font font;
     R_Font detailFont;
     R_Font sectionFont;
+    R_Font titleFont;
     R_Font icons;
     R_Font smallIcons;
     R_Font mediumIcons;
@@ -112,7 +113,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
 {
     const f32 fontPixelSize = Prog_FontPixels;
     Arena arena = {0};
-    R_Font font = {0}, detailFont = {0}, sectionFont = {0}, icons = {0}, smallIcons = {0}, mediumIcons = {0};
+    R_Font font = {0}, detailFont = {0}, sectionFont = {0}, titleFont = {0}, icons = {0}, smallIcons = {0}, mediumIcons = {0};
     const Prog_FontName *name = &loop->state.font;
     String family = name->length ? StrMake(name->text, name->length) : Prog_DefaultFont;
     // The families the defaults are drawn in, as the system matches them, for Options to name.
@@ -133,6 +134,8 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
              R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 0.92f * scale + 0.5f), &detailFont) &&
              // The sidebar's section titles in Sonora's small text.
              R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 0.85f * scale + 0.5f), &sectionFont) &&
+             // The Settings screen's page titles in Sonora's title size.
+             R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 1.69f * scale + 0.5f), &titleFont) &&
              R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f + 0.5f),
                                     Icon_FirstRune, Icon_FirstRune + Icon_Count - 1, &icons) &&
              R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.7f + 0.5f),
@@ -143,6 +146,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
         R_FontRelease(&font);
         R_FontRelease(&detailFont);
         R_FontRelease(&sectionFont);
+        R_FontRelease(&titleFont);
         R_FontRelease(&icons);
         R_FontRelease(&smallIcons);
         R_FontRelease(&mediumIcons);
@@ -152,6 +156,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     R_FontRelease(&loop->font);
     R_FontRelease(&loop->detailFont);
     R_FontRelease(&loop->sectionFont);
+    R_FontRelease(&loop->titleFont);
     R_FontRelease(&loop->icons);
     R_FontRelease(&loop->smallIcons);
     R_FontRelease(&loop->mediumIcons);
@@ -162,6 +167,8 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     loop->state.smallFont = &loop->detailFont;
     loop->sectionFont = sectionFont;
     loop->state.sectionFont = &loop->sectionFont;
+    loop->titleFont = titleFont;
+    loop->state.titleFont = &loop->titleFont;
     loop->icons = icons;
     loop->smallIcons = smallIcons;
     loop->state.smallIcons = &loop->smallIcons;
@@ -376,7 +383,7 @@ function void Prog__WriteProfile(void)
     "  --inspect           Show a file given in the inspector.\n" \
     "  --this-pc           Open This PC.\n" \
     "  --mcp               Serve MCP over the standard input and output, for AI agents to see what Lantern shows and act in it;\n" \
-    "                      the window answers while its settings have mcp = on (Options, Agent Access).\n" \
+    "                      the window answers while its settings have mcp = on (Settings, Agent Access).\n" \
     "  --uninstall         Open Lantern Setup to uninstall.\n\n" \
     "Environment:\n" \
     "  LANTERN_CONFIG_DIR    The folder the settings, session and lists are kept in.\n"

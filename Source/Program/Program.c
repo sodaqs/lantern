@@ -303,7 +303,7 @@ function String Prog_LanguageTemplate(Arena *arena, String name)
     StrBuildStr(arena, &text, StrFormat(arena, "# Lantern language: %S\n"
                                                "# Each entry is Lantern's English text on one line and its translation on the next, after \"= \".\n"
                                                "# An entry left empty shows in English. Keep the %%u, %%S and other conversions of a line, in their order.\n"
-                                               "# Saved, the file applies at once while this language is chosen in Options.\n", name));
+                                               "# Saved, the file applies at once while this language is chosen in Settings.\n", name));
     // The rule the shown language counts by, which a translation into another may change: "french", for two forms with 0 counted as one,
     // or "polish", for three told apart as Polish does.
     if (Prog_LanguagePlural != Prog_Plural_Forms) StrBuildStr(arena, &text, StrFormat(arena, "# plural: %s\n", Prog_PluralNames[Prog_LanguagePlural]));
@@ -688,7 +688,7 @@ function b32 Prog__SettingOff(String value) { return Prog__EqualFolded(value, S(
 function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *desc)
 {
     Scratch scratch = GetScratch();
-    String text = {0}, theme = {0}, light = {0};
+    String text = {0}, theme = {0}, light = {0}, dark = {0};
     b32 system = true, transparent = false, own = false, glassOwn = false;
     u8 backdrop = PlatformBackdrop_Acrylic;
     R_Color glass = {0}, window = {0}, color;
@@ -703,9 +703,10 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
         String name = StrFromTo(line, 0, (i64)equals.value), value = StrFrom(line, equals.value + 1);
         while (name.length && name.value[name.length - 1] == ' ') --name.length;
         while (value.length && value.value[0] == ' ') value = StrFrom(value, 1);
-        // A theme line replaces the colors set before it.
-        if (StrIsEqual(name, S("theme"))) theme = value, own = false, system = false;
+        // A theme line replaces the colors set before it; an empty one leaves the theme to the system.
+        if (StrIsEqual(name, S("theme")) && value.length) theme = value, own = false, system = false;
         else if (StrIsEqual(name, S("theme.light"))) light = value;
+        else if (StrIsEqual(name, S("theme.dark"))) dark = value;
         else if (StrIsEqual(name, S("transparent"))) transparent = Prog__SettingOn(value);
         else if (StrIsEqual(name, S("glass.window")) && Prog__ParseColor(value, &color)) glass = color, glassOwn = true;
         else if (StrIsEqual(name, S("glass.backdrop"))) {
@@ -714,7 +715,7 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
         else if (StrIsEqual(name, S("color.window")) && Prog__ParseColor(value, &color)) window = color, own = true;
     }
     b32 lightMode = system && !P_PrefersDarkColors();
-    String scheme = lightMode ? (light.length ? light : S("light")) : theme;
+    String scheme = lightMode ? (light.length ? light : S("light")) : system ? dark : theme;
     u32 groups[Prog_ColorGroupCount];
     if (Prog__BuiltInScheme(scheme, groups) == UINT32_MAX && scheme.length) {
         // A custom one's file, by its name in either case.
@@ -811,7 +812,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     MemCopy(state->schemeGroups, Prog_SchemeColors[0], sizeof(state->schemeGroups));
     state->scheme = 0;
     state->lightScheme = Prog_LightScheme;
-    state->schemeName.length = state->lightSchemeName.length = 0;
+    state->schemeName.length = state->lightSchemeName.length = state->darkSchemeName.length = 0;
     Prog_GlassWindow = (R_Color){ 0, 0, 0, Prog_DefaultGlassOpacity };
     Prog_GlassPopup = (R_Color){ 0, 0, 0, Prog_DefaultPopupOpacity };
     Prog_GlassWindowOwn = Prog_GlassPopupOwn = false;
@@ -894,8 +895,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             if (number >= 0 && number <= 100) Prog_GlassBlur = number;
         } else if (StrIsEqual(name, S("glass.backdrop"))) {
             for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionBackdrops[i])) state->glassBackdrop = (u8)i;
-        } else if (StrIsEqual(name, S("theme"))) {
-            // Colors given before the theme line are replaced with the rest.
+        } else if (StrIsEqual(name, S("theme")) && value.length) {
+            // Colors given before the theme line are replaced with the rest; an empty one leaves the theme to the system.
             state->scheme = Prog__UseScheme(state, value, state->schemeGroups);
             Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
             state->schemeName.length = (u32)Min(value.length, (u64)sizeof(state->schemeName.text));
@@ -907,6 +908,9 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             state->lightScheme = Prog__UseScheme(state, value, unused);
             state->lightSchemeName.length = (u32)Min(value.length, (u64)sizeof(state->lightSchemeName.text));
             MemCopy(state->lightSchemeName.text, value.value, state->lightSchemeName.length);
+        } else if (StrIsEqual(name, S("theme.dark"))) {
+            state->darkSchemeName.length = (u32)Min(value.length, (u64)sizeof(state->darkSchemeName.text));
+            MemCopy(state->darkSchemeName.text, value.value, state->darkSchemeName.length);
         } else if (StrIsEqual(name, S("borders"))) {
             // In half pixels from 1 to 3; anything else is 1.
             f32 halves = floorf(number * 2 + 0.5f);
@@ -1099,11 +1103,17 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         }
     }
     ReleaseScratch(scratch);
-    // Until a scheme is chosen, the system's light mode brings the light one, and its dark mode the default dark one.
+    // Until a scheme is chosen, the system's light mode brings the light one, and its dark mode theme.dark's, the default dark one without it.
     state->systemDark = !state->systemScheme || P_PrefersDarkColors();
-    if (!state->systemDark) {
-        Prog__UseScheme(state, state->lightSchemeName.length ? StrMake(state->lightSchemeName.text, state->lightSchemeName.length) : S("light"), state->schemeGroups);
-        // The settings' own colors stay over the light scheme's.
+    const Prog_FontName *dark = &state->darkSchemeName;
+    if (state->systemScheme && dark->length) {
+        u32 unused[Prog_ColorGroupCount];
+        state->scheme = Prog__UseScheme(state, StrMake(dark->text, dark->length), state->systemDark ? state->schemeGroups : unused);
+        state->schemeName = *dark;
+    }
+    if (!state->systemDark || (state->systemScheme && dark->length)) {
+        if (!state->systemDark) Prog__UseScheme(state, state->lightSchemeName.length ? StrMake(state->lightSchemeName.text, state->lightSchemeName.length) : S("light"), state->schemeGroups);
+        // The settings' own colors stay over the scheme the system's mode brings.
         Prog_Theme given = Prog_ThemeUser;
         Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
         for (u64 i = 0; i < CArrayCount(Prog_ThemeColors); ++i) {
@@ -1135,9 +1145,9 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
     StrBuildStr(arena, &text, S("# Lantern settings, applied as soon as this file is saved.\n"
                                 "# Lines are \"name = value\", switches true or false; remove the # in front of a setting to change it.\n\n"
                                 "# The size of everything, beyond the display's own scale.\n# scale = 1\n\n"
-                                "# A scheme by its name: lantern-dark, catppuccin-frappe, catppuccin-latte, nord, gruvbox, tokyo-night, one-dark\n"
-                                "# or a custom one; colors set before this line are replaced.\n# theme = lantern-dark\n"
-                                "# Without a theme line, the system's light mode brings theme.light, and its dark mode lantern-dark.\n# theme.light = catppuccin-latte\n\n"
+                                "# A theme by its name: lantern-dark, catppuccin-frappe, catppuccin-latte, nord, gruvbox, tokyo-night, one-dark,\n"
+                                "# sonora-dark or a custom one; colors set before this line are replaced.\n# theme = lantern-dark\n"
+                                "# Without a theme line, the system's light mode brings theme.light, and its dark mode theme.dark.\n# theme.light = catppuccin-latte\n# theme.dark = lantern-dark\n\n"
                                 "# How the lists look: the space between items from 0 to 13, the corners, every other row tinted,\n"
                                 "# and how much of inactive panels shows, from 0 to 100.\n# spacing = 4\n# corners = round\n# rows.alternate = false\n# inactive.opacity = 60\n\n"
                                 "# The thickness of the outlines, in pixels: 1, 1.5, 2, 2.5 or 3; the lines between areas take the nearest whole pixels.\n# borders = 1\n\n"
@@ -1226,7 +1236,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
     return text.buffer;
 }
 
-// The options of the Options popup, in its order.
+// The options the Settings screen shows, by Prog_Option; Prog_SettingsRows puts them on its tabs.
 global const String Prog_OptionSwitch[] = { SInit("false"), SInit("true") };
 // English, then the built-in languages; the custom ones follow.
 global const String Prog_OptionLanguages[] = { NoTrInit("English"), NoTrInit("Deutsch"), SInit("Espa\u00F1ol"), SInit("Fran\u00E7ais"), NoTrInit("Polski"), SInit("Portugu\u00EAs"), SInit("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"), SInit("\u7B80\u4F53\u4E2D\u6587") };
@@ -1264,15 +1274,16 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                               Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("tabs.list") },
     [Prog_Option_TabStyle] = { TrInit("Tab Style"), TrInit("Rounded tabs stand apart from one another; classic ones join the toolbar under the shown tab."),
                                Prog_OptionControl_Choice, 0, 0, Prog_OptionTabStyles, CArrayCount(Prog_OptionTabStyles), SInit("tabs.style") },
-    [Prog_Option_SystemScheme] = { TrInit("System Light / Dark Scheme"), TrInit("Automatically adapt between light and dark color schemes based on system settings."),
-                                   Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("theme.system") },
-    [Prog_Option_ColorScheme] = { TrInit("Color Scheme"), TrInit("Applies a color palette to all UI elements."),
+    [Prog_Option_SystemScheme] = { TrInit("Follow the System"), TrInit("Use the light theme while the system is in light mode, and the dark theme while it is in dark mode."),
+                                   Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("theme") },
+    [Prog_Option_ColorScheme] = { TrInit("Theme"), TrInit("The colors Lantern is drawn in."),
                                   Prog_OptionControl_Choice, 0, 0, Prog_OptionSchemes, CArrayCount(Prog_OptionSchemes), SInit("theme") },
-    [Prog_Option_LightScheme] = { TrInit("Light Color Scheme"), TrInit("Color theme applied when the system uses bright colors."), Prog_OptionControl_Choice, 0, 0,
+    [Prog_Option_LightScheme] = { TrInit("Light Theme"), TrInit("The theme while the system is in light mode."), Prog_OptionControl_Choice, 0, 0,
                                   Prog_OptionSchemes, CArrayCount(Prog_OptionSchemes), SInit("theme.light") },
-    [Prog_Option_DarkScheme] = { TrInit("Dark Color Scheme"), TrInit("Color theme applied when the system uses dark colors."), Prog_OptionControl_Choice, 0, 0,
-                                 Prog_OptionSchemes, CArrayCount(Prog_OptionSchemes), SInit("theme") },
-    [Prog_Option_ColorGroups] = { TrInit("Color Scheme"), TrInit("Exposes the individual components of the selected color scheme."), Prog_OptionControl_Expand, 0, 0, NULL, 0, {0} },
+    [Prog_Option_DarkScheme] = { TrInit("Dark Theme"), TrInit("The theme while the system is in dark mode."), Prog_OptionControl_Choice, 0, 0,
+                                 Prog_OptionSchemes, CArrayCount(Prog_OptionSchemes), SInit("theme.dark") },
+    [Prog_Option_ColorGroups] = { TrInit("Theme Colors"), TrInit("The theme's colors, each for a part of the window; a built-in theme is copied first to change them."),
+                                  Prog_OptionControl_Expand, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorClear] = { TrInit("Clear"), TrInit("Background color visible only between panel borders."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorCaption] = { TrInit("Caption"), TrInit("Background color for the caption bar and the sidebar, which the panels lie on."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
     [Prog_Option_ColorBackground] = { TrInit("Background"), TrInit("Background color for panels and windows."), Prog_OptionControl_Color, 0, 0, NULL, 0, {0} },
@@ -1423,13 +1434,10 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                Prog_OptionBackdrops, CArrayCount(Prog_OptionBackdrops), SInit("glass.backdrop") },
 };
 
-// The options whose name or description holds what is typed into the popup, in their order, into `found`; returns how many.
 // Whether `option` sets anything on this system: the backdrop, VSync and system files are Windows' alone.
-// Without a backdrop to choose, as on Linux, the window's opacity is set instead.
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
 {
     if (option == Prog_Option_Backdrop) return PlatformHasBackdrops();
-    if (option == Prog_Option_WindowOpacity) return !PlatformHasBackdrops();
     if (option == Prog_Option_VSync) return PlatformHasVSync();
     if (option == Prog_Option_ShowSystemFiles) return P_HasSystemFiles();
     if (option == Prog_Option_PinnedPlaces) return P_HasPinnedFolders();
@@ -1451,54 +1459,242 @@ function u8 Prog_ShownScheme(const Prog_State *state, String *name)
     return light ? state->lightScheme : state->scheme;
 }
 
-// The sections the Options run in, each from its first option on, headed by their names while nothing is typed, each heading folding its options away as a palette's group does.
-global const struct { u8 first; String name; } Prog_OptionSections[Prog_OptionSectionCount] = {
-    { Prog_Option_Language, TrInit("Appearance") }, { Prog_Option_ShowFileExtension, TrInit("Files") }, { Prog_Option_CompressionLevel, TrInit("Archives and Media") },
-    { Prog_Option_Notices, TrInit("Notices and Updates") }, { Prog_Option_StoreRecents, TrInit("Recents and Sizes") }, { Prog_Option_ActOnPress, TrInit("Mouse and Keyboard") },
-    { Prog_Option_InspectorLayout, TrInit("Inspector") }, { Prog_Option_LoadOnStartup, TrInit("Startup and Window") },
+// The palette's groups by their names and icons, which Shortcuts names its groups by too.
+global const String Prog_CommandGroupNames[Prog_CommandGroup_Count] = {
+    TrInit("Quick"), TrInit("Folder"), TrInit("View"), TrInit("Sort"), TrInit("Inspector"), TrInit("Panels"), TrInit("Tabs"), TrInit("Go To"), TrInit("Misc"),
+    TrInit("Options"), TrInit("Rename"), TrInit("Text"), TrInit("Scroll"),
 };
 
-// The row of Options' list that is a section's heading, rather than an option.
-function b32 Prog_OptionHeading(u8 row) { return row >= Prog_Option_Count; }
-
-// The section of the Options `option` is in.
-function u32 Prog_OptionSection(u32 option)
+function String Prog_CommandGroupIcon(u32 group)
 {
-    u32 result = 0;
-    while (result + 1 < Prog_OptionSectionCount && Prog_OptionSections[result + 1].first <= option) ++result;
-    return result;
+    const String icons[] = { Icon_StarFilled, Icon_FolderFilled, Icon_Image, Icon_ArrowDownAZ, Icon_ScanEye, Icon_LayoutPanelLeft, Icon_AppWindow,
+                             Icon_FolderSearch, Icon_Share2, Icon_SlidersHorizontal, Icon_TextCursorInput, Icon_TextAlignStart, Icon_ChevronsUpDown };
+    static_assert(CArrayCount(icons) == Prog_CommandGroup_Count, "an icon for every group");
+    return group < CArrayCount(icons) ? icons[group] : Icon_Settings;
 }
 
-function u32 Prog_OptionMatches(Prog_State *state, u8 *found)
+// The Settings screen's tabs by their names, and each group's tab and name.
+global const String Prog_SettingsTabNames[Prog_SettingsTab_Count] = {
+    TrInit("General"), TrInit("Appearance"), TrInit("Files"), TrInit("Mouse and Keys"), TrInit("Inspector and Media"), TrInit("Shortcuts"),
+};
+
+global const struct { u8 tab; String name; } Prog_SettingsGroups[Prog_SettingsGroup_Count] = {
+    [Prog_SettingsGroup_General] = { Prog_SettingsTab_General, TrInit("General") },
+    [Prog_SettingsGroup_Notifications] = { Prog_SettingsTab_General, TrInit("Notifications") },
+    [Prog_SettingsGroup_System] = { Prog_SettingsTab_General, TrInit("System") },
+    [Prog_SettingsGroup_About] = { Prog_SettingsTab_General, TrInit("About") },
+    [Prog_SettingsGroup_Theme] = { Prog_SettingsTab_Appearance, TrInit("Theme") },
+    [Prog_SettingsGroup_Window] = { Prog_SettingsTab_Appearance, TrInit("Window") },
+    [Prog_SettingsGroup_Interface] = { Prog_SettingsTab_Appearance, TrInit("Interface") },
+    [Prog_SettingsGroup_Layout] = { Prog_SettingsTab_Appearance, TrInit("Layout") },
+    [Prog_SettingsGroup_Showing] = { Prog_SettingsTab_Files, TrInit("Showing") },
+    [Prog_SettingsGroup_Paths] = { Prog_SettingsTab_Files, TrInit("Paths and Sidebar") },
+    [Prog_SettingsGroup_FolderSizes] = { Prog_SettingsTab_Files, TrInit("Folder Sizes") },
+    [Prog_SettingsGroup_Recents] = { Prog_SettingsTab_Files, TrInit("Recents") },
+    [Prog_SettingsGroup_Safety] = { Prog_SettingsTab_Files, TrInit("Safety and Git") },
+    [Prog_SettingsGroup_Clicking] = { Prog_SettingsTab_Mouse, TrInit("Clicking") },
+    [Prog_SettingsGroup_Pointing] = { Prog_SettingsTab_Mouse, TrInit("Pointing") },
+    [Prog_SettingsGroup_Scrolling] = { Prog_SettingsTab_Mouse, TrInit("Scrolling") },
+    [Prog_SettingsGroup_Typing] = { Prog_SettingsTab_Mouse, TrInit("Typing") },
+    [Prog_SettingsGroup_Inspector] = { Prog_SettingsTab_Inspector, TrInit("Inspector") },
+    [Prog_SettingsGroup_Media] = { Prog_SettingsTab_Inspector, TrInit("Audio and Video") },
+    [Prog_SettingsGroup_Downloads] = { Prog_SettingsTab_Inspector, TrInit("Downloads") },
+    [Prog_SettingsGroup_Archives] = { Prog_SettingsTab_Inspector, TrInit("Archives") },
+};
+
+// The screen's rows in their order, each in its group: the options and the rows that are not, past them. The theme's colors follow Theme
+// Colors where it is open, and Follow the System and the theme itself are the themes' cards.
+global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
+    { Prog_SettingsGroup_General, Prog_Option_Language }, { Prog_SettingsGroup_General, Prog_Option_LoadOnStartup },
+    { Prog_SettingsGroup_General, Prog_Option_NewTabShow }, { Prog_SettingsGroup_General, Prog_Option_NewTabView },
+    { Prog_SettingsGroup_General, Prog_Option_SingleWindow }, { Prog_SettingsGroup_General, Prog_Option_CheckUpdates },
+    { Prog_SettingsGroup_Notifications, Prog_Option_Notices }, { Prog_SettingsGroup_Notifications, Prog_Option_NoticesInSidebar },
+    { Prog_SettingsGroup_Notifications, Prog_Option_MutedNotices },
+    { Prog_SettingsGroup_System, Prog_Option_Mcp }, { Prog_SettingsGroup_System, Prog_Option_LongPaths }, { Prog_SettingsGroup_System, Prog_Option_VSync },
+    { Prog_SettingsGroup_About, Prog_SettingsRow_About }, { Prog_SettingsGroup_About, Prog_SettingsRow_Update },
+    { Prog_SettingsGroup_About, Prog_SettingsRow_Setup }, { Prog_SettingsGroup_About, Prog_SettingsRow_Source },
+    { Prog_SettingsGroup_Theme, Prog_SettingsRow_Themes }, { Prog_SettingsGroup_Theme, Prog_Option_LightScheme },
+    { Prog_SettingsGroup_Theme, Prog_Option_DarkScheme }, { Prog_SettingsGroup_Theme, Prog_Option_ColorGroups },
+    { Prog_SettingsGroup_Window, Prog_Option_Transparency }, { Prog_SettingsGroup_Window, Prog_Option_WindowOpacity },
+    { Prog_SettingsGroup_Window, Prog_Option_PopupOpacity }, { Prog_SettingsGroup_Window, Prog_Option_PopupBlur }, { Prog_SettingsGroup_Window, Prog_Option_Backdrop },
+    { Prog_SettingsGroup_Interface, Prog_Option_Font }, { Prog_SettingsGroup_Interface, Prog_Option_FontSize }, { Prog_SettingsGroup_Interface, Prog_Option_Borders },
+    { Prog_SettingsGroup_Interface, Prog_Option_Spacing }, { Prog_SettingsGroup_Interface, Prog_Option_RoundCorners },
+    { Prog_SettingsGroup_Interface, Prog_Option_Animations }, { Prog_SettingsGroup_Interface, Prog_Option_Tooltips },
+    { Prog_SettingsGroup_Interface, Prog_Option_AlternatingRows }, { Prog_SettingsGroup_Interface, Prog_Option_InactiveOpacity },
+    { Prog_SettingsGroup_Layout, Prog_Option_TabStyle }, { Prog_SettingsGroup_Layout, Prog_Option_TabList }, { Prog_SettingsGroup_Layout, Prog_Option_StatusBar },
+    { Prog_SettingsGroup_Layout, Prog_Option_SidebarFilter }, { Prog_SettingsGroup_Layout, Prog_Option_InlineSubmenus },
+    { Prog_SettingsGroup_Layout, Prog_Option_QuickActions },
+    { Prog_SettingsGroup_Showing, Prog_Option_ShowFileExtension }, { Prog_SettingsGroup_Showing, Prog_Option_ShowHiddenFiles },
+    { Prog_SettingsGroup_Showing, Prog_Option_ShowSystemFiles }, { Prog_SettingsGroup_Showing, Prog_Option_ShowCheckboxes },
+    { Prog_SettingsGroup_Showing, Prog_Option_LoadThumbnails },
+    { Prog_SettingsGroup_Paths, Prog_Option_ShortenedPaths }, { Prog_SettingsGroup_Paths, Prog_Option_Breadcrumbs },
+    { Prog_SettingsGroup_Paths, Prog_Option_SidebarTree }, { Prog_SettingsGroup_Paths, Prog_Option_PinnedPlaces },
+    { Prog_SettingsGroup_FolderSizes, Prog_Option_CalcFolderSizes }, { Prog_SettingsGroup_FolderSizes, Prog_Option_CalcFolderSizesSSD },
+    { Prog_SettingsGroup_FolderSizes, Prog_Option_CalcFolderSizesHDD }, { Prog_SettingsGroup_FolderSizes, Prog_Option_CalcFolderSizesNetwork },
+    { Prog_SettingsGroup_Recents, Prog_Option_StoreRecents }, { Prog_SettingsGroup_Recents, Prog_Option_ShowRecents },
+    { Prog_SettingsGroup_Recents, Prog_Option_SortRecents },
+    { Prog_SettingsGroup_Safety, Prog_Option_ConfirmEmptyTrash }, { Prog_SettingsGroup_Safety, Prog_Option_GitFetch },
+    { Prog_SettingsGroup_Clicking, Prog_Option_ActOnPress }, { Prog_SettingsGroup_Clicking, Prog_Option_SingleClick },
+    { Prog_SettingsGroup_Clicking, Prog_Option_SingleClickFoldersOnly }, { Prog_SettingsGroup_Clicking, Prog_Option_DoubleClickToParent },
+    { Prog_SettingsGroup_Clicking, Prog_Option_ClickToRename },
+    { Prog_SettingsGroup_Pointing, Prog_Option_HoverToSelect }, { Prog_SettingsGroup_Pointing, Prog_Option_HoverToFocus },
+    { Prog_SettingsGroup_Pointing, Prog_Option_UnderlineOnHover },
+    { Prog_SettingsGroup_Scrolling, Prog_Option_Overscroll }, { Prog_SettingsGroup_Scrolling, Prog_Option_ReverseScroll },
+    { Prog_SettingsGroup_Typing, Prog_Option_CharacterKeyAction },
+    { Prog_SettingsGroup_Inspector, Prog_Option_InspectorLayout }, { Prog_SettingsGroup_Inspector, Prog_Option_InspectorFont },
+    { Prog_SettingsGroup_Inspector, Prog_Option_InspectorFontSize }, { Prog_SettingsGroup_Inspector, Prog_Option_HighlightCode },
+    { Prog_SettingsGroup_Inspector, Prog_Option_AudioVolume },
+    { Prog_SettingsGroup_Media, Prog_Option_AudioFormat }, { Prog_SettingsGroup_Media, Prog_Option_VideoCodec }, { Prog_SettingsGroup_Media, Prog_Option_VideoQuality },
+    { Prog_SettingsGroup_Downloads, Prog_Option_DownloadAudio }, { Prog_SettingsGroup_Downloads, Prog_Option_DownloadPlaylist },
+    { Prog_SettingsGroup_Downloads, Prog_Option_DeleteFinishedTorrents },
+    { Prog_SettingsGroup_Archives, Prog_Option_CompressionLevel },
+};
+
+// The most rows a tab can show: the commands on Shortcuts, or the rows and the theme's colors.
+#define Prog_SettingsMaxRows (CArrayCount(Prog_PaletteTree) + CArrayCount(Prog_SettingsRows) + Prog_ColorGroupCount)
+
+// The group of Shortcuts' rows as Prog_CommandGroup counts them, past the screen's own groups.
+#define Prog_SettingsCommandGroup(group) (Prog_SettingsGroup_Count + (group))
+
+// Whether the screen shows `row` now: an option where it sets anything and while the one it narrows is on, and the rows that are not
+// options where they have something to show.
+function b32 Prog_SettingsRowShown(Prog_State *state, u32 row)
 {
-    String typed = Prog_EditText(&state->palette), other = Prog_OtherLayout(&state->frameArena, typed);
-    u32 count = 0, section = UINT32_MAX;
-    for (u32 i = 0; i < Prog_Option_Count; ++i) {
-        if (!Prog_OptionApplies(state, (Prog_Option)i)) continue;
-        // One scheme to choose, which starts as the system's mode's.
-        if (i == Prog_Option_SystemScheme || i == Prog_Option_LightScheme || i == Prog_Option_DarkScheme) continue;
-        // The options that narrow the one above them only while it is on.
-        // That is the see-through window's own, the drives whose folders are measured, and what a single click opens.
-        if (i >= Prog_Option_WindowOpacity && i <= Prog_Option_Backdrop && !state->transparent) continue;
-        if (i >= Prog_Option_CalcFolderSizesSSD && i <= Prog_Option_CalcFolderSizesNetwork && state->noFolderSizes) continue;
-        if (i == Prog_Option_SingleClickFoldersOnly && !state->singleClick) continue;
-        // The muted kinds of notice once there are any.
-        if (i == Prog_Option_MutedNotices && !state->mutedNotices.header.count) continue;
-        b32 colors = i == Prog_Option_ColorGroups || Prog_Options[i].control == Prog_OptionControl_Color;
-        if (colors && (Prog_ShownScheme(state, NULL) < Prog_BuiltInSchemes || typed.length || (i != Prog_Option_ColorGroups && !state->colorsExpanded))) continue;
-        // As the commands, by their English words too, and by what was typed with the other keyboard layout on.
-        const Prog_OptionDesc *desc = &Prog_Options[i];
-        String label = Prog_Tr(desc->label), tooltip = Prog_Tr(desc->tooltip);
-        b32 translated = !StrIsEqual(label, desc->label) || !StrIsEqual(tooltip, desc->tooltip);
-        if (typed.length && Prog_PaletteScore(label, tooltip, typed, other, NULL, NULL) <= 0 &&
-            (!translated || Prog_PaletteScore(desc->label, desc->tooltip, typed, other, NULL, NULL) <= 0)) continue;
-        // A section's heading goes before the first of its options shown; a section easing shut lists them until it has.
-        u32 own = Prog_OptionSection(i);
-        if (!typed.length && own != section) found[count++] = (u8)(Prog_Option_Count + own);
-        section = own;
-        if (!typed.length && (state->optionsFolded & (1u << own)) && !Prog__PaletteFolding(state, own)) continue;
-        found[count++] = (u8)i;
+    if (row >= Prog_SettingsRow_Command) {
+        Prog_CommandKind kind = (Prog_CommandKind)(row - Prog_SettingsRow_Command);
+        return kind < Prog_CommandKind_Count && Prog_Commands[kind].label.length && Prog_CommandApplies(kind);
     }
+    if (row == Prog_SettingsRow_Themes || row == Prog_SettingsRow_About) return true;
+    if (row == Prog_SettingsRow_Update) return state->update.version.length != 0;
+    if (row == Prog_SettingsRow_Setup) return P_CanInstall();
+    if (row == Prog_SettingsRow_Source) return Prog_HasRepository;
+    if (row >= Prog_Option_Count || !Prog_OptionApplies(state, (Prog_Option)row)) return false;
+    // The see-through window's own, the drives whose folders are measured, and what a single click opens.
+    if (row >= Prog_Option_WindowOpacity && row <= Prog_Option_Backdrop && !state->transparent) return false;
+    if (row >= Prog_Option_CalcFolderSizesSSD && row <= Prog_Option_CalcFolderSizesNetwork && state->noFolderSizes) return false;
+    if (row == Prog_Option_SingleClickFoldersOnly && !state->singleClick) return false;
+    // The muted kinds of notice once there are any.
+    if (row == Prog_Option_MutedNotices && !state->mutedNotices.header.count) return false;
+    // The light and dark themes while the system's mode chooses between them.
+    if (row == Prog_Option_LightScheme || row == Prog_Option_DarkScheme) return state->systemScheme;
+    // A custom theme's colors, while they are open.
+    if (Prog_Options[row].control == Prog_OptionControl_Color) return Prog_ShownScheme(state, NULL) >= Prog_BuiltInSchemes && state->colorsExpanded;
+    return true;
+}
+
+// The rows tab `tab` shows now, in their order, into `out` with each one's group into `groups`, which have room for Prog_SettingsMaxRows;
+// returns how many. Shortcuts has the palette's commands in its groups but Quick.
+function u32 Prog_SettingsTabRows(Prog_State *state, u32 tab, u32 *out, u8 *groups)
+{
+    u32 count = 0;
+    if (tab == Prog_SettingsTab_Shortcuts) {
+        u32 group = 0;
+        for (u32 i = 0; i < CArrayCount(Prog_PaletteTree); ++i) {
+            u32 item = Prog_PaletteTree[i];
+            if (item >= Prog_CommandKind_Count) {
+                group = item - Prog_CommandKind_Count;
+                continue;
+            }
+            if (group == Prog_CommandGroup_Quick || !Prog_SettingsRowShown(state, Prog_SettingsRow_Command + item)) continue;
+            out[count] = Prog_SettingsRow_Command + item;
+            groups[count++] = (u8)Prog_SettingsCommandGroup(group);
+        }
+        return count;
+    }
+    for (u32 i = 0; i < CArrayCount(Prog_SettingsRows); ++i) {
+        if (Prog_SettingsGroups[Prog_SettingsRows[i].group].tab != tab) continue;
+        u32 row = Prog_SettingsRows[i].row;
+        if (Prog_SettingsRowShown(state, row)) out[count] = row, groups[count++] = Prog_SettingsRows[i].group;
+        // The theme's colors after Theme Colors.
+        for (u32 c = Prog_Option_ColorClear; row == Prog_Option_ColorGroups && c <= Prog_Option_ColorCodeHeading; ++c) {
+            if (Prog_SettingsRowShown(state, c)) out[count] = c, groups[count++] = Prog_SettingsRows[i].group;
+        }
+    }
+    return count;
+}
+
+// The tab `row` is on, and its group.
+function u32 Prog_SettingsRowTab(u32 row, u32 *group)
+{
+    u32 found = Prog_SettingsGroup_General;
+    if (row >= Prog_SettingsRow_Command) {
+        found = Prog_SettingsGroup_Count;
+        for (u32 i = 0, g = 0; i < CArrayCount(Prog_PaletteTree); ++i) {
+            if (Prog_PaletteTree[i] >= Prog_CommandKind_Count) g = Prog_PaletteTree[i] - Prog_CommandKind_Count;
+            else if (Prog_PaletteTree[i] == row - Prog_SettingsRow_Command && g != Prog_CommandGroup_Quick) found = Prog_SettingsCommandGroup(g);
+        }
+        if (group) *group = found;
+        return Prog_SettingsTab_Shortcuts;
+    }
+    // A color is in Theme Colors' group.
+    u32 own = row >= Prog_Option_ColorClear && row <= Prog_Option_ColorCodeHeading ? Prog_Option_ColorGroups : row;
+    for (u32 i = 0; i < CArrayCount(Prog_SettingsRows); ++i) if (Prog_SettingsRows[i].row == own) found = Prog_SettingsRows[i].group;
+    if (group) *group = found;
+    return Prog_SettingsGroups[found].tab;
+}
+
+// The name and the description of `row`, shown and found by: an option's, a command's, or the rows' that are not options; in English
+// with `english`, where they are what the code has before translation.
+function void Prog_SettingsRowText(u32 row, b32 english, String *label, String *tooltip)
+{
+    String name = {0}, about = {0};
+    if (row >= Prog_SettingsRow_Command) {
+        Prog_CommandKind kind = (Prog_CommandKind)(row - Prog_SettingsRow_Command);
+        name = english ? Prog_Commands[kind].label : Prog_CommandLabel(kind);
+        about = english ? Prog_Commands[kind].tooltip : Prog_CommandTooltip(kind);
+    } else if (row < Prog_Option_Count) {
+        name = Prog_Options[row].label;
+        about = Prog_Options[row].tooltip;
+    } else {
+        local_persist const String names[] = { TrInit("Theme"), TrInit("Version"), TrInit("Update Lantern"), TrInit("Lantern Setup"), TrInit("Source Code") };
+        local_persist const String abouts[] = {
+            TrInit("The colors Lantern is drawn in: one of them, or the light and dark ones following the system."),
+            TrInit("The version of Lantern this is, which a click copies, as for a bug report."),
+            TrInit("Download the newer Lantern and start again in it, with the panels and tabs as they are."),
+            TrInit("Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH."),
+            TrInit("Lantern's repository on GitHub, with its code, its releases and its issues."),
+        };
+        static_assert(CArrayCount(names) == Prog_SettingsRow_Source - Prog_SettingsRow_Themes + 1, "a name for every row past the options");
+        name = names[row - Prog_SettingsRow_Themes];
+        about = abouts[row - Prog_SettingsRow_Themes];
+    }
+    if (label) *label = english || row >= Prog_SettingsRow_Command ? name : Prog_Tr(name);
+    if (tooltip) *tooltip = english || row >= Prog_SettingsRow_Command ? about : Prog_Tr(about);
+}
+
+// The rows the search box finds, best first, into `out`, with room for `max`; returns how many. As the palette finds commands: by their
+// names and descriptions, the name counting more, in the shown language and in English, and by what was typed with the other keyboard
+// layout on. The settings come before the commands of Shortcuts, which count half.
+function u32 Prog_SettingsFind(Prog_State *state, u32 *out, u32 max)
+{
+    String typed = Prog_EditText(&state->settingsSearch);
+    while (typed.length && typed.value[0] == ' ') typed = StrFrom(typed, 1);
+    if (!typed.length) return 0;
+    Scratch scratch = GetScratch();
+    String other = Prog_OtherLayout(scratch.arena, typed);
+    u32 *rows = ArenaPushArray(scratch.arena, Prog_SettingsMaxRows, u32);
+    u8 *groups = ArenaPushArray(scratch.arena, Prog_SettingsMaxRows, u8);
+    i32 *scores = ArenaPushArray(scratch.arena, max + 1, i32);
+    u32 count = 0;
+    for (u32 tab = 0; tab < Prog_SettingsTab_Count; ++tab) {
+        u32 shown = Prog_SettingsTabRows(state, tab, rows, groups);
+        for (u32 i = 0; i < shown; ++i) {
+            String label, tooltip, english, englishTip;
+            Prog_SettingsRowText(rows[i], false, &label, &tooltip);
+            Prog_SettingsRowText(rows[i], true, &english, &englishTip);
+            i32 score = Prog_PaletteScore(label, tooltip, typed, other, NULL, NULL);
+            if (!StrIsEqual(label, english) || !StrIsEqual(tooltip, englishTip)) score = Max(score, Prog_PaletteScore(english, englishTip, typed, other, NULL, NULL));
+            if (score <= 0) continue;
+            if (rows[i] >= Prog_SettingsRow_Command) score = score / 2;
+            u32 at = Min(count, max);
+            for (; at && scores[at - 1] < score; --at) {
+                if (at < max) out[at] = out[at - 1], scores[at] = scores[at - 1];
+            }
+            if (at < max) out[at] = rows[i], scores[at] = score;
+            count = Min(count + 1, max);
+        }
+    }
+    ReleaseScratch(scratch);
     return count;
 }
 
@@ -1746,7 +1942,7 @@ function void Prog_SetScheme(Prog_State *state, String name, String text, b32 re
     String path = Prog_JoinPath(scratch.arena, state->configDirectory, StrFormat(scratch.arena, "%S%S", name, Prog_SchemeExtension));
     P_FileError error = remove ? P_DeleteItems(scratch.arena, &path, 1, false, NULL) : P_WriteFile(scratch.arena, path, text);
     if (error.code) {
-        Prog_Notify(state, Prog_NoticeKind_Error, S("schemes.failed"), Tr("Couldn't save the color schemes"), error.message);
+        Prog_Notify(state, Prog_NoticeKind_Error, S("schemes.failed"), Tr("Couldn't save the themes"), error.message);
     }
     ReleaseScratch(scratch);
 }
@@ -2112,6 +2308,14 @@ function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
         Prog_SetLongPaths(state, value != 0);
         return;
     }
+    // Following the system is having no theme line; leaving it keeps the theme shown.
+    if (option == Prog_Option_SystemScheme) {
+        String shown = {0};
+        u8 scheme = Prog_ShownScheme(state, &shown);
+        if (!shown.length) shown = scheme < Prog_BuiltInSchemes ? Prog_OptionSchemes[scheme] : S(Prog_DefaultScheme);
+        Prog__WriteSetting(state, S("theme"), value ? (String){0} : shown);
+        return;
+    }
     const Prog_OptionDesc *desc = &Prog_Options[option];
     Scratch scratch = GetScratch();
     u32 choiceCount = 0;
@@ -2219,6 +2423,7 @@ typedef struct Prog_Metrics {
     const R_Font *font;
     const R_Font *detail;  // the details columns beside the names
     const R_Font *section; // the sidebar's section titles, Sonora's small text
+    const R_Font *title;   // the Settings screen's page titles, Sonora's title text
     const R_Font *icons;
     const R_Font *iconsSmall;
     const R_Font *iconsMedium;
@@ -2252,6 +2457,7 @@ function Prog_Metrics Prog__Metrics(const R_Font *font, const R_Font *icons, f32
         .font = font,
         .detail = font,
         .section = font,
+        .title = font,
         .icons = icons,
         .iconsSmall = icons,
         .iconsMedium = icons,
@@ -2418,6 +2624,8 @@ function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(26
 function f32 Prog__SidebarPad(const Prog_Metrics *m) { return floorf(12.0f * m->scale + 0.5f); }
 // How far into a sidebar row its icon or its section's title starts, and the room between an icon and its name.
 function f32 Prog__SidebarIndent(const Prog_Metrics *m) { return floorf(8.0f * m->scale + 0.5f); }
+// The sidebar's foot, its Settings row and the palette's button, 8 below the list and 10 above the window's edge.
+function f32 Prog__SidebarFooterHeight(const Prog_Metrics *m) { return m->row + floorf(8.0f * m->scale + 0.5f) + floorf(10.0f * m->scale + 0.5f); }
 function f32 Prog__SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f * m->scale + 0.5f); }
 // The room the sidebar's toggle takes from the window's left edge: its padding, itself and a gap after it.
 function f32 Prog__ToggleRoom(const Prog_Metrics *m) { return Prog__SidebarPad(m) + Prog__ToolbarButtonHeight(m) + floorf(8.0f * m->scale + 0.5f); }
@@ -2655,9 +2863,9 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
     UI_Key key = UI_KeyFromStr(0, identity);
     b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
     R_Color wash = Prog__ButtonWash(key, hot, pressed, theme->selection);
-    // The tab list's and the main menu's, in the title bar, are squares with rounded corners, washed in a square of their own in the middle
-    // of their height, which in a maximized window reaches the screen's edge to take presses there.
-    b32 main = kind == Prog_CommandKind_MainMenu, square = tabs || main;
+    // The tab list's, in the title bar, is a square with rounded corners, washed in a square of its own in the middle of its height, which in
+    // a maximized window reaches the screen's edge to take presses there.
+    b32 square = tabs;
     height = height > 0 ? height : Prog__ToolbarButtonHeight(m);
     f32 side = MinF32(height, Prog__ToolbarButtonHeight(m));
     f32 width = square ? side : Prog__ToolbarButtonWidth(m);
@@ -2693,34 +2901,13 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
         }
     }
-    if (main) {
-        UI_Parent(block) {
-            // A dot in the accent color over its corner while a newer version waits, which the menu offers.
-            if (state->update.version.length) {
-                f32 dot = floorf(6.4f * m->scale + 0.5f), inset = floorf(5.6f * m->scale + 0.5f);
-                UI_SetNextFloatingOffset((UI_Vec2){ width - inset - dot, inset });
-                UI_SetNextPrefWidth(UI_Pixels(dot));
-                UI_SetNextPrefHeight(UI_Pixels(dot));
-                UI_SetNextCornerRadius(dot * 0.5f);
-                UI_SetNextColors((UI_Colors){ .background = theme->accent });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            }
-        }
-    }
     // These open menus rather than run commands, so they name themselves; the tab list runs Search Tabs.
-    String tip = kind == Prog_CommandKind_PanelMenu ? Tr("Panel Menu") : kind == Prog_CommandKind_MainMenu ? Tr("Main Menu")
-               : kind == Prog_CommandKind_HistoryMenu ? Tr("History") : kind == Prog_CommandKind_InspectorLayoutMenu ? Tr("Inspector Layout")
+    String tip = kind == Prog_CommandKind_PanelMenu ? Tr("Panel Menu") : kind == Prog_CommandKind_HistoryMenu ? Tr("History") : kind == Prog_CommandKind_InspectorLayoutMenu ? Tr("Inspector Layout")
                : kind == Prog_CommandKind_InspectorMenu ? Tr("Inspector Menu") : tabs ? (String){0} : Tr("View");
     if (enabled && !lit) Prog__NoteTooltip(state, kind, tip);
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     R_Rect rect = block->rect;
     UI_Vec2 at = { rect.x0, rect.y1 + floorf(4.0f * m->scale + 0.5f) };
-    // The main menu hangs just under the title bar, also when its hotkey opens it.
-    if (main) {
-        at.y = UI->root->rect.y0 + m->separator + Prog__TitleStripHeight(m) + floorf((PlatformWindowIsMaximized() ? 3.2f : 2.4f) * m->scale + 0.5f);
-        state->mainMenuAt = at;
-        state->mainMenuRight = rect.x0 > (UI->root->rect.x0 + UI->root->rect.x1) * 0.5f ? rect.x1 : 0;
-    }
     if (enabled && interaction.clicked) {
         Prog_Command *command = Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
         command->at = at;
@@ -2894,15 +3081,17 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
     }
 }
 
+// The Settings screen's tab follows the panel's, in the slot past them.
 function UI_Key Prog__TabKey(Prog_State *state, u32 slot)
 {
+    if (slot >= state->tabCount) return UI_KeyFromStr(0, S("Tab/Settings"));
     return UI_KeyFromStr(0, StrFormat(&state->frameArena, "Tab/%" PRIu64, state->tabs[slot].id));
 }
 
 // Under the pointer, itself or its close button; false past either end of the strip.
 function b32 Prog__TabHot(Prog_State *state, i64 slot)
 {
-    if (slot < 0 || slot >= state->tabCount) return false;
+    if (slot < 0 || slot >= state->tabCount + (state->settingsOpen ? 1 : 0)) return false;
     UI_Key key = Prog__TabKey(state, (u32)slot);
     return UI->hotKey == key || UI->hotKey == UI_KeyFromStr(key, S("Close"));
 }
@@ -3037,7 +3226,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         f32 lineStart = corner > m->separator ? corner - m->separator : 0;
         if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
         Prog__Spacer(UI_Pixels(leadWidth), UI_Pixels(bar - top));
-        // The strip at the window's top right has the main menu, and the window's buttons where the system leaves them to the window.
+        // The strip at the window's top right has the window's buttons where the system leaves them to the window, and the menus that a
+        // hotkey opens open under it.
         b32 topRight = controls;
         controls = controls && PlatformWindowHasButtons();
         f32 controlWidth = Prog__WindowButtonWidth(scale);
@@ -3054,14 +3244,17 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         f32 wash = floorf(23.2f * scale + 0.5f);
         f32 addWidth = rounded ? pillHeight : wash, addLead = rounded ? 0 : floorf(2.0f * scale + 0.5f);
         f32 plus = rounded ? pillHeight + 2 * pillInset : addLead + addWidth;
-        f32 listWidth = state->showTabList ? button : 0, menuWidth = topRight ? button : 0;
-        f32 room = MaxF32(0, width - leadWidth - plus - listWidth - menuWidth - m->inset - (controls ? controlWidth * 3 : 0));
+        f32 listWidth = state->showTabList ? button : 0;
+        f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
         u64 panelId = Prog__PanelId(state);
+        // The Settings screen shows its own tab after the panel's, which no tab is dropped among.
+        b32 settings = state->settingsOpen;
+        u32 slotCount = state->tabCount + (settings ? 1 : 0);
         // Another window's tab makes room the same way, where that window says the pointer is.
         b32 foreign = !state->tabDrag && state->foreignDrag;
         UI_Vec2 pointer = foreign ? state->foreignPoint : UI->mouse;
-        b32 dropHere = (state->tabDrag || foreign) && UI__Contains(strip->rect, pointer);
+        b32 dropHere = !settings && (state->tabDrag || foreign) && UI__Contains(strip->rect, pointer);
         f32 slotGuess = floorf(MinF32(m->line * 12.25f, room / (f32)(state->tabCount + 1)));
         u32 dropSlot = dropHere && slotGuess > 0 ? (u32)UI__Clamp(floorf((pointer.x - strip->rect.x0 - leadWidth) / slotGuess + 0.5f), 0, (f32)state->tabCount) : 0;
         b32 stays = !foreign && state->tabDrop.fromPanel == panelId && (dropSlot == state->tabDrop.fromSlot || dropSlot == state->tabDrop.fromSlot + 1);
@@ -3076,7 +3269,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             state->tabDrop.slot = dropSlot;
         }
         UI_Key stripKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TabStrip/%" PRIu64, panelId));
-        f32 slots = (f32)(state->tabCount + (placeholder ? 1 : 0));
+        f32 slots = (f32)(slotCount + (placeholder ? 1 : 0));
         f32 slide = Prog__SlideCap(m);
         f32 slot = floorf(UI_Slide(UI_KeyFromStr(stripKey, S("Slot")), MinF32(m->line * 12.25f, room / slots), slide));
         f32 slotSlide = slide / MaxF32(slot, 1);
@@ -3091,18 +3284,18 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_Block *tabs = UI_AddBlock(0);
         f32 shownX = -1;
-        UI_Parent(tabs) for (u32 i = 0; i <= state->tabCount; ++i) {
+        UI_Parent(tabs) for (u32 i = 0; i <= slotCount; ++i) {
             if (placeholder && i == dropSlot) {
                 f32 at = UI_Slide(UI_KeyFromStr(stripKey, S("Placeholder")), (f32)dropSlot, slotSlide);
                 UI_SetNextFloatingOffset((UI_Vec2){ floorf(at * slot) + (rounded ? pillInset : 0), rounded ? pillTop : 0 });
                 if (rounded) Prog__TabPlaceholder(MaxF32(0, slot - 2 * pillInset), pillHeight, pillRadius, stroke, 0, m);
                 else Prog__TabPlaceholder(tabWidth, height, tabRadius, stroke, tabRadius, m);
             }
-            if (i == state->tabCount) break;
-            b32 shown = i == state->activeTab;
-            String path = Prog_TabPath(state, i);
-            String name = Prog_PathName(state, path);
-            if (shown ? state->expanded : state->tabs[i].expanded) name = StrFormat(&state->frameArena, "%S [...]", name);
+            if (i == slotCount) break;
+            b32 own = settings && i == state->tabCount, shown = settings ? own : i == state->activeTab;
+            String path = own ? (String){0} : Prog_TabPath(state, i);
+            String name = own ? Prog_CommandLabel(Prog_CommandKind_OpenOptions) : Prog_PathName(state, path);
+            if (!own && (shown ? state->expanded : state->tabs[i].expanded)) name = StrFormat(&state->frameArena, "%S [...]", name);
             UI_Key key = Prog__TabKey(state, i);
             UI_Key closeKey = UI_KeyFromStr(key, S("Close"));
             b32 hot = Prog__TabHot(state, i);
@@ -3125,15 +3318,20 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             // A tab is shown on the left button's release, so that one dragged away, as into a split, leaves the shown tab as it was; the right
             // button's press shows it at once, for its menu, which acts on the shown tab.
             b32 still = UI__DistanceSquared(UI->mouse, UI->pressOrigin) <= 16.0f;
-            if (interaction.clicked && interaction.button == MouseButton_Left && still) Prog_QueueCommand(state, Prog_CommandKind_SelectTab, i, 0, interaction.clickOrder);
-            if (interaction.pressed && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_SelectTab, i, 0, interaction.pressOrder);
-            if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_CloseTabAt, i, 0, interaction.clickOrder);
+            // The Settings tab's middle click closes the screen; another tab shown leaves it.
+            if (own) {
+                if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, interaction.clickOrder);
+            } else {
+                if (interaction.clicked && interaction.button == MouseButton_Left && still) Prog_QueueCommand(state, Prog_CommandKind_SelectTab, i, 0, interaction.clickOrder);
+                if (interaction.pressed && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_SelectTab, i, 0, interaction.pressOrder);
+                if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_CloseTabAt, i, 0, interaction.clickOrder);
+            }
             // Its menu hangs under it, from a right click or, for the shown tab of the active panel, its hotkey.
             UI_Vec2 menuAt = { tab->rect.x0, tab->rect.y1 + floorf(4.0f * scale + 0.5f) };
             if (shown && state->currentPanel == state->activePanel) state->tabMenuAt = menuAt;
-            if (interaction.clicked && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_TabMenu, 0, 0, interaction.clickOrder)->at = menuAt;
+            if (!own && interaction.clicked && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_TabMenu, 0, 0, interaction.clickOrder)->at = menuAt;
             b32 lit = shown && state->menuOpen && state->menuOpener == Prog_CommandKind_TabMenu && state->currentPanel == state->activePanel;
-            if (interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->tabDrag && !state->tabDragCancelled) {
+            if (!settings && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->tabDrag && !state->tabDragCancelled) {
                 state->tabDrag = true;
                 state->tabDragKey = key;
                 state->tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
@@ -3250,10 +3448,10 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                 }
                 // A spinner stands in for the folder while the shown tab's listing is on its way, or while its drive spins up a disc; for a
                 // refresh, as while a download writes into the folder, only once it has taken a second.
-                const P_Place *drive = Prog_PathDrive(state, path);
-                u64 listing = shown && state->directoryJob ? UI->nowMicroseconds - Min(state->listStarted, UI->nowMicroseconds) : 0;
-                b32 slow = shown && state->directoryJob && (state->loading || listing >= 1000000);
-                if (shown && state->directoryJob && !slow) Prog_WakeAt(state, state->listStarted + 1000000);
+                const P_Place *drive = own ? NULL : Prog_PathDrive(state, path);
+                u64 listing = !own && shown && state->directoryJob ? UI->nowMicroseconds - Min(state->listStarted, UI->nowMicroseconds) : 0;
+                b32 slow = !own && shown && state->directoryJob && (state->loading || listing >= 1000000);
+                if (!own && shown && state->directoryJob && !slow) Prog_WakeAt(state, state->listStarted + 1000000);
                 const Prog_Icon *spinner = slow || (drive && drive->busy) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
                 if (spinner) UI_KeepAnimating();
                 const Prog_Icon *icon = spinner ? spinner : path.length ? Prog_FolderIcon(state, path) : NULL;
@@ -3264,7 +3462,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                     UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog__Icon(StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner, theme->icon, 0, m);
+                    Prog__Icon(own ? Icon_Settings : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
+                               own ? theme->text : theme->icon, 0, m);
                 }
                 Prog__Label(name, UI_Flex(), inner, 0, theme->text, 0);
                 // The close button shows on the shown and the hovered tab.
@@ -3280,7 +3479,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                     UI_SetNextPrefHeight(UI_Pixels(closeHeight));
                     UI_Block *close = UI_AddBlockFromKey(closeKey, UI_Flag_LeftMouseClickable);
                     UI_Interaction closing = UI_InteractionFromBlock(close);
-                    if (closing.clicked) Prog_QueueCommand(state, Prog_CommandKind_CloseTabAt, i, 0, closing.clickOrder);
+                    if (closing.clicked) Prog_QueueCommand(state, own ? Prog_CommandKind_OpenOptions : Prog_CommandKind_CloseTabAt, i, 0, closing.clickOrder);
                     UI_Parent(close) {
                         if (closeHot) {
                             f32 ring = floorf(16.0f * scale + 0.5f);
@@ -3297,8 +3496,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                 }
             }
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
-            b32 nextLit = i + 1 == state->activeTab || Prog__TabHot(state, (i64)i + 1);
-            if (!shown && !hot && !nextLit && !(rounded && i + 1 == state->tabCount)) {
+            b32 nextLit = (settings ? i + 1 == state->tabCount : i + 1 == state->activeTab) || Prog__TabHot(state, (i64)i + 1);
+            if (!shown && !hot && !nextLit && !(rounded && i + 1 == slotCount)) {
                 f32 span = rounded ? pillHeight : height, part = floorf(span * (rounded ? 0.5f : 0.62f));
                 UI_SetNextFloatingOffset((UI_Vec2){ rounded ? x + slot - floorf(m->separator * 0.5f) : x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
                 UI_SetNextPrefWidth(UI_Pixels(m->separator));
@@ -3314,7 +3513,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             Prog__StripLine(lineStart, width, lineY, m);
         } else {
             // Under a clear tab nothing covers where the line and a curve meet, so the line stops where the curve's own stroke starts.
-            b32 leftFlare = !Prog__TabHot(state, (i64)state->activeTab - 1), rightFlare = !Prog__TabHot(state, (i64)state->activeTab + 1);
+            u32 shownSlot = settings ? state->tabCount : state->activeTab;
+            b32 leftFlare = !Prog__TabHot(state, (i64)shownSlot - 1), rightFlare = !Prog__TabHot(state, (i64)shownSlot + 1);
             f32 overlap = theme->background.a > 0 ? stroke : 0;
             Prog__StripLine(lineStart, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
             Prog__StripLine(leadWidth + shownX + tabWidth + (rightFlare ? flare - overlap : 0), width, lineY, m);
@@ -3336,19 +3536,14 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         }
         // The tab list, left of the window buttons; in the title bar level with the tabs and the plus, as tall as the plus.
         b32 maximized = PlatformWindowIsMaximized();
-        // In the title bar it takes presses over the strip's whole height above its line, its square in the middle of that, as the main menu's.
+        // In the title bar it takes presses over the strip's whole height above its line, its square in the middle of that.
         f32 band = bar - m->separator;
-        UI_Vec2 menuAt = { width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
+        UI_Vec2 listAt = { width - (controls ? controlWidth * 3 : 0) - button - m->gap - floorf((maximized ? 2.4f : 4.8f) * scale + 0.5f),
                            caption ? -top : -floorf(0.8f * scale + 0.5f) };
-        UI_Vec2 listAt = { menuAt.x - menuWidth, menuAt.y };
-        // The main menu, a gear beside the window's buttons, as Sonora has its settings there.
+        // A menu its hotkey opens hangs just under the title bar there, lined up with the right edge of where the tab list's button is.
         if (topRight) {
-            UI_SetNextFloatingOffset(menuAt);
-            UI_SetNextPrefWidth(UI_Pixels(button));
-            UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
-            UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__MenuButton(state, S("MainMenu"), Icon_Settings, Prog_CommandKind_MainMenu, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
+            state->hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog__TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
+            state->hotkeyMenuRight = strip->rect.x0 + listAt.x + button;
         }
         if (state->showTabList) {
             UI_SetNextFloatingOffset(listAt);
@@ -4218,7 +4413,7 @@ function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 ca
     // A box given its width in pixels, as the rename box growing with its text is, has this frame's width to go by rather than the last's,
     // which would scroll the text for a frame as each letter widens it.
     UI_Block *box = UI->parent;
-    // Keyed by the popup it is in too, as the font dropdown's search and the Options' under it are drawn from the same text.
+    // Keyed by the box it is in too, as two boxes drawn from the same text in a frame keep apart.
     UI_Block *owner = box;
     while (owner && !owner->key) owner = owner->parent;
     UI_Block *across = UI_AddBlockFromKey(UI_KeyFromStr(owner ? owner->key : 1, StrFormat(UI->frameArena, "EditBox/%p", (const void *)edit)), UI_Flag_Floating);
@@ -7953,7 +8148,7 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// The width of the palette, Go To and the Options popup in a window `view` wide: half of it, from 720 to 960 units,
+// The width of the palette and Go To in a window `view` wide: half of it, from 720 to 960 units,
 // inside the margins.
 function f32 Prog__PaletteWidth(f32 view, f32 margin, f32 s)
 {
@@ -8360,7 +8555,7 @@ function void Prog__QueueOption(Prog_State *state, Prog_Option option, i32 value
     Prog_QueueCommand(state, Prog_CommandKind_OptionSet, (u64)option, preview ? 1 : 0, order)->target = (u64)(i64)value;
 }
 
-// A choice's name as the popup shows it: longer words where Settings.conf has shorter ones, else with a capital first letter.
+// A choice's name as the Settings screen shows it: longer words where Settings.conf has shorter ones, else with a capital first letter.
 function String Prog__OptionName(Arena *arena, Prog_Option option, String name)
 {
     // A language goes by its own name.
@@ -8430,230 +8625,6 @@ function UI_Interaction Prog__Switch(UI_Key key, b32 on, f32 wide, f32 tall, f32
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
     }
     return result;
-}
-
-// The control at the right of `option`'s row: a switch, a stepper with its value between - and +,
-// a slider dragged along its track, or a choice that moves on to its next value.
-// An option's button that opens a list of what it can be: its value in the middle and a chevron, which points down while the list is open.
-function UI_Interaction Prog__OptionButton(Arena *frame, UI_Key key, String label, b32 open, f32 width, f32 height, f32 line, f32 radius, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 hot = UI->hotKey == key;
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(line);
-    UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : theme->track, .border = open ? theme->selection : hot ? theme->textDim : theme->outline });
-    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip);
-    UI_Parent(button) {
-        f32 chevron = floorf(20.8f * m->scale + 0.5f);
-        R_Color ink = open ? theme->contentSelection : theme->text;
-        Prog__Spacer(UI_Pixels(chevron), UI_Pixels(height));
-        Prog__Label(Prog__Ellipsize(frame, m->font, label, width - 2 * chevron), UI_Flex(), height, 0, ink, 0.5f);
-        Prog__Icon(Prog__FoldGlyph(key, open), chevron, height, open ? theme->contentSelection : theme->icon, 0.5f, m);
-    }
-    return UI_InteractionFromBlock(button);
-}
-
-function void Prog__OptionControl(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    const Prog_OptionDesc *desc = &Prog_Options[option];
-    Arena *frame = &state->frameArena;
-    f32 s = m->scale, width = floorf(162.4f * s + 0.5f), height = floorf(21.6f * s + 0.5f), line = MaxF32(1, floorf(0.8f * s + 0.5f)), radius = floorf(4.0f * s + 0.5f);
-    i32 value = Prog_OptionValue(state, option);
-    // An option away from its default offers to go back to it.
-    if (!Prog_OptionIsDefault(state, option)) {
-        UI_Interaction restore = Prog__TextButton(StrFormat(frame, "OptionRestore/%u", (u32)option), Icon_RotateCcwSquare, m->icons, UI_Pixels(floorf(28.8f * s + 0.5f)),
-                                                  height, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
-        if (restore.clicked) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, (u64)option, 0, restore.clickOrder);
-        Prog__PopupTooltipKey(state, Tr("Restore default setting"), NoTr("Backspace"));
-        Prog__Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(height));
-    }
-    switch (desc->control) {
-        case Prog_OptionControl_Switch: {
-            UI_Interaction interaction = Prog__Switch(UI_KeyFromStr(0, StrFormat(frame, "OptionSwitch/%u", (u32)option)), value, floorf(41.6f * s + 0.5f), floorf(22.4f * s + 0.5f),
-                                                      floorf(1.6f * s + 0.5f), m);
-            if (interaction.clicked) Prog__QueueOption(state, option, !value, interaction.clickOrder, false);
-        } break;
-        case Prog_OptionControl_Stepper: {
-            f32 cell = floorf(28.8f * s + 0.5f);
-            UI_SetNextPrefWidth(UI_Pixels(width));
-            UI_SetNextPrefHeight(UI_Pixels(height));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .border = theme->outline });
-            UI_Block *box = UI_AddBlock(UI_Flag_DrawBorder | UI_Flag_Clip);
-            UI_Parent(box) {
-                for (u32 side = 0; side < 2; ++side) {
-                    if (side) Prog__Label(StrFormat(frame, "%d", value), UI_Flex(), height, 0, theme->text, 0.5f);
-                    b32 up = side == 1, enabled = up ? value < desc->most : value > desc->least;
-                    UI_Interaction step = Prog__TextButton(StrFormat(frame, "OptionStep/%u/%u", (u32)option, side), up ? Icon_Plus : Icon_Minus, m->icons, UI_Pixels(cell), height,
-                                                           0, theme->icon, theme->text, theme->iconDisabled, enabled, m);
-                    UI->parent->last->props.colors.background = theme->track;
-                    UI->parent->last->flags |= UI_Flag_DrawBackground;
-                    if (step.clicked) Prog__QueueOption(state, option, value + (up ? 1 : -1), step.clickOrder, false);
-                }
-            }
-        } break;
-        case Prog_OptionControl_Slider: {
-            // Its value inside a box filled from the left up to it: dragged along to set it, or clicked to type it, arithmetic too.
-            f32 range = (f32)Max(desc->most - desc->least, 1), at = (f32)(value - desc->least) / range;
-            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionSlider/%u", (u32)option));
-            b32 typing = state->sliderOption == option + 1, hot = UI->hotKey == key;
-            UI_SetNextPrefWidth(UI_Pixels(width));
-            UI_SetNextPrefHeight(UI_Pixels(height));
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(line);
-            R_Color border = typing ? (state->sliderInvalid ? theme->danger : theme->outlineSelection) : hot ? theme->outlineHover : theme->outline;
-            UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : theme->track, .border = border });
-            UI_Block *slider = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable | (typing ? 0 : UI_Flag_TakesWheel));
-            UI_Interaction drag = UI_InteractionFromBlock(slider);
-            if (!typing) {
-                // The wheel over it steps it, a notch a step.
-                i32 notches = Prog__WheelNotches(slider);
-                if (notches) Prog__QueueOption(state, option, Max(desc->least, Min(desc->most, value + notches)), 0, false);
-                // A press only sets it once it moves; let go where it was pressed, it starts typing instead.
-                if (drag.pressed) state->sliderDragged = false;
-                if (drag.active && drag.isDragging) {
-                    state->sliderDragged = true;
-                    f32 along = UI__Clamp((UI->mouse.x - slider->rect.x0) / MaxF32(1, slider->rect.x1 - slider->rect.x0), 0, 1);
-                    i32 wanted = desc->least + (i32)floorf(along * range + 0.5f);
-                    if (wanted != value) Prog__QueueOption(state, option, wanted, drag.pressOrder, true);
-                }
-                // Saved once, where it is let go.
-                if (drag.released && state->sliderDragged) Prog__QueueOption(state, option, value, drag.pressOrder, false);
-                else if (drag.released) Prog_QueueCommand(state, Prog_CommandKind_OptionSliderEdit, (u64)option, 0, drag.pressOrder);
-            }
-            if (typing && state->sliderInvalid) Prog__PopupTooltip(state, Tr("Not a number or a sum that makes one."));
-            UI_Parent(slider) {
-                if (typing) {
-                    // In the middle, where the value was, until it no longer fits.
-                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->sliderEdit)) + Prog__CaretWidth(m);
-                    f32 inset = MaxF32(floorf(6.4f * s + 0.5f), floorf((width - typedWidth) * 0.5f));
-                    Prog__EditContents(&state->sliderEdit, inset, floorf((height - m->line) * 0.5f), true, m);
-                } else {
-                    // The fill keeps clear of the border, a little inside it.
-                    f32 gap = line + floorf(1.6f * s + 0.5f);
-                    UI_SetNextFloatingOffset((UI_Vec2){ gap, gap });
-                    UI_SetNextPrefWidth(UI_Pixels(floorf(at * (width - 2 * gap) + 0.5f)));
-                    UI_SetNextPrefHeight(UI_Pixels(height - 2 * gap));
-                    UI_SetNextCornerRadius(MaxF32(0, radius - gap));
-                    UI_SetNextColors((UI_Colors){ .background = theme->selection });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                    // Opacities are percentages.
-                    b32 percent = option == Prog_Option_InactiveOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupOpacity;
-                    UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-                    UI_SetNextPrefWidth(UI_Pixels(width));
-                    UI_SetNextPrefHeight(UI_Pixels(height));
-                    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                    UI_SetNextColors((UI_Colors){ .text = theme->text });
-                    UI_SetNextText(StrFormat(frame, percent ? "%d%%" : "%d", value));
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-                }
-            }
-        } break;
-        case Prog_OptionControl_Expand: {
-            Prog__Icon(Prog__FoldGlyph(UI_KeyFromStr(0, S("OptionsColors")), state->colorsExpanded), floorf(20.8f * s + 0.5f), height, theme->icon, 0.5f, m);
-        } break;
-        case Prog_OptionControl_Color: {
-            // The color's hex digits in a field, which a press types in, and a swatch of it beside them, which a click opens the picker for.
-            R_Color color = Prog_OptionColor(state, option);
-            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionColor/%u", (u32)option));
-            b32 hot = UI->hotKey == key, typing = state->hexOption == option;
-            f32 field = floorf(96.0f * s + 0.5f), gap = floorf(6.4f * s + 0.5f);
-            UI_SetNextPrefWidth(UI_Pixels(field));
-            UI_SetNextPrefHeight(UI_Pixels(height));
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = typing ? theme->outlineSelection : theme->outline, .text = theme->text });
-            if (!typing) UI_SetNextText(StrFormat(frame, "%06X", state->schemeGroups[option - Prog_Option_ColorClear]));
-            UI_Block *hex = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "OptionHex/%u", (u32)option)),
-                                               UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip | (typing ? 0 : UI_Flag_DrawText));
-            UI_Interaction press = UI_InteractionFromBlock(hex);
-            if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorHexEdit, (u64)option, 0, press.pressOrder);
-            if (typing) UI_Parent(hex) Prog__EditContents(&state->hexEdit, floorf(4.0f * s + 0.5f), floorf((height - m->line) * 0.5f), true, m);
-            Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
-            UI_SetNextPrefWidth(UI_Pixels(width - field - gap));
-            UI_SetNextPrefHeight(UI_Pixels(height));
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .background = color, .border = hot ? theme->outlineHover : theme->outline });
-            UI_Interaction interaction = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable));
-            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerOpen, (u64)option, 0, interaction.clickOrder);
-        } break;
-        case Prog_OptionControl_Muted: {
-            // How many kinds are muted, which a click lists.
-            String label = StrFormat(frame, TrF("%u muted"), (u32)state->mutedNotices.header.count);
-            UI_Interaction interaction = Prog__OptionButton(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->mutedOpen, width, height, line, radius, m);
-            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, interaction.clickOrder);
-        } break;
-        case Prog_OptionControl_Font: {
-            // The family's name, which a click lets be chosen from the installed ones.
-            b32 open = state->fontsOver && state->fontOption == option;
-            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)option));
-            UI_Interaction interaction = Prog__OptionButton(frame, key, Prog__FontChosen(state, option), open, width, height, line, radius, m);
-            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_FontPickerOpen, (u64)option, 0, interaction.clickOrder);
-        } break;
-        case Prog_OptionControl_Choice: {
-            u32 choiceCount = 0;
-            const String *choices = Prog_OptionChoices(state, option, frame, &choiceCount);
-            String label = Prog__OptionName(frame, option, choices[Min((u32)value, choiceCount - 1)]);
-            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option));
-            UI_Interaction interaction = Prog__OptionButton(frame, key, label, state->schemesOpen == option + 1, width, height, line, radius, m);
-            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, interaction.clickOrder);
-        } break;
-        default: break;
-    }
-}
-
-// An option's row in the Options popup: its name over its description, and its control at the right; the highlight is an outline.
-function void Prog__OptionRow(Prog_State *state, Prog_Option option, u32 index, b32 highlighted, f32 face, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    const Prog_OptionDesc *desc = &Prog_Options[option];
-    f32 s = m->scale;
-    UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Option/%u", (u32)option));
-    b32 hot = UI->hotKey == key && !highlighted;
-    R_Color washed = theme->selection;
-    washed.a *= theme->hoverAmount.r;
-    UI_SetNextPrefWidth(UI_Flex());
-    UI_SetNextPrefHeight(UI_Pixels(face));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ floorf(8.0f * s + 0.5f), 0, floorf(6.4f * s + 0.5f), 0 });
-    UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = washed, .border = theme->selection });
-    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (hot ? UI_Flag_DrawBackground : 0) | (highlighted || hot ? UI_Flag_DrawBorder : 0));
-    UI_Interaction interaction = UI_InteractionFromBlock(entry);
-    if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, index, 0, interaction.clickOrder);
-    // Over its own controls too, for Backspace to restore it.
-    R_Rect r = entry->rect;
-    if (UI->mouse.x >= r.x0 && UI->mouse.x < r.x1 && UI->mouse.y >= r.y0 && UI->mouse.y < r.y1) state->optionHovered = (u8)(option + 1);
-    UI_Parent(entry) {
-        // The colors and the options that narrow the one above them sit in under it.
-        b32 nested = desc->control == Prog_OptionControl_Color || option == Prog_Option_SingleClickFoldersOnly ||
-                     (option >= Prog_Option_CalcFolderSizesSSD && option <= Prog_Option_CalcFolderSizesNetwork) || (option >= Prog_Option_WindowOpacity && option <= Prog_Option_Backdrop);
-        if (nested) Prog__Spacer(UI_Pixels(floorf(24.0f * s + 0.5f)), UI_Pixels(face));
-        UI_SetNextPrefWidth(UI_Flex());
-        UI_SetNextPrefHeight(UI_Pixels(face));
-        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-        UI_SetNextChildrenPadding((UI_Padding){ 0, state->paletteCompact ? floorf((face - m->line) * 0.5f) : floorf(4.8f * s + 0.5f), 0, 0 });
-        UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
-        UI_Parent(texts) {
-            Prog__MarkedText(Prog_Tr(desc->label), NULL, m->font, m->line, option == Prog_Option_ColorGroups ? theme->textHeading : theme->text);
-            if (!state->paletteCompact) {
-                Prog__Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
-                Prog__MarkedText(Prog_Tr(desc->tooltip), NULL, m->detail, m->detail->lineHeight, theme->textDim);
-            }
-        }
-        Prog__OptionControl(state, option, m);
-    }
 }
 
 // A rectangle of an icon drawn from them, filled, or outlined `border` thick.
@@ -9266,7 +9237,7 @@ function void Prog__FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Arena *frame = &state->frameArena;
-    // A press anywhere else closes it, back to Options.
+    // A press anywhere else closes it, back to the Settings screen.
     UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
     UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
     UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FontsCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
@@ -9687,11 +9658,11 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                     if (lit && schemes) {
                         UI_Interaction fork = Prog__TextButton(StrFormat(frame, "Scheme/%u/Fork", i), Icon_Copy, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
                         if (fork.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeFork, i, 0, fork.clickOrder);
-                        Prog__PopupTooltip(state, Tr("Create an editable copy of this color scheme."));
+                        Prog__PopupTooltip(state, Tr("Create an editable copy of this theme."));
                         if (i >= Prog_BuiltInSchemes) {
                             UI_Interaction drop = Prog__TextButton(StrFormat(frame, "Scheme/%u/Delete", i), Icon_X, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
                             if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeDelete, i, 0, drop.clickOrder);
-                            Prog__PopupTooltip(state, Tr("Delete color scheme."));
+                            Prog__PopupTooltip(state, Tr("Delete theme."));
                         }
                     }
                     Prog__Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
@@ -10198,7 +10169,7 @@ function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
     String name = Prog__EllipsizeMiddle(&state->frameArena, m->font, StrMake((const char *)state->layoutAskName, state->layoutAskLength), m->line * 14);
     b32 deleting = state->layoutAsk == Prog_LayoutAsk_Delete || state->layoutAsk == Prog_LayoutAsk_DeleteScheme, switching = state->layoutAsk == Prog_LayoutAsk_SwitchBranch;
     String title = switching ? StrFormat(&state->frameArena, TrN(state->git.changes, "%u change not committed. Switch to \"%S\" and take it along?", "%u changes not committed. Switch to \"%S\" and take them along?"), state->git.changes, name)
-                 : state->layoutAsk == Prog_LayoutAsk_DeleteScheme ? StrFormat(&state->frameArena, TrF("Delete the custom color scheme \"%S\"?"), name)
+                 : state->layoutAsk == Prog_LayoutAsk_DeleteScheme ? StrFormat(&state->frameArena, TrF("Delete the custom theme \"%S\"?"), name)
                  : deleting ? StrFormat(&state->frameArena, TrF("Delete the layout \"%S\"?"), name) : StrFormat(&state->frameArena, TrF("Overwrite the existing layout \"%S\"?"), name);
     // Deleting cannot be undone; overwriting and switching only warn.
     R_Color tint = deleting ? Prog_CurrentTheme()->danger : Prog__GitInk(Prog_GitMark_Modified);
@@ -10244,26 +10215,8 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         Prog__LayoutsPicker(state, m);
         return;
     }
-    // The font dropdown opens over Options, which show under it as they were.
+    // The font dropdown opens over the Settings screen, under its button.
     if (state->paletteMode == Prog_PaletteMode_Fonts) {
-        Prog_TextEdit search = state->palette;
-        u32 highlight = state->paletteHighlight, scroll = state->paletteScroll;
-        b32 wheeled = state->paletteWheeled;
-        state->paletteMode = Prog_PaletteMode_Options;
-        state->palette = state->optionsPalette;
-        state->paletteHighlight = state->optionsHighlight;
-        state->paletteScroll = state->optionsScroll;
-        state->paletteWheeled = state->optionsWheeled;
-        state->fontsOver = true;
-        Prog__PaletteBody(state, m);
-        state->fontsOver = false;
-        state->optionsHighlight = state->paletteHighlight;
-        state->optionsScroll = state->paletteScroll;
-        state->paletteMode = Prog_PaletteMode_Fonts;
-        state->palette = search;
-        state->paletteHighlight = highlight;
-        state->paletteScroll = scroll;
-        state->paletteWheeled = wheeled;
         Prog__FontsDropdown(state, m);
         return;
     }
@@ -10274,17 +10227,14 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
     UI_Interaction outside = UI_InteractionFromBlock(catcher);
     if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
-    // The Options popup is the palette with options in its rows.
-    b32 options = state->paletteMode == Prog_PaletteMode_Options;
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
-    u8 found[Prog_OptionRows];
-    u32 count = options ? Prog_OptionMatches(state, found) : Prog_PaletteMatches(state, rows);
+    u32 count = Prog_PaletteMatches(state, rows);
     state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
     String typed = Prog_EditText(&state->palette), other = Prog_OtherLayout(&state->frameArena, typed);
     b32 searching = typed.length > 0;
     // A row's group, and whether it is the group's heading rather than one of its rows.
-#define Prog__RowGroup(i) (options ? (Prog_OptionHeading(found[i]) ? (u32)found[i] - Prog_Option_Count : Prog_OptionSection(found[i])) : (u32)rows[i].group)
-#define Prog__RowHeading(i) (options ? Prog_OptionHeading(found[i]) : rows[i].kind == Prog_CommandKind_None)
+#define Prog__RowGroup(i) ((u32)rows[i].group)
+#define Prog__RowHeading(i) (rows[i].kind == Prog_CommandKind_None)
     // A group opened or closed eases its rows into sight or out of it, as a list's groups do: `easeShown` of their height shows, in a clip, and the rows after it move by what is hidden.
     b32 easing = false;
     u32 easeRows = 0, easeFirst = UINT32_MAX;
@@ -10363,7 +10313,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
                     UI_SetNextColors((UI_Colors){ .text = theme->textDim });
-                    UI_SetNextText(options ? Tr("Select an option...") : Tr("Select a command..."));
+                    UI_SetNextText(Tr("Select a command..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
                 Prog__EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
@@ -10394,13 +10344,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, close.clickOrder);
         }
         Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        local_persist const String groupNames[] = { TrInit("Quick"), TrInit("Folder"), TrInit("View"), TrInit("Sort"), TrInit("Inspector"), TrInit("Panels"), TrInit("Tabs"), TrInit("Go To"),
-                                                    TrInit("Misc"), TrInit("Options"), TrInit("Rename"), TrInit("Text"), TrInit("Scroll") };
-        const String groupIcons[] = { Icon_StarFilled, Icon_FolderFilled, Icon_Image, Icon_ArrowDownAZ, Icon_ScanEye, Icon_LayoutPanelLeft, Icon_AppWindow,
-                                                    Icon_FolderSearch, Icon_Share2, Icon_SlidersHorizontal, Icon_TextCursorInput, Icon_TextAlignStart, Icon_ChevronsUpDown };
-        static_assert(CArrayCount(groupNames) == Prog_CommandGroup_Count && CArrayCount(groupIcons) == Prog_CommandGroup_Count, "a name and an icon for every group");
-        const String sectionIcons[] = { Icon_Eye, Icon_File, Icon_Play, Icon_Info, Icon_Clock, Icon_TextCursorInput, Icon_ScanEye, Icon_AppWindow };
-        static_assert(CArrayCount(sectionIcons) == Prog_OptionSectionCount, "an icon for every section of the Options");
+        const String *groupNames = Prog_CommandGroupNames;
         // The groups in front of found commands are as wide as the widest name, as some languages' are long.
         f32 groupWidth = floorf(63.2f * s + 0.5f);
         for (u32 g = 0; g < Prog_CommandGroup_Count; ++g) groupWidth = MaxF32(groupWidth, ceilf(R_TextWidth(m->font, Prog_Tr(groupNames[g])) + m->gap));
@@ -10408,7 +10352,6 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         f32 bar = floorf(6.4f * s + 0.5f), side = floorf(6.4f * s + 0.5f), gutter = count > visible ? floorf(19.2f * s + 0.5f) : side;
         UI_SetNextChildrenPadding((UI_Padding){ side, pad - floorf(lag), gutter, pad + floorf(lag) });
         UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
-        state->optionHovered = 0;
         UI_Parent(list) {
             UI_Block *easeBlock = NULL, *easeParent = NULL;
             for (u32 i = first; i < first + shown; ++i) {
@@ -10422,40 +10365,6 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                 if (!eases && easeBlock) {
                     UI_PopParent(easeParent);
                     easeBlock = NULL;
-                }
-                if (options && Prog_OptionHeading(found[i])) {
-                    // A section's heading, drawn as a palette's group is, which opens and closes it; the keyboard's is lit once a key is pressed.
-                    u32 section = found[i] - Prog_Option_Count;
-                    UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "OptionSection/%u", section));
-                    b32 highlighted = i == state->paletteHighlight && state->paletteKeyed, hot = UI->hotKey == key && !highlighted;
-                    f32 face = row - line, slot = floorf(21.6f * s + 0.5f);
-                    R_Color washed = theme->selection;
-                    washed.a *= theme->hoverAmount.r;
-                    UI_SetNextPrefWidth(UI_Flex());
-                    UI_SetNextPrefHeight(UI_Pixels(face));
-                    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-                    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                    UI_SetNextChildrenPadding((UI_Padding){ floorf(8.0f * s + 0.5f), 0, floorf(12.0f * s + 0.5f), 0 });
-                    UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-                    UI_SetNextBorderThickness(m->stroke);
-                    UI_SetNextColors((UI_Colors){ .background = highlighted ? theme->selection : washed, .border = theme->selection });
-                    UI_Block *heading = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (highlighted || hot ? UI_Flag_DrawBackground : 0) | (hot ? UI_Flag_DrawBorder : 0));
-                    UI_Interaction interaction = UI_InteractionFromBlock(heading);
-                    if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder);
-                    UI_Parent(heading) {
-                        R_Color icon = highlighted ? theme->text : theme->icon;
-                        Prog__Icon(sectionIcons[section], slot, face, icon, 0, m);
-                        Prog__Label(Prog_Tr(Prog_OptionSections[section].name), UI_Flex(), face, 0, theme->text, 0);
-                        Prog__Icon(Prog__FoldGlyph(key, !(state->optionsFolded & (1u << section))), floorf(m->line * 1.2f), face, icon, 0.5f, m);
-                    }
-                    if (i + 1 < first + shown) Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
-                    continue;
-                }
-                if (options) {
-                    // The keyboard's row is outlined once a key is pressed, not as Options opens.
-                    Prog__OptionRow(state, (Prog_Option)found[i], i, i == state->paletteHighlight && state->paletteKeyed, row - line, m);
-                    if (i + 1 < first + shown) Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
-                    continue;
                 }
                 Prog_PaletteRow at = rows[i];
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Palette/%u/%u", (u32)at.group, (u32)at.kind));
@@ -10483,14 +10392,14 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                     if (at.kind == Prog_CommandKind_None) {
                         // A group's title, which opens and closes it.
                         b32 open = !(state->paletteFolded & (1u << at.group));
-                        Prog__Icon(groupIcons[at.group], slot, face, icon, 0, m);
+                        Prog__Icon(Prog_CommandGroupIcon(at.group), slot, face, icon, 0, m);
                         Prog__Label(Prog_Tr(groupNames[at.group]), UI_Flex(), face, 0, theme->text, 0);
                         Prog__Icon(Prog__FoldGlyph(key, open), floorf(m->line * 1.2f), face, icon, 0.5f, m);
                     } else {
                         String label = Prog_CommandLabel((Prog_CommandKind)at.kind), tooltip = Prog_CommandTooltip((Prog_CommandKind)at.kind);
                         if (searching) {
                             // A command found by searching shows its group in front of it, and a check in place of its icon while it is on.
-                            Prog__Icon(Prog_CommandChecked(state, (Prog_CommandKind)at.kind) ? Icon_Check : groupIcons[at.group], slot, face, icon, 0, m);
+                            Prog__Icon(Prog_CommandChecked(state, (Prog_CommandKind)at.kind) ? Icon_Check : Prog_CommandGroupIcon(at.group), slot, face, icon, 0, m);
                             Prog__Label(Prog_Tr(groupNames[at.group]), UI_Pixels(groupWidth), face, 0, named, 0);
                             Prog__Icon(Icon_ChevronRight, floorf(20.8f * s + 0.5f), face, icon, 0, m);
                         } else if (Prog_CommandChecked(state, (Prog_CommandKind)at.kind)) {
@@ -10834,7 +10743,8 @@ function Prog__CardStack Prog__Transfers(Prog_State *state, f32 sidebar, const P
     }
     f32 edge = view.x0 + sidebar - m->separator;
     f32 snug = floorf(m->gap * 0.75f + 0.5f);
-    stacks[sidebarStack] = (Prog__CardStack){ { edge - m->sidebar, view.y0, edge, view.y1 }, snug, view.y1 - view.y0 - snug };
+    // Over the sidebar's foot.
+    stacks[sidebarStack] = (Prog__CardStack){ { edge - m->sidebar, view.y0, edge, view.y1 }, snug, view.y1 - view.y0 - snug - Prog__SidebarFooterHeight(m) };
     b32 inSidebar = state->noticesInSidebar && sidebar > m->separator;
     u64 torrentTarget = 0;
     for (u32 i = 0; i < Prog_TransferSlots; ++i) {
@@ -11033,7 +10943,8 @@ function Prog__CardStack Prog__Transfers(Prog_State *state, f32 sidebar, const P
         }
     }
     // The sidebar's list stops over its cards, which last, while the notices float over it.
-    f32 cards = inSidebar && stacks[sidebarStack].bottom < view.y1 - view.y0 - snug ? view.y1 - view.y0 - stacks[sidebarStack].bottom + snug : 0;
+    f32 foot = Prog__SidebarFooterHeight(m);
+    f32 cards = inSidebar && stacks[sidebarStack].bottom < view.y1 - view.y0 - snug - foot ? view.y1 - view.y0 - foot - stacks[sidebarStack].bottom + snug : 0;
     if (cards != state->sidebarCards) {
         state->sidebarCards = cards;
         UI_KeepAnimating();
@@ -14498,6 +14409,55 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
 }
 
 // The sidebar with, above it in the title bar, its button at its right edge over the strip line.
+// The sidebar's foot, under its list and its cards: the Settings row, which opens the Settings screen, lit while it shows and with a dot
+// while a newer version waits, and the command palette's button beside it, as Sonora has its settings at the foot of its sidebar.
+function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 s = m->scale, pad = Prog__SidebarPad(m), row = m->row, gap = floorf(4.0f * s + 0.5f);
+    UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
+    UI_SetNextPrefHeight(UI_Pixels(Prog__SidebarFooterHeight(m)));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, floorf(10.0f * s + 0.5f) });
+    UI_Parent(UI_AddBlock(0)) {
+        UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
+        b32 open = state->settingsOpen, hot = UI->hotKey == key;
+        R_Color wash = Prog__ButtonWash(key, hot, UI->activeKey == key, theme->selection);
+        UI_SetNextPrefWidth(UI_Flex());
+        UI_SetNextPrefHeight(UI_Pixels(row));
+        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+        UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarIndent(m), 0, 0, 0 });
+        UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+        UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : wash });
+        UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawBackground | UI_Flag_Clip);
+        UI_Interaction click = UI_InteractionFromBlock(button);
+        if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, click.clickOrder);
+        Prog__NoteTooltip(state, Prog_CommandKind_OpenOptions, (String){0});
+        UI_Parent(button) {
+            f32 glyph = floorf(16.0f * s + 0.5f);
+            R_Color ink = open ? theme->contentSelection : hot ? theme->text : theme->textDim;
+            Prog__Icon(Icon_Settings, glyph, row, open ? theme->contentSelection : hot ? theme->text : theme->icon, 0.5f, m);
+            // A dot in the accent color over the gear's corner while a newer version waits, which the About page offers.
+            if (state->update.version.length) {
+                f32 dot = floorf(6.0f * s + 0.5f);
+                UI_SetNextFloatingOffset((UI_Vec2){ Prog__SidebarIndent(m) + glyph - floorf(dot * 0.6f), floorf((row - glyph) * 0.5f) - floorf(dot * 0.3f) });
+                UI_SetNextPrefWidth(UI_Pixels(dot));
+                UI_SetNextPrefHeight(UI_Pixels(dot));
+                UI_SetNextCornerRadius(dot * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = theme->accent });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+            Prog__Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
+            Prog__Label(Prog_CommandLabel(Prog_CommandKind_OpenOptions), UI_Flex(), row, 0, ink, 0);
+        }
+        Prog__Spacer(UI_Pixels(gap), UI_Pixels(row));
+        UI_Interaction palette = Prog__TextButton(S("SidebarPalette"), Icon_Terminal, m->icons, UI_Pixels(row), row, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
+        if (palette.clicked) Prog_QueueCommand(state, Prog_CommandKind_CommandPalette, 0, 0, palette.clickOrder);
+        Prog__NoteTooltip(state, Prog_CommandKind_CommandPalette, (String){0});
+    }
+}
+
 function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -14527,6 +14487,7 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_Parent(list) {
                 Prog__Sidebar(state, m);
                 if (state->sidebarCards > 0) Prog__Box(UI_Pixels(m->sidebar), UI_Pixels(state->sidebarCards), UI_Layout_Horizontal, chrome, 0);
+                Prog__SidebarFooter(state, m);
             }
             // The sheet's left edge, from where its rounded corner ends.
             UI_SetNextPrefWidth(UI_Pixels(m->separator));
@@ -14622,6 +14583,1008 @@ function void Prog__WindowBorder(const Prog_Metrics *m)
     UI_SetNextBorderThickness(m->separator);
     UI_SetNextColors((UI_Colors){ .border = Prog_CurrentTheme()->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder | UI_Flag_KeepCorners);
+}
+
+// The Settings screen, in place of the panels, as Sonora's settings are a page of its own: a search box and the tabs over a column of
+// groups, each named at its left over its rows, a row's name with an (i) whose tip describes it, and its control at the right.
+// Its measures are Sonora's: rows at least 40 tall, controls 32 (Prog_RowHeight) and switches 22, pickers 190 wide or 260 for a family or
+// a language, the column at most 640 wide and 24 from the sheet's sides, its groups' names in its first 124, and groups 18 from the lines
+// between them.
+
+// The icon of the Settings screen's tab `tab`.
+function String Prog_SettingsTabIcon(u32 tab)
+{
+    const String icons[] = { Icon_Settings, Icon_Eye, Icon_Folder, Icon_TextCursorInput, Icon_ScanEye, Icon_Space };
+    static_assert(CArrayCount(icons) == Prog_SettingsTab_Count, "an icon for every tab");
+    return tab < CArrayCount(icons) ? icons[tab] : Icon_Settings;
+}
+
+// The name of group `group`: one of the screen's own, or past them a command group of Shortcuts.
+function String Prog_SettingsGroupName(u32 group)
+{
+    return Prog_Tr(group < Prog_SettingsGroup_Count ? Prog_SettingsGroups[group].name : Prog_CommandGroupNames[Min(group - Prog_SettingsGroup_Count, (u32)Prog_CommandGroup_Count - 1)]);
+}
+
+function f32 Prog__SettingsRowHeight(const Prog_Metrics *m) { return Prog__Roomy(m->font, 40.0f, 2.6f, m->scale); }
+
+// The themes' cards: Follow the System, then the built-in themes and the custom ones.
+function u32 Prog__ThemeCardCount(const Prog_State *state) { return 1 + Prog_BuiltInSchemes + (u32)state->schemeNames.header.count; }
+
+// How many cards go across a line of them `width` wide, and how wide and tall each is with its name under it.
+function u32 Prog__ThemeCardsAcross(f32 width, const Prog_Metrics *m) { return width < 400.0f * m->scale ? 2 : 3; }
+
+function void Prog__ThemeCardSize(f32 width, const Prog_Metrics *m, f32 *cardWidth, f32 *pictureHeight, f32 *cardHeight)
+{
+    u32 across = Prog__ThemeCardsAcross(width, m);
+    f32 gap = floorf(12.0f * m->scale + 0.5f);
+    *cardWidth = floorf((width - (f32)(across - 1) * gap) / (f32)across);
+    *pictureHeight = floorf(*cardWidth * 0.62f + 0.5f);
+    *cardHeight = *pictureHeight + floorf(7.0f * m->scale + 0.5f) + m->detail->lineHeight;
+}
+
+// How tall `row` is in a column of rows `width` wide.
+function f32 Prog__SettingsRowSize(Prog_State *state, u32 row, f32 width, const Prog_Metrics *m)
+{
+    f32 s = m->scale;
+    if (row == Prog_SettingsRow_Themes) {
+        u32 across = Prog__ThemeCardsAcross(width, m), lines = (Prog__ThemeCardCount(state) + across - 1) / across;
+        f32 cardWidth, picture, card;
+        Prog__ThemeCardSize(width, m, &cardWidth, &picture, &card);
+        return (f32)lines * card + (f32)(lines - 1) * floorf(14.0f * s + 0.5f) + floorf(14.0f * s + 0.5f);
+    }
+    if (row == Prog_SettingsRow_About) return Prog__Roomy(m->font, 76.0f, 5.0f, s);
+    if (row >= Prog_SettingsRow_Command) return Prog__Roomy(m->font, 38.0f, 2.5f, s);
+    if (row < Prog_Option_Count && Prog_Options[row].control == Prog_OptionControl_Color) return Prog__Roomy(m->font, 34.0f, 2.3f, s);
+    return Prog__SettingsRowHeight(m);
+}
+
+// A button of the Settings screen, Sonora's outlined one: 32 tall, rounded as the small buttons are, washed under the pointer.
+function UI_Interaction Prog__SettingsButton(String identity, String label, String icon, b32 enabled, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    UI_Key key = UI_KeyFromStr(0, identity);
+    f32 s = m->scale, height = Prog_RowHeight(m->font, s), pad = floorf(12.0f * s + 0.5f), glyph = icon.length ? floorf(22.0f * s + 0.5f) : 0;
+    R_Color wash = Prog__ButtonWash(key, enabled && UI->hotKey == key, enabled && UI->activeKey == key, theme->selection);
+    UI_SetNextPrefWidth(UI_Pixels(ceilf(R_TextWidth(m->font, label)) + 2 * pad + glyph));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ pad - (glyph > 0 ? floorf(4.0f * s + 0.5f) : 0), 0, pad, 0 });
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+    UI_SetNextBorderThickness(MaxF32(1, floorf(s + 0.5f)));
+    UI_SetNextColors((UI_Colors){ .background = wash, .border = theme->outline });
+    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | (enabled ? UI_Flag_LeftMouseClickable : 0));
+    UI_Parent(button) {
+        R_Color ink = enabled ? theme->text : theme->textDim;
+        if (glyph > 0) {
+            UI_SetNextFont(m->iconsMedium);
+            Prog__Label(icon, UI_Pixels(glyph), height, 0, enabled ? theme->icon : theme->iconDisabled, 0);
+        }
+        Prog__Label(label, UI_Flex(), height, 0, ink, 0);
+    }
+    UI_Interaction result = UI_InteractionFromBlock(button);
+    if (!enabled) result.clicked = false;
+    return result;
+}
+
+// A picker's button, Sonora's: outlined, its value at the left and a chevron at the right, lit while its list is open.
+function UI_Interaction Prog__SettingsPicker(Arena *frame, UI_Key key, String label, b32 open, f32 width, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 s = m->scale, height = Prog_RowHeight(m->font, s), pad = floorf(12.0f * s + 0.5f), chevron = floorf(16.0f * s + 0.5f);
+    R_Color wash = Prog__ButtonWash(key, UI->hotKey == key, UI->activeKey == key, theme->selection);
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, floorf(8.0f * s + 0.5f), 0 });
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+    UI_SetNextBorderThickness(MaxF32(1, floorf(s + 0.5f)));
+    UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : wash, .border = open ? theme->selection : theme->outline });
+    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip);
+    UI_Parent(button) {
+        Prog__Label(Prog__Ellipsize(frame, m->font, label, width - pad - chevron - floorf(16.0f * s + 0.5f)), UI_Flex(), height, 0, open ? theme->contentSelection : theme->text, 0);
+        UI_SetNextFont(m->iconsMedium);
+        Prog__Label(Icon_ChevronDown, UI_Pixels(chevron), height, 0, open ? theme->contentSelection : theme->icon, 0.5f);
+    }
+    return UI_InteractionFromBlock(button);
+}
+
+// The width of the picker of `option`.
+function f32 Prog__SettingsPickerWidth(Prog_Option option, const Prog_Metrics *m)
+{
+    b32 wide = option == Prog_Option_Language || option == Prog_Option_Font || option == Prog_Option_InspectorFont || option == Prog_Option_LoadOnStartup ||
+               option == Prog_Option_CharacterKeyAction || option == Prog_Option_Notices;
+    return floorf((wide ? 260.0f : 190.0f) * m->scale + 0.5f);
+}
+
+// Whether a choice `option` has is shown as segments, Sonora's tab bar of a few short choices, rather than a picker: while they fit in 300.
+function b32 Prog__SettingsSegmented(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
+{
+    if (Prog_Options[option].control != Prog_OptionControl_Choice || option == Prog_Option_Language || option == Prog_Option_LoadOnStartup ||
+        option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme) {
+        return false;
+    }
+    Scratch scratch = GetScratch();
+    u32 count = 0;
+    const String *choices = Prog_OptionChoices(state, option, scratch.arena, &count);
+    f32 width = 0, pad = floorf(10.0f * m->scale + 0.5f);
+    for (u32 i = 0; i < count; ++i) width += ceilf(R_TextWidth(m->detail, Prog__OptionName(scratch.arena, option, choices[i]))) + 2 * pad;
+    ReleaseScratch(scratch);
+    return count >= 2 && count <= 5 && width <= 300.0f * m->scale;
+}
+
+// How wide the control of `option` is, for its name to keep clear of it.
+function f32 Prog__SettingsControlWidth(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
+{
+    f32 s = m->scale;
+    switch (Prog_Options[option].control) {
+        case Prog_OptionControl_Switch: return floorf(floorf(Prog__Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f) * 1.75f + 0.5f);
+        case Prog_OptionControl_Stepper: return 2 * floorf(30.0f * s + 0.5f) + floorf(40.0f * s + 0.5f);
+        case Prog_OptionControl_Slider: return floorf(150.0f * s + 0.5f) + floorf(16.0f * s + 0.5f) + floorf(10.0f * s + 0.5f) + floorf(48.0f * s + 0.5f);
+        case Prog_OptionControl_Color: return floorf(84.0f * s + 0.5f) + floorf(6.0f * s + 0.5f) + floorf(26.0f * s + 0.5f);
+        case Prog_OptionControl_Expand: return floorf(150.0f * s + 0.5f);
+        case Prog_OptionControl_Choice: {
+            if (!Prog__SettingsSegmented(state, option, m)) return Prog__SettingsPickerWidth(option, m);
+            Scratch scratch = GetScratch();
+            u32 count = 0;
+            const String *choices = Prog_OptionChoices(state, option, scratch.arena, &count);
+            f32 width = 2 * (floorf(2.0f * s + 0.5f) + MaxF32(1, floorf(s + 0.5f))), pad = floorf(10.0f * s + 0.5f);
+            for (u32 i = 0; i < count; ++i) width += ceilf(R_TextWidth(m->detail, Prog__OptionName(scratch.arena, option, choices[i]))) + 2 * pad;
+            ReleaseScratch(scratch);
+            return width;
+        }
+        default: return Prog__SettingsPickerWidth(option, m);
+    }
+}
+
+// The control at the right of `option`'s row.
+function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    const Prog_OptionDesc *desc = &Prog_Options[option];
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, height = Prog_RowHeight(m->font, s), line = MaxF32(1, floorf(s + 0.5f)), radius = Prog__ButtonRadius(m);
+    i32 value = Prog_OptionValue(state, option);
+    switch (desc->control) {
+        case Prog_OptionControl_Switch: {
+            // Sonora's: 85% of a small control tall, 1.75 times as wide, its knob 3 from its edges.
+            f32 tall = floorf(Prog__Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f), wide = floorf(tall * 1.75f + 0.5f);
+            UI_Interaction flip = Prog__Switch(UI_KeyFromStr(0, StrFormat(frame, "OptionSwitch/%u", (u32)option)), value, wide, tall, floorf(3.0f * s + 0.5f), m);
+            if (flip.clicked) Prog__QueueOption(state, option, !value, flip.clickOrder, false);
+        } break;
+        case Prog_OptionControl_Stepper: {
+            // Its value between - and +, in an outline.
+            f32 cell = floorf(30.0f * s + 0.5f);
+            UI_SetNextPrefWidth(UI_Pixels(2 * cell + floorf(40.0f * s + 0.5f)));
+            UI_SetNextPrefHeight(UI_Pixels(height));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_SetNextCornerRadius(radius);
+            UI_SetNextBorderThickness(line);
+            UI_SetNextColors((UI_Colors){ .border = theme->outline });
+            UI_Block *box = UI_AddBlock(UI_Flag_DrawBorder | UI_Flag_Clip);
+            UI_Parent(box) {
+                for (u32 side = 0; side < 2; ++side) {
+                    if (side) Prog__Label(StrFormat(frame, "%d", value), UI_Flex(), height, 0, theme->text, 0.5f);
+                    b32 up = side == 1, enabled = up ? value < desc->most : value > desc->least;
+                    UI_Interaction step = Prog__TextButton(StrFormat(frame, "OptionStep/%u/%u", (u32)option, side), up ? Icon_Plus : Icon_Minus, m->iconsMedium, UI_Pixels(cell), height,
+                                                           0, theme->icon, theme->text, theme->iconDisabled, enabled, m);
+                    if (step.clicked) Prog__QueueOption(state, option, value + (up ? 1 : -1), step.clickOrder, false);
+                }
+            }
+        } break;
+        case Prog_OptionControl_Slider: {
+            // A track filled up to the value with a knob there, dragged or pressed along to set it, and the value beside it, which a click
+            // types in, arithmetic too.
+            f32 range = (f32)Max(desc->most - desc->least, 1), at = (f32)(value - desc->least) / range;
+            f32 knob = floorf(16.0f * s + 0.5f), valueWidth = floorf(48.0f * s + 0.5f), gap = floorf(10.0f * s + 0.5f), trackWidth = floorf(150.0f * s + 0.5f);
+            f32 thick = MaxF32(2, floorf(4.0f * s + 0.5f));
+            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionSlider/%u", (u32)option));
+            UI_SetNextPrefWidth(UI_Pixels(trackWidth + knob));
+            UI_SetNextPrefHeight(UI_Pixels(height));
+            UI_Block *slider = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
+            UI_Interaction drag = UI_InteractionFromBlock(slider);
+            // The wheel over it steps it, a notch a step.
+            i32 notches = Prog__WheelNotches(slider);
+            if (notches) Prog__QueueOption(state, option, Max(desc->least, Min(desc->most, value + notches)), 0, false);
+            if (drag.active) {
+                f32 along = UI__Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / MaxF32(1, trackWidth), 0, 1);
+                i32 wanted = desc->least + (i32)floorf(along * range + 0.5f);
+                if (wanted != value) Prog__QueueOption(state, option, wanted, drag.pressOrder, true);
+            }
+            // Saved once, where it is let go.
+            if (drag.released) Prog__QueueOption(state, option, value, drag.pressOrder, false);
+            UI_Parent(slider) {
+                f32 middle = floorf((height - thick) * 0.5f), x = floorf(at * trackWidth + 0.5f);
+                UI_SetNextFloatingOffset((UI_Vec2){ knob * 0.5f, middle });
+                UI_SetNextPrefWidth(UI_Pixels(trackWidth));
+                UI_SetNextPrefHeight(UI_Pixels(thick));
+                UI_SetNextCornerRadius(thick * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = theme->track });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                UI_SetNextFloatingOffset((UI_Vec2){ knob * 0.5f, middle });
+                UI_SetNextPrefWidth(UI_Pixels(x));
+                UI_SetNextPrefHeight(UI_Pixels(thick));
+                UI_SetNextCornerRadius(thick * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = theme->accent });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                UI_SetNextFloatingOffset((UI_Vec2){ x, floorf((height - knob) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels(knob));
+                UI_SetNextPrefHeight(UI_Pixels(knob));
+                UI_SetNextCornerRadius(knob * 0.5f);
+                UI_SetNextBorderThickness(line);
+                UI_SetNextColors((UI_Colors){ .background = theme->text, .border = UI->hotKey == key || drag.active ? theme->accent : theme->outline });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
+            }
+            Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+            UI_Key valueKey = UI_KeyFromStr(0, StrFormat(frame, "OptionSliderValue/%u", (u32)option));
+            b32 typing = state->sliderOption == option + 1, hot = UI->hotKey == valueKey;
+            f32 box = floorf(26.0f * s + 0.5f);
+            UI_SetNextPrefWidth(UI_Pixels(valueWidth));
+            UI_SetNextPrefHeight(UI_Pixels(box));
+            UI_SetNextCornerRadius(radius);
+            UI_SetNextBorderThickness(line);
+            UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : (R_Color){0}, .border = typing ? (state->sliderInvalid ? theme->danger : theme->outlineSelection) : hot ? theme->outline : (R_Color){0} });
+            UI_Block *number = UI_AddBlockFromKey(valueKey, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+            UI_Interaction edit = UI_InteractionFromBlock(number);
+            if (edit.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_OptionSliderEdit, (u64)option, 0, edit.pressOrder);
+            if (typing && state->sliderInvalid) Prog__PopupTooltip(state, Tr("Not a number or a sum that makes one."));
+            UI_Parent(number) {
+                if (typing) {
+                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->sliderEdit)) + Prog__CaretWidth(m);
+                    Prog__EditContents(&state->sliderEdit, MaxF32(floorf(4.0f * s + 0.5f), floorf((valueWidth - typedWidth) * 0.5f)), floorf((box - m->line) * 0.5f), true, m);
+                } else {
+                    // Opacities are percentages.
+                    b32 percent = option == Prog_Option_InactiveOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupOpacity;
+                    Prog__Label(StrFormat(frame, percent ? "%d%%" : "%d", value), UI_Flex(), box, 0, hot ? theme->text : theme->textDim, 0.5f);
+                }
+            }
+        } break;
+        case Prog_OptionControl_Expand: {
+            // A built-in theme is copied to change its colors; a custom one's open under it.
+            u32 shown = Prog_ShownScheme(state, NULL);
+            if (shown < Prog_BuiltInSchemes) {
+                UI_Interaction copy = Prog__SettingsButton(S("ThemeCopy"), Tr("Copy to Edit"), Icon_Copy, true, m);
+                if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeFork, shown, 0, copy.clickOrder);
+                Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Create an editable copy of this theme."));
+            } else {
+                UI_Interaction open = Prog__SettingsPicker(frame, UI_KeyFromStr(0, S("ThemeColors")), state->colorsExpanded ? Tr("Hide Colors") : Tr("Edit Colors"),
+                                                           false, floorf(150.0f * s + 0.5f), m);
+                if (open.clicked) Prog__QueueOption(state, option, 0, open.clickOrder, false);
+            }
+        } break;
+        case Prog_OptionControl_Color: {
+            // The color's hex digits in a field, which a press types in, and a swatch of it beside them, which a click opens the picker for.
+            R_Color color = Prog_OptionColor(state, option);
+            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionColor/%u", (u32)option));
+            b32 hot = UI->hotKey == key, typing = state->hexOption == option;
+            f32 field = floorf(84.0f * s + 0.5f), gap = floorf(6.0f * s + 0.5f), swatch = floorf(26.0f * s + 0.5f);
+            UI_SetNextPrefWidth(UI_Pixels(field));
+            UI_SetNextPrefHeight(UI_Pixels(swatch));
+            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+            UI_SetNextCornerRadius(radius);
+            UI_SetNextBorderThickness(line);
+            UI_SetNextFont(m->detail);
+            UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = typing ? theme->outlineSelection : theme->outline, .text = theme->text });
+            if (!typing) UI_SetNextText(StrFormat(frame, "#%06X", state->schemeGroups[option - Prog_Option_ColorClear]));
+            UI_Block *hex = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "OptionHex/%u", (u32)option)),
+                                               UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip | (typing ? 0 : UI_Flag_DrawText));
+            UI_Interaction press = UI_InteractionFromBlock(hex);
+            if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorHexEdit, (u64)option, 0, press.pressOrder);
+            if (typing) UI_Parent(hex) Prog__EditContents(&state->hexEdit, floorf(6.0f * s + 0.5f), floorf((swatch - m->line) * 0.5f), true, m);
+            Prog__Spacer(UI_Pixels(gap), UI_Pixels(swatch));
+            UI_SetNextPrefWidth(UI_Pixels(swatch));
+            UI_SetNextPrefHeight(UI_Pixels(swatch));
+            UI_SetNextCornerRadius(radius);
+            UI_SetNextBorderThickness(line);
+            UI_SetNextColors((UI_Colors){ .background = color, .border = hot ? theme->text : theme->outline });
+            UI_Interaction interaction = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable));
+            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerOpen, (u64)option, 0, interaction.clickOrder);
+        } break;
+        case Prog_OptionControl_Muted: {
+            // How many kinds are muted, which a click lists.
+            String label = StrFormat(frame, TrF("%u muted"), (u32)state->mutedNotices.header.count);
+            UI_Interaction interaction = Prog__SettingsPicker(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->mutedOpen, Prog__SettingsPickerWidth(option, m), m);
+            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, interaction.clickOrder);
+        } break;
+        case Prog_OptionControl_Font: {
+            // The family's name, which a click lets be chosen from the installed ones.
+            b32 open = state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && state->fontOption == option;
+            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)option));
+            UI_Interaction interaction = Prog__SettingsPicker(frame, key, Prog__FontChosen(state, option), open, Prog__SettingsPickerWidth(option, m), m);
+            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_FontPickerOpen, (u64)option, 0, interaction.clickOrder);
+        } break;
+        case Prog_OptionControl_Choice: {
+            u32 choiceCount = 0;
+            const String *choices = Prog_OptionChoices(state, option, frame, &choiceCount);
+            if (!choiceCount) break;
+            if (Prog__SettingsSegmented(state, option, m)) {
+                // Sonora's tab bar: the choices side by side in an outline, the chosen one lit.
+                f32 pad = floorf(10.0f * s + 0.5f), inset = floorf(2.0f * s + 0.5f), segment = height - 2 * (inset + line);
+                UI_SetNextPrefWidth(UI_Pixels(Prog__SettingsControlWidth(state, option, m)));
+                UI_SetNextPrefHeight(UI_Pixels(height));
+                UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+                UI_SetNextChildrenPadding((UI_Padding){ inset + line, 0, inset + line, 0 });
+                UI_SetNextCornerRadius(radius);
+                UI_SetNextBorderThickness(line);
+                UI_SetNextColors((UI_Colors){ .background = theme->track, .border = theme->outline });
+                UI_Block *bar = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder);
+                UI_Parent(bar) for (u32 place = 0; place < choiceCount; ++place) {
+                    u32 i = Prog_ChoiceAt(option, place);
+                    String label = Prog__OptionName(frame, option, choices[i]);
+                    UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionSegment/%u/%u", (u32)option, i));
+                    b32 chosen = (u32)value == i, hot = UI->hotKey == key;
+                    UI_SetNextPrefWidth(UI_Pixels(ceilf(R_TextWidth(m->detail, label)) + 2 * pad));
+                    UI_SetNextPrefHeight(UI_Pixels(segment));
+                    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+                    UI_SetNextCornerRadius(MaxF32(0, radius - inset));
+                    UI_SetNextFont(m->detail);
+                    UI_SetNextColors((UI_Colors){ .background = theme->selection, .text = chosen ? theme->contentSelection : hot ? theme->text : theme->textDim });
+                    UI_SetNextText(label);
+                    UI_Interaction pick = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (chosen ? UI_Flag_DrawBackground : 0)));
+                    if (pick.clicked && !chosen) Prog__QueueOption(state, option, (i32)i, pick.clickOrder, false);
+                }
+                break;
+            }
+            String label = Prog__OptionName(frame, option, choices[Min((u32)value, choiceCount - 1)]);
+            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option));
+            UI_Interaction interaction = Prog__SettingsPicker(frame, key, label, state->schemesOpen == option + 1, Prog__SettingsPickerWidth(option, m), m);
+            if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, interaction.clickOrder);
+        } break;
+        default: break;
+    }
+}
+
+// The name of a row and its (i), whose tip is the row's description, in `width` at most.
+function void Prog__SettingsRowName(Prog_State *state, String identity, String label, String tooltip, f32 width, f32 height, b32 dim, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 s = m->scale, info = floorf(20.0f * s + 0.5f), gap = floorf(4.0f * s + 0.5f);
+    String shown = Prog__Ellipsize(&state->frameArena, m->font, label, MaxF32(0, width - info - gap));
+    Prog__Label(shown, UI_Pixels(ceilf(R_TextWidth(m->font, shown)) + 1), height, 0, dim ? theme->textDim : theme->text, 0);
+    if (!tooltip.length) return;
+    Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+    UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "SettingsInfo/%S", identity));
+    UI_SetNextPrefWidth(UI_Pixels(info));
+    UI_SetNextPrefHeight(UI_Pixels(info));
+    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+    UI_SetNextFont(m->iconsSmall);
+    UI_SetNextColors((UI_Colors){ .text = UI->hotKey == key ? theme->text : theme->iconDisabled });
+    UI_SetNextText(Icon_Info);
+    UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable);
+    Prog__DescribeTooltip(state, Prog_CommandKind_None, tooltip);
+}
+
+// The button that sets `option` back to its default, once it is not, before its control.
+function void Prog__SettingsRestore(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 side = Prog__ToolbarButtonHeight(m);
+    if (Prog_OptionIsDefault(state, option) || option == Prog_Option_ColorGroups) return;
+    UI_Interaction restore = Prog__TextButton(StrFormat(&state->frameArena, "OptionRestore/%u", (u32)option), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
+                                              theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+    if (restore.clicked) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, (u64)option, 0, restore.clickOrder);
+    Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default setting"));
+    Prog__Spacer(UI_Pixels(floorf(6.0f * m->scale + 0.5f)), UI_Pixels(side));
+}
+
+// A picture of Lantern in `groups`' colors, `width` by `height` at `x`, `y` in the block being built: its title bar and sidebar, the sheet on
+// them with a tab, and rows of folders, one of them selected.
+function void Prog__ThemePicture(const u32 *groups, f32 x, f32 y, f32 width, f32 height, f32 radius, const Prog_Metrics *m)
+{
+#define Prog__Group(name) Prog__HexColor(groups[Prog_Option_Color##name - Prog_Option_ColorClear])
+    f32 s = m->scale, side = floorf(width * 0.27f), top = floorf(height * 0.17f), line = MaxF32(1, floorf(2.0f * s + 0.5f));
+    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextCornerRadius(radius);
+    UI_SetNextColors((UI_Colors){ .background = Prog__Group(Caption) });
+    UI_Block *picture = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip);
+    UI_Parent(picture) {
+        // The sidebar's names, the first lit.
+        for (u32 i = 0; i < 4; ++i) {
+            UI_SetNextFloatingOffset((UI_Vec2){ floorf(side * 0.22f), top + floorf(height * (0.1f + 0.13f * (f32)i)) });
+            UI_SetNextPrefWidth(UI_Pixels(floorf(side * (i ? 0.5f : 0.62f))));
+            UI_SetNextPrefHeight(UI_Pixels(line));
+            UI_SetNextCornerRadius(line * 0.5f);
+            UI_SetNextColors((UI_Colors){ .background = i ? Prog__Group(Secondary) : Prog__Group(Text) });
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+        }
+        // The sheet, rounded where it meets the sidebar, and its tab on the strip over it.
+        f32 tabWidth = floorf((width - side) * 0.36f), tabTop = floorf(top * 0.38f);
+        UI_SetNextFloatingOffset((UI_Vec2){ side + floorf(width * 0.04f), tabTop });
+        UI_SetNextPrefWidth(UI_Pixels(tabWidth));
+        UI_SetNextPrefHeight(UI_Pixels(top - tabTop + line));
+        UI_SetNextCornerRadius(floorf(3.0f * s + 0.5f));
+        UI_SetNextShape(R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight);
+        UI_SetNextColors((UI_Colors){ .background = Prog__Group(Background) });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+        // Round where it meets the sidebar, and at the picture's own corner, which it fills.
+        UI_SetNextFloatingOffset((UI_Vec2){ side, top });
+        UI_SetNextPrefWidth(UI_Pixels(width - side));
+        UI_SetNextPrefHeight(UI_Pixels(height - top));
+        UI_SetNextCornerRadius(radius);
+        UI_SetNextShape(R_Shape_SquareTopRight | R_Shape_SquareBottomLeft);
+        UI_SetNextColors((UI_Colors){ .background = Prog__Group(Background) });
+        UI_Block *sheet = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip);
+        UI_Parent(sheet) {
+            f32 pitch = floorf((height - top) / 6.0f), folder = MaxF32(3, floorf(pitch * 0.42f)), left = floorf((width - side) * 0.08f);
+            for (u32 i = 0; i < 5; ++i) {
+                f32 rowY = floorf(pitch * 0.6f) + (f32)i * pitch;
+                if (i == 1) {
+                    UI_SetNextFloatingOffset((UI_Vec2){ floorf(left * 0.5f), rowY - floorf((pitch - folder) * 0.35f) });
+                    UI_SetNextPrefWidth(UI_Pixels(width - side - left));
+                    UI_SetNextPrefHeight(UI_Pixels(folder + 2 * floorf((pitch - folder) * 0.35f)));
+                    UI_SetNextCornerRadius(floorf(2.0f * s + 0.5f));
+                    UI_SetNextColors((UI_Colors){ .background = Prog__Group(Selection) });
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                }
+                UI_SetNextFloatingOffset((UI_Vec2){ left, rowY });
+                UI_SetNextPrefWidth(UI_Pixels(folder));
+                UI_SetNextPrefHeight(UI_Pixels(folder));
+                UI_SetNextCornerRadius(MaxF32(1, floorf(folder * 0.2f)));
+                UI_SetNextColors((UI_Colors){ .background = i == 3 ? Prog__Group(File) : Prog__Group(Folder) });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                f32 widths[] = { 0.42f, 0.55f, 0.36f, 0.48f, 0.3f };
+                UI_SetNextFloatingOffset((UI_Vec2){ left + folder + floorf(left * 0.6f), rowY + floorf((folder - line) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels(floorf((width - side) * widths[i])));
+                UI_SetNextPrefHeight(UI_Pixels(line));
+                UI_SetNextCornerRadius(line * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = i == 1 ? Prog__Group(ContentSelection) : Prog__Group(Text) });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                // The details beside the names, dimmer.
+                UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - side) * 0.72f), rowY + floorf((folder - line) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels(floorf((width - side) * 0.18f)));
+                UI_SetNextPrefHeight(UI_Pixels(line));
+                UI_SetNextCornerRadius(line * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = Prog__Group(Secondary) });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+        }
+    }
+#undef Prog__Group
+}
+
+// The themes' cards across the column `width` wide at `y` in the page: Follow the System, half its light theme and half its dark one, then
+// each theme in a picture of itself with its name under it, the chosen one ringed. A click chooses one; a custom one's cross deletes it.
+function void Prog__ThemeCards(Prog_State *state, f32 x, f32 y, f32 width, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, cardWidth, picture, card, gap = floorf(12.0f * s + 0.5f), lineGap = floorf(14.0f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
+    Prog__ThemeCardSize(width, m, &cardWidth, &picture, &card);
+    u32 across = Prog__ThemeCardsAcross(width, m), count = Prog__ThemeCardCount(state);
+    u32 names = 0;
+    const String *schemes = Prog_OptionChoices(state, Prog_Option_ColorScheme, frame, &names);
+    u32 shown = Prog_ShownScheme(state, NULL);
+    f32 ring = MaxF32(1, floorf(2.0f * s + 0.5f)), apart = MaxF32(1, floorf(2.0f * s + 0.5f));
+    y += floorf(6.0f * s + 0.5f);
+    for (u32 c = 0; c < count; ++c) {
+        b32 system = c == 0;
+        u32 scheme = c - 1;
+        if (!system && scheme >= names) continue;
+        f32 cardX = x + (f32)(c % across) * (cardWidth + gap), cardY = y + (f32)(c / across) * (card + lineGap);
+        UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "ThemeCard/%u", c));
+        UI_Key dropKey = UI_KeyFromStr(key, S("Delete"));
+        b32 chosen = system ? state->systemScheme : !state->systemScheme && scheme == shown, hot = UI->hotKey == key || UI->hotKey == dropKey;
+        UI_SetNextFloatingOffset((UI_Vec2){ cardX, cardY });
+        UI_SetNextPrefWidth(UI_Pixels(cardWidth));
+        UI_SetNextPrefHeight(UI_Pixels(card));
+        UI_Block *slot = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
+        UI_Interaction pick = UI_InteractionFromBlock(slot);
+        if (pick.clicked && !chosen) {
+            if (system) Prog__QueueOption(state, Prog_Option_SystemScheme, 1, pick.clickOrder, false);
+            else Prog__QueueOption(state, Prog_Option_ColorScheme, (i32)scheme, pick.clickOrder, false);
+        }
+        UI_Parent(slot) {
+            u32 groups[Prog_ColorGroupCount];
+            if (system) {
+                // Half the light theme's picture and half the dark one's.
+                String light = state->lightSchemeName.length ? StrMake(state->lightSchemeName.text, state->lightSchemeName.length) : S("light");
+                Prog__UseScheme(state, light, groups);
+                Prog__ThemePicture(groups, 0, 0, cardWidth, picture, radius, m);
+                String dark = state->darkSchemeName.length ? StrMake(state->darkSchemeName.text, state->darkSchemeName.length) : S(Prog_DefaultScheme);
+                Prog__UseScheme(state, dark, groups);
+                f32 half = floorf(cardWidth * 0.5f);
+                UI_SetNextFloatingOffset((UI_Vec2){ half, 0 });
+                UI_SetNextPrefWidth(UI_Pixels(cardWidth - half));
+                UI_SetNextPrefHeight(UI_Pixels(picture));
+                UI_Parent(UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip)) Prog__ThemePicture(groups, -half, 0, cardWidth, picture, radius, m);
+            } else {
+                Prog__UseScheme(state, schemes[scheme], groups);
+                Prog__ThemePicture(groups, 0, 0, cardWidth, picture, radius, m);
+            }
+            // Its outline, and the chosen one's ring a little outside it.
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+            UI_SetNextPrefWidth(UI_Pixels(cardWidth));
+            UI_SetNextPrefHeight(UI_Pixels(picture));
+            UI_SetNextCornerRadius(radius);
+            UI_SetNextBorderThickness(MaxF32(1, floorf(s + 0.5f)));
+            UI_SetNextColors((UI_Colors){ .border = hot && !chosen ? theme->textDim : theme->outline });
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+            if (chosen) {
+                UI_SetNextFloatingOffset((UI_Vec2){ -apart - ring, -apart - ring });
+                UI_SetNextPrefWidth(UI_Pixels(cardWidth + 2 * (apart + ring)));
+                UI_SetNextPrefHeight(UI_Pixels(picture + 2 * (apart + ring)));
+                UI_SetNextCornerRadius(radius + apart + ring);
+                UI_SetNextBorderThickness(ring);
+                UI_SetNextColors((UI_Colors){ .border = theme->text });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+            }
+            String name = system ? Tr("System") : Prog__OptionName(frame, Prog_Option_ColorScheme, schemes[scheme]);
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, picture + floorf(7.0f * s + 0.5f) });
+            UI_SetNextPrefWidth(UI_Pixels(cardWidth));
+            UI_SetNextPrefHeight(UI_Pixels(m->detail->lineHeight));
+            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+            UI_SetNextFont(m->detail);
+            UI_SetNextColors((UI_Colors){ .text = chosen || hot ? theme->text : theme->textDim });
+            UI_SetNextText(Prog__Ellipsize(frame, m->detail, name, cardWidth));
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | UI_Flag_Clip);
+            // A custom theme's cross, under the pointer, which asks before deleting it.
+            if (!system && scheme >= Prog_BuiltInSchemes && hot) {
+                f32 side = floorf(22.0f * s + 0.5f), inset = floorf(5.0f * s + 0.5f);
+                R_Color fill = Prog__FloatingFill();
+                fill.a = MaxF32(fill.a, 0.85f);
+                UI_SetNextFloatingOffset((UI_Vec2){ cardWidth - side - inset, inset });
+                UI_SetNextPrefWidth(UI_Pixels(side));
+                UI_SetNextPrefHeight(UI_Pixels(side));
+                UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+                UI_SetNextCornerRadius(side * 0.5f);
+                UI_SetNextFont(m->iconsSmall);
+                UI_SetNextColors((UI_Colors){ .background = fill, .text = UI->hotKey == dropKey ? theme->text : theme->icon });
+                UI_SetNextText(Icon_X);
+                UI_Interaction drop = UI_InteractionFromBlock(UI_AddBlockFromKey(dropKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
+                if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeDelete, scheme, 0, drop.clickOrder);
+                Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Delete theme."));
+            }
+        }
+    }
+}
+
+// The About rows: the logo, the name and the version, which a click copies, with Check for Updates; a newer version's Update; Lantern
+// Setup; the repository.
+function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 height, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale;
+    if (row == Prog_SettingsRow_About) {
+        f32 logo = floorf(52.0f * s + 0.5f);
+        if (state->setupLogo.u64[0]) {
+            UI_SetNextPrefWidth(UI_Pixels(logo));
+            UI_SetNextPrefHeight(UI_Pixels(logo));
+            UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ logo, logo }, (R_Color){ 1, 1, 1, 1 });
+            UI_AddBlock(UI_Flag_DrawImage);
+            Prog__Spacer(UI_Pixels(floorf(14.0f * s + 0.5f)), UI_Pixels(height));
+        }
+        UI_SetNextPrefWidth(UI_Flex());
+        UI_SetNextPrefHeight(UI_Pixels(height));
+        UI_SetNextChildrenLayout(UI_Layout_Vertical);
+        UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((height - m->title->lineHeight - m->detail->lineHeight - floorf(2.0f * s + 0.5f)) * 0.5f), 0, 0 });
+        UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
+            UI_SetNextFont(m->title);
+            Prog__Label(NoTr("Lantern"), UI_Flex(), m->title->lineHeight, 0, theme->text, 0);
+            Prog__Spacer(UI_Flex(), UI_Pixels(floorf(2.0f * s + 0.5f)));
+            UI_Key key = UI_KeyFromStr(0, S("SettingsVersion"));
+            String version = StrFormat(frame, TrF("Version %s"), LANTERN_VERSION);
+            UI_SetNextPrefWidth(UI_Pixels(ceilf(R_TextWidth(m->detail, version)) + 1));
+            UI_SetNextPrefHeight(UI_Pixels(m->detail->lineHeight));
+            UI_SetNextFont(m->detail);
+            UI_SetNextColors((UI_Colors){ .text = UI->hotKey == key ? theme->text : theme->textDim });
+            UI_SetNextText(version);
+            UI_Interaction copy = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
+            if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_CopyVersion, 0, 0, copy.clickOrder);
+            Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Copy the version, as for a bug report."));
+        }
+        if (Prog_HasRepository) {
+            UI_Interaction check = Prog__SettingsButton(S("SettingsCheckUpdates"), Prog_CommandLabel(Prog_CommandKind_CheckForUpdates), Icon_RotateCcw, state->updateJob == NULL, m);
+            if (check.clicked) Prog_QueueCommand(state, Prog_CommandKind_CheckForUpdates, 0, 0, check.clickOrder);
+        }
+        return;
+    }
+    String label, tooltip;
+    Prog_SettingsRowText(row, false, &label, &tooltip);
+    f32 room = width - floorf(180.0f * s + 0.5f);
+    Prog__SettingsRowName(state, StrFormat(frame, "Row%u", row), label, tooltip, room, height, false, m);
+    Prog__Spacer(UI_Flex(), UI_Pixels(height));
+    if (row == Prog_SettingsRow_Update) {
+        b32 busy = state->updateJob != NULL || state->updateReady;
+        UI_Interaction update = Prog__SettingsButton(S("SettingsUpdate"), StrFormat(frame, TrF("Update to %S"), state->update.version), Icon_Download, !busy, m);
+        if (update.clicked) Prog_QueueCommand(state, Prog_CommandKind_UpdateInstall, 0, 0, update.clickOrder);
+    } else if (row == Prog_SettingsRow_Setup) {
+        UI_Interaction setup = Prog__SettingsButton(S("SettingsSetup"), Tr("Open Setup"), Icon_HardDriveDownload, true, m);
+        if (setup.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupOpen, 0, 0, setup.clickOrder);
+    } else if (row == Prog_SettingsRow_Source) {
+        UI_Interaction open = Prog__SettingsButton(S("SettingsSource"), NoTr("GitHub"), Icon_Share2, true, m);
+        if (open.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, open.clickOrder);
+        Prog__DescribeTooltip(state, Prog_CommandKind_None, NoTr(Prog_RepositoryUrl));
+    }
+}
+
+// A command's row on Shortcuts: its name and (i), a button that brings back its default hotkeys once they changed and one that adds a
+// hotkey, then its hotkeys' chips, which a click rebinds.
+function void Prog__SettingsCommandRow(Prog_State *state, Prog_CommandKind kind, f32 width, f32 height, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, side = Prog__ToolbarButtonHeight(m), gap = floorf(4.0f * s + 0.5f);
+    Prog_HotkeyChip chips[4];
+    u32 chipCount = Prog_HotkeyChips(frame, state, kind, chips, CArrayCount(chips));
+    f32 chipsWidth = 0;
+    for (u32 c = 0; c < chipCount; ++c) chipsWidth += Prog__HotkeyChipWidth(&chips[c], m) + gap;
+    b32 changed = Prog_HotkeysChanged(state, kind);
+    f32 room = width - chipsWidth - side * (changed ? 2 : 1) - 3 * gap;
+    String tooltip = Prog_CommandTooltip(kind);
+    Prog__SettingsRowName(state, StrFormat(frame, "Command%u", (u32)kind), Prog_CommandLabel(kind), tooltip, room, height, false, m);
+    Prog__Spacer(UI_Flex(), UI_Pixels(height));
+    if (changed) {
+        UI_Interaction restore = Prog__TextButton(StrFormat(frame, "SettingsHotkeyRestore/%u", (u32)kind), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
+                                                  theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+        if (restore.clicked) Prog_QueueCommand(state, Prog_CommandKind_HotkeyRestore, (u64)kind, 0, restore.clickOrder);
+        Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default hotkeys."));
+    }
+    UI_Interaction add = Prog__TextButton(StrFormat(frame, "SettingsHotkeyAdd/%u", (u32)kind), Icon_Plus, m->iconsMedium, UI_Pixels(side), side, 0,
+                                          theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+    if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_HotkeyRecord, (u64)kind, 0, add.clickOrder)->target = Prog_NewHotkeySlot;
+    Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Assign new hotkey."));
+    for (u32 c = 0; c < chipCount; ++c) {
+        Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+        Prog__HotkeyChipButton(state, NoTr("Settings"), kind, &chips[c], height, false, m);
+    }
+}
+
+// The row `row` of the page, `width` wide and `height` tall in the block being built, lit `lit` after a search went to it.
+function void Prog__SettingsRow(Prog_State *state, u32 row, f32 x, f32 y, f32 width, f32 height, f32 lit, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, pad = floorf(8.0f * s + 0.5f);
+    if (row == Prog_SettingsRow_Themes) {
+        Prog__ThemeCards(state, x, y, width, m);
+        return;
+    }
+    R_Color mark = theme->selection;
+    mark.a *= lit;
+    UI_SetNextFloatingOffset((UI_Vec2){ x - pad, y });
+    UI_SetNextPrefWidth(UI_Pixels(width + 2 * pad));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
+    UI_SetNextCornerRadius(floorf(8.0f * s + 0.5f));
+    UI_SetNextColors((UI_Colors){ .background = mark });
+    UI_Block *entry = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "SettingsRow/%u", row)), UI_Flag_Floating | UI_Flag_Clip | (lit > 0 ? UI_Flag_DrawBackground : 0));
+    R_Rect r = entry->rect;
+    b32 under = UI->mouse.x >= r.x0 && UI->mouse.x < r.x1 && UI->mouse.y >= r.y0 && UI->mouse.y < r.y1;
+    UI_Parent(entry) {
+        if (row >= Prog_SettingsRow_Command) {
+            Prog__SettingsCommandRow(state, (Prog_CommandKind)(row - Prog_SettingsRow_Command), width, height, m);
+        } else if (row >= Prog_Option_Count) {
+            Prog__SettingsAboutRow(state, row, width, height, m);
+        } else {
+            // Over its own controls too, for Backspace to restore it.
+            if (under) state->optionHovered = (u8)(row + 1);
+            Prog_Option option = (Prog_Option)row;
+            f32 control = Prog__SettingsControlWidth(state, option, m) + (Prog_OptionIsDefault(state, option) ? 0 : Prog__ToolbarButtonHeight(m) + floorf(6.0f * s + 0.5f));
+            // The theme's colors sit in under Theme Colors.
+            b32 color = Prog_Options[option].control == Prog_OptionControl_Color;
+            f32 indent = color ? floorf(12.0f * s + 0.5f) : 0;
+            if (indent > 0) Prog__Spacer(UI_Pixels(indent), UI_Pixels(height));
+            String label, tooltip;
+            Prog_SettingsRowText(row, false, &label, &tooltip);
+            Prog__SettingsRowName(state, StrFormat(frame, "Option%u", row), label, tooltip, width - indent - control - floorf(16.0f * s + 0.5f), height, color, m);
+            Prog__Spacer(UI_Flex(), UI_Pixels(height));
+            Prog__SettingsRestore(state, option, m);
+            Prog__SettingsControl(state, option, m);
+        }
+    }
+}
+
+// The rows the shown tab has, each in its group, and where each starts on its page and how tall it is, with the page's height: the tab's
+// title, then its groups, a line between each two, each group's name in the column at its left, or over its rows where the page is narrow.
+typedef struct Prog__SettingsLayout {
+    u32 count;
+    u32 *rows;
+    u8 *groups;
+    f32 *ys, *heights;
+    f32 height;
+    f32 column, x, rowsX, rowsWidth;
+    b32 stacked;
+} Prog__SettingsLayout;
+
+function Prog__SettingsLayout Prog__SettingsLayOut(Prog_State *state, f32 pageWidth, const Prog_Metrics *m)
+{
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale;
+    Prog__SettingsLayout result = {0};
+    result.rows = ArenaPushArray(frame, Prog_SettingsMaxRows, u32);
+    result.groups = ArenaPushArray(frame, Prog_SettingsMaxRows, u8);
+    result.count = Prog_SettingsTabRows(state, state->settingsTab, result.rows, result.groups);
+    result.ys = ArenaPushArray(frame, result.count + 1, f32);
+    result.heights = ArenaPushArray(frame, result.count + 1, f32);
+    f32 margin = floorf(24.0f * s + 0.5f);
+    result.column = MinF32(floorf(640.0f * s + 0.5f), MaxF32(0, pageWidth - 2 * margin));
+    result.x = floorf((pageWidth - result.column) * 0.5f);
+    result.stacked = result.column < 520.0f * s;
+    f32 label = result.stacked ? 0 : floorf(124.0f * s + 0.5f) + floorf(16.0f * s + 0.5f);
+    result.rowsX = result.x + label;
+    result.rowsWidth = result.column - label;
+    f32 groupPad = floorf(18.0f * s + 0.5f), y = floorf(10.0f * s + 0.5f) + m->title->lineHeight + floorf(14.0f * s + 0.5f);
+    for (u32 i = 0; i < result.count; ++i) {
+        b32 first = i == 0 || result.groups[i] != result.groups[i - 1];
+        if (first) {
+            if (i) y += groupPad + MaxF32(1, floorf(s + 0.5f));
+            y += groupPad;
+            if (result.stacked) y += floorf(m->detail->lineHeight * 1.8f + 0.5f);
+        }
+        result.ys[i] = y;
+        result.heights[i] = Prog__SettingsRowSize(state, result.rows[i], result.rowsWidth, m);
+        y += result.heights[i];
+    }
+    result.height = y + groupPad + floorf(120.0f * s + 0.5f);
+    return result;
+}
+
+// The search box's results under it: each row's tab's icon, its name with what was typed lit, and where it is, its tab and its group.
+function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, pad = floorf(5.0f * s + 0.5f), rowHeight = Prog__Roomy(m->font, 34.0f, 2.3f, s), radius = floorf(10.0f * s + 0.5f);
+    u32 found[6];
+    u32 count = Prog_SettingsFind(state, found, CArrayCount(found));
+    state->settingsHighlight = count ? Min(state->settingsHighlight, count - 1) : 0;
+    f32 height = 2 * pad + (count ? (f32)count * rowHeight : rowHeight);
+    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("SettingsResults")));
+    // In the page, which its offsets are from.
+    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
+    UI_SetNextCornerRadius(radius);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextOpacity(opacity);
+    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
+    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SettingsResults")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    state->settingsSearchRect.y1 = MaxF32(state->settingsSearchRect.y1, box->rect.y1);
+    UI_Parent(box) {
+        if (!count) Prog__Label(Tr("No settings found"), UI_Flex(), rowHeight, floorf(10.0f * s + 0.5f), theme->textDim, 0);
+        String typed = Prog_EditText(&state->settingsSearch), other = Prog_OtherLayout(frame, typed);
+        for (u32 i = 0; i < count; ++i) {
+            u32 row = found[i], group = 0, tab = Prog_SettingsRowTab(row, &group);
+            UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SettingsResult/%u", row));
+            b32 lit = i == state->settingsHighlight || UI->hotKey == key;
+            UI_SetNextPrefWidth(UI_Flex());
+            UI_SetNextPrefHeight(UI_Pixels(rowHeight));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_SetNextChildrenPadding((UI_Padding){ floorf(10.0f * s + 0.5f), 0, floorf(10.0f * s + 0.5f), 0 });
+            UI_SetNextCornerRadius(floorf(6.0f * s + 0.5f));
+            UI_SetNextColors((UI_Colors){ .background = theme->selection });
+            UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (lit ? UI_Flag_DrawBackground : 0));
+            UI_Interaction go = UI_InteractionFromBlock(entry);
+            if (go.clicked) Prog_QueueCommand(state, Prog_CommandKind_SettingsGo, row, 0, go.clickOrder);
+            UI_Parent(entry) {
+                Prog__Icon(Prog_SettingsTabIcon(tab), floorf(26.0f * s + 0.5f), rowHeight, lit ? theme->text : theme->icon, 0, m);
+                String label, tooltip;
+                Prog_SettingsRowText(row, false, &label, &tooltip);
+                String where = StrFormat(frame, "%S  \xE2\x80\xBA  %S", Prog_Tr(Prog_SettingsTabNames[tab]), Prog_SettingsGroupName(group));
+                f32 whereWidth = MinF32(ceilf(R_TextWidth(m->detail, where)) + 1, floorf(width * 0.45f));
+                u8 *marks = ArenaPushArray(frame, label.length + 1, u8);
+                Prog_PaletteScore(label, tooltip, typed, other, marks, NULL);
+                UI_SetNextPrefWidth(UI_Flex());
+                UI_SetNextPrefHeight(UI_Pixels(rowHeight));
+                UI_SetNextChildrenLayout(UI_Layout_Vertical);
+                UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((rowHeight - m->line) * 0.5f), 0, 0 });
+                UI_Parent(UI_AddBlock(UI_Flag_Clip)) Prog__MarkedText(label, marks, m->font, m->line, lit ? theme->contentSelection : theme->text);
+                UI_SetNextFont(m->detail);
+                Prog__Label(Prog__Ellipsize(frame, m->detail, where, whereWidth), UI_Pixels(whereWidth), rowHeight, 0, lit ? theme->text : theme->textDim, 1);
+            }
+        }
+    }
+}
+
+// The Settings screen in `area`, the room right of the sidebar: the active panel's tab strip with the Settings tab shown, and under it
+// the page, its header with the search box and the tabs over the shown tab's rows, which scroll under it.
+function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    R_Rect view = UI->root->rect;
+    f32 s = scale, width = area.x1 - area.x0;
+    UI->keySeed = 0;
+    Prog__UsePanel(state, state->activePanel);
+    state->optionHovered = 0;
+    f32 pageTop = area.y0 + m->separator + Prog__TitleStripHeight(m), pageHeight = MaxF32(0, area.y1 - pageTop);
+    UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, area.y0 - view.y0 });
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(area.y1 - area.y0));
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_Block *holder = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
+    UI_Parent(holder) {
+        // The window's top border over the strip, which keeps clear of the sidebar's toggle at the window's left edge.
+        Prog__Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog__TabStrip(state, width, true, MaxF32(0, Prog__ToggleRoom(m) - (area.x0 - view.x0)), true, state->sheetCorner, scale, m);
+        // The page is the sheet, in the background color; over a see-through window the sheet's tint is under it already.
+        b32 tinted = Prog__SheetTint(state).a > 0;
+        UI_SetNextPrefWidth(UI_Pixels(width));
+        UI_SetNextPrefHeight(UI_Pixels(pageHeight));
+        UI_SetNextColors((UI_Colors){ .background = theme->background });
+        UI_Block *page = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SettingsPage")), UI_Flag_Clip | (tinted ? 0 : UI_Flag_DrawBackground));
+        UI_Parent(page) {
+            // The header: the search box, then the tabs in a pill, centered.
+            f32 field = Prog__Roomy(m->font, 36.0f, 2.4f, s), tabHeight = Prog__Roomy(m->detail, 28.0f, 2.0f, s), pillPad = floorf(3.0f * s + 0.5f);
+            f32 line = MaxF32(1, floorf(s + 0.5f)), pill = tabHeight + 2 * (pillPad + line);
+            f32 headTop = floorf(24.0f * s + 0.5f), headGap = floorf(10.0f * s + 0.5f), header = headTop + field + headGap + pill + floorf(14.0f * s + 0.5f);
+            Prog__SettingsLayout layout = Prog__SettingsLayOut(state, width, m);
+            f32 contentHeight = MaxF32(0, pageHeight - header);
+            state->settingsScrollMax = MaxF32(0, layout.height - contentHeight);
+            // A row a search went to comes into the middle of what shows of the page.
+            for (u32 i = 0; state->settingsJump && i < layout.count; ++i) {
+                if (layout.rows[i] != state->settingsJump - 1) continue;
+                state->settingsScroll = floorf(layout.ys[i] + layout.heights[i] * 0.5f - contentHeight * 0.5f);
+                break;
+            }
+            state->settingsJump = 0;
+            state->settingsScroll = UI__Clamp(state->settingsScroll, 0, state->settingsScrollMax);
+            f32 scroll = floorf(UI_Animate(UI_KeyFromStr(0, StrFormat(frame, "SettingsScroll/%u", (u32)state->settingsTab)), state->settingsScroll, state->settingsScroll) + 0.5f);
+            // The rows, under the header.
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, header });
+            UI_SetNextPrefWidth(UI_Pixels(width));
+            UI_SetNextPrefHeight(UI_Pixels(contentHeight));
+            UI_Block *content = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
+            state->settingsPageRect = (R_Rect){ area.x0, pageTop + header, area.x1, area.y1 };
+            u64 now = UI->nowMicroseconds;
+            f32 since = state->settingsMarked ? (f32)(now - Min(state->settingsMarkedAt, now)) / 1e6f : 10;
+            f32 lit = since < 1.4f ? 1 : MaxF32(0, 1 - (since - 1.4f) / 0.9f);
+            if (state->settingsMarked && lit <= 0) state->settingsMarked = 0;
+            if (lit > 0) UI_KeepAnimating();
+            UI_Parent(content) {
+                // The tab's title.
+                String title = Prog_Tr(Prog_SettingsTabNames[state->settingsTab]);
+                UI_SetNextFloatingOffset((UI_Vec2){ layout.x, floorf(10.0f * s + 0.5f) - scroll });
+                UI_SetNextPrefWidth(UI_Pixels(layout.column));
+                UI_SetNextPrefHeight(UI_Pixels(m->title->lineHeight));
+                UI_SetNextFont(m->title);
+                UI_SetNextColors((UI_Colors){ .text = theme->text });
+                UI_SetNextText(title);
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+                f32 groupPad = floorf(18.0f * s + 0.5f);
+                for (u32 i = 0; i < layout.count; ++i) {
+                    f32 y = layout.ys[i] - scroll, h = layout.heights[i];
+                    b32 first = i == 0 || layout.groups[i] != layout.groups[i - 1];
+                    if (first) {
+                        // The line over the group, and its name, beside its first row or over it.
+                        if (i) {
+                            UI_SetNextFloatingOffset((UI_Vec2){ layout.x, y - groupPad - line - (layout.stacked ? floorf(m->detail->lineHeight * 1.8f + 0.5f) : 0) });
+                            UI_SetNextPrefWidth(UI_Pixels(layout.column));
+                            UI_SetNextPrefHeight(UI_Pixels(line));
+                            UI_SetNextColors((UI_Colors){ .background = theme->separator });
+                            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                        }
+                        f32 firstHeight = layout.rows[i] >= Prog_SettingsRow_Command ? h : MinF32(h, Prog__SettingsRowHeight(m) * 2);
+                        f32 nameY = layout.stacked ? y - floorf(m->detail->lineHeight * 1.8f + 0.5f) : y + floorf((firstHeight - m->detail->lineHeight) * 0.5f);
+                        if (layout.rows[i] == Prog_SettingsRow_Themes) nameY = y + floorf(6.0f * s + 0.5f);
+                        UI_SetNextFloatingOffset((UI_Vec2){ layout.x, nameY });
+                        UI_SetNextPrefWidth(UI_Pixels(layout.stacked ? layout.column : floorf(124.0f * s + 0.5f)));
+                        UI_SetNextPrefHeight(UI_Pixels(m->detail->lineHeight));
+                        UI_SetNextFont(m->detail);
+                        UI_SetNextColors((UI_Colors){ .text = theme->textHeading });
+                        UI_SetNextText(Prog_SettingsGroupName(layout.groups[i]));
+                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | UI_Flag_Clip);
+                    }
+                    // Only the rows in sight, and a little past it.
+                    if (y + h < -h || y > contentHeight + h) continue;
+                    f32 rowLit = state->settingsMarked == layout.rows[i] + 1 ? lit : 0;
+                    Prog__SettingsRow(state, layout.rows[i], layout.rowsX, y, layout.rowsWidth, h, rowLit, m);
+                }
+            }
+            // The scroll bar: a thumb as long as the share of the page shown, where it is, which drags the page.
+            if (state->settingsScrollMax > 0) {
+                f32 bar = floorf(6.0f * s + 0.5f), track = contentHeight - 2 * bar, thumb = MaxF32(floorf(track * contentHeight / layout.height), floorf(32.0f * s + 0.5f));
+                UI_Key key = UI_KeyFromStr(0, S("SettingsThumb"));
+                b32 active = UI->activeKey == key;
+                UI_SetNextFloatingOffset((UI_Vec2){ width - 2 * bar, header + bar + floorf((track - thumb) * scroll / state->settingsScrollMax) });
+                UI_SetNextPrefWidth(UI_Pixels(bar));
+                UI_SetNextPrefHeight(UI_Pixels(thumb));
+                UI_SetNextCornerRadius(bar * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = active || UI->hotKey == key ? theme->textDim : theme->track });
+                UI_Interaction drag = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_LeftMouseClickable));
+                if (drag.pressed) state->settingsGrab = state->settingsScroll;
+                if (drag.active && track > thumb) {
+                    state->settingsScroll = UI__Clamp(state->settingsGrab + (UI->mouse.y - UI->pressOrigin.y) * state->settingsScrollMax / (track - thumb), 0, state->settingsScrollMax);
+                }
+            }
+            // The header, over the rows' room: the search box, which a press types in, Ctrl+F's chip in it, and the tabs under it.
+            f32 boxWidth = layout.column, boxX = layout.x;
+            UI_Key boxKey = UI_KeyFromStr(0, S("SettingsSearch"));
+            UI_SetNextFloatingOffset((UI_Vec2){ boxX, headTop });
+            UI_SetNextPrefWidth(UI_Pixels(boxWidth));
+            UI_SetNextPrefHeight(UI_Pixels(field));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_SetNextChildrenPadding((UI_Padding){ floorf(10.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
+            UI_SetNextCornerRadius(floorf(8.0f * s + 0.5f));
+            UI_SetNextBorderThickness(line);
+            UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = state->settingsTyping ? theme->outlineSelection : UI->hotKey == boxKey ? theme->textDim : theme->outline });
+            UI_Block *box = UI_AddBlockFromKey(boxKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+            state->settingsSearchRect = box->rect;
+            UI_Interaction typeIn = UI_InteractionFromBlock(box);
+            if (typeIn.pressed) Prog_QueueCommand(state, Prog_CommandKind_SettingsType, 1, 0, typeIn.pressOrder);
+            UI_Parent(box) {
+                Prog__SearchIcon(floorf(24.0f * s + 0.5f), field, theme->textDim, 0, 0, m);
+                UI_SetNextPrefWidth(UI_Flex());
+                UI_SetNextPrefHeight(UI_Pixels(field));
+                UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
+                    if (!state->settingsSearch.length) {
+                        UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
+                        UI_SetNextPrefHeight(UI_Pixels(m->line));
+                        UI_SetNextColors((UI_Colors){ .text = theme->textDim });
+                        UI_SetNextText(Tr("Search settings"));
+                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+                    }
+                    Prog__EditContents(&state->settingsSearch, 0, floorf((field - m->line) * 0.5f + 0.5f), state->settingsTyping, m);
+                }
+                Prog__Chip(NoTr("Ctrl F"), field, false, false, m);
+            }
+            // The tabs, each its icon and name, the shown one lit; where they do not fit, the others keep only their icons.
+            f32 iconWidth = floorf(22.0f * s + 0.5f), tabPad = floorf(11.0f * s + 0.5f), gap = floorf(2.0f * s + 0.5f);
+            f32 widths[Prog_SettingsTab_Count], total = 0;
+            for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) widths[t] = iconWidth + ceilf(R_TextWidth(m->detail, Prog_Tr(Prog_SettingsTabNames[t]))) + 2 * tabPad;
+            for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) total += widths[t] + (t ? gap : 0);
+            b32 compact = total + 2 * (pillPad + line) > width - 2 * floorf(12.0f * s + 0.5f);
+            if (compact) {
+                total = 0;
+                for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) {
+                    if (t != state->settingsTab) widths[t] = iconWidth + 2 * floorf(6.0f * s + 0.5f);
+                    total += widths[t] + (t ? gap : 0);
+                }
+            }
+            f32 pillWidth = total + 2 * (pillPad + line);
+            UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - pillWidth) * 0.5f), headTop + field + headGap });
+            UI_SetNextPrefWidth(UI_Pixels(pillWidth));
+            UI_SetNextPrefHeight(UI_Pixels(pill));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_SetNextChildrenPadding((UI_Padding){ pillPad + line, 0, pillPad + line, 0 });
+            UI_SetNextCornerRadius(floorf(10.0f * s + 0.5f));
+            UI_SetNextBorderThickness(line);
+            UI_SetNextColors((UI_Colors){ .background = theme->caption, .border = theme->outline });
+            UI_Block *tabs = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
+            UI_Parent(tabs) for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) {
+                if (t) Prog__Spacer(UI_Pixels(gap), UI_Pixels(tabHeight));
+                UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SettingsTab/%u", t));
+                b32 shown = t == state->settingsTab, hot = UI->hotKey == key;
+                UI_SetNextPrefWidth(UI_Pixels(widths[t]));
+                UI_SetNextPrefHeight(UI_Pixels(tabHeight));
+                UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+                UI_SetNextChildrenPadding((UI_Padding){ compact && !shown ? floorf(6.0f * s + 0.5f) : tabPad - floorf(2.0f * s + 0.5f), 0, 0, 0 });
+                UI_SetNextCornerRadius(floorf(7.0f * s + 0.5f));
+                UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (shown ? UI_Flag_DrawBackground : 0));
+                UI_Interaction pick = UI_InteractionFromBlock(button);
+                if (pick.clicked && !shown) Prog_QueueCommand(state, Prog_CommandKind_SettingsTab, t, 0, pick.clickOrder);
+                R_Color ink = shown ? theme->contentSelection : hot ? theme->text : theme->textDim;
+                UI_Parent(button) {
+                    UI_SetNextFont(m->iconsMedium);
+                    Prog__Label(Prog_SettingsTabIcon(t), UI_Pixels(iconWidth), tabHeight, 0, ink, 0);
+                    if (!compact || shown) {
+                        UI_SetNextFont(m->detail);
+                        Prog__Label(Prog_Tr(Prog_SettingsTabNames[t]), UI_Flex(), tabHeight, 0, ink, 0);
+                    }
+                }
+                if (compact && !shown) Prog__DescribeTooltip(state, Prog_CommandKind_None, Prog_Tr(Prog_SettingsTabNames[t]));
+            }
+            // What the search finds, over the rest, while it is typed in.
+            if (state->settingsTyping && state->settingsSearch.length) Prog__SettingsResults(state, boxX, headTop + field + floorf(4.0f * s + 0.5f), boxWidth, m);
+        }
+    }
 }
 
 // The window's buttons at the top right of the Setup page, as the title strip has them.
@@ -14908,6 +15871,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     UI->reverseScroll = state->reverseScroll;
     metrics.detail = state->smallFont ? state->smallFont : font;
     metrics.section = state->sectionFont ? state->sectionFont : font;
+    metrics.title = state->titleFont ? state->titleFont : font;
     metrics.iconsSmall = state->smallIcons ? state->smallIcons : icons;
     metrics.iconsMedium = state->mediumIcons ? state->mediumIcons : icons;
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);
@@ -14985,8 +15949,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         state->zoomShownPanel = 0;
         zoomIndex = UINT32_MAX;
     }
-    if (zoomIndex == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
-    if (zoomIndex != UINT32_MAX) {
+    // The Settings screen takes the panels' place while it shows.
+    if (state->settingsOpen) Prog__SettingsScreen(state, area, scale, m);
+    else if (zoomIndex == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
+    if (zoomIndex != UINT32_MAX && !state->settingsOpen) {
         R_Rect from = state->zoomFrom, rect = {
             floorf(from.x0 + (area.x0 - from.x0) * zoomed + 0.5f), floorf(from.y0 + (area.y0 - from.y0) * zoomed + 0.5f),
             floorf(from.x1 + (area.x1 - from.x1) * zoomed + 0.5f), floorf(from.y1 + (area.y1 - from.y1) * zoomed + 0.5f),

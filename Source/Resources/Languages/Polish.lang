@@ -62,33 +62,6 @@ Inline Submenus
 Opens a menu's submenus inside it, under their item, rather than beside it.
 = Otwiera podmenu wewnątrz menu, pod jego pozycją, a nie obok.
 
-System Light / Dark Scheme
-= Jasny / ciemny schemat systemu
-
-Automatically adapt between light and dark color schemes based on system settings.
-= Automatycznie przełącza jasny i ciemny schemat kolorów zgodnie z ustawieniami systemu.
-
-Color Scheme
-= Schemat kolorów
-
-Applies a color palette to all UI elements.
-= Stosuje paletę kolorów do wszystkich elementów interfejsu.
-
-Light Color Scheme
-= Jasny schemat kolorów
-
-Color theme applied when the system uses bright colors.
-= Schemat kolorów używany, gdy system ma jasne kolory.
-
-Dark Color Scheme
-= Ciemny schemat kolorów
-
-Color theme applied when the system uses dark colors.
-= Schemat kolorów używany, gdy system ma ciemne kolory.
-
-Exposes the individual components of the selected color scheme.
-= Pokazuje poszczególne kolory wybranego schematu.
-
 Clear
 = Tło okna
 
@@ -644,9 +617,6 @@ Not a number or a sum that makes one.
 %u muted
 = Wyciszone: %u
 
-Select an option...
-= Wybierz opcję...
-
 Select a command...
 = Wybierz polecenie...
 
@@ -683,14 +653,8 @@ Custom language ready
 Open %S in a text editor and write the translations; each save shows at once.
 = Otwórz %S w edytorze tekstu i wpisz tłumaczenia; każdy zapis widać od razu.
 
-Couldn't save the color schemes
-= Nie można zapisać schematów kolorów
-
 Panel Menu
 = Menu panelu
-
-Main Menu
-= Menu główne
 
 History
 = Historia
@@ -911,12 +875,6 @@ Restore all
 Remove from the muted ones, which shows it again.
 = Usuń z wyciszonych, aby znów było pokazywane.
 
-Create an editable copy of this color scheme.
-= Utwórz edytowalną kopię tego schematu kolorów.
-
-Delete color scheme.
-= Usuń schemat kolorów.
-
 Ok
 = OK
 
@@ -931,9 +889,6 @@ Save
 
 Update
 = Aktualizuj
-
-Delete the custom color scheme "%S"?
-= Usunąć własny schemat kolorów „%S”?
 
 Delete the layout "%S"?
 = Usunąć układ „%S”?
@@ -2258,9 +2213,6 @@ Make the last rename or move that Undo reversed again.
 Options
 = Opcje
 
-Open the options popup to customize the application behavior.
-= Otwiera okno opcji, w którym można dostosować działanie aplikacji.
-
 Create Custom Language
 = Utwórz własny język
 
@@ -2326,12 +2278,6 @@ Search Tabs
 
 Find an open tab by its folder's name or path.
 = Znajduje otwartą kartę po nazwie lub ścieżce jej folderu.
-
-Menu
-= Menu
-
-Open the top left main menu.
-= Otwiera menu główne w lewym górnym rogu.
 
 New Window
 = Nowe okno
@@ -3090,9 +3036,6 @@ Update Check
 Asks GitHub once a day whether a newer Lantern is out, and offers to update to it.
 = Raz dziennie pyta GitHub, czy jest nowsza wersja Lantern, i proponuje aktualizację.
 
-Update to Lantern %S
-= Aktualizuj do Lantern %S
-
 There is no folder to download into.
 = Brak folderu, do którego można pobrać.
 
@@ -3675,21 +3618,6 @@ Show every group's items again.
 Appearance
 = Wygląd
 
-Archives and Media
-= Archiwa i multimedia
-
-Notices and Updates
-= Powiadomienia i aktualizacje
-
-Recents and Sizes
-= Ostatnie i rozmiary
-
-Mouse and Keyboard
-= Mysz i klawiatura
-
-Startup and Window
-= Uruchamianie i okno
-
 Middle Click
 = Środkowy przycisk
 
@@ -3944,3 +3872,153 @@ Explorer's Pinned Folders
 
 Lists the folders pinned to Explorer's Quick access after the sidebar's bookmarks.
 = Pokazuje foldery przypięte do Szybkiego dostępu Eksploratora po zakładkach paska bocznego.
+
+Settings
+= Ustawienia
+
+Open the settings, which customize how Lantern looks and works.
+= Otwórz ustawienia wyglądu i działania Lantern.
+
+Search settings
+= Szukaj ustawień
+
+No settings found
+= Nie znaleziono ustawień
+
+General
+= Ogólne
+
+Mouse and Keys
+= Mysz i klawisze
+
+Inspector and Media
+= Inspektor i multimedia
+
+Shortcuts
+= Skróty
+
+System
+= System
+
+About
+= O programie
+
+Window
+= Okno
+
+Interface
+= Interfejs
+
+Layout
+= Układ
+
+Showing
+= Wyświetlanie
+
+Paths and Sidebar
+= Ścieżki i pasek boczny
+
+Folder Sizes
+= Rozmiary folderów
+
+Safety and Git
+= Bezpieczeństwo i Git
+
+Clicking
+= Klikanie
+
+Pointing
+= Wskazywanie
+
+Scrolling
+= Przewijanie
+
+Typing
+= Pisanie
+
+Audio and Video
+= Audio i wideo
+
+Downloads
+= Pobieranie
+
+Archives
+= Archiwa
+
+Follow the System
+= Zgodnie z systemem
+
+Use the light theme while the system is in light mode, and the dark theme while it is in dark mode.
+= Jasny motyw, gdy system jest w trybie jasnym, i ciemny, gdy jest w trybie ciemnym.
+
+Theme
+= Motyw
+
+The colors Lantern is drawn in.
+= Kolory, którymi rysowany jest Lantern.
+
+Light Theme
+= Jasny motyw
+
+The theme while the system is in light mode.
+= Motyw, gdy system jest w trybie jasnym.
+
+Dark Theme
+= Ciemny motyw
+
+The theme while the system is in dark mode.
+= Motyw, gdy system jest w trybie ciemnym.
+
+Theme Colors
+= Kolory motywu
+
+The theme's colors, each for a part of the window; a built-in theme is copied first to change them.
+= Kolory motywu, każdy dla części okna; wbudowany motyw najpierw się kopiuje, aby je zmienić.
+
+The colors Lantern is drawn in: one of them, or the light and dark ones following the system.
+= Kolory, którymi rysowany jest Lantern: jeden motyw albo jasny i ciemny zgodnie z systemem.
+
+Version
+= Wersja
+
+Version %s
+= Wersja %s
+
+The version of Lantern this is, which a click copies, as for a bug report.
+= Wersja tego Lantern; kliknięcie ją kopiuje, np. do zgłoszenia błędu.
+
+Copy the version, as for a bug report.
+= Skopiuj wersję, np. do zgłoszenia błędu.
+
+Source Code
+= Kod źródłowy
+
+Lantern's repository on GitHub, with its code, its releases and its issues.
+= Repozytorium Lantern na GitHubie: kod, wydania i zgłoszenia.
+
+Couldn't save the themes
+= Nie udało się zapisać motywów
+
+Create an editable copy of this theme.
+= Utwórz edytowalną kopię tego motywu.
+
+Delete theme.
+= Usuń motyw.
+
+Delete the custom theme "%S"?
+= Usunąć własny motyw „%S”?
+
+Copy to Edit
+= Kopiuj, aby edytować
+
+Hide Colors
+= Ukryj kolory
+
+Edit Colors
+= Edytuj kolory
+
+Update to %S
+= Zaktualizuj do %S
+
+Open Setup
+= Otwórz instalator

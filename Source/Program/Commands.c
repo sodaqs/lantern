@@ -884,7 +884,7 @@ global const u16 Prog_PaletteTree[] = {
     Prog__PaletteGroup(GoTo),
     Prog_CommandKind_GoToSelectInPanel, Prog_CommandKind_GoToBack, Prog_CommandKind_GoToForward, Prog_CommandKind_GoToUp,
     Prog__PaletteGroup(Misc),
-    Prog_CommandKind_MainMenu, Prog_CommandKind_ToggleQuickAccess, Prog_CommandKind_StartQuickAccessFilter, Prog_CommandKind_FocusSidebar, Prog_CommandKind_GoTo, Prog_CommandKind_CommandPalette, Prog_CommandKind_QuickCommandsOpen, Prog_CommandKind_ContextMenu,
+    Prog_CommandKind_ToggleQuickAccess, Prog_CommandKind_StartQuickAccessFilter, Prog_CommandKind_FocusSidebar, Prog_CommandKind_GoTo, Prog_CommandKind_CommandPalette, Prog_CommandKind_QuickCommandsOpen, Prog_CommandKind_ContextMenu,
     Prog_CommandKind_ConsoleOpen, Prog_CommandKind_WindowMinimize, Prog_CommandKind_ToggleFullscreen, Prog_CommandKind_OpenSettings, Prog_CommandKind_LanguageCreate, Prog_CommandKind_BookmarksClear, Prog_CommandKind_FolderViewsClear,
     Prog_CommandKind_RecentsClear, Prog_CommandKind_PlacesShowHidden, Prog_CommandKind_PlacesRestore, Prog_CommandKind_GroupNew, Prog_CommandKind_GroupsRestore, Prog_CommandKind_NoticesUnmuteAll, Prog_CommandKind_NewWindow, Prog_CommandKind_WindowClose,
     Prog_CommandKind_LayoutsSave, Prog_CommandKind_LayoutsLoad, Prog_CommandKind_ExplorerOpen, Prog_CommandKind_SetupOpen, Prog_CommandKind_CopyVersion,
@@ -918,20 +918,18 @@ static_assert((u32)Prog_CommandKind_Count + (u32)Prog_CommandGroup_Count <= UINT
 
 function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
 
-// Whether the palette's group, or the Options' section, `group` is easing shut, whose rows are listed until it has.
+// Whether the palette's group `group` is easing shut, whose rows are listed until it has.
 function b32 Prog__PaletteFolding(const Prog_State *state, u32 group)
 {
     return state->paletteEaseStart && state->paletteEaseFolding && state->paletteEaseGroup == group;
 }
 
-// Opens or closes the palette's group, or the Options' section, `group`, easing its rows into sight or out of it.
+// Opens or closes the palette's group `group`, easing its rows into sight or out of it.
 function void Prog__PaletteFold(Prog_State *state, u32 group, b32 open)
 {
-    b32 options = state->paletteMode == Prog_PaletteMode_Options;
-    b32 wasOpen = options ? !(state->optionsFolded & (1u << group)) : !(state->paletteFolded & (1u << group));
+    b32 wasOpen = !(state->paletteFolded & (1u << group));
     if (wasOpen == open) return;
-    if (options) state->optionsFolded = open ? (u8)(state->optionsFolded & ~(1u << group)) : (u8)(state->optionsFolded | (1u << group));
-    else state->paletteFolded = open ? (u16)(state->paletteFolded & ~(1u << group)) : (u16)(state->paletteFolded | (1u << group));
+    state->paletteFolded = open ? (u16)(state->paletteFolded & ~(1u << group)) : (u16)(state->paletteFolded | (1u << group));
     state->paletteEaseStart = PlatformNowMicroseconds();
     state->paletteEaseGroup = (u8)group;
     state->paletteEaseFolding = !open;
@@ -1751,20 +1749,6 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
         case Prog_CommandKind_HistoryMenu: {
             // Newest first, as browsers list it.
             for (u64 i = state->history.header.count; i-- > 0;) Prog__Item(.kind = Prog_CommandKind_HistoryGo, .row = i, .label = state->history.v[i], .checked = i == state->historyAt);
-        } break;
-        case Prog_CommandKind_MainMenu: {
-            Prog__Item(.kind = Prog_CommandKind_CommandPalette, .icon = Icon_Terminal);
-            Prog__Item(.kind = Prog_CommandKind_NewWindow, .icon = Icon_AppWindow);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_OpenOptions, .icon = Icon_Settings);
-            if (P_CanInstall()) Prog__Item(.kind = Prog_CommandKind_SetupOpen, .icon = Icon_HardDriveDownload);
-            // Last, a newer version to update to, and the version, which a click copies.
-            Prog__Item(.kind = Prog_CommandKind_None);
-            if (state->update.version.length) {
-                Prog__Item(.kind = Prog_CommandKind_UpdateInstall, .label = StrFormat(scratch.arena, TrF("Update to Lantern %S"), state->update.version), .icon = Icon_Download,
-                           .disabled = state->updateJob != NULL || state->updateReady);
-            }
-            Prog__Item(.kind = Prog_CommandKind_CopyVersion, .label = StrFormat(scratch.arena, NoTrF("Lantern %s"), LANTERN_VERSION), .icon = Icon_Info);
         } break;
         // The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
         // act on the inspector's own panel for that folder.
@@ -3153,17 +3137,11 @@ function String Prog__TrimSpaces(String text)
     return text;
 }
 
-// The font dropdown for `option`, over Options, on the family it has; the families are listed in a job the first time.
+// The font dropdown for `option`, over the Settings screen, on the family it has; the families are listed in a job the first time.
 function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option)
 {
     Prog_CloseMenu(state);
-    if (state->paletteMode != Prog_PaletteMode_Fonts) {
-        state->optionsPalette = state->palette;
-        state->optionsHighlight = state->paletteHighlight;
-        state->optionsScroll = state->paletteScroll;
-        state->optionsWheeled = state->paletteWheeled;
-        state->fontAnchor = (R_Rect){0};
-    }
+    if (!state->paletteOpen || state->paletteMode != Prog_PaletteMode_Fonts) state->fontAnchor = (R_Rect){0};
     state->paletteOpen = true;
     state->paletteMode = Prog_PaletteMode_Fonts;
     state->palette = (Prog_TextEdit){0};
@@ -3184,14 +3162,10 @@ function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option)
     P_JobSubmit(job);
 }
 
-// Back to Options from the font dropdown, as they were.
+// Back to the Settings screen from the font dropdown.
 function void Prog__CloseFontPicker(Prog_State *state)
 {
-    state->paletteMode = Prog_PaletteMode_Options;
-    state->palette = state->optionsPalette;
-    state->paletteHighlight = state->optionsHighlight;
-    state->paletteScroll = state->optionsScroll;
-    state->paletteWheeled = state->optionsWheeled;
+    state->paletteOpen = false;
     state->paletteWheelRows = 0;
 }
 
@@ -3220,6 +3194,8 @@ function void Prog__ReadSetup(Prog_State *state)
     state->setupMenu = state->setup.installed && state->setup.contextMenu;
 }
 
+function void Prog__LoadLogo(Prog_State *state);
+
 // The Lantern Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
 function void Prog__OpenSetup(Prog_State *state)
 {
@@ -3240,7 +3216,13 @@ function void Prog__OpenSetup(Prog_State *state)
         R_TextureLinear(state->setupFade);
     }
     Prog__ReadSetup(state);
-    // Twice the size it is drawn at and filtered, so that it scales smoothly as it moves rather than a pixel at a time.
+    Prog__LoadLogo(state);
+}
+
+// The logo, from the executable's own icon, for the Setup page and the Settings screen's About; twice the size Setup draws it at and
+// filtered, so that it scales smoothly as it moves rather than a pixel at a time.
+function void Prog__LoadLogo(Prog_State *state)
+{
     i32 size = 2 * (i32)floorf(128.0f * (state->iconScale > 0 ? state->iconScale : 1.0f) + 0.5f);
     if (state->setupLogoSize != size) {
         R_TextureRelease(state->setupLogo);
@@ -3257,26 +3239,37 @@ function void Prog__OpenSetup(Prog_State *state)
     }
 }
 
-// The option highlighted in Options, Prog_Option_Count for none or in another list.
-function u32 Prog__HighlightedOption(Prog_State *state)
-{
-    if (state->paletteMode != Prog_PaletteMode_Options) return Prog_Option_Count;
-    u8 found[Prog_OptionRows];
-    u32 count = Prog_OptionMatches(state, found);
-    return state->paletteHighlight < count && !Prog_OptionHeading(found[state->paletteHighlight]) ? found[state->paletteHighlight] : Prog_Option_Count;
-}
-
-// After the typed text changes, the first row is highlighted, but Options keeps the option `kept` it had where that still shows, and Go To
-// may have none.
-function void Prog__KeepHighlight(Prog_State *state, u32 kept)
+// After the typed text changes, the first row is highlighted, but Go To may have none.
+function void Prog__KeepHighlight(Prog_State *state)
 {
     state->paletteHighlight = state->paletteMode == Prog_PaletteMode_GoTo ? Prog__GoToFirstRow(state) : 0;
-    if (state->paletteMode != Prog_PaletteMode_Options) return;
-    u8 found[Prog_OptionRows];
-    u32 count = Prog_OptionMatches(state, found);
-    // Past the first section's heading.
-    while (state->paletteHighlight + 1 < count && Prog_OptionHeading(found[state->paletteHighlight])) ++state->paletteHighlight;
-    for (u32 i = 0; kept < Prog_Option_Count && i < count; ++i) if (found[i] == kept) state->paletteHighlight = i;
+}
+
+// The commands that work over the Settings screen, from their hotkeys and the palette: the window's own, rather than the panels' it hides.
+function b32 Prog__SettingsHotkey(Prog_CommandKind kind)
+{
+    switch (kind) {
+        case Prog_CommandKind_OpenOptions: case Prog_CommandKind_CommandPalette: case Prog_CommandKind_QuickCommandsOpen: case Prog_CommandKind_ToggleQuickAccess:
+        case Prog_CommandKind_NewWindow: case Prog_CommandKind_WindowClose: case Prog_CommandKind_WindowMinimize: case Prog_CommandKind_ToggleFullscreen:
+        case Prog_CommandKind_IncreaseFontSize: case Prog_CommandKind_DecreaseFontSize: case Prog_CommandKind_ResetFontSize: case Prog_CommandKind_OpenSettings:
+        case Prog_CommandKind_TabNew: case Prog_CommandKind_GoTo: case Prog_CommandKind_TabList:
+            return true;
+        default: return false;
+    }
+}
+
+// Opens the Settings screen, on the tab it showed last, or closes it; the logo of its About page is made as it opens.
+function void Prog__ToggleSettings(Prog_State *state)
+{
+    Prog_CloseMenu(state);
+    state->paletteOpen = false;
+    state->settingsOpen = !state->settingsOpen;
+    state->settingsTyping = false;
+    state->schemesOpen = 0;
+    state->mutedOpen = false;
+    if (!state->settingsOpen) return;
+    state->settingsHighlight = 0;
+    Prog__LoadLogo(state);
 }
 
 // The schemes' dropdown under `option`, highlighting the scheme it shows, or closed when it is open there.
@@ -4020,11 +4013,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 Prog__MeasureFolders(state);
             } break;
             case Prog_CommandKind_OpenRowInTab: if (command->row < state->directory.count) Prog__OpenInTabs(state, command->row); break;
-            case Prog_CommandKind_SelectTab: Prog_SelectTab(state, (u32)command->row); break;
+            case Prog_CommandKind_SelectTab: {
+                // A tab shown from the strip over the Settings screen leaves it.
+                state->settingsOpen = false;
+                Prog_SelectTab(state, (u32)command->row);
+            } break;
             case Prog_CommandKind_CloseTabAt: Prog_CloseTab(state, (u32)command->row); break;
             case Prog_CommandKind_MoveTab: Prog_MoveTab(state, (u32)command->row, (u32)command->target); break;
             case Prog_CommandKind_TabNew:
             case Prog_CommandKind_TabDuplicate: {
+                state->settingsOpen = false;
                 // A new tab shows what the settings say, after all the others, and a duplicate the current tab's folder, beside it.
                 String path = Prog_TabPath(state, state->activeTab);
                 b32 fresh = command->kind == Prog_CommandKind_TabNew;
@@ -4881,10 +4879,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_OptionSliderEdit: {
                 if (command->row >= Prog_Option_Count) break;
                 Prog_BeginSliderEdit(state, (Prog_Option)command->row);
-                // Its row takes the highlight, as a press on the row would.
-                u8 options[Prog_OptionRows];
-                u32 shown = Prog_OptionMatches(state, options);
-                for (u32 i = 0; i < shown; ++i) if (options[i] == command->row) state->paletteHighlight = i;
             } break;
             case Prog_CommandKind_ColorHexEdit: {
                 Prog_Option option = (Prog_Option)command->row;
@@ -4894,10 +4888,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String text = StrFormat(&state->frameArena, "%06X", state->schemeGroups[option - Prog_Option_ColorClear]);
                 Prog__EditReplace(&state->hexEdit, (const u8 *)text.value, (u32)text.length);
                 state->hexEdit.anchor = state->hexEdit.cursor;
-                // Its row takes the highlight, as a press on the row would.
-                u8 options[Prog_OptionRows];
-                u32 shown = Prog_OptionMatches(state, options);
-                for (u32 i = 0; i < shown; ++i) if (options[i] == option) state->paletteHighlight = i;
             } break;
             case Prog_CommandKind_ColorPickerEdit: {
                 if (!state->colorPicking || command->row < 1 || command->row > 7) break;
@@ -4915,7 +4905,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->schemesOpen = 0;
             } break;
             case Prog_CommandKind_SchemeFork: {
-                if (state->schemesOpen) Prog_ForkScheme(state, (u32)command->row, (Prog_Option)(state->schemesOpen - 1));
+                // From the dropdown for its option, or from the Settings screen's Theme Colors for the theme shown, whose colors then open.
+                if (Prog_ForkScheme(state, (u32)command->row, state->schemesOpen ? (Prog_Option)(state->schemesOpen - 1) : Prog_Option_ColorScheme) && !state->schemesOpen) {
+                    state->colorsExpanded = true;
+                }
                 state->schemesOpen = 0;
             } break;
             case Prog_CommandKind_SchemeDelete: {
@@ -5344,11 +5337,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->palette = (Prog_TextEdit){0};
                 state->paletteHighlight = 0;
             } break;
-            case Prog_CommandKind_PaletteClose: {
-                // The font dropdown closes back to Options.
-                if (state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts) Prog__CloseFontPicker(state);
-                else state->paletteOpen = false;
-            } break;
+            case Prog_CommandKind_PaletteClose: state->paletteOpen = false; break;
             case Prog_CommandKind_PaletteToggleDetails: state->paletteCompact = !state->paletteCompact; break;
             case Prog_CommandKind_PaletteRun: {
                 if (!state->paletteOpen) break;
@@ -5376,6 +5365,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ Prog__GoToPath(state, Prog_EditText(&state->palette)), Prog_GoToSection_Folder, false, false, {0}, NULL };
                     item.path = Prog__GoToResolved(state, item.path);
                     state->paletteOpen = false;
+                    state->settingsOpen = false;
                     // Ctrl shows it in the panel instead: its folder, with it selected.
                     String name = Prog__FolderName(item.path), parent = Prog_ParentPath(item.path);
                     if ((command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path) && Prog_SelectNext(state, name)) {
@@ -5385,41 +5375,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     }
                     break;
                 }
-                if (state->paletteMode == Prog_PaletteMode_Options) {
-                    // Enter turns a switch over and moves a choice on; steppers and sliders change with Left and Right.
-                    u8 found[Prog_OptionRows];
-                    u32 count = Prog_OptionMatches(state, found);
-                    u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
-                    if (chosen >= count) break;
-                    state->paletteHighlight = (u32)chosen;
-                    // A section's heading opens or closes it.
-                    if (Prog_OptionHeading(found[chosen])) {
-                        u32 section = found[chosen] - Prog_Option_Count;
-                        Prog__PaletteFold(state, section, (state->optionsFolded & (1u << section)) != 0);
-                        continue;
-                    }
-                    Prog_Option option = (Prog_Option)found[chosen];
-                    const Prog_OptionDesc *desc = &Prog_Options[option];
-                    i32 value = Prog_OptionValue(state, option);
-                    if (desc->control == Prog_OptionControl_Switch) Prog_SetOption(state, option, !value);
-                    if (desc->control == Prog_OptionControl_Font) Prog__OpenFontPicker(state, option);
-                    if (desc->control == Prog_OptionControl_Expand) state->colorsExpanded = !state->colorsExpanded;
-                    if (desc->control == Prog_OptionControl_Color) Prog__OpenColorPicker(state, option);
-                    if (desc->control == Prog_OptionControl_Muted) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, UINT64_MAX);
-                    u32 choices = 0;
-                    Prog_OptionChoices(state, option, &state->frameArena, &choices);
-                    // A scheme opens the schemes' dropdown.
-                    b32 schemes = option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme;
-                    if (desc->control == Prog_OptionControl_Choice && schemes) Prog__OpenSchemes(state, option);
-                    else if (desc->control == Prog_OptionControl_Choice && choices) Prog_SetOption(state, option, (value + 1) % (i32)choices);
-                    break;
-                }
                 if (state->paletteMode == Prog_PaletteMode_Tabs) {
                     u32 tabs[Prog_MaxTabs];
                     u32 count = Prog_TabMatches(state, tabs);
                     u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
                     state->paletteOpen = false;
-                    if (chosen < count) Prog_SelectTab(state, tabs[chosen]);
+                    // A tab shown leaves the Settings screen, as a click on it in the strip does.
+                    if (chosen < count) state->settingsOpen = false, Prog_SelectTab(state, tabs[chosen]);
                     break;
                 }
                 if (state->paletteMode == Prog_PaletteMode_Fonts) {
@@ -5439,7 +5401,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     u32 count = Prog_LayoutMatches(state, found);
                     u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
                     state->paletteOpen = false;
-                    if (chosen < count) Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->layoutNames.v[found[chosen]]));
+                    if (chosen < count) state->settingsOpen = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->layoutNames.v[found[chosen]]));
                     break;
                 }
                 Prog_PaletteRow rows[Prog_MaxPaletteRows];
@@ -5453,6 +5415,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     break;
                 }
                 state->paletteOpen = false;
+                // A command for the panels, run over the Settings screen, shows them for what it does.
+                if (!Prog__SettingsHotkey(rows[chosen].kind)) state->settingsOpen = false;
                 Prog_QueueCommand(state, rows[chosen].kind, 0, 0, UINT64_MAX);
             } break;
             case Prog_CommandKind_ColumnShiftLeft:
@@ -5474,7 +5438,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_ViewMenu:
             case Prog_CommandKind_HistoryMenu:
             case Prog_CommandKind_CrumbsMenu:
-            case Prog_CommandKind_MainMenu:
             case Prog_CommandKind_PanelMenu:
             case Prog_CommandKind_PathMenu:
             case Prog_CommandKind_GroupMenu:
@@ -5482,8 +5445,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_TabMenu: {
                 // From a hotkey they open where their button or tab would open them, the path's for the shown folder.
                 if (command->at.x == 0 && command->at.y == 0 && command->kind != Prog_CommandKind_PanelMenu) {
-                    command->at = command->kind == Prog_CommandKind_TabMenu ? state->tabMenuAt : command->kind == Prog_CommandKind_PathMenu ? state->pathMenuAt : state->mainMenuAt;
-                    if (command->kind == Prog_CommandKind_MainMenu) command->atRight = state->mainMenuRight;
+                    command->at = command->kind == Prog_CommandKind_TabMenu ? state->tabMenuAt : command->kind == Prog_CommandKind_PathMenu ? state->pathMenuAt : state->hotkeyMenuAt;
+                    if (command->kind != Prog_CommandKind_TabMenu && command->kind != Prog_CommandKind_PathMenu) command->atRight = state->hotkeyMenuRight;
                     if (command->kind == Prog_CommandKind_PathMenu) Prog__CrumbsPath(state, &command->row);
                 }
                 Prog__OpenProgramMenu(state, command);
@@ -5520,19 +5483,36 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     Prog_Notify(state, Prog_NoticeKind_Error, S("window.failed"), Tr("Couldn't open a new window"), error.message);
                 }
             } break;
-            case Prog_CommandKind_OpenOptions: {
-                Prog_CloseMenu(state);
-                state->paletteOpen = !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_Options);
-                state->paletteMode = Prog_PaletteMode_Options;
-                state->palette = (Prog_TextEdit){0};
-                state->paletteHighlight = 0;
-                state->paletteScroll = 0;
-                state->paletteWheeled = false;
-                state->paletteWheelRows = 0;
-                state->paletteKeyed = false;
+            case Prog_CommandKind_OpenOptions: Prog__ToggleSettings(state); break;
+            case Prog_CommandKind_SettingsTab: {
+                if (command->row >= Prog_SettingsTab_Count || command->row == state->settingsTab) break;
+                state->settingsTab = (u8)command->row;
+                state->settingsScroll = 0;
+                state->settingsTyping = false;
+                state->schemesOpen = 0;
+                state->mutedOpen = false;
+            } break;
+            case Prog_CommandKind_SettingsGo: {
+                // The row's tab, scrolled to bring it into the middle, where it is lit for a moment.
+                u32 row = (u32)command->row, group = 0;
+                state->settingsTab = (u8)Prog_SettingsRowTab(row, &group);
+                state->settingsJump = row + 1;
+                state->settingsMarked = row + 1;
+                state->settingsMarkedAt = PlatformNowMicroseconds();
+                state->settingsTyping = false;
+                state->settingsHighlight = 0;
+                // A color of the theme shows with the others open.
+                if (row >= Prog_Option_ColorClear && row <= Prog_Option_ColorCodeHeading) state->colorsExpanded = true;
+            } break;
+            case Prog_CommandKind_SettingsType: {
+                state->settingsTyping = command->row != 0;
+                state->settingsHighlight = 0;
+                if (state->settingsTyping) state->schemesOpen = 0, state->mutedOpen = false;
             } break;
             case Prog_CommandKind_OptionSet: {
-                if (command->pressCount) Prog_PreviewOption(state, (Prog_Option)command->row, (i32)(i64)command->target);
+                // Theme Colors opens or closes the custom theme's colors.
+                if (command->row == Prog_Option_ColorGroups) state->colorsExpanded = !state->colorsExpanded;
+                else if (command->pressCount) Prog_PreviewOption(state, (Prog_Option)command->row, (i32)(i64)command->target);
                 else Prog_SetOption(state, (Prog_Option)command->row, (i32)(i64)command->target);
             } break;
             case Prog_CommandKind_OptionRestore: if (command->row < Prog_Option_Count) Prog_RestoreOption(state, (Prog_Option)command->row); break;
@@ -5951,8 +5931,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     state->coverDropLength = state->coverDropShownLength;
     state->coverDropBulk = state->coverDropBulkShown;
     P_SetDropKeeps(state->coverDropLength || state->coverDropBulk ? P_DropKeep_Files : state->bookmarkDrop != 0 || state->userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
-    // The schemes' dropdown goes with the Options it opened from.
-    if (!state->paletteOpen || state->paletteMode != Prog_PaletteMode_Options) state->schemesOpen = 0, state->mutedOpen = false;
+    // The schemes' dropdown goes with the Settings screen it opened from.
+    if (!state->settingsOpen) state->schemesOpen = 0, state->mutedOpen = false;
     Prog_SubmitIconRequests(state);
     // Each panel's shown tab previews its own item, or its folder's list's while the keyboard is in that list.
     for (u32 i = 0; i < state->panelCount; ++i) {
@@ -6277,7 +6257,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // A color group's hex box being typed in takes hex digits, six at most; Enter or a press anywhere sets the color, and Escape leaves it.
-        if (state->hexOption && !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_Options)) state->hexOption = 0;
+        if (state->hexOption && !state->settingsOpen) state->hexOption = 0;
         if (state->hexOption && event->kind == PlatformEventKind_MouseDown) Prog_EndHexEdit(state, true);
         if (state->hexOption && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             Prog_TextEdit *hex = &state->hexEdit;
@@ -6333,7 +6313,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // A slider being typed in takes the keyboard; Enter or a press anywhere sets it to what was typed, worked out, and Escape leaves it.
         // Enter on what does not read keeps it typing, outlined; a press elsewhere then leaves it.
-        if (state->sliderOption && !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_Options)) Prog_EndSliderEdit(state, false);
+        if (state->sliderOption && !state->settingsOpen) Prog_EndSliderEdit(state, false);
         if (state->sliderOption && event->kind == PlatformEventKind_MouseDown && !Prog_EndSliderEdit(state, true)) Prog_EndSliderEdit(state, false);
         if (state->sliderOption && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             Prog_TextEdit *typed = &state->sliderEdit;
@@ -6424,17 +6404,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (state->paletteOpen) {
             // A key that alone neither types nor moves, a modifier or one without a code such as Caps Lock, leaves the list as it is.
             b32 modifier = event->key == Key_None || event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
-            b32 unkeyed = !state->paletteKeyed;
             if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteKeyed = true;
-            // In Options no row is the keyboard's until a key moves the highlight: the first Up or Down, or Ctrl+J or Ctrl+K, puts it on the
-            // first row, and until then Enter, Left and Right, which act on that row, do nothing.
-            if (unkeyed && state->paletteMode == Prog_PaletteMode_Options && event->kind == PlatformEventKind_KeyDown) {
-                if (event->key == Key_Up || event->key == Key_Down || Prog__ListCursorKey(state, event)) continue;
-                if (event->key == Key_Enter || event->key == Key_Left || event->key == Key_Right) {
-                    state->paletteKeyed = false;
-                    continue;
-                }
-            }
             // The wheel scrolls the list three rows a notch, leaving the highlight where it is until the keyboard moves it; over a slider
             // that takes the wheel, it is the slider's alone. The list's end is kept when it is built.
             if (event->kind == PlatformEventKind_MouseWheel && state->paletteMode != Prog_PaletteMode_Tabs) {
@@ -6456,9 +6426,8 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             }
             if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteWheeled = false, state->paletteWheelRows = 0;
             if (event->kind == PlatformEventKind_Text) {
-                u32 kept = Prog__HighlightedOption(state);
                 Prog__EditInsert(&state->palette, event->codepoint);
-                Prog__KeepHighlight(state, kept);
+                Prog__KeepHighlight(state);
                 Prog__GoToExpandVariables(state);
             } else if (event->kind == PlatformEventKind_KeyDown) {
                 Prog_PaletteRow matches[Prog_MaxPaletteRows];
@@ -6467,39 +6436,11 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 u32 count = 0;
                 String folder = {0};
                 Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
-                u8 options[Prog_OptionRows];
                 u32 layouts[Prog_MaxLayouts];
-                if (!goTo && state->paletteMode == Prog_PaletteMode_Options) count = Prog_OptionMatches(state, options);
-                else if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
+                if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
                 else if (!goTo && state->paletteMode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
                 else if (!goTo) count = state->paletteMode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
-                // In Options with nothing typed, Backspace sets the option under the pointer back to its default, else the highlighted one.
-                if (state->paletteMode == Prog_PaletteMode_Options && !state->palette.length && event->key == Key_Backspace && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super))) {
-                    u32 option = state->optionHovered ? state->optionHovered - 1u : state->paletteKeyed && state->paletteHighlight < count ? options[state->paletteHighlight] : Prog_Option_Count;
-                    if (option < Prog_Option_Count) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, option, 0, order);
-                    continue;
-                }
-                // In Options, Right opens the highlighted section and Left closes it, as the palette's groups do.
-                if (state->paletteMode == Prog_PaletteMode_Options && !state->palette.length && state->paletteHighlight < count && Prog_OptionHeading(options[state->paletteHighlight]) &&
-                    (event->key == Key_Left || event->key == Key_Right)) {
-                    Prog__PaletteFold(state, options[state->paletteHighlight] - Prog_Option_Count, event->key == Key_Right);
-                    continue;
-                }
-                // And Left and Right step the highlighted option down and up, a slider by a twentieth of its range, while nothing is typed.
-                if (state->paletteMode == Prog_PaletteMode_Options && !state->palette.length && state->paletteHighlight < count && !Prog_OptionHeading(options[state->paletteHighlight]) &&
-                    (event->key == Key_Left || event->key == Key_Right)) {
-                    Prog_Option option = (Prog_Option)options[state->paletteHighlight];
-                    const Prog_OptionDesc *desc = &Prog_Options[option];
-                    i32 step = desc->control == Prog_OptionControl_Slider ? Max((desc->most - desc->least) / 20, 1) : 1, value = Prog_OptionValue(state, option);
-                    if (event->key == Key_Left) step = -step;
-                    u32 choices = 0;
-                    Prog_OptionChoices(state, option, &state->frameArena, &choices);
-                    if (desc->control == Prog_OptionControl_Choice && choices) value = (value + step + (i32)choices) % (i32)choices;
-                    else value += step;
-                    Prog_QueueCommand(state, Prog_CommandKind_OptionSet, (u64)option, 0, order)->target = (u64)(i64)value;
-                    continue;
-                }
-                u32 version = state->palette.version, kept = Prog__HighlightedOption(state);
+                u32 version = state->palette.version;
                 // Go To's own hotkeys, such as Alt+Left for its back button.
                 const Prog_Hotkey *own = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_GoTo, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
                 if (own) {
@@ -6570,9 +6511,103 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 else if (event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) state->paletteHighlight = state->paletteHighlight + 1 < count ? state->paletteHighlight + 1 : (goTo && count ? count - 1 : 0);
                 else if ((event->key == (state->paletteMode == Prog_PaletteMode_Tabs ? Key_A : Key_P)) && (event->mods & KeyMod_Control) && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
                 else Prog__EditKey(state, &state->palette, event);
-                if (state->palette.version != version) Prog__KeepHighlight(state, kept), Prog__GoToExpandVariables(state);
+                if (state->palette.version != version) Prog__KeepHighlight(state), Prog__GoToExpandVariables(state);
             }
             continue;
+        }
+        // The Settings screen takes the keyboard while it shows, and the wheel over its page. Typing goes into its search box, which Ctrl+F or /
+        // also starts; Up and Down go through what it finds, Enter goes to one, and Escape clears the box, then leaves it, then closes the screen.
+        // Ctrl+Tab and Ctrl+Shift+Tab go through its tabs, Page Up, Page Down, Home and End scroll it, Backspace sets the option under the
+        // pointer back to its default, and the window's own hotkeys work, as the palette's, the sidebar's and the screen's own.
+        if (state->settingsOpen) {
+            UI_Vec2 at = { event->x, event->y };
+            if (event->kind == PlatformEventKind_MouseDown && state->settingsTyping && !UI__Contains(state->settingsSearchRect, at)) state->settingsTyping = false;
+            f32 page = MaxF32(0, state->settingsPageRect.y1 - state->settingsPageRect.y0), notch = floorf(120.0f * (state->iconScale > 0 ? state->iconScale : 1.0f));
+            if (event->kind == PlatformEventKind_MouseWheel && UI__Contains(state->settingsPageRect, at) && !(event->mods & KeyMod_Control)) {
+                // A slider under the pointer takes the wheel.
+                UI_Block *hot = UI ? UI__Find(UI->hotKey) : NULL;
+                if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) continue;
+                f32 turn = state->reverseScroll ? -1.0f : 1.0f;
+                state->settingsScroll = UI__Clamp(state->settingsScroll - event->wheelY * turn * notch, 0, state->settingsScrollMax);
+                continue;
+            }
+            if (event->kind == PlatformEventKind_Text) {
+                // A key that ran something types nothing; / starts typing as Sonora's does, and other text types into the box.
+                if (!state->settingsTyping) {
+                    state->settingsTyping = true;
+                    state->schemesOpen = 0, state->mutedOpen = false;
+                    if (event->codepoint == '/') continue;
+                }
+                Prog__EditInsert(&state->settingsSearch, event->codepoint);
+                state->settingsHighlight = 0;
+                continue;
+            }
+            if (event->kind == PlatformEventKind_KeyDown) {
+                KeyMods held = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
+                b32 modifier = event->key == Key_None || event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
+                if (modifier) continue;
+                if (event->key == Key_F && held == KeyMod_Control) {
+                    state->settingsTyping = true;
+                    state->settingsSearch.anchor = 0;
+                    state->settingsSearch.cursor = state->settingsSearch.length;
+                    state->swallowText = true;
+                    continue;
+                }
+                if (event->key == Key_Tab && (held == KeyMod_Control || held == (KeyMod_Control | KeyMod_Shift))) {
+                    u32 tab = (state->settingsTab + (held & KeyMod_Shift ? Prog_SettingsTab_Count - 1 : 1)) % Prog_SettingsTab_Count;
+                    Prog_QueueCommand(state, Prog_CommandKind_SettingsTab, tab, 0, order);
+                    state->swallowText = true;
+                    continue;
+                }
+                if (state->settingsTyping) {
+                    u32 found[6];
+                    u32 count = Prog_SettingsFind(state, found, CArrayCount(found));
+                    if (event->key == Key_Escape) {
+                        if (state->settingsSearch.length) state->settingsSearch = (Prog_TextEdit){0};
+                        else state->settingsTyping = false;
+                        state->swallowText = true;
+                    } else if (event->key == Key_Enter && !event->isRepeat) {
+                        if (state->settingsHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_SettingsGo, found[state->settingsHighlight], 0, order);
+                        state->swallowText = true;
+                    } else if ((event->key == Key_Up || Prog__ListCursorKey(state, event) < 0) && count) {
+                        state->settingsHighlight = (state->settingsHighlight + count - 1) % count;
+                    } else if ((event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) && count) {
+                        state->settingsHighlight = (state->settingsHighlight + 1) % count;
+                    } else {
+                        // The window's hotkeys with Ctrl or Alt, as Ctrl+Comma's, work while it types; the rest edit the box.
+                        const Prog_Hotkey *window = (held & (KeyMod_Control | KeyMod_Alt)) ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, held) : NULL;
+                        if (window && Prog__SettingsHotkey(window->command) && !Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, held)) {
+                            if (!event->isRepeat || !Prog_Commands[window->command].noRepeat) Prog_QueueCommand(state, window->command, 0, 0, order)->mods = event->mods;
+                            state->swallowText = true;
+                        } else if (Prog__EditKey(state, &state->settingsSearch, event)) {
+                            state->settingsHighlight = 0;
+                        }
+                    }
+                    continue;
+                }
+                if (event->key == Key_Escape) {
+                    if (state->settingsSearch.length) state->settingsSearch = (Prog_TextEdit){0};
+                    else Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, order);
+                    state->swallowText = true;
+                    continue;
+                }
+                if (event->key == Key_Backspace && !held) {
+                    if (state->optionHovered) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, state->optionHovered - 1u, 0, order);
+                    continue;
+                }
+                if (!held && (event->key == Key_PageUp || event->key == Key_PageDown || event->key == Key_Home || event->key == Key_End || event->key == Key_Up || event->key == Key_Down)) {
+                    f32 step = event->key == Key_PageUp ? -page * 0.9f : event->key == Key_PageDown ? page * 0.9f : event->key == Key_Up ? -notch / 3 : event->key == Key_Down ? notch / 3 : 0;
+                    f32 to = event->key == Key_Home ? 0 : event->key == Key_End ? state->settingsScrollMax : state->settingsScroll + step;
+                    state->settingsScroll = UI__Clamp(to, 0, state->settingsScrollMax);
+                    continue;
+                }
+                const Prog_Hotkey *window = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, held);
+                if (window && Prog__SettingsHotkey(window->command)) {
+                    if (!event->isRepeat || !Prog_Commands[window->command].noRepeat) Prog_QueueCommand(state, window->command, 0, 0, order)->mods = event->mods;
+                    state->swallowText = true;
+                }
+                continue;
+            }
         }
         // The Types popup takes the keyboard: typing finds types, Up and Down pick one, Enter toggles it and closes, and Escape or its own hotkey close.
         if (state->typesOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
