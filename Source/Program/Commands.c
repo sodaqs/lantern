@@ -2049,6 +2049,8 @@ function void Prog_AutoplayVideo(Prog_State *state)
 // was. Paused, it holds.
 function u64 Prog_VideoClock(Prog_State *state, u64 now)
 {
+    // Paused, it holds where it was paused, whatever the sound says meanwhile.
+    if (state->videoPaused) return state->videoClock;
     if (!state->videoWall) {
         u64 heard = atomic_load(&state->playerProgress[state->playerSlot].doneBytes);
         if (heard != state->videoHeard) state->videoHeard = heard, state->videoHeardAt = now, state->videoHeardMoved = true;

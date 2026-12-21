@@ -83,6 +83,13 @@ function u64 P_AudioWrite(P_Audio *audio, const i16 *samples, u32 frames)
     return played.wType == TIME_SAMPLES ? played.u.sample : 0;
 }
 
+function void P_AudioPause(P_Audio *audio, b32 paused)
+{
+    if (!audio) return;
+    if (paused) waveOutPause(audio->device);
+    else waveOutRestart(audio->device);
+}
+
 function void P_AudioClose(P_Audio *audio, b32 drain)
 {
     if (!audio) return;

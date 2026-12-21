@@ -1453,6 +1453,14 @@ function void Prog__PlayerOutput(void *user, String text)
     i16 *samples = Prog__PlayerFrames(player, scratch.arena, text, &frames);
     // A few hundredths of a second at a time, so that how far it has been heard keeps up rather than jumping by a whole piece.
     for (u64 at = 0; at < frames; at += 1536) {
+        // Paused, what came is kept and what is queued is held, so that the sound stops at once rather than playing on through what ffmpeg
+        // wrote ahead before it was suspended; how far it has been heard holds too, and a video's frames with it.
+        if (player->progress && atomic_load(&player->progress->paused)) {
+            P_AudioPause(player->audio, true);
+            while (atomic_load(&player->progress->paused) && !P_IsCancelled(player->stop)) P_Sleep(5);
+            P_AudioPause(player->audio, false);
+            if (P_IsCancelled(player->stop)) break;
+        }
         u32 slice = (u32)Min(frames - at, (u64)1536);
         u64 heard = P_AudioWrite(player->audio, samples + at * 2, slice);
         if (heard == UINT64_MAX) {

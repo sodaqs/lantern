@@ -51,6 +51,12 @@ function u64 P_AudioWrite(P_Audio *audio, const i16 *samples, u32 frames)
     return audio->written > queued ? audio->written - queued : 0;
 }
 
+// The simple API has no hold: what is queued, an eighth of a second at most, is heard, and the stream waits for more.
+function void P_AudioPause(P_Audio *audio, b32 paused)
+{
+    (void)audio, (void)paused;
+}
+
 function void P_AudioClose(P_Audio *audio, b32 drain)
 {
     if (!audio) return;

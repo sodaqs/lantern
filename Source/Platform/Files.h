@@ -480,6 +480,9 @@ function P_Audio *P_AudioOpen(Arena *arena, u32 rate, u32 channels);
 function u64 P_AudioWrite(P_Audio *audio, const i16 *samples, u32 frames);
 // Stops it, at once or with `drain` once what is queued has been heard.
 function void P_AudioClose(P_Audio *audio, b32 drain);
+// Holds what is queued where it is, unheard, until it goes on; where the system has no such hold, as PulseAudio's simple API, what is queued
+// is heard and it waits for more.
+function void P_AudioPause(P_Audio *audio, b32 paused);
 // Whether anything is at `path`, a link itself included.
 function b32 P_PathExists(String path);
 // Where the item at `path` really is: a shortcut's or link's target, with the links on the way to it followed; false when that cannot be told,
