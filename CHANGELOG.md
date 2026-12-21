@@ -30,6 +30,9 @@ Every release of Lantern is described here, newest first. A release's notes on G
   Videos Muted, on by default, which turned off starts a video with its sound on (`video.autoplay`, `video.muted`).
 - The bar's buttons are round, and over its speaker a slider rises, as Sonora's, which a drag or the wheel sets how loud by.
 - Pausing a video or an audio file stops its sound and its picture at once, rather than playing on for a moment.
+- A video sought to shows the nearest keyframe there at once, and while its bar is dragged, then plays on from the very frame with its
+  sound and its time, which wait for it rather than running on ahead; a video without a picture of its own from the system shows one
+  sooner.
 - The names of the codecs Compress Video encodes to no longer overlap.
 
 ### Command palette and Go To

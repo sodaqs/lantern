@@ -110,19 +110,21 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
 }
 
 // A picture ffmpeg draws of the media file at `path` with `filter`, before the input with `before` (such as a time to seek to), into `image`;
-// false without ffmpeg. Drawn once a run for each file and kind, into the run's folder.
+// false without ffmpeg. Drawn once a run for each file and kind, into the run's folder. With `keyframe`, the video's first keyframe from that
+// time on is decoded alone, which is soon there however far apart its keyframes are; false when there is none.
 // It is drawn under a name of its own first, so that one stopped halfway leaves no part of a picture to be taken for the whole.
-function b32 Prog__MediaPicture(Arena *arena, String path, String kind, String before, String filter, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width,
-                                i32 *height)
+function b32 Prog__MediaPicture(Arena *arena, String path, String kind, String before, b32 keyframe, String filter, const P_CancelToken *cancel, i32 side,
+                                P_Image *image, i32 *width, i32 *height)
 {
     Scratch scratch = GetScratchEx(arena);
     String folder = P_RunFolder(scratch.arena);
     b32 result = false;
     if (folder.length) {
         String picture = Prog_JoinPath(scratch.arena, folder, StrFormat(scratch.arena, "%S-%016" PRIx64 ".png", kind, MapHashBytes(path.value, path.length)));
-        String arguments[16];
+        String arguments[20];
         u32 count = 0;
         arguments[count++] = S("ffmpeg"), arguments[count++] = S("-v"), arguments[count++] = S("error"), arguments[count++] = S("-y");
+        if (keyframe) arguments[count++] = S("-skip_frame"), arguments[count++] = S("nokey");
         if (before.length) arguments[count++] = S("-ss"), arguments[count++] = before;
         arguments[count++] = S("-i"), arguments[count++] = path, arguments[count++] = S("-lavfi"), arguments[count++] = filter;
         local_persist atomic_uint drawings;
@@ -145,8 +147,8 @@ function b32 Prog__MediaPicture(Arena *arena, String path, String kind, String b
 // An audio file's waveform, both channels in one, its louder parts drawn taller on a clear ground.
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height)
 {
-    return Prog__MediaPicture(arena, path, S("wave"), (String){0}, S("showwavespic=s=1600x400:colors=white:split_channels=0:scale=sqrt"), cancel, side, image, width,
-                              height);
+    return Prog__MediaPicture(arena, path, S("wave"), (String){0}, false, S("showwavespic=s=1600x400:colors=white:split_channels=0:scale=sqrt"), cancel, side, image,
+                              width, height);
 }
 
 // The video frames read last, up to Prog_FrameCacheBytes of their pixels, so that going back to a video shows its frame without starting ffmpeg
@@ -222,14 +224,17 @@ function void Prog__FrameCachePut(u64 key, const P_Image *image, i32 width, i32 
     Prog__FrameCacheUnlock();
 }
 
-// A video's frame a tenth of the way in, or its first in one too short to tell, for one the system has no picture of.
+// A video's frame a tenth of the way in, its first keyframe from there on, or its first in one too short to tell, for one the system has no
+// picture of. One with no keyframe past there has the very frame decoded, which is slower.
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height)
 {
     u64 key = Prog__FrameKey(path, duration);
     if (Prog__FrameCacheGet(arena, key, image, width, height)) return true;
     Scratch scratch = GetScratchEx(arena);
     String at = StrFormat(scratch.arena, "%.2f", duration * 0.1);
-    b32 result = Prog__MediaPicture(arena, path, S("frame"), at, S("scale='min(1600,iw)':-2"), cancel, side, image, width, height);
+    String filter = S("scale='min(1600,iw)':-2");
+    b32 result = Prog__MediaPicture(arena, path, S("frame"), at, true, filter, cancel, side, image, width, height) ||
+                 Prog__MediaPicture(arena, path, S("frame"), at, false, filter, cancel, side, image, width, height);
     ReleaseScratch(scratch);
     if (result) Prog__FrameCachePut(key, image, *width, *height);
     return result;
@@ -1416,6 +1421,7 @@ typedef struct Prog__Player {
     P_Progress *progress;
     P_Audio *audio;
     const atomic_uint *volume;
+    const atomic_bool *held;
     u64 start;    // milliseconds in
     P_CancelToken *stop;  // the job's, requested once the sound device is gone, which stops the decoding too
     u8 carry[4];  // a frame the last piece cut in two
@@ -1453,6 +1459,8 @@ function void Prog__PlayerOutput(void *user, String text)
     i16 *samples = Prog__PlayerFrames(player, scratch.arena, text, &frames);
     // A few hundredths of a second at a time, so that how far it has been heard keeps up rather than jumping by a whole piece.
     for (u64 at = 0; at < frames; at += 1536) {
+        // Held for a video's first frame, ffmpeg goes on decoding ahead into the pipe, so that the sound starts as soon as it is let go.
+        while (player->held && atomic_load(player->held) && !P_IsCancelled(player->stop)) P_Sleep(1);
         // Paused, what came is kept and what is queued is held, so that the sound stops at once rather than playing on through what ffmpeg
         // wrote ahead before it was suspended; how far it has been heard holds too, and a video's frames with it.
         if (player->progress && atomic_load(&player->progress->paused)) {
@@ -1520,15 +1528,35 @@ function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, 
     return result;
 }
 
+// The keyframe of the video at `path` nearest before `frame->start` milliseconds in, `frame->width` by `frame->height` in RGBA, into
+// `frame->pixels`: ffmpeg decodes no other frame, so that it comes in a fraction of a second however far apart the keyframes are, as a
+// video's bar dragged shows it. False when ffmpeg is not there or cannot decode it.
+function b32 Prog_PeekVideo(Arena *arena, String path, Prog_VideoFrames *frame, const P_CancelToken *cancel)
+{
+    Scratch scratch = GetScratchEx(arena);
+    String filter = StrFormat(scratch.arena, "scale=%d:%d:flags=bilinear", frame->width, frame->height);
+    String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-nostdin"), S("-threads"), S("1"), S("-skip_frame"), S("nokey"),
+                           S("-noaccurate_seek"),
+                           S("-ss"), StrFormat(scratch.arena, "%.3f", (f64)frame->start / 1000), S("-i"), path, S("-an"), S("-sn"), S("-dn"), S("-frames:v"), S("1"),
+                           S("-vf"), filter, S("-pix_fmt"), S("rgba"), S("-f"), S("rawvideo"), S("-") };
+    String output = {0};
+    u64 size = (u64)frame->width * (u64)frame->height * 4;
+    b32 result = P_RunCommandWith(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), NULL, 0, 10000, &output, false, cancel) &&
+                 output.length >= size;
+    if (result) MemCopy(frame->pixels, output.value, size);
+    ReleaseScratch(scratch);
+    return result;
+}
+
 // Plays the audio file at `path` from `start` milliseconds in, decoded by ffmpeg and played by the system's sound at `volume`, 0 to 100,
-// read as it plays, keeping `progress`'s done count at the milliseconds heard; pausing `progress` pauses it, and a cancel stops it at once.
-// False when ffmpeg is not there or cannot decode it, or there is no sound to play it on.
-function b32 Prog_PlayAudio(Arena *arena, String path, u64 start, const atomic_uint *volume, P_Progress *progress, P_CancelToken *cancel)
+// read as it plays, keeping `progress`'s done count at the milliseconds heard; pausing `progress` pauses it, `held`, which may be NULL, holds
+// it while decoding on, and a cancel stops it at once. False when ffmpeg is not there or cannot decode it, or there is no sound to play it on.
+function b32 Prog_PlayAudio(Arena *arena, String path, u64 start, const atomic_uint *volume, const atomic_bool *held, P_Progress *progress, P_CancelToken *cancel)
 {
     Scratch scratch = GetScratchEx(arena);
     String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-nostdin"), S("-ss"), StrFormat(scratch.arena, "%.3f", (f64)start / 1000),
                            S("-i"), path, S("-vn"), S("-f"), S("s16le"), S("-ac"), S("2"), S("-ar"), StrFormat(scratch.arena, "%u", Prog_PlayerRate), S("-") };
-    Prog__Player player = { .progress = progress, .audio = P_AudioOpen(arena, Prog_PlayerRate, 2), .volume = volume, .start = start, .stop = cancel };
+    Prog__Player player = { .progress = progress, .audio = P_AudioOpen(arena, Prog_PlayerRate, 2), .volume = volume, .held = held, .start = start, .stop = cancel };
     b32 result = player.audio && P_RunCommandStream(Prog_ParentPath(path), arguments, CArrayCount(arguments), false, Prog__PlayerOutput, &player, cancel, progress);
     // To its end, what is queued is heard first.
     P_AudioClose(player.audio, result && !P_IsCancelled(cancel));

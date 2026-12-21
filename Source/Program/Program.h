@@ -351,6 +351,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Fonts,
     Prog_JobKind_Play,         // plays the audio file `path` from `offset` milliseconds in
     Prog_JobKind_Video,        // decodes the video `path` into the frames `video` for the inspector
+    Prog_JobKind_VideoPeek,    // the keyframe of the video `path` nearest `video->start` milliseconds in, into `video`'s one frame, while it seeks
     Prog_JobKind_Mount,        // connects to the server at `name`, whose folder the panel then shows
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by aria2c's control file `path`, for the inspector showing `name`
@@ -576,6 +577,7 @@ typedef struct Prog_JobInput {
     b32 downloadAudio;            // a download is the sound alone
     b32 downloadPlaylist;         // a video's address in a playlist downloads the whole playlist
     const atomic_uint *volume;    // what audio plays at, 0 to 100, read as it plays
+    const atomic_bool *held;      // set while a video's sound waits for its first frame, decoded meanwhile
     Prog_VideoFrames *video;      // Video: what it decodes into, in its own arena
     u64 panel;  // the panel that asked, whose results these are; 0 for work of the whole window
     String path;
@@ -2243,6 +2245,7 @@ typedef struct Prog_State {
     u32 playerSlot;
     u64 playerHash;
     atomic_uint playerVolume;  // what it plays at, which the inspector's volume bar sets as it moves
+    atomic_bool playerHeld;    // a video's sound waiting for its first frame, decoded ahead meanwhile
     // A video playing in the inspector, the player's file, its sound played by the player: the job decoding its frames into `video`, a ring
     // in the job's arena; the texture the frame shown is in, of the file `videoHash`; and its clock, the sound's as it plays, smoothed from
     // what it last said (`videoHeard` at `videoHeardAt`), or without sound, from `videoClockBase` milliseconds at `videoClockAt`.
@@ -2252,6 +2255,11 @@ typedef struct Prog_State {
     i32 videoTextureWidth, videoTextureHeight;
     u64 videoHash;
     b32 videoPaused, videoWall, videoHeardMoved;
+    // Waiting for the first frame where it starts or was sought to, with the sound and the clock held for it; and the keyframe asked for
+    // meanwhile, and while the bar is dragged, which shows sooner, the milliseconds in it was asked at.
+    b32 videoWaiting;
+    P_Job *videoPeekJob;
+    u64 videoPeekAt;
     u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
     b32 audioMuted;      // the speaker button's, for the session
     b32 videoUnmuted;    // and the video's playing, which starts as video.muted says
@@ -2684,9 +2692,11 @@ function b32 Prog_IsVideo(String path);
 function b32 Prog_IsPlayable(String path);
 function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps);
 function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, const P_CancelToken *cancel);
+function b32 Prog_PeekVideo(Arena *arena, String path, Prog_VideoFrames *frame, const P_CancelToken *cancel);
 function u64 Prog_VideoClock(Prog_State *state, u64 now);
 function void Prog_VideoWallClock(Prog_State *state);
 function void Prog_AutoplayVideo(Prog_State *state);
+function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
@@ -2709,7 +2719,7 @@ function void Prog_ResumeTorrents(Prog_State *state);
 function u32 Prog_TorrentSlot(const Prog_State *state, String path);
 function u64 Prog_TorrentWaiting(const Prog_State *state, String path);
 function void Prog_GitPull(Prog_State *state);
-function b32 Prog_PlayAudio(Arena *arena, String path, u64 start, const atomic_uint *volume, P_Progress *progress, P_CancelToken *cancel);
+function b32 Prog_PlayAudio(Arena *arena, String path, u64 start, const atomic_uint *volume, const atomic_bool *held, P_Progress *progress, P_CancelToken *cancel);
 function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op);
 function P_FileError Prog_DownloadUrl(Arena *arena, String url, String folder, b32 audio, b32 playlist, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed);
 function P_FileError Prog_CompressVideo(Arena *arena, String path, u32 codec, u32 quality, u64 base, P_Progress *progress, const P_CancelToken *cancel, String *output);

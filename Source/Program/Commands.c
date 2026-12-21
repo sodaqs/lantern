@@ -2026,6 +2026,60 @@ function void Prog__StopPlayer(Prog_State *state)
     if (state->videoJob) P_RequestCancel(&state->videoJob->cancelToken);
     state->videoJob = NULL;
     state->video = NULL;
+    state->videoWaiting = false;
+}
+
+// The size a video is decoded at for the inspector: its picture's proportions, at most 960 wide, in even numbers; false before its
+// picture is read.
+function b32 Prog__VideoSize(const Prog_State *state, i32 *width, i32 *height)
+{
+    i32 sourceWidth = state->previewImageWidth, sourceHeight = state->previewImageHeight;
+    if (sourceWidth <= 0 || sourceHeight <= 0) return false;
+    *width = Max(Min(sourceWidth, 960) & ~1, 2);
+    *height = Max((i32)((f64)*width * (f64)sourceHeight / (f64)sourceWidth + 0.5) & ~1, 2);
+    return true;
+}
+
+// Puts `pixels`, a frame of `video`'s size, into the texture the inspector shows a video's frame from, for the file `hash`.
+function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash)
+{
+    if (state->videoTexture.u64[0] && state->videoTextureWidth == video->width && state->videoTextureHeight == video->height) {
+        R_TextureUpdateRGBA(state->videoTexture, 0, 0, video->width, video->height, (const u32 *)pixels);
+    } else {
+        R_TextureRelease(state->videoTexture);
+        state->videoTexture = R_TextureCreateRGBA(video->width, video->height, (const u32 *)pixels);
+        R_TextureLinear(state->videoTexture);
+        state->videoTextureWidth = video->width;
+        state->videoTextureHeight = video->height;
+    }
+    state->videoHash = hash;
+}
+
+// The keyframe of the video at `path`, the one shown, nearest `at` milliseconds in, which shows while it is sought to: one asked for at a
+// time, so that a dragged bar asks again for where it is as each comes, or with `latest` in place of one asked for elsewhere.
+function void Prog__PeekVideo(Prog_State *state, String path, u64 at, b32 latest)
+{
+    i32 width, height;
+    if (!Prog_IsVideo(path) || !Prog__VideoSize(state, &width, &height)) return;
+    if (state->videoPeekJob) {
+        if (!latest || (at <= state->videoPeekAt + 250 && at + 250 >= state->videoPeekAt)) return;
+        P_RequestCancel(&state->videoPeekJob->cancelToken);
+        state->videoPeekJob = NULL;
+    }
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
+    input->kind = Prog_JobKind_VideoPeek;
+    input->path = StrCopy(&job->arena, path);
+    Prog_VideoFrames *frame = ArenaPushStruct(&job->arena, Prog_VideoFrames);
+    frame->width = width;
+    frame->height = height;
+    frame->start = at;
+    frame->pixels = ArenaPushArrayNoZero(&job->arena, (u64)width * (u64)height * 4, u8);
+    input->video = frame;
+    job->input = input;
+    P_JobSubmit(job);
+    state->videoPeekJob = job;
+    state->videoPeekAt = at;
 }
 
 function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
@@ -2049,8 +2103,8 @@ function void Prog_AutoplayVideo(Prog_State *state)
 // was. Paused, it holds.
 function u64 Prog_VideoClock(Prog_State *state, u64 now)
 {
-    // Paused, it holds where it was paused, whatever the sound says meanwhile.
-    if (state->videoPaused) return state->videoClock;
+    // Paused, it holds where it was paused, whatever the sound says meanwhile; and where it starts until its first frame is there.
+    if (state->videoPaused || state->videoWaiting) return state->videoClock;
     if (!state->videoWall) {
         u64 heard = atomic_load(&state->playerProgress[state->playerSlot].doneBytes);
         if (heard != state->videoHeard) state->videoHeard = heard, state->videoHeardAt = now, state->videoHeardMoved = true;
@@ -2084,12 +2138,12 @@ function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written
 }
 
 // Decodes the video at `path` from `start` milliseconds in, for the inspector to show beside its sound: in its picture's proportions, at
-// most 960 wide and 60 frames a second.
-function void Prog__StartVideo(Prog_State *state, String path, u64 start)
+// most 960 wide and 60 frames a second. Its sound and its clock wait for its first frame, so that they start with it. False before its
+// picture is read.
+function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
 {
-    i32 sourceWidth = state->previewImageWidth, sourceHeight = state->previewImageHeight;
-    if (sourceWidth <= 0 || sourceHeight <= 0) return;
-    i32 width = Max(Min(sourceWidth, 960) & ~1, 2), height = Max((i32)((f64)width * (f64)sourceHeight / (f64)sourceWidth + 0.5) & ~1, 2);
+    i32 width, height;
+    if (!Prog__VideoSize(state, &width, &height)) return false;
     P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Video;
@@ -2107,8 +2161,10 @@ function void Prog__StartVideo(Prog_State *state, String path, u64 start)
     state->videoJob = job;
     state->video = video;
     state->videoPaused = state->videoWall = state->videoHeardMoved = false;
+    state->videoWaiting = true;
     state->videoHeard = state->videoClock = state->videoClockBase = start;
     state->videoHeardAt = state->videoClockAt = now;
+    return true;
 }
 
 // Whether the sound of the file at `path` is off: a video's until its speaker turns it on, an audio file's while its speaker turned it off.
@@ -2133,12 +2189,16 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
     atomic_store(&state->playerVolume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
     input->volume = &state->playerVolume;
     input->progress = progress;
+    // A video's sound waits for its first frame, decoded ahead meanwhile.
+    b32 video = Prog_IsVideo(path);
+    atomic_store(&state->playerHeld, video);
+    input->held = &state->playerHeld;
     job->input = input;
     P_JobSubmit(job);
     state->playerJob = job;
     state->playerHash = MapHashBytes(path.value, path.length);
-    // A video's frames beside its sound.
-    if (Prog_IsVideo(path)) Prog__StartVideo(state, path, start);
+    // A video's frames beside its sound; without its picture read yet, the sound alone.
+    if (video && !Prog__StartVideo(state, path, start)) atomic_store(&state->playerHeld, false);
 }
 
 // Compress Video after the Archive submenu, when a video is among the items, Convert Audio when an audio file is, and Download Torrent for a .torrent.
@@ -5893,9 +5953,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     for (u32 i = 0; i < torrent->fileCount; ++i) if (!torrent->files[i].pad) state->torrentSkip[i] = (b8)all;
                 }
             } break;
+            case Prog_CommandKind_InspectorVideoPeek: {
+                if (state->focusedRow >= state->directory.count) break;
+                Prog__PeekVideo(state, Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name), command->target, false);
+            } break;
             case Prog_CommandKind_InspectorSeek: {
                 if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
-                Prog__StartPlayer(state, Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name), command->target);
+                String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
+                // A video shows the keyframe there while it decodes on to the very frame.
+                Prog__PeekVideo(state, path, command->target, true);
+                Prog__StartPlayer(state, path, command->target);
             } break;
             case Prog_CommandKind_InspectorSeekBack:
             case Prog_CommandKind_InspectorSeekForward: {
@@ -5904,7 +5971,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
                 if ((!state->playerJob && !state->videoJob) || state->playerHash != MapHashBytes(path.value, path.length)) break;
                 u64 at = state->videoJob ? state->videoClock : atomic_load(&state->playerProgress[state->playerSlot].doneBytes), length = (u64)(state->previewSeconds * 1000);
-                Prog__StartPlayer(state, path, Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack));
+                u64 target = Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack);
+                Prog__PeekVideo(state, path, target, true);
+                Prog__StartPlayer(state, path, target);
             } break;
             case Prog_CommandKind_InspectorVideoCodec: Prog_SetOption(state, Prog_Option_VideoCodec, (i32)command->row); break;
             case Prog_CommandKind_InspectorVideoQuality: Prog_SetOption(state, Prog_Option_VideoQuality, (i32)state->videoQuality + (command->row ? 1 : -1)); break;

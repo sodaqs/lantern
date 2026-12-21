@@ -13042,9 +13042,13 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         // The times either side of the bar, in room for the longer so that the bar keeps its place.
         String total = Prog__Clock(frame, (u64)length);
         f32 clock = ceilf(R_TextWidth(m->detail, total)) + 2 * floorf(8.0f * s + 0.5f);
+        // While the bar is dragged, where it is dragged to.
+        UI_Block *seekBlock = UI__Find(UI_KeyFromStr(0, S("VideoSeek")));
+        f32 seekWidth = seekBlock ? MaxF32(1, seekBlock->rect.x1 - seekBlock->rect.x0) : 1;
+        u64 shownAt = state->scrubbing && seekBlock ? (u64)((f64)UI__Clamp((UI->mouse.x - seekBlock->rect.x0) / seekWidth, 0, 1) * length) : Min(at, (u64)length);
         UI_SetNextFont(m->detail);
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        Prog__Label(Prog__Clock(frame, Min(at, (u64)length)), UI_Pixels(clock), side, 0, theme->text, 0.5f);
+        Prog__Label(Prog__Clock(frame, shownAt), UI_Pixels(clock), side, 0, theme->text, 0.5f);
         // How far it has played: the accent over a track, a knob where it is under the pointer; a press and a drag move it, and letting go
         // plays from there.
         UI_Key seekKey = UI_KeyFromStr(0, S("VideoSeek"));
@@ -13054,6 +13058,11 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         UI_Interaction seek = UI_InteractionFromBlock(track);
         f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI__Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
         if (seek.pressed) state->scrubbing = true;
+        // The keyframe nearest the pointer shows as the bar is pressed and dragged, asked for again as it comes and the pointer has moved
+        // a quarter of a second or more of the video on.
+        u64 wantedAt = (u64)((f64)pointed * length);
+        b32 moved = wantedAt > state->videoPeekAt + 250 || wantedAt + 250 < state->videoPeekAt;
+        if (state->scrubbing && !state->videoPeekJob && (seek.pressed || moved)) Prog_QueueCommand(state, Prog_CommandKind_InspectorVideoPeek, 0, 0, UINT64_MAX)->target = wantedAt;
         b32 dropped = state->scrubbing && seek.released;
         if (dropped) Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * length);
         if (!seek.active) state->scrubbing = false;
@@ -13166,21 +13175,19 @@ function void Prog__VideoAdvance(Prog_State *state)
 {
     Prog_VideoFrames *video = state->video;
     if (!video) return;
-    u64 clock = Prog_VideoClock(state, PlatformNowMicroseconds());
-    u64 taken = atomic_load(&video->taken), written = atomic_load(&video->written);
+    u64 now = PlatformNowMicroseconds(), taken = atomic_load(&video->taken), written = atomic_load(&video->written);
+    // Its first frame lets its sound and its clock go, held until it came, so that they start with it.
+    if (state->videoWaiting && written > taken) {
+        state->videoWaiting = false;
+        state->videoHeardAt = state->videoClockAt = now;
+        state->videoClockBase = state->videoClock;
+        atomic_store(&state->playerHeld, false);
+    }
+    u64 clock = Prog_VideoClock(state, now);
     u64 due = Prog_VideoDue(video, taken, written, clock);
-    if (due != UINT64_MAX) {
-        const u32 *pixels = (const u32 *)(video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4);
-        if (state->videoTexture.u64[0] && state->videoTextureWidth == video->width && state->videoTextureHeight == video->height) {
-            R_TextureUpdateRGBA(state->videoTexture, 0, 0, video->width, video->height, pixels);
-        } else {
-            R_TextureRelease(state->videoTexture);
-            state->videoTexture = R_TextureCreateRGBA(video->width, video->height, pixels);
-            R_TextureLinear(state->videoTexture);
-            state->videoTextureWidth = video->width;
-            state->videoTextureHeight = video->height;
-        }
-        state->videoHash = state->playerHash;
+    // While its bar is dragged, the keyframes where it is dragged to show in place of what plays.
+    if (due != UINT64_MAX && !state->scrubbing) {
+        Prog_ShowVideoFrame(state, video, video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4, state->playerHash);
         atomic_store(&video->taken, due + 1);
     }
     if (!state->videoPaused) UI_KeepAnimating();

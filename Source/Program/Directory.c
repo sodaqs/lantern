@@ -3789,11 +3789,15 @@ function void Prog__DirectoryJob(P_Job *job)
         return;
     }
     if (input->kind == Prog_JobKind_Play) {
-        Prog_PlayAudio(&job->arena, input->path, input->offset, input->volume, input->progress, &job->cancelToken);
+        Prog_PlayAudio(&job->arena, input->path, input->offset, input->volume, input->held, input->progress, &job->cancelToken);
         return;
     }
     if (input->kind == Prog_JobKind_Video) {
         Prog_PlayVideo(&job->arena, input->path, input->video, &job->cancelToken);
+        return;
+    }
+    if (input->kind == Prog_JobKind_VideoPeek) {
+        if (Prog_PeekVideo(&job->arena, input->path, input->video, &job->cancelToken)) job->result = input->video;
         return;
     }
     if (input->kind == Prog_JobKind_Programs) {
@@ -8511,7 +8515,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                      (job = P_JobTakeCompleted(&state->toolJobs)) != NULL || (job = P_JobTakeCompleted(&state->tagJobs)) != NULL;) {
         Prog_JobInput *input = job->input;
         // Results about a panel's folder go to that panel, and are dropped once it is closed.
-        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video ||
+        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video || input->kind == Prog_JobKind_VideoPeek ||
                          (input->kind == Prog_JobKind_FilesList && !input->miller) || input->kind == Prog_JobKind_Fonts;
         u32 owner = windowWide || !input->panel ? state->activePanel : Prog_PanelIndex(state, input->panel);
         // What the window keeps of a job, a transfer card, the pull button or the fetch under way, lets go of it first.
@@ -9445,7 +9449,21 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 if (state->videoJob && !state->videoWall) Prog_VideoWallClock(state);
             }
         } else if (input->kind == Prog_JobKind_Video) {
-            if (job == state->videoJob) state->videoJob = NULL, state->video = NULL;
+            if (job == state->videoJob) {
+                state->videoJob = NULL, state->video = NULL;
+                // One that gave no frame lets the sound go on alone.
+                if (state->videoWaiting) state->videoWaiting = false, atomic_store(&state->playerHeld, false);
+            }
+            changed = true;
+        } else if (input->kind == Prog_JobKind_VideoPeek) {
+            // The keyframe shows while the video is sought to or its bar dragged, until the frame it plays from takes its place.
+            // One asked for in place of it is passed over.
+            b32 latest = job == state->videoPeekJob;
+            if (latest) state->videoPeekJob = NULL;
+            const Prog_VideoFrames *peeked = job->result;
+            u64 hash = MapHashBytes(input->path.value, input->path.length);
+            b32 shown = hash == MapHashBytes(state->previewPath.value, state->previewPath.length);
+            if (peeked && latest && shown && (state->videoWaiting || state->scrubbing)) Prog_ShowVideoFrame(state, peeked, peeked->pixels, hash);
             changed = true;
         } else if (input->kind == Prog_JobKind_Programs) {
             const b8 *found = job->result;
