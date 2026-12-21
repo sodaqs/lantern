@@ -13262,7 +13262,8 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             b32 video = !audio && Prog_IsVideo(state->previewPath);
             b32 across = UI->mouse.x >= start && UI->mouse.x < start + shownWidth;
             if (audio && drag.pressed && across) state->scrubbing = true;
-            if (!audio || (!drag.active && !drag.released)) state->scrubbing = false;
+            // A video's controls keep it themselves, built after this.
+            if (!video && (!audio || (!drag.active && !drag.released))) state->scrubbing = false;
             // The frame it is let go in still shows it where it was dropped, as the seek starts playing from there only on the next.
             b32 dropped = state->scrubbing && drag.released;
             if (dropped) {
