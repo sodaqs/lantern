@@ -43,13 +43,19 @@ typedef struct R_Font {
     R_FontCache *cache;
 } R_Font;
 
-// Requires a current OpenGL context (PlatformWindowOpen).
-function b32  R_Init(void);
-// Makes the window's context current and initializes the renderer, once; textures made before it are kept and made then, so that the
-// program can start, fonts and icons too, while the graphics driver opens. What needs the context itself, as a mesh, waits for it.
+// Starts opening the graphics driver, once, on a thread of its own where the platform can. It slows everything else that loads a library
+// meanwhile, as the shell does for the first icons, so the window's first frame, drawn without it, comes first.
+function void R_Open(void);
+// Whether the driver has yet to open while frames can be drawn without it: until R_Start they are drawn on the processor, with the window's
+// color in place of blurs.
+function b32  R_Opening(void);
+// Makes the window's context current and the renderer ready, once, waiting for the driver; textures made before it are kept, drawn from
+// meanwhile and made then, so that the program can start and show itself while the driver opens. What needs the context itself, as a mesh, waits for it.
 function b32  R_Start(void);
 function void R_BeginFrame(i32 width, i32 height, R_Color clear);
 function void R_EndFrame(void);
+// Shows the frame drawn last in the window, waiting for the display's refresh.
+function void R_Present(void);
 // The drawn frame before it is presented, bottom row first, 4 bytes a pixel in blue, green, red, alpha order.
 function void R_ReadPixels(u32 width, u32 height, void *bgra);
 // The drawn frame's pixels in `width` by `height` from (`x`, `y`), measured from the top left, top row first, as premultiplied BGRA.

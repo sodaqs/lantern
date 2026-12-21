@@ -36,6 +36,7 @@
 #endif
 
 #include "Renderer/OpenGLRenderer.c"
+#include "Renderer/SoftwareFrame.c"
 #include "Renderer/Font.c"
 #include "UI/UI.c"
 #include "Platform/PlatformJobs.c"
@@ -106,6 +107,9 @@ typedef struct Prog_Loop {
     b32 captureSequence;
     u64 captureCount;
 } Prog_Loop;
+
+// The longest a window waits for its first frame to have everything in place, from the start of the program.
+#define Prog_OpeningMicroseconds UINT64_C(200000)
 
 // Fonts are rasterized for one display scale, so another scale (a window moved to another monitor, or a changed display setting) rebuilds them.
 // The old fonts stay when the new ones fail.
@@ -287,20 +291,22 @@ function void Prog__Frame(void *user, PlatformEventList events)
         ProfileScope("Layout") UI_EndFrame();
         if (state->ui.wakeAt) Prog_WakeAt(state, state->ui.wakeAt);
         ProfileScope("ProcessCommands") loop->needsFrame = Prog_ProcessCommands(state) || handled || completed || events.count != 0 || state->ui.animating;
-        Prog_PrepareMenu(state);
+        if (!state->opening) Prog_PrepareMenu(state);
         // The first frame waits for the folder, the sidebar and their icons, for a moment at most, so that the window opens whole rather
         // than filling in; until then it shows the theme's color.
-        loop->shown = loop->shown || Prog_ReadyToShow(state) || PlatformNowMicroseconds() - loop->launchTime > 300000;
+        loop->shown = loop->shown || Prog_ReadyToShow(state) || PlatformNowMicroseconds() - loop->launchTime > Prog_OpeningMicroseconds;
         // Until then it waits for the jobs it waits on, which wake it, or for that moment, rather than going round frame after frame.
-        if (!loop->shown) Prog_WakeAt(state, loop->launchTime + 300001);
-        if (loop->shown && !R_Start()) {
+        if (!loop->shown) Prog_WakeAt(state, loop->launchTime + Prog_OpeningMicroseconds + 1);
+        // Until the graphics driver has opened, its frames are drawn without it, so that the window is not empty for as long.
+        b32 opening = loop->shown && R_Opening();
+        if (loop->shown && !opening && !R_Start()) {
             fprintf(stderr, "Failed to initialize the renderer\n");
             loop->running = false;
             loop->failed = true;
             loop->shown = false;
         }
         if (loop->shown) ProfileScope("Render") {
-            if (loop->vsyncOff != state->noVSync) {
+            if (!opening && loop->vsyncOff != state->noVSync) {
                 loop->vsyncOff = state->noVSync;
                 PlatformSetVSync(!loop->vsyncOff);
             }
@@ -311,7 +317,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
             }
             // The frame after the first one shown draws the popups' layer, blur and shadow once unseen, so that the driver's first-use work
             // for them is done before a popup first opens rather than stalling it.
-            if (loop->shownFrames < 2 && loop->shownFrames++ == 1) ProfileScope("WarmUp") {
+            if (!opening && loop->shownFrames < 2 && loop->shownFrames++ == 1) ProfileScope("WarmUp") {
                 R_Rect box = { 0, 0, (f32)Min(window.width, 256), (f32)Min(window.height, 256) };
                 R_BeginFrame(window.width, window.height, Prog_CurrentTheme()->window);
                 R_DrawSoftRect(box, Prog_CurrentTheme()->window, 8, 8);
@@ -343,7 +349,10 @@ function void Prog__Frame(void *user, PlatformEventList events)
             if (loop->captureDirectory.length) Prog__CaptureFrame(loop, (u32)Max(window.width, 0), (u32)Max(window.height, 0));
         }
         // Includes the wait for vsync.
-        if (loop->shown) ProfileScope("SwapBuffers") PlatformSwapBuffers();
+        if (loop->shown) ProfileScope("Present") R_Present();
+        // The driver opens once there is something to look at; the work that waited for the window starts once it has.
+        if (opening) R_Open();
+        else if (loop->shown) Prog_Opened(state);
     }
     loop->inFrame = false;
     if (loop->startTime && loop->shown) {
@@ -512,8 +521,7 @@ int main(void)
         PlatformWindowHide();
         return 1;
     }
-    // The renderer starts as the first frame is drawn, by which time the graphics driver has opened alongside the program's start, the
-    // fonts and the first icons, whose textures wait for it.
+    // The renderer is ready once the graphics driver has opened, alongside the first frames, which are drawn without it.
     Arena permanent = {0};
     ProfileScope("LoadFonts") ok = Prog__LoadFonts(&loop, PlatformWindowGetInfo().scale);
     if (!ok) {
@@ -532,7 +540,9 @@ int main(void)
     loop.state.ui.doubleClickDistance = doubleClick.distance;
     loop.state.warmMenus = true;
     loop.state.warmPdf = true;
-    Prog_TidyRunFolders(&loop.state);
+    loop.state.opening = true;
+    // The sidebar's places are listed with the folder rather than once it has been built, so that their icons are asked for with the rest.
+    loop.state.placesWanted = !loop.state.sidebarHidden;
     PlatformSetModalFrameCallback(Prog__Frame, &loop);
     while (loop.running) {
         PlatformEventList events = {0};

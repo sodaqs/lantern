@@ -21,7 +21,8 @@ function PlatformFontFace *PlatformFontOpen(PlatformFontSource source, f32 pixel
     wchar name[128] = {0};
     MultiByteToWideChar(CP_UTF8, 0, source.family.value, (int)Min(source.family.length, (u64)100), name, (int)CArrayCount(name) - 1);
     WinRasterMetrics raster = {0};
-    WinFontFace *face = WinFontOpen(name, source.data, source.size, pixelSize, &raster);
+    WinFontFace *face = NULL;
+    ProfileScope("OpenFont") face = WinFontOpen(name, source.data, source.size, pixelSize, &raster);
     *metrics = (PlatformFontMetrics){ raster.ascent, raster.descent, raster.lineGap };
     return (PlatformFontFace *)face;
 }

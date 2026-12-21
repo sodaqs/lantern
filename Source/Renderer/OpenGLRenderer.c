@@ -198,6 +198,9 @@ typedef struct GL_Batch {
 typedef struct GL_ArrayInstance { ArrayHeader header; GL_Instance *v; } GL_ArrayInstance;
 typedef struct GL_ArrayBatch    { ArrayHeader header; GL_Batch *v; } GL_ArrayBatch;
 
+// In SoftwareFrame.c.
+function void GL__SoftFrame(void);
+
 #define GL_MaxClipDepth 64
 #define GL_BlurLevels 10
 
@@ -209,26 +212,16 @@ typedef struct GL_Solid {
     R_Color color;
 } GL_Solid;
 
-// Texture work asked for before the context is ready, as the fonts and icons are while the graphics driver opens, done in order once it is.
-typedef enum GL_PendingKind {
-    GL_Pending_CreateAlpha,
-    GL_Pending_CreateRGBA,
-    GL_Pending_UpdateAlpha,
-    GL_Pending_UpdateRGBA,
-    GL_Pending_Linear,
-    GL_Pending_Smooth,
-    GL_Pending_Release,
-} GL_PendingKind;
+// A texture made before the context is ready, as the fonts' and the icons' are while the graphics driver opens: its pixels, kept to be drawn from
+// on the processor meanwhile, and to make the texture of once the context is ready.
+typedef struct GL_Kept {
+    i32 width, height;
+    u32 bytes;     // a pixel: 1 of coverage or 4 of color
+    u8 *pixels;    // NULL once released
+    b32 filtered, smooth;  // as R_TextureLinear and R_TextureSmooth ask
+} GL_Kept;
 
-typedef struct GL_Pending {
-    struct GL_Pending *next;
-    GL_PendingKind kind;
-    R_TextureHandle texture;
-    i32 x, y, width, height;
-    void *pixels;  // a copy, or NULL
-} GL_Pending;
-
-// A texture made before the context is ready has this mark, and in its low bits its place in pendingNames, which holds its name once made.
+// A texture made before the context is ready has this mark, and in its low bits its place in `kept`, and in pendingNames, which holds its name once made.
 #define GL__TexturePending (UINT64_C(1) << 41)
 #define GL_MaxPendingTextures 256
 
@@ -237,9 +230,15 @@ typedef struct GL_State {
     GL_FUNCTIONS(X)
 #undef X
 
-    b32 ready;  // the context is current and the programs built
-    Arena pendingArena;
-    GL_Pending *pendingFirst, *pendingLast;
+    b32 ready;     // the context is current and the programs built
+    b32 opened;    // R_Open was called
+    b32 prepared;  // the programs are built, by the thread that made the context
+    // The frame begun is drawn on the processor, into the platform's pixels, as the driver is still opening.
+    b32 soft;
+    u32 *softPixels;
+    u32 softLayer;  // the first instance of the layer being drawn into
+    Arena keptArena;
+    GL_Kept kept[GL_MaxPendingTextures];
     GLuint pendingNames[GL_MaxPendingTextures];
     u32 pendingCount;
 
@@ -543,35 +542,78 @@ function GLuint GL__TextureRefFromHandle(R_TextureHandle handle)
 {
     GLuint result = 0;
     MemCopy(&result, &handle, sizeof(result));
-    if (handle.u64[0] & GL__TexturePending) result = result && result <= GL.pendingCount ? GL.pendingNames[result - 1] : 0;
+    // Before the context is ready the place it is kept in stands for its name.
+    if ((handle.u64[0] & GL__TexturePending) && GL.ready) result = result && result <= GL.pendingCount ? GL.pendingNames[result - 1] : 0;
     return result;
 }
 
-// Keeps texture work for when the context is ready; a texture made gets a pending handle at once.
-function R_TextureHandle GL__Defer(GL_PendingKind kind, R_TextureHandle texture, i32 x, i32 y, i32 width, i32 height, const void *pixels, u32 bytesPerPixel)
+// Whether textures are kept rather than made: before the context is ready, while there is room for one more with `creates`.
+function b32 GL__Keeps(b32 creates) { return !GL.ready && (!creates || GL.pendingCount < GL_MaxPendingTextures); }
+
+function R_TextureHandle GL__Keep(i32 width, i32 height, u32 bytes, const void *pixels)
 {
-    GL_Pending *pending = ArenaPushStruct(&GL.pendingArena, GL_Pending);
-    if (kind == GL_Pending_CreateAlpha || kind == GL_Pending_CreateRGBA) texture.u64[0] = GL__TexturePending | ++GL.pendingCount;
-    *pending = (GL_Pending){ .kind = kind, .texture = texture, .x = x, .y = y, .width = width, .height = height };
-    if (pixels) {
-        u64 bytes = (u64)width * (u64)height * bytesPerPixel;
-        pending->pixels = ArenaPushArrayNoZero(&GL.pendingArena, bytes, u8);
-        MemCopy(pending->pixels, pixels, bytes);
-    }
-    QueuePush(GL.pendingFirst, GL.pendingLast, pending);
-    return texture;
+    u64 size = (u64)width * (u64)height * bytes;
+    GL_Kept *kept = &GL.kept[GL.pendingCount++];
+    *kept = (GL_Kept){ .width = width, .height = height, .bytes = bytes };
+    kept->pixels = pixels ? ArenaPushArrayNoZero(&GL.keptArena, size, u8) : ArenaPushArray(&GL.keptArena, size, u8);
+    if (pixels) MemCopy(kept->pixels, pixels, size);
+    return (R_TextureHandle){ { GL__TexturePending | GL.pendingCount } };
 }
 
-// Whether texture work goes into the queue: before the context is ready, while there is room for the textures it makes.
-function b32 GL__Defers(b32 creates) { return !GL.ready && (!creates || GL.pendingCount < GL_MaxPendingTextures); }
+function GL_Kept *GL__KeptTexture(R_TextureHandle texture)
+{
+    u32 at = (u32)texture.u64[0];
+    return (texture.u64[0] & GL__TexturePending) && at && at <= GL.pendingCount && GL.kept[at - 1].pixels ? &GL.kept[at - 1] : NULL;
+}
+
+function void GL__KeepUpdate(R_TextureHandle texture, i32 x, i32 y, i32 width, i32 height, const void *pixels)
+{
+    GL_Kept *kept = GL__KeptTexture(texture);
+    if (!kept || x < 0 || y < 0 || x + width > kept->width || y + height > kept->height) return;
+    u64 row = (u64)width * kept->bytes;
+    for (i32 i = 0; i < height; ++i) {
+        MemCopy(kept->pixels + ((u64)(y + i) * (u64)kept->width + (u64)x) * kept->bytes, (const u8 *)pixels + (u64)i * row, row);
+    }
+}
+
+function b32 GL__Prepare(void);
+
+// On the thread that made the context, with it current: the programs are built there too, which takes the driver longer than a frame.
+function void GL__PrepareAhead(void)
+{
+    ProfileScope("InitRenderer") GL.prepared = GL__Prepare();
+}
+
+function void R_Open(void)
+{
+    if (GL.opened || GL.ready) return;
+    GL.opened = true;
+    PlatformWindowStartContext(GL__PrepareAhead);
+}
+
+function b32 R_Opening(void) { return !GL.ready && PlatformFrameDraws() && (!GL.opened || PlatformWindowContextOpening()); }
 
 function b32 R_Start(void)
 {
     if (GL.ready) return true;
     b32 ok = false;
     ProfileScope("CreateContext") ok = PlatformWindowCreateContext();
-    if (ok) ProfileScope("InitRenderer") ok = R_Init();
-    return ok;
+    if (ok && !GL.prepared) ProfileScope("InitRenderer") ok = GL.prepared = GL__Prepare();
+    if (!ok) return false;
+    // The textures kept meanwhile are made now, each one's name the one its handle stands for.
+    GL.ready = true;
+    ProfileScope("MakeTextures") for (u32 i = 0; i < GL.pendingCount; ++i) {
+        const GL_Kept *kept = &GL.kept[i];
+        if (!kept->pixels) continue;
+        R_TextureHandle made = kept->bytes == 1 ? R_TextureCreateAlpha(kept->width, kept->height, kept->pixels)
+                                                : R_TextureCreateRGBA(kept->width, kept->height, (const u32 *)(const void *)kept->pixels);
+        if (kept->filtered) R_TextureLinear(made);
+        if (kept->smooth) R_TextureSmooth(made);
+        GL.pendingNames[i] = GL__TextureRefFromHandle(made);
+    }
+    MemZero(GL.kept, sizeof(GL.kept));
+    ArenaRelease(&GL.keptArena);
+    return true;
 }
 
 // A mark above the texture's name, which it never reaches.
@@ -601,7 +643,7 @@ function GLuint GL__CompileShader(GLenum type, const char *source)
     return shader;
 }
 
-function b32 R_Init(void)
+function b32 GL__Prepare(void)
 {
 #define X(ret, name, ...) \
     GL.name = (GL_##name##Fn *)PlatformGLGetProc("gl" #name); \
@@ -692,32 +734,12 @@ function b32 R_Init(void)
     GL.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     GL.Enable(GL_SCISSOR_TEST);
     GL.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
-
-    // What was asked for meanwhile is done now, in order, each texture made taking the name its pending handle stands for.
-    GL.ready = true;
-    for (GL_Pending *pending = GL.pendingFirst; pending; pending = pending->next) {
-        switch (pending->kind) {
-            case GL_Pending_CreateAlpha:
-            case GL_Pending_CreateRGBA: {
-                R_TextureHandle made = pending->kind == GL_Pending_CreateAlpha ? R_TextureCreateAlpha(pending->width, pending->height, pending->pixels)
-                                                                               : R_TextureCreateRGBA(pending->width, pending->height, pending->pixels);
-                GL.pendingNames[(u32)pending->texture.u64[0] - 1] = GL__TextureRefFromHandle(made);
-            } break;
-            case GL_Pending_UpdateAlpha: R_TextureUpdateAlpha(pending->texture, pending->x, pending->y, pending->width, pending->height, pending->pixels); break;
-            case GL_Pending_UpdateRGBA: R_TextureUpdateRGBA(pending->texture, pending->x, pending->y, pending->width, pending->height, pending->pixels); break;
-            case GL_Pending_Linear: R_TextureLinear(pending->texture); break;
-            case GL_Pending_Smooth: R_TextureSmooth(pending->texture); break;
-            case GL_Pending_Release: R_TextureRelease(pending->texture); break;
-        }
-    }
-    GL.pendingFirst = GL.pendingLast = NULL;
-    ArenaRelease(&GL.pendingArena);
     return true;
 }
 
 function R_TextureHandle R_TextureCreateAlpha(i32 width, i32 height, const u8 *pixels)
 {
-    if (GL__Defers(true)) return GL__Defer(GL_Pending_CreateAlpha, (R_TextureHandle){0}, 0, 0, width, height, pixels, 1);
+    if (GL__Keeps(true)) return GL__Keep(width, height, 1, pixels);
     if (!R_Start()) return (R_TextureHandle){0};
     GLuint texture = 0;
     GL.GenTextures(1, &texture);
@@ -734,8 +756,8 @@ function R_TextureHandle R_TextureCreateAlpha(i32 width, i32 height, const u8 *p
 
 function void R_TextureUpdateAlpha(R_TextureHandle texture, i32 x, i32 y, i32 width, i32 height, const u8 *pixels)
 {
-    if (GL__Defers(false)) {
-        GL__Defer(GL_Pending_UpdateAlpha, texture, x, y, width, height, pixels, 1);
+    if (GL__Keeps(false)) {
+        GL__KeepUpdate(texture, x, y, width, height, pixels);
         return;
     }
     GL.BindTexture(GL_TEXTURE_2D, GL__TextureRefFromHandle(texture));
@@ -745,8 +767,9 @@ function void R_TextureUpdateAlpha(R_TextureHandle texture, i32 x, i32 y, i32 wi
 
 function void R_TextureRelease(R_TextureHandle texture)
 {
-    if (GL__Defers(false)) {
-        if (texture.u64[0]) GL__Defer(GL_Pending_Release, texture, 0, 0, 0, 0, NULL, 0);
+    if (GL__Keeps(false)) {
+        GL_Kept *kept = GL__KeptTexture(texture);
+        if (kept) *kept = (GL_Kept){0};
         return;
     }
     GLuint ref = GL__TextureRefFromHandle(texture);
@@ -758,7 +781,7 @@ function void R_TextureRelease(R_TextureHandle texture)
 
 function R_TextureHandle R_TextureCreateRGBA(i32 width, i32 height, const u32 *pixels)
 {
-    if (GL__Defers(true)) return GL__Defer(GL_Pending_CreateRGBA, (R_TextureHandle){0}, 0, 0, width, height, pixels, 4);
+    if (GL__Keeps(true)) return GL__Keep(width, height, 4, pixels);
     if (!R_Start()) return (R_TextureHandle){0};
     GLuint texture = 0;
     GL.GenTextures(1, &texture);
@@ -775,8 +798,8 @@ function R_TextureHandle R_TextureCreateRGBA(i32 width, i32 height, const u32 *p
 
 function void R_TextureUpdateRGBA(R_TextureHandle texture, i32 x, i32 y, i32 width, i32 height, const u32 *pixels)
 {
-    if (GL__Defers(false)) {
-        GL__Defer(GL_Pending_UpdateRGBA, texture, x, y, width, height, pixels, 4);
+    if (GL__Keeps(false)) {
+        GL__KeepUpdate(texture, x, y, width, height, pixels);
         return;
     }
     GL.BindTexture(GL_TEXTURE_2D, GL__TextureRefFromHandle(texture));
@@ -786,8 +809,9 @@ function void R_TextureUpdateRGBA(R_TextureHandle texture, i32 x, i32 y, i32 wid
 
 function void R_TextureLinear(R_TextureHandle texture)
 {
-    if (GL__Defers(false)) {
-        GL__Defer(GL_Pending_Linear, texture, 0, 0, 0, 0, NULL, 0);
+    if (GL__Keeps(false)) {
+        GL_Kept *kept = GL__KeptTexture(texture);
+        if (kept) kept->filtered = true;
         return;
     }
     GL.BindTexture(GL_TEXTURE_2D, GL__TextureRefFromHandle(texture));
@@ -798,8 +822,9 @@ function void R_TextureLinear(R_TextureHandle texture)
 
 function void R_TextureSmooth(R_TextureHandle texture)
 {
-    if (GL__Defers(false)) {
-        GL__Defer(GL_Pending_Smooth, texture, 0, 0, 0, 0, NULL, 0);
+    if (GL__Keeps(false)) {
+        GL_Kept *kept = GL__KeptTexture(texture);
+        if (kept) kept->smooth = true;
         return;
     }
     GL.BindTexture(GL_TEXTURE_2D, GL__TextureRefFromHandle(texture));
@@ -955,6 +980,12 @@ function void R_BeginFrame(i32 width, i32 height, R_Color clear)
     if (clear.a >= 1) GL.solids[GL.solidCount++] = (GL_Solid){ .cover = { 0, 0, (f32)width, (f32)height }, .color = clear };
     GL.width = width;
     GL.height = height;
+    GL.clear = clear;
+    GL.soft = !GL.ready;
+    if (GL.soft) {
+        GL.softPixels = PlatformFramePixels(width, height);
+        return;
+    }
 #if defined(PROFILE)
     if (!GL.timers[0]) GL.GenQueries(CArrayCount(GL.timers), GL.timers);
     while (GL.timerPending) {
@@ -976,7 +1007,6 @@ function void R_BeginFrame(i32 width, i32 height, R_Color clear)
     GL.Scissor(0, 0, width, height);
     GL.ClearColor(clear.r * clear.a, clear.g * clear.a, clear.b * clear.a, clear.a);
     GL.Clear(GL_COLOR_BUFFER_BIT);
-    GL.clear = clear;
     // The blur levels follow the window's size.
     if (GL.blurWidth != width || GL.blurHeight != height) {
         GL.blurHeld = 0;
@@ -1196,6 +1226,14 @@ function b32 R_BlurBehind(R_Rect rect, f32 cornerRadius, f32 radius, f32 opacity
 {
     // A layer's texture is not the frame, which the blur reads.
     if (opacity <= 0 || radius <= 0 || GL.inLayer) return false;
+    // A frame drawn on the processor has the window's color in place of the blur, so that what is under the box does not show through it.
+    if (GL.soft) {
+        u32 shape = GL.shape;
+        GL.shape |= R_Shape_Dithered;
+        R_DrawRect(rect, (R_Color){ GL.clear.r, GL.clear.g, GL.clear.b, opacity }, cornerRadius);
+        GL.shape = shape;
+        return true;
+    }
     if (GL.scale != 1 || GL.offsetX != 0 || GL.offsetY != 0) {
         rect = GL__Scaled(rect);
         cornerRadius *= GL.scale;
@@ -1456,7 +1494,7 @@ function void R_PopScale(void)
 function void R_BeginBlurSource(void)
 {
     // A layer's texture is not the frame.
-    if (GL.inLayer || GL.inSource) return;
+    if (GL.inLayer || GL.inSource || GL.soft) return;
     GL_Batch *batch = ArrayAddClear(&GL.frameArena, GL.batches, 1);
     *batch = (GL_Batch){ .clip = GL__CurrentClip(), .first = (u32)GL.instances.header.count, .source = true };
     GL.inSource = true;
@@ -1470,6 +1508,11 @@ function void R_EndBlurSource(void)
 function void R_PushLayer(R_Rect rect)
 {
     Assert(!GL.inLayer);
+    if (GL.soft) {
+        GL.softLayer = (u32)GL.instances.header.count;
+        GL.inLayer = true;
+        return;
+    }
     rect = GL__Scaled(rect);
     R_Rect clip = GL__CurrentClip();
     i32 region[4] = {
@@ -1487,6 +1530,14 @@ function void R_PopLayer(f32 opacity)
 {
     Assert(GL.inLayer);
     GL.inLayer = false;
+    if (GL.soft) {
+        for (u64 i = GL.softLayer; i < GL.instances.header.count; ++i) {
+            GL_Instance *instance = &GL.instances.v[i];
+            instance->color.a *= opacity;
+            for (u32 k = 0; ((u32)instance->shape & GL_ShapeGradient) && k < CArrayCount(instance->corners); ++k) instance->corners[k].a *= opacity;
+        }
+        return;
+    }
     const GL_Batch *start = NULL;
     for (u64 i = GL.batches.header.count; i-- > 0 && !start;) {
         if (GL.batches.v[i].layer == 1) start = &GL.batches.v[i];
@@ -1504,11 +1555,19 @@ function void R_PopLayer(f32 opacity)
 
 function void R_ReadPixels(u32 width, u32 height, void *bgra)
 {
+    if (GL.soft) {
+        for (u32 y = 0; GL.softPixels && y < height; ++y) MemCopy((u32 *)bgra + (u64)y * width, GL.softPixels + (u64)(height - 1 - y) * width, (u64)width * 4);
+        return;
+    }
     GL.ReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_BGRA, GL_UNSIGNED_BYTE, bgra);
 }
 
 function void R_ReadRect(i32 x, i32 y, i32 width, i32 height, u32 *bgra)
 {
+    if (GL.soft) {
+        for (i32 row = 0; GL.softPixels && row < height; ++row) MemCopy(bgra + (i64)row * width, GL.softPixels + (i64)(y + row) * GL.width + x, (u64)width * 4);
+        return;
+    }
     GL.ReadPixels(x, GL.height - y - height, width, height, GL_BGRA, GL_UNSIGNED_BYTE, bgra);
     // OpenGL's rows run from the bottom.
     for (i32 top = 0, bottom = height - 1; top < bottom; ++top, --bottom) {
@@ -1671,6 +1730,11 @@ function void R_EndFrame(void)
 {
     Assert(GL.clipDepth == 0);
     GL__Cull();
+    if (GL.soft) {
+        // The context may have become ready since the frame began, as something drawn needed it, and the textures are the driver's by then.
+        if (!GL.ready) ProfileScope("SoftFrame") GL__SoftFrame();
+        return;
+    }
     if (GL.instances.header.count == 0) {
         GL__EndTimer();
         return;
@@ -1753,4 +1817,10 @@ function void R_EndFrame(void)
         if (batch->overBlur) GL.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     }
     GL__EndTimer();
+}
+
+function void R_Present(void)
+{
+    if (GL.soft) PlatformFrameShow();
+    else PlatformSwapBuffers();
 }

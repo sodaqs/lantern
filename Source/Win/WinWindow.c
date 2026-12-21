@@ -21,7 +21,14 @@ typedef struct WinWindowState {
     HWND window;
     HDC dc;
     HGLRC glContext;
-    HANDLE contextThread;  // makes glContext as the window opens, which PlatformWindowCreateContext waits for and makes current here
+    HANDLE contextThread;  // makes glContext as the program starts, which PlatformWindowCreateContext waits for and makes current here
+    atomic_bool contextOpening;
+    // The program's own frames until OpenGL's first: a bitmap it draws into, the size of the window.
+    HDC frameDc;
+    HBITMAP frameBitmap;
+    u32 *framePixels;
+    i32 frameWidth, frameHeight;
+    b32 frameShown;
     HMODULE openGL;
     WglSwapIntervalFn *swapInterval;
 
@@ -727,7 +734,12 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
             if (Win.sizing) {
                 Platform__RunModalFrame();
             }
-            if (Win.background) {
+            if (Win.frameShown) {
+                PAINTSTRUCT paint;
+                HDC dc = BeginPaint(window, &paint);
+                BitBlt(dc, 0, 0, Win.frameWidth, Win.frameHeight, Win.frameDc, 0, 0, SRCCOPY);
+                EndPaint(window, &paint);
+            } else if (Win.background) {
                 PAINTSTRUCT paint;
                 HDC dc = BeginPaint(window, &paint);
                 FillRect(dc, &paint.rcPaint, Win.background);
@@ -752,16 +764,19 @@ function b32 WinCreateGLContext(void)
         .cAlphaBits = 8,
         .iLayerType = PFD_MAIN_PLANE,
     };
-    i32 formatIndex = ChoosePixelFormat(Win.dc, &format);
-    if (formatIndex == 0 || !SetPixelFormat(Win.dc, formatIndex, &format)) {
-        return false;
-    }
+    // The first call into OpenGL loads the graphics driver.
+    i32 formatIndex = 0;
+    ProfileScope("ChoosePixelFormat") formatIndex = ChoosePixelFormat(Win.dc, &format);
+    b32 formatted = false;
+    ProfileScope("SetPixelFormat") formatted = formatIndex != 0 && SetPixelFormat(Win.dc, formatIndex, &format);
+    if (!formatted) return false;
 
     // A legacy context is needed only to look up wglCreateContextAttribsARB.
-    HGLRC legacy = wglCreateContext(Win.dc);
-    if (legacy == NULL || !wglMakeCurrent(Win.dc, legacy)) {
-        return false;
-    }
+    HGLRC legacy = NULL;
+    b32 current = false;
+    ProfileScope("LegacyContext") legacy = wglCreateContext(Win.dc);
+    ProfileScope("MakeCurrent") current = legacy != NULL && wglMakeCurrent(Win.dc, legacy);
+    if (!current) return false;
 
     WglCreateContextAttribsFn *createContextAttribs =
         (WglCreateContextAttribsFn *)(void *)wglGetProcAddress("wglCreateContextAttribsARB");
@@ -777,7 +792,7 @@ function b32 WinCreateGLContext(void)
 #endif
             0,
         };
-        Win.glContext = createContextAttribs(Win.dc, NULL, attribs);
+        ProfileScope("CoreContext") Win.glContext = createContextAttribs(Win.dc, NULL, attribs);
     }
 
     wglMakeCurrent(NULL, NULL);
@@ -796,12 +811,19 @@ function b32 WinCreateGLContext(void)
     return true;
 }
 
-// Makes the context and lets it go, for the main thread to make current.
-function DWORD WINAPI WinContextThread(void *unused)
+// Makes the context, has the program use it, and lets it go for the main thread to make current.
+function DWORD WINAPI WinContextThread(void *user)
 {
-    (void)unused;
-    if (WinCreateGLContext()) wglMakeCurrent(NULL, NULL);
-    else if (Win.glContext) wglDeleteContext(Win.glContext), Win.glContext = NULL;
+    b32 made = false;
+    ProfileScope("DriverContext") made = WinCreateGLContext();
+    if (made) {
+        ((PlatformContextCallback *)(uintptr_t)user)();
+        wglMakeCurrent(NULL, NULL);
+    } else if (Win.glContext) {
+        wglDeleteContext(Win.glContext), Win.glContext = NULL;
+    }
+    atomic_store(&Win.contextOpening, false);
+    P_WakeWindow();
     return 0;
 }
 
@@ -838,9 +860,23 @@ function void PlatformWarmStart(void)
     }
 }
 
+// Asks the shell for a folder's icon and drops it: the first icon of a run has the shell load its libraries, which the window's first frame
+// would wait for.
+function DWORD WINAPI WinWarmIconsThread(void *unused)
+{
+    (void)unused;
+    Arena arena = {0};
+    P_Image image = {0};
+    ProfileScope("WarmIcons") P_LoadFileIcon(&arena, S("folder"), P_FileKind_Directory, 16, 1, false, &image);
+    ArenaRelease(&arena);
+    return 0;
+}
+
 function b32 PlatformWindowOpen(PlatformWindowDesc desc)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    HANDLE warm = CreateThread(NULL, 0, WinWarmIconsThread, NULL, 0, NULL);
+    if (warm) CloseHandle(warm);
 
     // Shell dialogs and menus hosted in this process (copy progress, context menus) follow the system's dark mode only
     // when the process opts in through uxtheme's unnamed SetPreferredAppMode (ordinal 135, 1 = follow the system).
@@ -929,18 +965,72 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     // A see-through window is glass already, where black shows the backdrop.
     if (desc.transparent) PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
     Win.background = desc.transparent ? CreateSolidBrush(RGB(0, 0, 0)) : CreateSolidBrush(RGB((desc.background >> 16) & 0xFF, (desc.background >> 8) & 0xFF, desc.background & 0xFF));
-    ShowWindow(Win.window, desc.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
-    UpdateWindow(Win.window);
+    ProfileScope("ShowWindow") {
+        ShowWindow(Win.window, desc.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
+        UpdateWindow(Win.window);
+    }
 
     // Shell context menus, drag and drop and the clipboard need OLE on this thread.
-    OleInitialize(NULL);
+    ProfileScope("OleInitialize") OleInitialize(NULL);
     P__shellOwner = Win.window;
     RegisterDragDrop(Win.window, &WinDropTarget);
 
-    // The context is made on a thread of its own, as the program starts meanwhile; without one, PlatformWindowCreateContext makes it.
     Win.dc = GetDC(Win.window);
-    Win.contextThread = CreateThread(NULL, 0, WinContextThread, NULL, 0, NULL);
     return true;
+}
+
+// Without the thread, PlatformWindowCreateContext makes the context.
+function void PlatformWindowStartContext(PlatformContextCallback *made)
+{
+    atomic_store(&Win.contextOpening, true);
+    Win.contextThread = CreateThread(NULL, 0, WinContextThread, (void *)(uintptr_t)made, 0, NULL);
+    if (!Win.contextThread) atomic_store(&Win.contextOpening, false);
+}
+
+function b32 PlatformWindowContextOpening(void) { return atomic_load(&Win.contextOpening); }
+
+function b32 PlatformFrameDraws(void) { return true; }
+
+function void Win__FrameRelease(void)
+{
+    if (Win.frameDc) DeleteDC(Win.frameDc);
+    if (Win.frameBitmap) DeleteObject(Win.frameBitmap);
+    Win.frameDc = NULL, Win.frameBitmap = NULL, Win.framePixels = NULL, Win.frameWidth = Win.frameHeight = 0, Win.frameShown = false;
+}
+
+function u32 *PlatformFramePixels(i32 width, i32 height)
+{
+    if (Win.framePixels && Win.frameWidth == width && Win.frameHeight == height) return Win.framePixels;
+    Win__FrameRelease();
+    if (width <= 0 || height <= 0) return NULL;
+    // A height below zero has the top row first.
+    BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biWidth = width, .biHeight = -height, .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB } };
+    void *pixels = NULL;
+    Win.frameDc = CreateCompatibleDC(NULL);
+    Win.frameBitmap = Win.frameDc ? CreateDIBSection(Win.frameDc, &info, DIB_RGB_COLORS, &pixels, NULL, 0) : NULL;
+    if (!Win.frameBitmap || !pixels) {
+        Win__FrameRelease();
+        return NULL;
+    }
+    SelectObject(Win.frameDc, Win.frameBitmap);
+    Win.framePixels = pixels, Win.frameWidth = width, Win.frameHeight = height;
+    return Win.framePixels;
+}
+
+function void PlatformFrameShow(void)
+{
+    if (!Win.framePixels) return;
+    // The copy keeps the pixels' alpha, which the compositor shows what is behind a see-through window by. The window's own DC is the
+    // thread's making the context, so this is another.
+    HDC dc = GetDCEx(Win.window, NULL, DCX_CACHE);
+    if (dc) {
+        BitBlt(dc, 0, 0, Win.frameWidth, Win.frameHeight, Win.frameDc, 0, 0, SRCCOPY);
+        ReleaseDC(Win.window, dc);
+    }
+    GdiFlush();
+    // The frames after the first are paced by the compositor, as a swap would be.
+    if (Win.frameShown) DwmFlush();
+    Win.frameShown = true;
 }
 
 // Waits for the thread making the context, taking the messages sent to the window meanwhile, should making it send one.
@@ -1010,6 +1100,7 @@ function void PlatformSetVSync(b32 on)
 function void PlatformSwapBuffers(void)
 {
     SwapBuffers(Win.dc);
+    Win__FrameRelease();
     if (Win.background) {
         DeleteObject(Win.background);
         Win.background = NULL;

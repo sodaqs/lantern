@@ -1111,7 +1111,13 @@ function f32 LinuxHyprlandRounding(void)
 function void PlatformWarmStart(void) {}
 
 // The EGL context is made current as the window opens.
+// The context is made with the window, whose first frame shows it: there is no empty window to fill meanwhile.
+function void PlatformWindowStartContext(PlatformContextCallback *made) { (void)made; }
+function b32 PlatformWindowContextOpening(void) { return false; }
 function b32 PlatformWindowCreateContext(void) { return true; }
+function b32 PlatformFrameDraws(void) { return false; }
+function u32 *PlatformFramePixels(i32 width, i32 height) { (void)width, (void)height; return NULL; }
+function void PlatformFrameShow(void) {}
 
 function b32 PlatformWindowOpen(PlatformWindowDesc desc)
 {

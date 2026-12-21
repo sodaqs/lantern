@@ -169,9 +169,19 @@ typedef struct PlatformWindowInfo {
 } PlatformWindowInfo;
 
 function b32                PlatformWindowOpen(PlatformWindowDesc desc);
-// Makes the window's OpenGL context current on this thread, which R_Start does: on Windows a thread the window started made it meanwhile,
-// as the graphics driver takes over 100 ms to open.
+// Starts making the window's OpenGL context on a thread of its own where the graphics driver takes over 100 ms to open, as on Windows, and
+// calls `made` there with it current; the window wakes once it is done. Elsewhere it does nothing, and PlatformWindowCreateContext makes it.
+typedef void PlatformContextCallback(void);
+function void               PlatformWindowStartContext(PlatformContextCallback *made);
+// Whether that thread is still at it.
+function b32                PlatformWindowContextOpening(void);
+// Makes the window's OpenGL context current on this thread, which R_Start does, waiting for that thread.
 function b32                PlatformWindowCreateContext(void);
+// Frames the program draws itself until OpenGL's first one is shown: whether the window shows them, pixels to draw one into, `width` by
+// `height`, top row first, in blue, green, red and alpha, premultiplied, which stay the same until the size changes, and showing them.
+function b32                PlatformFrameDraws(void);
+function u32               *PlatformFramePixels(i32 width, i32 height);
+function void               PlatformFrameShow(void);
 function PlatformWindowInfo PlatformWindowGetInfo(void);
 // What Windows draws behind a transparent window: its Acrylic blur, Mica (the wallpaper's colors, softly), Mica's tabbed kind, or nothing.
 typedef enum PlatformBackdrop {

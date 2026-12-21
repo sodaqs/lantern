@@ -41,6 +41,13 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - They open and close smoothly, rising into place at their own size, and open over a see-through window looking as they will once in.
 - The thumb of their scroll bar can be dragged.
 
+### Startup
+
+- The window shows its folder, sidebar and icons in about a third of the time it took. Its first frames are drawn without waiting for the
+  graphics driver, which opens behind them, letters and icons are drawn as they are first needed, and measuring folders, Git and other
+  work in the background starts once the window shows.
+- The phones and cameras of the last run have their rows in the sidebar from the start, rather than coming in after it.
+
 ### Sidebar
 
 - Its rows are lit a control tall, 32 pixels, 3 apart, as Sonora's are, rather than across the room between them.
