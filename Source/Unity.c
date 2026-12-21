@@ -136,12 +136,9 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
              R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 0.85f * scale + 0.5f), &sectionFont) &&
              // The Settings screen's page titles in Sonora's title size.
              R_FontCreate(&arena, Prog_FontSource(family), floorf(fontPixelSize * 1.69f * scale + 0.5f), &titleFont) &&
-             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f + 0.5f),
-                                    Icon_FirstRune, Icon_FirstRune + Icon_Count - 1, &icons) &&
-             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.7f + 0.5f),
-                                    Icon_FirstRune, Icon_FirstRune + Icon_Count - 1, &smallIcons) &&
-             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.82f + 0.5f),
-                                    Icon_FirstRune, Icon_FirstRune + Icon_Count - 1, &mediumIcons);
+             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f + 0.5f), &icons) &&
+             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.7f + 0.5f), &smallIcons) &&
+             R_FontCreateFromMemory(&arena, Icon_FontData, sizeof(Icon_FontData), floorf(font.lineHeight * 0.92f * 0.82f + 0.5f), &mediumIcons);
     if (!ok) {
         R_FontRelease(&font);
         R_FontRelease(&detailFont);

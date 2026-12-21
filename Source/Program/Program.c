@@ -9339,7 +9339,7 @@ function const R_Font *Prog__FontPreview(Prog_State *state, u64 family, f32 pixe
     R_FontRelease(&slot->font);
     ArenaRelease(&slot->arena);
     *slot = (typeof(*slot)){ .family = family + 1, .frame = UI->frameIndex, .pixels = pixels };
-    slot->made = R_FontCreateLazy(&slot->arena, Prog_FontSource(state->fontNames[family]), pixels, &slot->font);
+    slot->made = R_FontCreate(&slot->arena, Prog_FontSource(state->fontNames[family]), pixels, &slot->font);
     return slot->made ? &slot->font : NULL;
 }
 

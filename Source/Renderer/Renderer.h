@@ -143,12 +143,11 @@ function void R_PushLayer(R_Rect rect);
 function void R_PopLayer(f32 opacity);
 
 // Text (Renderer/Font.c). `y` is the top of the line box. `source` is an installed family, or a font file in memory with the family whose
-// fallbacks draw what the file lacks.
+// fallbacks draw what the file lacks. A glyph is drawn the first time text has it, in about a tenth of a millisecond, so that a font opens at
+// once: the window's seven, drawn whole, held its first frame up by 80 milliseconds.
 function b32  R_FontCreate(Arena *arena, PlatformFontSource source, f32 pixelSize, R_Font *font);
-// The same without drawing the common glyphs ahead, for text that shows a few letters of a font, such as its name.
-function b32  R_FontCreateLazy(Arena *arena, PlatformFontSource source, f32 pixelSize, R_Font *font);
-// A font file in memory, such as the embedded icon font, with the codepoints from `firstCodepoint` to `lastCodepoint` drawn at once.
-function b32  R_FontCreateFromMemory(Arena *arena, const u8 *data, u64 size, f32 pixelSize, u32 firstCodepoint, u32 lastCodepoint, R_Font *font);
+// A font file in memory, such as the embedded icon font.
+function b32  R_FontCreateFromMemory(Arena *arena, const u8 *data, u64 size, f32 pixelSize, R_Font *font);
 // Closes the font's face and frees its atlas; the arena it was made in is the caller's.
 function void R_FontRelease(R_Font *font);
 function f32  R_TextWidth(const R_Font *font, String text);
