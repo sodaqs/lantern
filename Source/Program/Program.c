@@ -12697,13 +12697,20 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
 }
 
 // A row of buttons in a dashed outline, the chosen one lit, each running `kind` with its place in the row;
-// their tips say what each does over the command `tipKind`. A NULL font is the icon font's.
+// their tips say what each does over the command `tipKind`. A NULL font is the icon font's. A button is a toolbar button's square, or as
+// wide as its words and a little room beside them where they would not fit in it, as a codec's name.
 function void Prog__ChoiceGroup(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
                                 Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale, bar = Prog__StripHeight(m), pad = floorf(4.0f * s + 0.5f), gap = floorf(6.4f * s + 0.5f);
-    f32 width = (f32)count * Prog__ToolbarButtonWidth(m) + (f32)(count - 1) * gap + 2 * pad, height = floorf(29.6f * s + 0.5f);
+    f32 s = m->scale, bar = Prog__StripHeight(m), pad = floorf(4.0f * s + 0.5f), gap = floorf(6.4f * s + 0.5f), side = floorf(6.0f * s + 0.5f);
+    f32 widths[8], width = (f32)(count - 1) * gap + 2 * pad, height = floorf(29.6f * s + 0.5f);
+    Assert(count <= CArrayCount(widths));
+    for (u32 i = 0; i < count; ++i) {
+        f32 words = fonts && fonts[i] ? ceilf(R_TextWidth(fonts[i], labels[i])) + 2 * side : 0;
+        widths[i] = MaxF32(Prog__ToolbarButtonWidth(m), words);
+        width += widths[i];
+    }
     UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_Block *group = Prog__Box(UI_Pixels(width), UI_Pixels(bar), UI_Layout_Horizontal, (R_Color){0}, 0);
@@ -12714,7 +12721,7 @@ function void Prog__ChoiceGroup(Prog_State *state, const String *keys, const Str
             if (i) Prog__Spacer(UI_Pixels(gap), UI_Pixels(bar));
             UI_Key key = UI_KeyFromStr(0, keys[i]);
             b32 lit = chosen == i || UI->hotKey == key;
-            UI_SetNextPrefWidth(UI_Pixels(Prog__ToolbarButtonWidth(m)));
+            UI_SetNextPrefWidth(UI_Pixels(widths[i]));
             UI_SetNextPrefHeight(UI_Pixels(Prog__ToolbarButtonHeight(m)));
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
