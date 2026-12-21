@@ -9799,6 +9799,9 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     }
     Prog__UsePanel(state, state->activePanel);
     Prog__PollTorrentProgress(state);
+    // A video shown in the inspector plays by itself once its still and its details are in, and ffmpeg is known to be there.
+    Prog_LookUpPrograms(state);
+    Prog_AutoplayVideo(state);
     return changed;
 }
 

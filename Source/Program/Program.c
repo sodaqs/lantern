@@ -851,6 +851,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->audioFormat = 0;
     state->audioFolderLength = 0;
     state->downloadAudio = state->downloadPlaylist = state->deleteFinishedTorrents = false;
+    state->videoStill = state->videoSound = false;
     state->audioVolume = 100;
     state->noticeLevel = Prog_NoticeKind_Info;
     state->noticesInSidebar = true;
@@ -992,6 +993,10 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             MemCopy(state->audioFolder, value.value, state->audioFolderLength);
         } else if (StrIsEqual(name, S("download.audio"))) {
             state->downloadAudio = Prog__SettingOn(value);
+        } else if (StrIsEqual(name, S("video.autoplay"))) {
+            state->videoStill = Prog__SettingOff(value);
+        } else if (StrIsEqual(name, S("video.muted"))) {
+            state->videoSound = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("download.playlist"))) {
             state->downloadPlaylist = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("torrents.delete"))) {
@@ -1216,7 +1221,9 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "\n# Whether a web address pasted into a folder, downloaded with yt-dlp, comes down as its sound alone, as MP3.\n# download.audio = false\n"
                                 "\n# Whether the address of a video in a playlist downloads the whole playlist rather than the video alone.\n# download.playlist = false\n"
                                 "\n# Whether a torrent downloaded whole, every file in it, sends its .torrent file to the bin.\n# torrents.delete = false\n"
-                                "\n# How loud the inspector plays audio files, from 0 to 100.\n# audio.volume = 100\n"));
+                                "\n# How loud the inspector plays audio files, from 0 to 100.\n# audio.volume = 100\n"
+                                "\n# Whether a video the inspector shows plays at once, and starts with its sound off, which its speaker turns on.\n"
+                                "# video.autoplay = true\n# video.muted = true\n"));
     StrBuildStr(arena, &text, StrFormat(arena, "\n# The language of Lantern's text by its name: English, a built-in one, or a custom <name>.lang file in this folder.\n"
                                                "# Unset, the system's language when Lantern has it built in, and English otherwise.\n# language = %S\n", Prog_SystemLanguage()));
     StrBuildStr(arena, &text, S("\n# The transparent theme (the \"Transparency\" command), in the scheme's colors. glass.window and glass.popup give tints of\n"
@@ -1362,6 +1369,10 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
     [Prog_Option_DeleteFinishedTorrents] = { TrInit("Delete Finished Torrents"), TrInit("Sends a .torrent file to the Recycle Bin once every file in it has downloaded."),
                                              Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("torrents.delete") },
     [Prog_Option_AudioVolume] = { TrInit("Audio Volume"), TrInit("How loud the inspector plays audio files."), Prog_OptionControl_Slider, 0, 100, NULL, 0, SInit("audio.volume") },
+    [Prog_Option_VideoAutoplay] = { TrInit("Play Videos at Once"), TrInit("A video the inspector shows plays as soon as it shows, rather than waiting for Play."),
+                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("video.autoplay") },
+    [Prog_Option_VideoMuted] = { TrInit("Start Videos Muted"), TrInit("A video starts with its sound off, which its speaker turns on."),
+                                 Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("video.muted") },
     [Prog_Option_Notices] = { TrInit("Notifications"), TrInit("Which notices show in the window's corner: all, warnings and errors, errors only, or none."),
                               Prog_OptionControl_Choice, 0, 0, Prog_OptionNotices, CArrayCount(Prog_OptionNotices), SInit("notices") },
     [Prog_Option_MutedNotices] = { TrInit("Muted Notifications"), TrInit("Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again."),
@@ -1543,7 +1554,8 @@ global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
     { Prog_SettingsGroup_Typing, Prog_Option_CharacterKeyAction },
     { Prog_SettingsGroup_Inspector, Prog_Option_InspectorLayout }, { Prog_SettingsGroup_Inspector, Prog_Option_InspectorFont },
     { Prog_SettingsGroup_Inspector, Prog_Option_InspectorFontSize }, { Prog_SettingsGroup_Inspector, Prog_Option_HighlightCode },
-    { Prog_SettingsGroup_Inspector, Prog_Option_AudioVolume },
+    { Prog_SettingsGroup_Inspector, Prog_Option_AudioVolume }, { Prog_SettingsGroup_Inspector, Prog_Option_VideoAutoplay },
+    { Prog_SettingsGroup_Inspector, Prog_Option_VideoMuted },
     { Prog_SettingsGroup_Media, Prog_Option_AudioFormat }, { Prog_SettingsGroup_Media, Prog_Option_VideoCodec }, { Prog_SettingsGroup_Media, Prog_Option_VideoQuality },
     { Prog_SettingsGroup_Downloads, Prog_Option_DownloadAudio }, { Prog_SettingsGroup_Downloads, Prog_Option_DownloadPlaylist },
     { Prog_SettingsGroup_Downloads, Prog_Option_DeleteFinishedTorrents },
@@ -1738,6 +1750,8 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_VideoQuality: return state->videoQuality;
         case Prog_Option_AudioFormat: return state->audioFormat;
         case Prog_Option_DownloadAudio: return state->downloadAudio;
+        case Prog_Option_VideoAutoplay: return !state->videoStill;
+        case Prog_Option_VideoMuted: return !state->videoSound;
         case Prog_Option_DownloadPlaylist: return state->downloadPlaylist;
         case Prog_Option_DeleteFinishedTorrents: return state->deleteFinishedTorrents;
         case Prog_Option_AudioVolume: return state->audioVolume;
@@ -2366,7 +2380,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow:
         case Prog_Option_VSync: case Prog_Option_HighlightCode: case Prog_Option_CalcFolderSizes: case Prog_Option_CalcFolderSizesSSD:
         case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips:
-        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: return 1;
+        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoAutoplay: case Prog_Option_VideoMuted: return 1;
         default: return 0;
     }
 }
@@ -12971,6 +12985,102 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
     Prog__ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
 }
 
+// A video's controls, as a phone's player has them, in a frosted bar: Play or Pause, the time it is at, how far it has played, which a press
+// or a drag seeks along, its length, and its speaker. Under the picture where the room has space for them below it, where they always
+// show; else over the picture's bottom, showing while the pointer moves over the picture and for two seconds after, and while the video is
+// not playing, fading in and out. `x`, `y` are where the picture is in the room the block being built is, `shownWidth` by `shownHeight`.
+function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 y, f32 shownWidth, f32 shownHeight, f32 roomWidth, f32 roomHeight,
+                                  const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    f32 s = m->scale, side = Prog__ToolbarButtonHeight(m), pad = floorf(6.0f * s + 0.5f), gap = floorf(10.0f * s + 0.5f);
+    f32 height = side + 2 * pad, width = MinF32(roomWidth, MinF32(floorf(560.0f * s + 0.5f), MaxF32(floorf(300.0f * s + 0.5f), shownWidth - 2 * gap)));
+    f32 left = UI__Clamp(floorf(x + (shownWidth - width) * 0.5f), 0, MaxF32(0, roomWidth - width));
+    b32 below = roomHeight - (y + shownHeight) >= height + gap;
+    f32 top = below ? y + shownHeight + gap : y + shownHeight - height - gap;
+    u64 hash = MapHashBytes(state->previewPath.value, state->previewPath.length), now = UI->nowMicroseconds;
+    b32 mine = (state->playerJob || state->videoJob) && state->playerHash == hash, playing = mine && state->videoJob && !state->videoPaused;
+    b32 framed = state->videoTexture.u64[0] && state->videoHash == hash;
+    // Over the picture, they show while the pointer moves over it and a little after.
+    b32 over = UI->mouseKnown && UI__Contains(view->rect, UI->mouse);
+    if (over && (UI->mouse.x != state->videoPointer.x || UI->mouse.y != state->videoPointer.y)) state->videoPointerAt = now;
+    state->videoPointer = UI->mouse;
+    UI_Key key = UI_KeyFromStr(0, S("VideoControls"));
+    b32 wanted = below || !playing || state->scrubbing || (over && now - Min(state->videoPointerAt, now) < 2000000);
+    f32 opacity = UI_Steady(key, wanted ? 1.0f : 0.0f, 0.18f);
+    if (opacity <= 0) return;
+    f64 length = MaxF64(state->previewSeconds * 1000, 1);
+    u64 at = mine || framed ? state->videoClock : 0;
+    UI_SetNextFloatingOffset((UI_Vec2){ left, top });
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
+    UI_SetNextCornerRadius(floorf(height * 0.5f));
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextOpacity(opacity);
+    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_Block *bar = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    UI_Parent(bar) {
+        UI_Interaction play = Prog__TextButton(S("VideoPlay"), playing ? Icon_Pause : Icon_Play, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
+                                               theme->iconDisabled, true, m);
+        if (play.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorPlay, 0, 0, play.clickOrder);
+        Prog__NoteTooltip(state, Prog_CommandKind_InspectorPlay, (String){0});
+        // The times either side of the bar, in room for the longer so that the bar keeps its place.
+        String total = Prog__Clock(frame, (u64)length);
+        f32 clock = ceilf(R_TextWidth(m->detail, total)) + 2 * floorf(8.0f * s + 0.5f);
+        UI_SetNextFont(m->detail);
+        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+        Prog__Label(Prog__Clock(frame, Min(at, (u64)length)), UI_Pixels(clock), side, 0, theme->text, 0.5f);
+        // How far it has played: the accent over a track, a knob where it is under the pointer; a press and a drag move it, and letting go
+        // plays from there.
+        UI_Key seekKey = UI_KeyFromStr(0, S("VideoSeek"));
+        UI_SetNextPrefWidth(UI_Flex());
+        UI_SetNextPrefHeight(UI_Pixels(side));
+        UI_Block *track = UI_AddBlockFromKey(seekKey, UI_Flag_LeftMouseClickable);
+        UI_Interaction seek = UI_InteractionFromBlock(track);
+        f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI__Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
+        if (seek.pressed) state->scrubbing = true;
+        b32 dropped = state->scrubbing && seek.released;
+        if (dropped) Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * length);
+        if (!seek.active) state->scrubbing = false;
+        f32 along = state->scrubbing || dropped ? pointed : (f32)MinF64((f64)at / length, 1);
+        UI_Parent(track) {
+            f32 thick = MaxF32(3, floorf(4.0f * s + 0.5f)), knob = floorf(12.0f * s + 0.5f), filled = floorf(along * trackWidth + 0.5f);
+            for (u32 layer = 0; layer < 2; ++layer) {
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((side - thick) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels(layer ? filled : trackWidth));
+                UI_SetNextPrefHeight(UI_Pixels(thick));
+                UI_SetNextCornerRadius(thick * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : theme->track });
+                if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+            if (UI->hotKey == seekKey || seek.active) {
+                UI_SetNextFloatingOffset((UI_Vec2){ filled - floorf(knob * 0.5f), floorf((side - knob) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels(knob));
+                UI_SetNextPrefHeight(UI_Pixels(knob));
+                UI_SetNextCornerRadius(knob * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = theme->text });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+        }
+        if (UI->hotKey == seekKey || seek.active) Prog__DescribeTooltip(state, Prog_CommandKind_None, Prog__Clock(frame, (u64)((f64)pointed * length)));
+        UI_SetNextFont(m->detail);
+        Prog__Label(total, UI_Pixels(clock), side, 0, theme->textDim, 0.5f);
+        b32 muted = !state->videoUnmuted;
+        UI_Interaction mute = Prog__TextButton(S("VideoMute"), muted ? Icon_VolumeX : Icon_Volume2, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
+                                               theme->iconDisabled, true, m);
+        if (mute.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorMute, 0, 0, mute.clickOrder);
+        Prog__DescribeTooltip(state, Prog_CommandKind_InspectorMute, muted ? Tr("Turn the sound on.") : Tr("Turn the sound off."));
+    }
+    if (playing || opacity < 1) UI_KeepAnimating();
+    // Hidden once the pointer has rested a while, which needs a frame then though nothing else moves.
+    if (!below && playing && over) Prog_WakeAt(state, state->videoPointerAt + 2000000);
+}
+
 // The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late
 // ones before it passed over; frames go on being drawn while it plays.
 function void Prog__VideoAdvance(Prog_State *state)
@@ -13068,13 +13178,11 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             // shows where a press would go.
             f32 start = view->rect.x0 + left + x;
             f32 pointed = UI__Clamp((UI->mouse.x - start) / MaxF32(shownWidth, 1), 0, 1);
-            // A video seeks as the waveform does, from a band along the bottom of its picture, which leaves the rest of it to drag about.
-            b32 video = !audio && state->previewSeconds > 0 && Prog_IsVideo(state->previewPath);
-            f32 band = floorf(28.0f * s + 0.5f), bandTop = view->rect.y0 + top + y + shownHeight - band;
+            // A video plays under controls of its own, Prog__VideoControls.
+            b32 video = !audio && Prog_IsVideo(state->previewPath);
             b32 across = UI->mouse.x >= start && UI->mouse.x < start + shownWidth;
-            b32 inBand = video && across && UI->hotKey == view->key && UI->mouse.y >= bandTop && UI->mouse.y < bandTop + band;
-            if ((audio || inBand) && drag.pressed && across) state->scrubbing = true;
-            if (!(audio || video) || (!drag.active && !drag.released)) state->scrubbing = false;
+            if (audio && drag.pressed && across) state->scrubbing = true;
+            if (!audio || (!drag.active && !drag.released)) state->scrubbing = false;
             // The frame it is let go in still shows it where it was dropped, as the seek starts playing from there only on the next.
             b32 dropped = state->scrubbing && drag.released;
             if (dropped) {
@@ -13085,7 +13193,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             b32 played = audio && state->playerJob && state->playerHash == previewHash;
             // A video shows the frame that plays, and the one it stopped on, in place of its still.
             b32 framed = video && state->videoTexture.u64[0] && state->videoHash == previewHash;
-            b32 playing = video && (state->playerJob || state->videoJob) && state->playerHash == previewHash;
+
             P_Progress *progress = &state->playerProgress[state->playerSlot];
             u64 heard = atomic_load(&progress->doneBytes), now = UI->nowMicroseconds;
             if (heard != state->playheadHeard) state->playheadHeard = heard, state->playheadAt = now;
@@ -13107,21 +13215,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextImage(framed ? state->videoTexture : state->previewTexture, audio ? uv : (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ to - from, shownHeight }, tint);
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
             }
-            // A video's bar along its picture's bottom: how far it has played, in the accent over a dark track, thicker under the pointer, where
-            // a press and a drag move it and letting go plays from there.
-            f32 videoAlong = state->scrubbing || dropped ? pointed : (playing || framed) ? (f32)MinF64((f64)state->videoClock / length, 1) : 0;
-            if (video && (playing || framed || inBand || state->scrubbing || dropped)) {
-                b32 thick = inBand || state->scrubbing;
-                f32 tall = thick ? MaxF32(3, floorf(5.0f * s + 0.5f)) : MaxF32(2, floorf(3.0f * s + 0.5f)), filled = floorf(videoAlong * shownWidth + 0.5f);
-                for (u32 layer = 0; layer < 2; ++layer) {
-                    UI_SetNextFloatingOffset((UI_Vec2){ x, y + shownHeight - tall });
-                    UI_SetNextPrefWidth(UI_Pixels(layer ? filled : shownWidth));
-                    UI_SetNextPrefHeight(UI_Pixels(tall));
-                    UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : (R_Color){ 0, 0, 0, 0.45f } });
-                    if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                }
-                if (playing && !state->videoPaused) UI_KeepAnimating();
-            }
+            if (video) Prog__VideoControls(state, view, x, y, shownWidth, shownHeight, roomWidth, roomHeight, m);
             f32 head = MaxF32(1, floorf(1.6f * s + 0.5f));
             if (split) {
                 UI_SetNextFloatingOffset((UI_Vec2){ x + cut - floorf(head * 0.5f), y });
@@ -13140,13 +13234,11 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextColors((UI_Colors){ .background = faint });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform, or over a video's bar.
-            b32 tagged = audio ? state->scrubbing || (UI->hotKey == view->key && across) : state->scrubbing || inBand;
-            if ((audio || video) && state->previewSeconds > 0 && tagged) {
+            // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform.
+            if (audio && state->previewSeconds > 0 && (state->scrubbing || (UI->hotKey == view->key && across))) {
                 String at = Prog__Clock(&state->frameArena, (u64)((f64)pointed * state->previewSeconds * 1000));
                 f32 pad = floorf(4.8f * s + 0.5f), tagWidth = R_TextWidth(m->detail, at) + 2 * pad, tagHeight = floorf(m->line * 1.3f), lineX = x + floorf(pointed * shownWidth);
-                f32 tagY = audio ? y + pad : y + shownHeight - band - tagHeight;
-                UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, tagY });
+                UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, y + pad });
                 UI_SetNextPrefWidth(UI_Pixels(tagWidth));
                 UI_SetNextPrefHeight(UI_Pixels(tagHeight));
                 UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
@@ -13394,8 +13486,9 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
     String path = Prog_JoinPath(frame, state->directory.path, entry->file.name);
     u64 hash = MapHashBytes(path.value, path.length);
     b32 audio = Prog_IsAudio(entry->file.name), video = Prog_IsVideo(entry->file.name);
-    // Playing an audio file or a video is in the toolbar; compressing a video and a torrent's download are in the footer.
-    if (footer ? audio : !(audio || video)) return;
+    // Playing an audio file is in the toolbar, a video's in the controls over it; compressing a video and a torrent's download are in the
+    // footer.
+    if (footer == audio) return;
     if (!footer) {
         Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
         Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -13409,13 +13502,11 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         outer = UI_PushParent(line);
     }
     if (!footer) {
-        // A video's time is its frames' clock, which goes on past its sound.
         P_Progress *progress = &state->playerProgress[state->playerSlot];
-        b32 mine = (state->playerJob || state->videoJob) && state->playerHash == hash;
-        b32 playing = mine && !(state->videoJob ? state->videoPaused : atomic_load(&progress->paused));
+        b32 mine = state->playerJob && state->playerHash == hash, playing = mine && !atomic_load(&progress->paused);
         Prog__ToolbarRowButton(state, S("InspectorPlay"), playing ? Icon_Pause : Icon_Play, Prog_CommandKind_InspectorPlay, 0, (String){0}, m);
         if (mine) {
-            u64 at = state->videoJob ? state->videoClock : atomic_load(&progress->doneBytes), length = (u64)(state->previewSeconds * 1000);
+            u64 at = atomic_load(&progress->doneBytes), length = (u64)(state->previewSeconds * 1000);
             String clock = length ? StrFormat(frame, "%S / %S", Prog__Clock(frame, Min(at, length)), Prog__Clock(frame, length)) : Prog__Clock(frame, at);
             UI_SetNextFont(m->detail);
             Prog__LabelPadded(clock, UI_TextContent(), bar, apart, apart, theme->textDim, 0);
@@ -13997,7 +14088,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
                 if (grid.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorToggleImageGrid, 0, 0, grid.clickOrder);
                 Prog__ToolbarButton(state, S("InspectorMinimap"), state->imageHideMinimap ? Icon_LocateOff : Icon_Locate, Prog_CommandKind_InspectorToggleImageMinimap, true, m);
             }
-            if (entry && Prog_IsPlayable(entry->file.name) && Prog__HasFfmpeg(state)) Prog__InspectorTools(state, entry, tight, false, 0, m);
+            if (entry && Prog_IsAudio(entry->file.name) && Prog__HasFfmpeg(state)) Prog__InspectorTools(state, entry, tight, false, 0, m);
             if (text) {
                 f32 apart = floorf(6.4f * s + 0.5f);
                 Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));

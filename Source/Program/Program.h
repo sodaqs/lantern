@@ -1105,6 +1105,8 @@ typedef enum Prog_Option {
     Prog_Option_DownloadPlaylist,
     Prog_Option_DeleteFinishedTorrents,
     Prog_Option_AudioVolume,
+    Prog_Option_VideoAutoplay,
+    Prog_Option_VideoMuted,
     Prog_Option_Notices,
     Prog_Option_MutedNotices,
     Prog_Option_NoticesInSidebar,
@@ -2157,6 +2159,8 @@ typedef struct Prog_State {
     b8 coverDropBulkShown, coverDropBulk;  // the drag over the cover is over the shared one, as coverDrop is over a file's
     u8 videoQuality;  // its constant quality, 0 (best) to 51
     b32 downloadAudio;  // downloads by URL take the sound alone, as MP3
+    b32 videoStill;     // video.autoplay = false: a video the inspector shows waits for Play
+    b32 videoSound;     // video.muted = false: a video starts with its sound on
     b32 downloadPlaylist;  // the address of a video in a playlist downloads all of the playlist
     b32 deleteFinishedTorrents;  // a torrent downloaded whole sends its .torrent to the bin
     u8 audioVolume;     // how loud the inspector plays audio, 0 to 100
@@ -2250,6 +2254,10 @@ typedef struct Prog_State {
     b32 videoPaused, videoWall, videoHeardMoved;
     u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
     b32 audioMuted;      // the speaker button's, for the session
+    b32 videoUnmuted;    // and the video's playing, which starts as video.muted says
+    u64 autoplayedHash;  // the video the inspector shows that has started playing by itself, which it does once each time it is shown
+    u64 videoPointerAt;  // when the pointer last moved over the video, whose controls show for a while after over it
+    UI_Vec2 videoPointer;  // and where it was
     b32 volumeDragging;  // the volume follows the pointer along its bar until the press ends
     u8 volumeDragged;
     b32 scrubbing;  // the playhead follows the pointer over the waveform until the press ends
@@ -2678,6 +2686,7 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
 function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, const P_CancelToken *cancel);
 function u64 Prog_VideoClock(Prog_State *state, u64 now);
 function void Prog_VideoWallClock(Prog_State *state);
+function void Prog_AutoplayVideo(Prog_State *state);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);

@@ -4021,3 +4021,21 @@ Play
 
 Play the audio or video file shown in the inspector, or pause it.
 = Die im Inspektor gezeigte Audio- oder Videodatei abspielen oder anhalten.
+
+Play Videos at Once
+= Videos sofort abspielen
+
+A video the inspector shows plays as soon as it shows, rather than waiting for Play.
+= Ein Video im Inspektor wird abgespielt, sobald es erscheint, statt auf Abspielen zu warten.
+
+Start Videos Muted
+= Videos stumm starten
+
+A video starts with its sound off, which its speaker turns on.
+= Ein Video beginnt ohne Ton, den sein Lautsprecher einschaltet.
+
+Turn the sound on.
+= Ton einschalten.
+
+Turn the sound off.
+= Ton ausschalten.

@@ -2028,6 +2028,22 @@ function void Prog__StopPlayer(Prog_State *state)
     state->video = NULL;
 }
 
+function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
+
+// A video the inspector shows plays at once unless video.autoplay is off, its sound as video.muted says; once each time it is shown, not
+// again as its preview is read again, as a refresh of its folder does, nor while it plays or is paused. The active panel's alone, which the
+// keyboard is in.
+function void Prog_AutoplayVideo(Prog_State *state)
+{
+    if (state->videoStill || !state->previewShown || state->currentPanel != state->activePanel || state->directory.archive || !state->hasFfmpeg) return;
+    String path = state->previewPath;
+    if (!path.length || !Prog_IsVideo(path) || state->previewJob || state->previewImageWidth <= 0 || state->previewImageHeight <= 0) return;
+    u64 hash = MapHashBytes(path.value, path.length);
+    if (state->autoplayedHash == hash || ((state->playerJob || state->videoJob) && state->playerHash == hash)) return;
+    state->autoplayedHash = hash;
+    Prog__StartPlayer(state, path, 0);
+}
+
 // The time of the video playing, in milliseconds in, at `now` microseconds: the sound's as it plays, smoothed from what it last said for
 // a quarter of a second at most and held where the video starts until the sound has started; without sound, the clock's from where it
 // was. Paused, it holds.
@@ -2093,9 +2109,15 @@ function void Prog__StartVideo(Prog_State *state, String path, u64 start)
     state->videoHeardAt = state->videoClockAt = now;
 }
 
+// Whether the sound of the file at `path` is off: a video's until its speaker turns it on, an audio file's while its speaker turned it off.
+function b32 Prog__SoundOff(const Prog_State *state, String path) { return Prog_IsVideo(path) ? !state->videoUnmuted : state->audioMuted; }
+
 // Plays the audio file at `path` from `start` milliseconds in, in place of what played.
 function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
 {
+    // Another video starts with its sound as the settings say; seeking in the same one keeps what its speaker set.
+    u64 hash = MapHashBytes(path.value, path.length);
+    if (Prog_IsVideo(path) && hash != state->playerHash) state->videoUnmuted = state->videoSound;
     Prog__StopPlayer(state);
     state->playerSlot ^= 1;
     P_Progress *progress = &state->playerProgress[state->playerSlot];
@@ -2106,7 +2128,7 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
     input->kind = Prog_JobKind_Play;
     input->path = StrCopy(&job->arena, path);
     input->offset = start;
-    atomic_store(&state->playerVolume, state->audioMuted ? 0u : state->audioVolume);
+    atomic_store(&state->playerVolume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
     input->volume = &state->playerVolume;
     input->progress = progress;
     job->input = input;
@@ -3048,6 +3070,7 @@ function void Prog__UpdatePreview(Prog_State *state)
     // What played stops once another item is shown, and a video's frame goes with it, for its still to show when it is back.
     u64 wanted = MapHashBytes(want.value, want.length);
     if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog__StopPlayer(state);
+    if (state->autoplayedHash != wanted) state->autoplayedHash = 0;
     if (state->videoTexture.u64[0] && state->videoHash != wanted) {
         R_TextureRelease(state->videoTexture);
         state->videoTexture = (R_TextureHandle){0};
@@ -5835,12 +5858,19 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_InspectorMute:
             case Prog_CommandKind_InspectorVolume: {
-                if (command->kind == Prog_CommandKind_InspectorMute) state->audioMuted = !state->audioMuted;
-                else {
-                    state->audioMuted = false;
+                // A video's speaker is its own, its sound off until it turns it on; setting how loud turns it on.
+                b32 video = state->focusedRow < state->directory.count && Prog_IsVideo(state->directory.entries[state->focusedRow].file.name);
+                b32 *off = video ? NULL : &state->audioMuted;
+                if (command->kind == Prog_CommandKind_InspectorMute) {
+                    if (video) state->videoUnmuted = !state->videoUnmuted;
+                    else *off = !*off;
+                } else {
+                    if (video) state->videoUnmuted = true;
+                    else *off = false;
                     Prog_SetOption(state, Prog_Option_AudioVolume, (i32)Min(command->target, (u64)100));
                 }
-                atomic_store(&state->playerVolume, state->audioMuted ? 0u : state->audioVolume);
+                b32 muted = video ? !state->videoUnmuted : state->audioMuted;
+                atomic_store(&state->playerVolume, muted ? 0u : state->audioVolume);
             } break;
             case Prog_CommandKind_TorrentDrop: {
                 if (command->row >= state->torrents.header.count) break;

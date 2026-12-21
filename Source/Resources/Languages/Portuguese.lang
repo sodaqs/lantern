@@ -4022,3 +4022,21 @@ Play
 
 Play the audio or video file shown in the inspector, or pause it.
 = Reproduzir o arquivo de áudio ou vídeo mostrado no inspetor, ou pausá-lo.
+
+Play Videos at Once
+= Reproduzir Vídeos de Imediato
+
+A video the inspector shows plays as soon as it shows, rather than waiting for Play.
+= Um vídeo mostrado no inspetor é reproduzido assim que aparece, sem esperar por Reproduzir.
+
+Start Videos Muted
+= Iniciar Vídeos sem Som
+
+A video starts with its sound off, which its speaker turns on.
+= Um vídeo começa sem som, que seu alto-falante liga.
+
+Turn the sound on.
+= Ligar o som.
+
+Turn the sound off.
+= Desligar o som.
