@@ -2419,6 +2419,8 @@ function f32 Prog__SidebarPad(const Prog_Metrics *m) { return floorf(12.0f * m->
 // How far into a sidebar row its icon or its section's title starts, and the room between an icon and its name.
 function f32 Prog__SidebarIndent(const Prog_Metrics *m) { return floorf(8.0f * m->scale + 0.5f); }
 function f32 Prog__SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f * m->scale + 0.5f); }
+// The room the sidebar's toggle takes from the window's left edge: its padding, itself and a gap after it.
+function f32 Prog__ToggleRoom(const Prog_Metrics *m) { return Prog__SidebarPad(m) + Prog__ToolbarButtonHeight(m) + floorf(8.0f * m->scale + 0.5f); }
 
 
 // A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
@@ -3006,8 +3008,9 @@ function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_
 }
 
 
-// `corner` is the radius of the sheet's corner at the strip's left end, which its line starts past.
-function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
+// `lead` is the room the strip leaves at its left end for the sidebar's toggle over it, and `corner` the radius of the sheet's corner there,
+// which its line starts past.
+function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Color sheet = Prog__SheetTint(state);
@@ -3029,21 +3032,13 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         // The tab's outline, a little thinner than the strip's line, runs a pixel in from its sides.
         f32 stroke = m->stroke, edge = floorf(0.8f * scale + 0.5f);
         f32 button = floorf(m->bar * 0.75f);
-        // With the sidebar hidden its toggle leads the strip, where the sidebar's title bar has it.
-        f32 toggle = Prog__ToolbarButtonHeight(m), leadWidth = lead ? Prog__SidebarPad(m) + toggle + floorf(8.0f * scale + 0.5f) : floorf(6.0f * scale + 0.5f);
+        f32 leadWidth = MaxF32(lead, floorf(6.0f * scale + 0.5f));
         // The line starts past the sheet's corner, and a classic tab's curved side clear of it.
         f32 lineStart = corner > m->separator ? corner - m->separator : 0;
         if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
-        UI_SetNextPrefWidth(UI_Pixels(leadWidth));
-        UI_SetNextPrefHeight(UI_Pixels(bar - top));
-        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-        // In the middle of the strip above its line, as the sidebar's title bar has it, rather than of the tabs.
-        UI_SetNextChildrenPadding((UI_Padding){ lead ? Prog__SidebarPad(m) : 0, MaxF32(0, floorf((bar - m->separator - toggle) * 0.5f) - top), 0, 0 });
-        UI_Block *leading = UI_AddBlock(0);
-        if (lead) UI_Parent(leading) Prog__SidebarToggle(state, toggle, m);
+        Prog__Spacer(UI_Pixels(leadWidth), UI_Pixels(bar - top));
         // The strip at the window's top right has the main menu, and the window's buttons where the system leaves them to the window.
-        b32 corner = controls;
+        b32 topRight = controls;
         controls = controls && PlatformWindowHasButtons();
         f32 controlWidth = Prog__WindowButtonWidth(scale);
         // A rounded tab is a pill as far from the strip's line as from its top (from the screen's edge in a maximized window), a few pixels
@@ -3059,7 +3054,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
         f32 wash = floorf(23.2f * scale + 0.5f);
         f32 addWidth = rounded ? pillHeight : wash, addLead = rounded ? 0 : floorf(2.0f * scale + 0.5f);
         f32 plus = rounded ? pillHeight + 2 * pillInset : addLead + addWidth;
-        f32 listWidth = state->showTabList ? button : 0, menuWidth = corner ? button : 0;
+        f32 listWidth = state->showTabList ? button : 0, menuWidth = topRight ? button : 0;
         f32 room = MaxF32(0, width - leadWidth - plus - listWidth - menuWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
         u64 panelId = Prog__PanelId(state);
@@ -3347,7 +3342,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, b32 lead
                            caption ? -top : -floorf(0.8f * scale + 0.5f) };
         UI_Vec2 listAt = { menuAt.x - menuWidth, menuAt.y };
         // The main menu, a gear beside the window's buttons, as Sonora has its settings there.
-        if (corner) {
+        if (topRight) {
             UI_SetNextFloatingOffset(menuAt);
             UI_SetNextPrefWidth(UI_Pixels(button));
             UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));
@@ -14350,8 +14345,9 @@ function void Prog__PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect ar
         if (top) Prog__Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
         // A panel sliding out leaves the window's buttons and its corner to the panel that takes its place.
         b32 leaving = state->panels[index].id == state->closingPanel;
-        Prog__TabStrip(state, width, top, top && !leaving && (state->sidebarHidden || state->uiHidden) && rect.x0 <= area.x0, top && !leaving && rect.x1 >= area.x1,
-                       top && rect.x0 <= area.x0 ? state->sheetCorner : 0, scale, m);
+        // The strip at the window's left edge, or sliding to it with the sidebar, keeps clear of the sidebar's toggle over it.
+        f32 lead = top && !leaving && rect.x0 <= area.x0 ? MaxF32(0, Prog__ToggleRoom(m) - (area.x0 - UI->root->rect.x0)) : 0;
+        Prog__TabStrip(state, width, top, lead, top && !leaving && rect.x1 >= area.x1, top && rect.x0 <= area.x0 ? state->sheetCorner : 0, scale, m);
         // The status bar slides up into the panel that becomes active and down out of the one that stops being it, the first more slowly; the one that stops being it fades to dim, while the new one brightens at once.
         Prog_Panel *own = &state->panels[index];
         if (!own->drawn || own->wasActive != active) {
@@ -14516,17 +14512,9 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
         UI_Block *bar = Prog__Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, theme->caption, 0);
         bar->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
         UI_Parent(bar) {
-            // No line under it: the title bar and the sidebar are one piece of chrome, which the panels' sheet lies on.
+            // No line under it: the title bar and the sidebar are one piece of chrome, which the panels' sheet lies on. The sidebar's toggle
+            // floats over its left end, staying there as the sidebar slides.
             Prog__Caption(state, S("SidebarCaption"), width, strip, 0);
-            // The sidebar's toggle at the window's top left corner, where it stays with the sidebar hidden, as Sonora's does; in the middle of
-            // the strip above the line the tabs' strips have, as theirs is.
-            f32 band = strip - m->separator, side = Prog__ToolbarButtonHeight(m);
-            Prog__Spacer(UI_Pixels(Prog__SidebarPad(m)), UI_Pixels(strip));
-            UI_SetNextPrefWidth(UI_Pixels(side));
-            UI_SetNextPrefHeight(UI_Pixels(strip));
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-            UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((band - side) * 0.5f), 0, 0 });
-            UI_Parent(UI_AddBlock(0)) Prog__SidebarToggle(state, side, m);
         }
         R_Color chrome = theme->caption;
         UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, chrome, 0);
@@ -15014,6 +15002,15 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     if (sidebar > 0) {
         Prog__SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->sheetCorner), view.y1, scale, m);
         Prog__SheetCorner(view.x0 + sidebar - m->separator, sheetTop, state->sheetCorner, m);
+    }
+    // The sidebar's toggle stays at the window's top left corner, as Sonora's does, over the sidebar's title bar or the strip that takes its
+    // place, rather than sliding with the sidebar; in the middle of the strip above its line.
+    {
+        f32 side = Prog__ToolbarButtonHeight(m), band = Prog__TitleStripHeight(m) - m->separator;
+        UI_SetNextFloatingOffset((UI_Vec2){ Prog__SidebarPad(m), m->separator + floorf((band - side) * 0.5f) });
+        UI_SetNextPrefWidth(UI_Pixels(side));
+        UI_SetNextPrefHeight(UI_Pixels(side));
+        UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__SidebarToggle(state, side, m);
     }
     // A name being edited in the sidebar whose row is out of sight, folded away or with the sidebar gone, is dropped; one still sliding in is not.
     if (state->layoutSaving && state->nameFor && !state->nameShown && (sidebar >= full || state->sidebarHidden || state->uiHidden)) {
