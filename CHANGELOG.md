@@ -22,6 +22,18 @@ Every release of Lantern is described here, newest first. A release's notes on G
   The gear and its main menu at the top right are gone, and so is F10; the version, updates and Lantern Setup are under About in
   General.
 
+### Inspector
+
+- Videos play in the inspector with their sound: Play is in its toolbar, with the time and the volume as an audio file has, and a bar
+  along the picture's bottom shows how far it has played and seeks where it is pressed or dragged.
+- The names of the codecs Compress Video encodes to no longer overlap.
+
+### Command palette and Go To
+
+- They keep their height when scrolled to the end of their list, whose last row then lines up with their bottom.
+- They open and close smoothly, rising into place at their own size, and open over a see-through window looking as they will once in.
+- The thumb of their scroll bar can be dragged.
+
 ## [0.1.0] - 2026-12-18
 
 The first release of Lantern, a fast, good-looking file manager for Windows and Linux. Lantern is built on Filey, the MIT-licensed
