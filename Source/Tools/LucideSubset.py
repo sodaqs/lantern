@@ -37,6 +37,11 @@ cmap = font.getBestCmap()
 bases = list(dict.fromkeys(cmap[codepoints[base(name)]] for name in names))
 glyphs = bases
 
+# The icons are found by their codepoints alone, so the layout tables go unread: newer releases' ligatures by icon name are more than
+# fontTools reads.
+for tag in ("GSUB", "GPOS", "GDEF"):
+    if tag in font:
+        del font[tag]
 options = subset.Options()
 options.glyph_names = False
 options.name_IDs = ["*"]

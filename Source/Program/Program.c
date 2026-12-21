@@ -14594,7 +14594,7 @@ function void Prog__WindowBorder(const Prog_Metrics *m)
 // The icon of the Settings screen's tab `tab`.
 function String Prog_SettingsTabIcon(u32 tab)
 {
-    const String icons[] = { Icon_Settings, Icon_Eye, Icon_Folder, Icon_TextCursorInput, Icon_ScanEye, Icon_Space };
+    const String icons[] = { Icon_Settings, Icon_Palette, Icon_Folder, Icon_MousePointerClick, Icon_ScanEye, Icon_Keyboard };
     static_assert(CArrayCount(icons) == Prog_SettingsTab_Count, "an icon for every tab");
     return tab < CArrayCount(icons) ? icons[tab] : Icon_Settings;
 }

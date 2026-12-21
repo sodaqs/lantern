@@ -104,3 +104,6 @@ folder-up
 folder-down
 files
 funnel-filled
+palette
+keyboard
+mouse-pointer-click
