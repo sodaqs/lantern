@@ -2769,6 +2769,47 @@ function f32 Prog__PopupReveal(UI_Key key)
 // The size a popup opening as `key` takes of its own, as it grows from a tenth smaller into place.
 function f32 Prog__PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog__PopupReveal(key); }
 
+// A cubic Bezier easing from 0 to 1 through the control points (x1, y1) and (x2, y2), as CSS's cubic-bezier(), at `t` of the way.
+function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
+{
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+#define Prog__Curve(u, a, b) (3 * (1 - (u)) * (1 - (u)) * (u) * (a) + 3 * (1 - (u)) * (u) * (u) * (b) + (u) * (u) * (u))
+    // The curve's parameter where its x is `t`, halving the span it is in: x rises with it throughout for control points' x in [0, 1].
+    f32 low = 0, high = 1, u = t;
+    for (u32 i = 0; i < 24; ++i) {
+        f32 x = Prog__Curve(u, x1, x2);
+        if (fabsf(x - t) < 1e-5f) break;
+        if (x < t) low = u;
+        else high = u;
+        u = (low + high) * 0.5f;
+    }
+    f32 result = Prog__Curve(u, y1, y2);
+#undef Prog__Curve
+    return result;
+}
+
+// How a popup that rises into place looks: how large, from its center, and how opaque.
+typedef struct Prog__PopupLook {
+    f32 scale;
+    f32 opacity;
+} Prog__PopupLook;
+
+// The palette's, Go To's and the layouts' look, as Sonora's menus rise: from 2% smaller and clear into place over 250 ms, easing out
+// sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `paletteFade` says, a little smaller.
+// Their rows and size stay as they are throughout, so that nothing shifts as they come and go.
+function Prog__PopupLook Prog__PaletteLook(const Prog_State *state, UI_Key key)
+{
+    f32 in = 1;
+    if (UI->animate) {
+        f32 t = MinF32(1, (f32)UI_TimeSince(key) / 250000.0f);
+        if (t < 1) UI_KeepAnimating();
+        in = Prog__Bezier(t, 0.16f, 1, 0.3f, 1);
+    }
+    f32 out = 1 - state->paletteFade;
+    return (Prog__PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * state->paletteFade };
+}
+
 // How far from its place a slide starts at most, whatever the distance.
 function f32 Prog__SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
 
@@ -8325,20 +8366,30 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
             }
         }
     }
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("GoToReveal")));
-    row = floorf(row * grow + 0.5f);
-    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s) * grow);
+    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s));
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f);
-    f32 listHeight = MinF32((f32)shown * row - line - (easeFull - easeShown), floorf(room * grow)) + 2 * pad;
+    // As the palette's, the list is as tall as its rows, or the room while they overflow it, whatever its scroll: at the end the last row
+    // lines up with its bottom, the rows starting a pixel offset into the one the scroll is on.
+    f32 total = (f32)rowCount * row - line - (easeFull - easeShown), inner = MinF32(total, room), most = MaxF32(0, total - inner);
+    f32 pixel = MinF32((f32)first * row, most);
+    u32 from = Min((u32)(pixel / row), first);
+    f32 lag = pixel - (f32)from * row;
+    shown = Min(rowCount - from, shown + (first - from) + 1);
+    first = from;
+    f32 listHeight = inner + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("GoToFade"))) * state->paletteFade;
+    // It rises into place as it opens and fades as it closes, at its own size throughout.
+    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("GoToReveal")));
+    f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f);
+    UI_SetNextScale(look.scale);
     Prog__DropShadow(x, top, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextCornerRadius(radius);
     UI_SetNextBlur(Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill() });
@@ -8407,10 +8458,9 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
         Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         // Room on the right for the scroll bar while there is one.
         // A section easing counts for as much as it shows, so that the scroll bar comes and goes with it.
-        f32 rowsShown = (f32)rowCount - (easeFull - easeShown) / row;
-        b32 scrolls = rowsShown > (f32)visible + 0.01f;
+        b32 scrolls = most > 0.5f;
         f32 bar = floorf(6.4f * s + 0.5f), gutter = scrolls ? floorf(19.2f * s + 0.5f) : floorf(6.4f * s + 0.5f);
-        UI_SetNextChildrenPadding((UI_Padding){ pad, pad, gutter, pad });
+        UI_SetNextChildrenPadding((UI_Padding){ pad, pad - floorf(lag), gutter, pad + floorf(lag) });
         UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(list) {
             UI_Block *outside = NULL;
@@ -8516,9 +8566,10 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
             }
             if (outside) UI_PopParent(outside);
             if (scrolls) {
-                // The scroll bar: a thumb as long as the share of rows shown, where they are among all of them.
-                f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * (f32)visible / rowsShown), row);
-                f32 offset = floorf((track - thumb) * MinF32(1, (f32)first / (rowsShown - (f32)visible)));
+                // The scroll bar: a thumb as long as the share of the rows shown, where they are among all of them. It sits in the list's
+                // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much.
+                f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
+                f32 offset = floorf((track - thumb) * pixel / most) + floorf(lag);
                 UI_SetNextFloatingOffset((UI_Vec2){ width - pad - gutter + floorf((gutter - bar) * 0.5f), offset });
                 UI_SetNextPrefWidth(UI_Pixels(bar));
                 UI_SetNextPrefHeight(UI_Pixels(thumb));
@@ -8544,6 +8595,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
@@ -9090,20 +9142,21 @@ function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     f32 s = m->scale, line = m->separator;
     f32 field = floorf(39.2f * s + 0.5f), footer = floorf(31.2f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line;
     f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f);
-    // It opens as the menus do, growing into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("PaletteReveal")));
-    row = floorf(row * grow + 0.5f);
-    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s) * grow);
+    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s));
     f32 listHeight = (f32)Max(count, 1u) * row - line + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("PaletteReveal"))) * state->paletteFade;
+    // It rises into place as the palette does.
+    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("PaletteReveal")));
+    f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
+    UI_SetNextScale(look.scale);
     Prog__DropShadow(x, top, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextCornerRadius(radius);
     UI_SetNextBlur(Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill() });
@@ -9188,6 +9241,7 @@ function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
@@ -10192,8 +10246,10 @@ function void Prog__Palette(Prog_State *state, const Prog_Metrics *m)
         state->paletteClosedAt = UI->animate ? UI->nowMicroseconds : 0;
     }
     if (!state->paletteClosedAt) return;
-    state->paletteFade = expf(-(f32)(UI->nowMicroseconds - Min(state->paletteClosedAt, UI->nowMicroseconds)) / 32000.0f);
-    if (state->paletteFade < 0.02f) {
+    // Gone in 120 ms, quickly at first (Sonora's quick motion, ease-out-quint).
+    f32 since = (f32)(UI->nowMicroseconds - Min(state->paletteClosedAt, UI->nowMicroseconds)) / 120000.0f;
+    state->paletteFade = 1 - Prog__Bezier(since, 0.22f, 1, 0.36f, 1);
+    if (since >= 1 || state->paletteFade < 0.01f) {
         state->paletteClosedAt = 0;
         return;
     }
@@ -10264,9 +10320,6 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     f32 row = floorf((state->paletteCompact ? 24.0f : 40.8f) * s + 0.5f) + line;
     // A font taller than the reference's grows the rows rather than cutting off the description under the label.
     if (!state->paletteCompact) row = MaxF32(row, floorf(4.8f * s + 0.5f) + m->line + floorf(2.4f * s + 0.5f) + m->detail->lineHeight + line);
-    // It opens as the menus do, growing into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("PaletteReveal")));
-    row = floorf(row * grow + 0.5f);
     f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f), bottom = floorf(60.0f * s + 0.5f);
     // The box reaches down to the bottom margin, with as many rows as fit and the next one cut off under them, with lines between them.
     // The list scrolls only as far as keeps the highlight wholly in sight, unless the wheel scrolled it.
@@ -10275,23 +10328,31 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     if (!state->paletteWheeled && state->paletteHighlight < state->paletteScroll) state->paletteScroll = state->paletteHighlight;
     if (!state->paletteWheeled && state->paletteHighlight >= state->paletteScroll + visible) state->paletteScroll = state->paletteHighlight - visible + 1;
     state->paletteScroll = count > visible ? Min(state->paletteScroll, count - visible) : 0;
-    // The rows slide to where the scroll stops rather than jump.
-    f32 scrolled = count > visible ? UI_Animate(UI_KeyFromStr(0, S("PaletteScroll")), (f32)state->paletteScroll, (f32)state->paletteScroll) : 0;
-    u32 first = Min((u32)scrolled, count ? count - 1 : 0), shown = Min(count - first, visible + 2 + (easing ? easeRows : 0));
-    f32 lag = (scrolled - (f32)first) * row;
-    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s) * grow);
     // Of the easing rows' height, what is hidden, which the box gives up while no rows below fill it.
     f32 easeBody = (f32)easeRows * row, easeHidden = easing ? floorf(easeBody * (1 - easeShown) + 0.5f) : 0;
-    f32 listHeight = MinF32(MinF32((f32)(count - state->paletteScroll) * row - easeHidden, (f32)(visible + 1) * row) - line, room) + 2 * pad;
+    // The list is as tall as its rows, or the room while they overflow it, whatever its scroll: at the end the last row lines up with its
+    // bottom. The rows slide to where the scroll stops rather than jump, a pixel offset from the row the scroll is on.
+    f32 total = (f32)count * row - line - easeHidden, inner = MinF32(total, room), most = MaxF32(0, total - inner);
+    b32 overflows = most > 0.5f;
+    f32 scrolled = count > visible ? UI_Animate(UI_KeyFromStr(0, S("PaletteScroll")), (f32)state->paletteScroll, (f32)state->paletteScroll) : 0;
+    f32 pixel = MinF32(scrolled * row, most);
+    u32 first = Min((u32)(pixel / row), count ? count - 1 : 0), shown = Min(count - first, visible + 2 + (easing ? easeRows : 0));
+    f32 lag = pixel - (f32)first * row;
+    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s));
+    f32 listHeight = inner + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("PaletteReveal"))) * state->paletteFade;
+    // It rises into place as it opens and fades as it closes, at its own size throughout.
+    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("PaletteReveal")));
+    f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
+    UI_SetNextScale(look.scale);
     Prog__DropShadow(x, top, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextCornerRadius(radius);
     UI_SetNextBlur(Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill() });
@@ -10349,7 +10410,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         f32 groupWidth = floorf(63.2f * s + 0.5f);
         for (u32 g = 0; g < Prog_CommandGroup_Count; ++g) groupWidth = MaxF32(groupWidth, ceilf(R_TextWidth(m->font, Prog_Tr(groupNames[g])) + m->gap));
         // Room on the right for the scroll bar while there is one.
-        f32 bar = floorf(6.4f * s + 0.5f), side = floorf(6.4f * s + 0.5f), gutter = count > visible ? floorf(19.2f * s + 0.5f) : side;
+        f32 bar = floorf(6.4f * s + 0.5f), side = floorf(6.4f * s + 0.5f), gutter = overflows ? floorf(19.2f * s + 0.5f) : side;
         UI_SetNextChildrenPadding((UI_Padding){ side, pad - floorf(lag), gutter, pad + floorf(lag) });
         UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(list) {
@@ -10458,11 +10519,11 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             if (easeBlock) UI_PopParent(easeParent);
 #undef Prog__RowGroup
 #undef Prog__RowHeading
-            if (count > visible) {
-                // The scroll bar: a thumb as long as the share of rows shown, where they are among all of them. It sits in the list's padding,
+            if (overflows) {
+                // The scroll bar: a thumb as long as the share of the rows shown, where they are among all of them. It sits in the list's padding,
                 // which moves up with the rows while they slide part of a row, so it is moved back down by as much.
-                f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * (f32)visible / (f32)count), row);
-                f32 offset = floorf((track - thumb) * scrolled / (f32)(count - visible)) + floorf(lag);
+                f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
+                f32 offset = floorf((track - thumb) * pixel / most) + floorf(lag);
                 UI_SetNextFloatingOffset((UI_Vec2){ width - side - gutter + floorf((gutter - bar) * 0.5f), offset });
                 UI_SetNextPrefWidth(UI_Pixels(bar));
                 UI_SetNextPrefHeight(UI_Pixels(thumb));
@@ -10486,6 +10547,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
+    UI_SetNextScale(look.scale);
     UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
