@@ -2,6 +2,26 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
+## [Unreleased]
+
+### Settings
+
+- Options are now a Settings screen of their own, in place of the panels, as Sonora's settings are a page. A Settings tab shows in
+  the tab strip; clicking another tab, the tab's cross or Escape goes back to the panels.
+- The screen has a search box and six tabs: General, Appearance, Files, Mouse and Keys, Inspector and Media, and Shortcuts. Each tab's
+  settings are in named groups, with what a setting does in the tip of its (i).
+- The search finds any setting or command by its name or description, in English too and typed with the other keyboard layout. A
+  result opens its tab, scrolls to the setting and lights it for a moment.
+- Shortcuts lists every command with its hotkeys, which a click changes, as in the command palette.
+- Controls are Sonora's: switches, pickers, segmented choices for a few short ones, sliders with their value beside them, and a button
+  that sets a setting back to its default.
+- Color schemes are now themes, chosen from cards that show Lantern in each theme's colors. The System card follows the system's light
+  and dark mode, with a Light Theme and a Dark Theme of your choice (`theme.dark` is new). A built-in theme is copied to change its
+  colors.
+- The Settings button is at the foot of the sidebar, beside a button for the command palette, with a dot while a newer version waits.
+  The gear and its main menu at the top right are gone, and so is F10; the version, updates and Lantern Setup are under About in
+  General.
+
 ## [0.1.0] - 2026-12-18
 
 The first release of Lantern, a fast, good-looking file manager for Windows and Linux. Lantern is built on Filey, the MIT-licensed

@@ -29,10 +29,10 @@ restyled, so it can be as busy or as minimal as you like.
 - Tabs joined to the panel with curved sides, as Chrome's, or rounded, flat ones
 - Menus and popups frosted over what is under them, with the blur and tint you choose
 - A see-through glass theme over a blur of what is behind the window, or Windows' Mica
-- Built-in color schemes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), your own schemes, and colors taken from
-  your wallpaper
-- Sized as Sonora is: Inter at 14 pixels, a 36 pixel title bar and 32 pixel rows, the sidebar's toggle at the top left and the
-  settings gear at the top right
+- Built-in themes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), picked from previews, a light and a
+  dark one following the system, your own themes, and colors taken from your wallpaper
+- Sized as Sonora is: Inter at 14 pixels, a 36 pixel title bar and 32 pixel rows, the sidebar's toggle at the top left and
+  Settings at the foot of the sidebar
 - Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off
 
 **Everyday tools**
@@ -47,12 +47,17 @@ restyled, so it can be as busy or as minimal as you like.
 
 ## Make it yours
 
-Everything below is in **Options** (Ctrl+,) and in `Settings.conf`, which **Edit Settings File** opens with every setting described.
-It lives in `%APPDATA%\Lantern` on Windows and `~/.config/lantern` on Linux.
+Everything below is on the **Settings** screen, which the Settings button at the foot of the sidebar and Ctrl+, open, in place of
+the panels. Its tabs are General, Appearance, Files, Mouse and Keys, Inspector and Media, and Shortcuts, where every command's hotkeys
+can be changed; its search finds any setting or command, goes to its tab and lights it for a moment. About, under General, has the
+version, updates and Lantern Setup.
+
+The settings are kept in `Settings.conf`, which **Edit Settings File** opens with every setting described. It lives in
+`%APPDATA%\Lantern` on Windows and `~/.config/lantern` on Linux.
 
 | Setting | What it does |
 | --- | --- |
-| `theme` | The color scheme, built in or your own |
+| `theme` | The theme, built in or your own; without it, `theme.light` and `theme.dark` follow the system's light and dark mode |
 | `font`, `scale` | The interface's font (Inter, which Lantern carries, unless you pick another) and its size: Font Size 14 is the usual size |
 | `transparent` | The see-through glass theme, on by default |
 | `tabs.style` | `classic` tabs joined to the panel (the default) or `rounded` ones |
@@ -80,7 +85,7 @@ Get the latest release from the [Releases](https://github.com/sodaqs/lantern/rel
 
 ### Windows
 
-Download `Lantern-<version>-windows-x64.zip`, unzip it and run `Lantern.exe`. **Lantern Setup** in the main menu installs it for your
+Download `Lantern-<version>-windows-x64.zip`, unzip it and run `Lantern.exe`. **Lantern Setup** in Settings, under About, installs it for your
 user, with shortcuts, the `PATH` entry and the option to make it your default file manager, Win+E included.
 
 ### Linux
@@ -100,9 +105,9 @@ curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bas
 
 ### Updates
 
-Lantern checks GitHub once a day for a newer release. When there is one, a notice and the main menu offer **Update**, which downloads
-it and restarts Lantern with your tabs and panels as they were. **Update Check** in Options turns the daily check off, and **Check For
-Updates** in the command palette checks at once.
+Lantern checks GitHub once a day for a newer release. When there is one, a notice and a dot on the Settings button offer **Update**,
+under About in Settings, which downloads it and restarts Lantern with your tabs and panels as they were. **Update Check** in Settings
+turns the daily check off, and **Check For Updates** under About checks at once.
 
 ## Command line
 
@@ -119,7 +124,7 @@ Updates** in the command palette checks at once.
 ## AI agents (MCP)
 
 `lantern --mcp` is an [MCP](https://modelcontextprotocol.io) server that lets an agent see what Lantern shows and act in it. Turn on
-**Agent Access** in Options (or `mcp = on` in `Settings.conf`), then add it to your agent, for example in Claude Code:
+**Agent Access** in Settings (or `mcp = on` in `Settings.conf`), then add it to your agent, for example in Claude Code:
 
 ```sh
 claude mcp add lantern -- lantern --mcp
@@ -131,15 +136,15 @@ reach.
 
 ## Colors from your wallpaper
 
-Lantern can take its colors from your wallpaper through [Matugen](https://github.com/InioX/matugen). In Options, duplicate any color
-scheme: the copy, `Custom1.scheme` in `~/.config/lantern`, is chosen at once. Then get the template:
+Lantern can take its colors from your wallpaper through [Matugen](https://github.com/InioX/matugen). In Settings, under Appearance,
+**Copy to Edit** any theme: the copy, `Custom1.scheme` in `~/.config/lantern`, is chosen at once. Then get the template:
 
 ```sh
 mkdir -p ~/.config/matugen/templates
 curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/Source/Resources/lantern-matugen.conf -o ~/.config/matugen/templates/lantern.conf
 ```
 
-and point Matugen at that scheme in `~/.config/matugen/config.toml`:
+and point Matugen at that theme's file in `~/.config/matugen/config.toml`:
 
 ```toml
 [templates.lantern]
