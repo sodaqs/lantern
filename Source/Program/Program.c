@@ -851,7 +851,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->audioFormat = 0;
     state->audioFolderLength = 0;
     state->downloadAudio = state->downloadPlaylist = state->deleteFinishedTorrents = false;
-    state->videoStill = state->videoSound = false;
+    state->videoAutoplay = state->videoSound = false;
     state->audioVolume = 100;
     state->noticeLevel = Prog_NoticeKind_Info;
     state->noticesInSidebar = true;
@@ -994,7 +994,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("download.audio"))) {
             state->downloadAudio = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("video.autoplay"))) {
-            state->videoStill = Prog__SettingOff(value);
+            state->videoAutoplay = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("video.muted"))) {
             state->videoSound = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("download.playlist"))) {
@@ -1223,7 +1223,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "\n# Whether a torrent downloaded whole, every file in it, sends its .torrent file to the bin.\n# torrents.delete = false\n"
                                 "\n# How loud the inspector plays audio files, from 0 to 100.\n# audio.volume = 100\n"
                                 "\n# Whether a video the inspector shows plays at once, and starts with its sound off, which its speaker turns on.\n"
-                                "# video.autoplay = true\n# video.muted = true\n"));
+                                "# video.autoplay = false\n# video.muted = true\n"));
     StrBuildStr(arena, &text, StrFormat(arena, "\n# The language of Lantern's text by its name: English, a built-in one, or a custom <name>.lang file in this folder.\n"
                                                "# Unset, the system's language when Lantern has it built in, and English otherwise.\n# language = %S\n", Prog_SystemLanguage()));
     StrBuildStr(arena, &text, S("\n# The transparent theme (the \"Transparency\" command), in the scheme's colors. glass.window and glass.popup give tints of\n"
@@ -1750,7 +1750,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_VideoQuality: return state->videoQuality;
         case Prog_Option_AudioFormat: return state->audioFormat;
         case Prog_Option_DownloadAudio: return state->downloadAudio;
-        case Prog_Option_VideoAutoplay: return !state->videoStill;
+        case Prog_Option_VideoAutoplay: return state->videoAutoplay;
         case Prog_Option_VideoMuted: return !state->videoSound;
         case Prog_Option_DownloadPlaylist: return state->downloadPlaylist;
         case Prog_Option_DeleteFinishedTorrents: return state->deleteFinishedTorrents;
@@ -2380,7 +2380,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow:
         case Prog_Option_VSync: case Prog_Option_HighlightCode: case Prog_Option_CalcFolderSizes: case Prog_Option_CalcFolderSizesSSD:
         case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips:
-        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoAutoplay: case Prog_Option_VideoMuted: return 1;
+        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoMuted: return 1;
         default: return 0;
     }
 }

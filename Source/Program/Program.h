@@ -2159,7 +2159,7 @@ typedef struct Prog_State {
     b8 coverDropBulkShown, coverDropBulk;  // the drag over the cover is over the shared one, as coverDrop is over a file's
     u8 videoQuality;  // its constant quality, 0 (best) to 51
     b32 downloadAudio;  // downloads by URL take the sound alone, as MP3
-    b32 videoStill;     // video.autoplay = false: a video the inspector shows waits for Play
+    b32 videoAutoplay;  // video.autoplay: a video the inspector shows plays at once, rather than waiting for Play
     b32 videoSound;     // video.muted = false: a video starts with its sound on
     b32 downloadPlaylist;  // the address of a video in a playlist downloads all of the playlist
     b32 deleteFinishedTorrents;  // a torrent downloaded whole sends its .torrent to the bin

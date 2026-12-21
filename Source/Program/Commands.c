@@ -2030,12 +2030,12 @@ function void Prog__StopPlayer(Prog_State *state)
 
 function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
 
-// A video the inspector shows plays at once unless video.autoplay is off, its sound as video.muted says; once each time it is shown, not
+// A video the inspector shows plays at once while video.autoplay is on, its sound as video.muted says; once each time it is shown, not
 // again as its preview is read again, as a refresh of its folder does, nor while it plays or is paused. The active panel's alone, which the
 // keyboard is in.
 function void Prog_AutoplayVideo(Prog_State *state)
 {
-    if (state->videoStill || !state->previewShown || state->currentPanel != state->activePanel || state->directory.archive || !state->hasFfmpeg) return;
+    if (!state->videoAutoplay || !state->previewShown || state->currentPanel != state->activePanel || state->directory.archive || !state->hasFfmpeg) return;
     String path = state->previewPath;
     if (!path.length || !Prog_IsVideo(path) || state->previewJob || state->previewImageWidth <= 0 || state->previewImageHeight <= 0) return;
     u64 hash = MapHashBytes(path.value, path.length);
