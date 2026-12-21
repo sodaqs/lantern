@@ -13039,7 +13039,6 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
                                                theme->iconDisabled, true, m);
         UI->parent->last->props.cornerRadius = side * 0.5f;
         if (play.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorPlay, 0, 0, play.clickOrder);
-        Prog__NoteTooltip(state, Prog_CommandKind_InspectorPlay, (String){0});
         // The times either side of the bar, in room for the longer so that the bar keeps its place.
         String total = Prog__Clock(frame, (u64)length);
         f32 clock = ceilf(R_TextWidth(m->detail, total)) + 2 * floorf(8.0f * s + 0.5f);
