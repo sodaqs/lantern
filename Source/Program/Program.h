@@ -350,6 +350,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Reveal,
     Prog_JobKind_Fonts,
     Prog_JobKind_Play,         // plays the audio file `path` from `offset` milliseconds in
+    Prog_JobKind_Video,        // decodes the video `path` into the frames `video` for the inspector
     Prog_JobKind_Mount,        // connects to the server at `name`, whose folder the panel then shows
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by aria2c's control file `path`, for the inspector showing `name`
@@ -552,6 +553,20 @@ typedef enum Prog_TransferOp {
     Prog_TransferOp_Count,
 } Prog_TransferOp;
 
+// A video playing in the inspector: the frames ffmpeg decodes ahead into a ring of Prog_VideoRing, each `width` by `height` in RGBA, `fps`
+// a second from `start` milliseconds in, which the window takes as their time comes and the decoding waits for room in. The job writes and
+// counts `written`, the window counts `taken`; `filled` is how much of the frame being written has come.
+enum { Prog_VideoRing = 6 };
+typedef struct Prog_VideoFrames {
+    i32 width, height;
+    f64 fps;
+    u64 start;
+    u8 *pixels;
+    u64 filled;
+    atomic_uint_fast64_t written, taken;
+    atomic_uint ended;  // ffmpeg is done, and the frames in the ring are the last
+} Prog_VideoFrames;
+
 typedef struct Prog_JobInput {
     enum8(Prog_JobKind) kind;
     enum8(Prog_TransferOp) transferOp;
@@ -561,6 +576,7 @@ typedef struct Prog_JobInput {
     b32 downloadAudio;            // a download is the sound alone
     b32 downloadPlaylist;         // a video's address in a playlist downloads the whole playlist
     const atomic_uint *volume;    // what audio plays at, 0 to 100, read as it plays
+    Prog_VideoFrames *video;      // Video: what it decodes into, in its own arena
     u64 panel;  // the panel that asked, whose results these are; 0 for work of the whole window
     String path;
     String focusedAtStart;  // a transfer's: the item focused as it started, by its path, which it selects what it made in place of only if still focused
@@ -893,6 +909,7 @@ typedef struct Prog_Preview {
     Prog_ModelShape model;          // a 3D model's mesh, when it has indices
     String media;                   // an audio or video file's details from ffprobe, a "label\tvalue" line each
     f64 seconds;                    // and its length
+    f64 fps;                        // and a video's frames a second
     Prog_AudioTags tags;            // an audio file's tags
     u32 *coverPixels;               // and its cover's picture
     i32 coverWidth, coverHeight;
@@ -1610,7 +1627,7 @@ typedef struct Prog_PdfView {
 //     textFindArena; textFound: they show in place of the window, kept meanwhile in textSaved and textSavedScroll, and previewNumbers is
 //     their lines' numbers
 #define Prog_PreviewFields(X) \
-    X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(R_TextureHandle, previewTexture) \
+    X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(f64, previewFps) X(R_TextureHandle, previewTexture) \
     X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
     X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
     X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
@@ -2222,6 +2239,16 @@ typedef struct Prog_State {
     u32 playerSlot;
     u64 playerHash;
     atomic_uint playerVolume;  // what it plays at, which the inspector's volume bar sets as it moves
+    // A video playing in the inspector, the player's file, its sound played by the player: the job decoding its frames into `video`, a ring
+    // in the job's arena; the texture the frame shown is in, of the file `videoHash`; and its clock, the sound's as it plays, smoothed from
+    // what it last said (`videoHeard` at `videoHeardAt`), or without sound, from `videoClockBase` milliseconds at `videoClockAt`.
+    P_Job *videoJob;
+    Prog_VideoFrames *video;
+    R_TextureHandle videoTexture;
+    i32 videoTextureWidth, videoTextureHeight;
+    u64 videoHash;
+    b32 videoPaused, videoWall, videoHeardMoved;
+    u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
     b32 audioMuted;      // the speaker button's, for the session
     b32 volumeDragging;  // the volume follows the pointer along its bar until the press ends
     u8 volumeDragged;
@@ -2646,7 +2673,12 @@ function String Prog_OfficeText(Arena *arena, String path, u64 size);
 // from ffmpeg; nothing without the tools, or once `cancel` is set.
 function b32 Prog_IsAudio(String path);
 function b32 Prog_IsVideo(String path);
-function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds);
+function b32 Prog_IsPlayable(String path);
+function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps);
+function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, const P_CancelToken *cancel);
+function u64 Prog_VideoClock(Prog_State *state, u64 now);
+function void Prog_VideoWallClock(Prog_State *state);
+function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function u64 Prog_MediaLength(Arena *arena, String path, const P_CancelToken *cancel);

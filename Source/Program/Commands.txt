@@ -842,8 +842,8 @@ command CompressVideo {
 }
 
 command InspectorPlay {
-    label   = "Play Audio^pause,listen,music,sound"
-    tooltip = "Play the audio file shown in the inspector, or pause it."
+    label   = "Play^pause,listen,music,sound,audio,video,watch"
+    tooltip = "Play the audio or video file shown in the inspector, or pause it."
     repeat  = "false"
 }
 

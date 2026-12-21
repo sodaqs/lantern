@@ -26,6 +26,9 @@ function b32 Prog_IsVideo(String path)
     return Prog__HasExtension(path, extensions, CArrayCount(extensions));
 }
 
+// What the inspector plays: audio, and video with its sound.
+function b32 Prog_IsPlayable(String path) { return Prog_IsAudio(path) || Prog_IsVideo(path); }
+
 // A number as ffprobe writes one, "48000", "5.000000" or a ratio such as a frame rate's "30000/1001"; 0 for one it does not.
 function f64 Prog__MediaNumber(String text)
 {
@@ -56,10 +59,11 @@ function String Prog__MediaField(String line, String key)
 }
 
 // The details ffprobe reads of the media file at `path`, a "label\tvalue" line each, with the labels in English, translated where shown;
-// empty when ffprobe is not there or reads nothing.
-function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds)
+// empty when ffprobe is not there or reads nothing. Its length in seconds goes into `seconds`, and a video's frames a second into `fps`.
+function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps)
 {
     *seconds = 0;
+    *fps = 0;
     Scratch scratch = GetScratchEx(arena);
     String arguments[] = { S("ffprobe"), S("-v"), S("error"), S("-show_entries"),
                            S("format=duration,bit_rate:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic"), S("-of"), S("compact=p=0"), path };
@@ -77,11 +81,12 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
             if (StrIsEqual(type, S("video")) && StrIsEqual(Prog__MediaField(line, S("disposition:attached_pic")), S("1"))) continue;
             if (StrIsEqual(type, S("video")) && !video) {
                 video = true;
-                f64 fps = Prog__MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
+                f64 rate = Prog__MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
+                *fps = rate;
                 StrBuildStr(arena, &text, StrFormat(scratch.arena, "%S\t%S, %u×%u", TrMark("Video"), codec, (u32)Prog__MediaNumber(Prog__MediaField(line, S("width"))),
                                                     (u32)Prog__MediaNumber(Prog__MediaField(line, S("height")))));
                 // A whole rate without decimals, as "30 fps", and NTSC's as "29.97 fps".
-                if (fps > 0) StrBuildStr(arena, &text, StrFormat(scratch.arena, fps - floor(fps) < 0.005 ? ", %.0f fps" : ", %.2f fps", fps));
+                if (rate > 0) StrBuildStr(arena, &text, StrFormat(scratch.arena, rate - floor(rate) < 0.005 ? ", %.0f fps" : ", %.2f fps", rate));
                 StrBuildChar(arena, &text, '\n');
             } else if (StrIsEqual(type, S("audio")) && !audio) {
                 audio = true;
@@ -1457,6 +1462,54 @@ function void Prog__PlayerOutput(void *user, String text)
         if (player->progress) atomic_store(&player->progress->doneBytes, player->start + heard * 1000 / Prog_PlayerRate);
     }
     ReleaseScratch(scratch);
+}
+
+// What decodes a video for the inspector: its frames, and the job's cancel, which stops it waiting for room.
+typedef struct Prog__VideoDecoding {
+    Prog_VideoFrames *frames;
+    const P_CancelToken *cancel;
+} Prog__VideoDecoding;
+
+// Puts what ffmpeg wrote into the ring a frame at a time, waiting while the ring is full: as long as the window takes none, ffmpeg waits
+// to write, as a paused video does.
+function void Prog__VideoOutput(void *user, String text)
+{
+    Prog__VideoDecoding *decoding = user;
+    Prog_VideoFrames *video = decoding->frames;
+    u64 size = (u64)video->width * (u64)video->height * 4;
+    for (u64 at = 0; at < text.length;) {
+        u64 written = atomic_load(&video->written);
+        while (written - atomic_load(&video->taken) >= Prog_VideoRing) {
+            if (P_IsCancelled(decoding->cancel)) return;
+            P_Sleep(2);
+        }
+        u8 *slot = video->pixels + (written % Prog_VideoRing) * size;
+        u64 part = Min(size - video->filled, (u64)(text.length - at));
+        MemCopy(slot + video->filled, text.value + at, part);
+        video->filled += part;
+        at += part;
+        if (video->filled == size) {
+            video->filled = 0;
+            atomic_store(&video->written, written + 1);
+        }
+    }
+}
+
+// Decodes the video at `path` for the inspector from `video->start` milliseconds in, `video->fps` frames a second at `video->width` by
+// `video->height`, into its ring as the window takes them; then waits for the window to take those still in it, so that the last frames show
+// too. False when ffmpeg is not there or cannot decode it. A cancel stops it at once.
+function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, const P_CancelToken *cancel)
+{
+    Scratch scratch = GetScratchEx(arena);
+    String filter = StrFormat(scratch.arena, "fps=%.3f,scale=%d:%d:flags=bilinear", video->fps, video->width, video->height);
+    String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-nostdin"), S("-ss"), StrFormat(scratch.arena, "%.3f", (f64)video->start / 1000),
+                           S("-i"), path, S("-an"), S("-sn"), S("-dn"), S("-vf"), filter, S("-pix_fmt"), S("rgba"), S("-f"), S("rawvideo"), S("-") };
+    Prog__VideoDecoding decoding = { video, cancel };
+    b32 result = P_RunCommandStream(Prog_ParentPath(path), arguments, CArrayCount(arguments), false, Prog__VideoOutput, &decoding, cancel, NULL);
+    atomic_store(&video->ended, 1u);
+    while (!P_IsCancelled(cancel) && atomic_load(&video->taken) < atomic_load(&video->written)) P_Sleep(5);
+    ReleaseScratch(scratch);
+    return result;
 }
 
 // Plays the audio file at `path` from `start` milliseconds in, decoded by ffmpeg and played by the system's sound at `volume`, 0 to 100,

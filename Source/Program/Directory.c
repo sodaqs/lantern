@@ -3604,9 +3604,10 @@ function void Prog__DirectoryJob(P_Job *job)
         P_FileArray items = {0};
         b32 model = !input->hex && !input->folder && !input->archive && Prog_ModelMesh(&job->arena, path, input->size, &job->cancelToken, &result->model);
         b32 media = !input->hex && !input->folder && !input->archive, audio = media && Prog_IsAudio(path), video = media && Prog_IsVideo(path);
-        f64 seconds = 0;
-        if (audio || video) result->media = Prog_MediaDetails(&job->arena, path, &job->cancelToken, &seconds);
+        f64 seconds = 0, fps = 0;
+        if (audio || video) result->media = Prog_MediaDetails(&job->arena, path, &job->cancelToken, &seconds, &fps);
         result->seconds = seconds;
+        result->fps = fps;
         // An audio file's tags to edit, where FFmpeg writes them whole, and its cover, drawn for the inspector beside its name.
         if (audio && Prog_AudioTagsWritable(path) && Prog_ReadAudioTags(&job->arena, path, &job->cancelToken, &result->tags) && result->tags.cover.length && !P_IsCancelled(&job->cancelToken)) {
             P_Image cover = {0};
@@ -3789,6 +3790,10 @@ function void Prog__DirectoryJob(P_Job *job)
     }
     if (input->kind == Prog_JobKind_Play) {
         Prog_PlayAudio(&job->arena, input->path, input->offset, input->volume, input->progress, &job->cancelToken);
+        return;
+    }
+    if (input->kind == Prog_JobKind_Video) {
+        Prog_PlayVideo(&job->arena, input->path, input->video, &job->cancelToken);
         return;
     }
     if (input->kind == Prog_JobKind_Programs) {
@@ -8506,7 +8511,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                      (job = P_JobTakeCompleted(&state->toolJobs)) != NULL || (job = P_JobTakeCompleted(&state->tagJobs)) != NULL;) {
         Prog_JobInput *input = job->input;
         // Results about a panel's folder go to that panel, and are dropped once it is closed.
-        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play ||
+        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video ||
                          (input->kind == Prog_JobKind_FilesList && !input->miller) || input->kind == Prog_JobKind_Fonts;
         u32 owner = windowWide || !input->panel ? state->activePanel : Prog_PanelIndex(state, input->panel);
         // What the window keeps of a job, a transfer card, the pull button or the fetch under way, lets go of it first.
@@ -8563,6 +8568,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->previewText = StrCopy(textArena, preview->text);
                 state->previewMedia = StrCopy(&state->previewArena, preview->media);
                 state->previewSeconds = preview->seconds;
+                state->previewFps = preview->fps;
                 state->previewLinks = preview->links;
                 state->previewTags = preview->tags;
                 for (u32 t = 0; t < Prog_AudioTagCount; ++t) state->previewTags.values[t] = StrCopy(&state->previewArena, preview->tags.values[t]);
@@ -9432,7 +9438,15 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_Play) {
-            if (job == state->playerJob) state->playerJob = NULL;
+            // A video whose sound is over, or that has none, goes on by the clock from where the sound left it; not for the sound of a
+            // seek's, which another took the place of.
+            if (job == state->playerJob) {
+                state->playerJob = NULL;
+                if (state->videoJob && !state->videoWall) Prog_VideoWallClock(state);
+            }
+        } else if (input->kind == Prog_JobKind_Video) {
+            if (job == state->videoJob) state->videoJob = NULL, state->video = NULL;
+            changed = true;
         } else if (input->kind == Prog_JobKind_Programs) {
             const b8 *found = job->result;
             if (found) state->hasFfmpeg = found[0], state->hasAria2c = found[1], changed = true;

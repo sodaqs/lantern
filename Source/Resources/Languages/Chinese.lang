@@ -2855,12 +2855,6 @@ Download Torrent
 Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
 = 使用 aria2c 将所选 .torrent 文件的内容下载到其旁边；未设置打开种子的程序时，打开种子也会这样做。
 
-Play Audio
-= 播放音频
-
-Play the audio file shown in the inspector, or pause it.
-= 播放或暂停检查器中显示的音频文件。
-
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = “压缩视频”编码为 HEVC（H.265）：文件小，大多数播放器都能播放。
 
@@ -4021,3 +4015,9 @@ Update to %S
 
 Open Setup
 = 打开安装程序
+
+Play
+= 播放
+
+Play the audio or video file shown in the inspector, or pause it.
+= 播放检查器中显示的音频或视频文件，或暂停。

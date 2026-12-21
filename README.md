@@ -21,7 +21,7 @@ restyled, so it can be as busy or as minimal as you like.
 **Inspector** (press Space)
 - Text with syntax highlighting, images, SVG, PDF, Word, Excel, archives and hex
 - 3D models: OBJ, STL, PLY, glTF, FBX, .blend, USD, Collada, 3DS and 3MF
-- Audio waveforms and tags, video frames
+- Audio waveforms and tags, and videos played with their sound
 - Disk usage of a folder or drive as a treemap
 - File details: path, size, dates, hard links, picture size
 
@@ -74,7 +74,7 @@ Lantern uses these when they are on your `PATH`. Without them, their features st
 
 | Tool | What it adds |
 | --- | --- |
-| [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`) | Audio playback, waveforms, tags and covers, **Convert Audio** (MP3, AAC, Opus, FLAC), video frames and details, and **Compress Video** on the graphics card |
+| [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`) | Audio and video playback, waveforms, tags and covers, **Convert Audio** (MP3, AAC, Opus, FLAC), video frames and details, and **Compress Video** on the graphics card |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Paste a video's web address into a folder to download it |
 | [aria2](https://aria2.github.io/) (`aria2c`) | Torrents: paste a magnet link, pick the files and download |
 | [Git](https://git-scm.com/) | The Git column, branches and pull |

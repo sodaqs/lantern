@@ -2022,6 +2022,75 @@ function void Prog__StopPlayer(Prog_State *state)
 {
     if (state->playerJob) P_RequestCancel(&state->playerJob->cancelToken);
     state->playerJob = NULL;
+    // A video's frames stop with its sound; the frame shown stays until another takes its place.
+    if (state->videoJob) P_RequestCancel(&state->videoJob->cancelToken);
+    state->videoJob = NULL;
+    state->video = NULL;
+}
+
+// The time of the video playing, in milliseconds in, at `now` microseconds: the sound's as it plays, smoothed from what it last said for
+// a quarter of a second at most and held where the video starts until the sound has started; without sound, the clock's from where it
+// was. Paused, it holds.
+function u64 Prog_VideoClock(Prog_State *state, u64 now)
+{
+    if (!state->videoWall) {
+        u64 heard = atomic_load(&state->playerProgress[state->playerSlot].doneBytes);
+        if (heard != state->videoHeard) state->videoHeard = heard, state->videoHeardAt = now, state->videoHeardMoved = true;
+        u64 since = state->videoHeardMoved && !state->videoPaused ? Min((now - Min(state->videoHeardAt, now)) / 1000, (u64)250) : 0;
+        state->videoClock = heard + since;
+    } else {
+        state->videoClock = state->videoClockBase + (state->videoPaused ? 0 : (now - Min(state->videoClockAt, now)) / 1000);
+    }
+    return state->videoClock;
+}
+
+// The video goes on by the clock from where it is, as once its sound is over, or when it has none.
+function void Prog_VideoWallClock(Prog_State *state)
+{
+    state->videoWall = true;
+    state->videoClockBase = state->videoClock;
+    state->videoClockAt = PlatformNowMicroseconds();
+}
+
+// Of the frames in the ring, from `taken` to `written`, the last whose time has come by `clock` milliseconds in, which is the one to show,
+// those before it being late; UINT64_MAX while none has.
+function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock)
+{
+    u64 result = UINT64_MAX;
+    for (u64 i = taken; i < written; ++i) {
+        f64 at = (f64)video->start + (f64)i * 1000.0 / MaxF64(video->fps, 1);
+        if (at > (f64)clock) break;
+        result = i;
+    }
+    return result;
+}
+
+// Decodes the video at `path` from `start` milliseconds in, for the inspector to show beside its sound: in its picture's proportions, at
+// most 960 wide and 60 frames a second.
+function void Prog__StartVideo(Prog_State *state, String path, u64 start)
+{
+    i32 sourceWidth = state->previewImageWidth, sourceHeight = state->previewImageHeight;
+    if (sourceWidth <= 0 || sourceHeight <= 0) return;
+    i32 width = Max(Min(sourceWidth, 960) & ~1, 2), height = Max((i32)((f64)width * (f64)sourceHeight / (f64)sourceWidth + 0.5) & ~1, 2);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
+    input->kind = Prog_JobKind_Video;
+    input->path = StrCopy(&job->arena, path);
+    Prog_VideoFrames *video = ArenaPushStruct(&job->arena, Prog_VideoFrames);
+    video->width = width;
+    video->height = height;
+    video->fps = state->previewFps > 0 ? MinF64(state->previewFps, 60) : 30;
+    video->start = start;
+    video->pixels = ArenaPushArrayNoZero(&job->arena, (u64)width * (u64)height * 4 * Prog_VideoRing, u8);
+    input->video = video;
+    job->input = input;
+    P_JobSubmit(job);
+    u64 now = PlatformNowMicroseconds();
+    state->videoJob = job;
+    state->video = video;
+    state->videoPaused = state->videoWall = state->videoHeardMoved = false;
+    state->videoHeard = state->videoClock = state->videoClockBase = start;
+    state->videoHeardAt = state->videoClockAt = now;
 }
 
 // Plays the audio file at `path` from `start` milliseconds in, in place of what played.
@@ -2044,6 +2113,8 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
     P_JobSubmit(job);
     state->playerJob = job;
     state->playerHash = MapHashBytes(path.value, path.length);
+    // A video's frames beside its sound.
+    if (Prog_IsVideo(path)) Prog__StartVideo(state, path, start);
 }
 
 // Compress Video after the Archive submenu, when a video is among the items, Convert Audio when an audio file is, and Download Torrent for a .torrent.
@@ -2974,8 +3045,14 @@ function void Prog__UpdatePreview(Prog_State *state)
     state->torrentSkip = NULL;
     state->torrentDone = NULL;
     state->torrentRead = false;
-    // What played stops once another item is shown.
-    if (state->playerJob && state->playerHash != MapHashBytes(want.value, want.length)) Prog__StopPlayer(state);
+    // What played stops once another item is shown, and a video's frame goes with it, for its still to show when it is back.
+    u64 wanted = MapHashBytes(want.value, want.length);
+    if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog__StopPlayer(state);
+    if (state->videoTexture.u64[0] && state->videoHash != wanted) {
+        R_TextureRelease(state->videoTexture);
+        state->videoTexture = (R_TextureHandle){0};
+        state->videoHash = 0;
+    }
     state->previewAnchor = state->previewCaret = 0;
     state->previewTextFocus = false;
     if (!hold || !state->previewImage) state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
@@ -5690,12 +5767,25 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_CreateFolder:
             case Prog_CommandKind_CreateFile: Prog__FileCommand(state, command->kind); break;
             case Prog_CommandKind_InspectorPlay: {
-                // The shown audio file plays, or pauses and goes on where it is; one played to its end starts again.
-                if (state->focusedRow >= state->directory.count || !Prog_IsAudio(state->directory.entries[state->focusedRow].file.name)) break;
+                // The shown audio or video file plays, or pauses and goes on where it is; one played to its end starts again.
+                if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
                 P_Progress *progress = &state->playerProgress[state->playerSlot];
-                if (state->playerJob && state->playerHash == MapHashBytes(path.value, path.length)) atomic_store(&progress->paused, !atomic_load(&progress->paused));
-                else Prog__StartPlayer(state, path, 0);
+                b32 mine = (state->playerJob || state->videoJob) && state->playerHash == MapHashBytes(path.value, path.length);
+                if (!mine) {
+                    Prog__StartPlayer(state, path, 0);
+                    break;
+                }
+                b32 pause = state->videoJob ? !state->videoPaused : !atomic_load(&progress->paused);
+                atomic_store(&progress->paused, pause);
+                if (state->videoJob) {
+                    // The video's clock holds where it is while paused, and goes on from there.
+                    u64 now = PlatformNowMicroseconds();
+                    Prog_VideoClock(state, now);
+                    state->videoPaused = pause;
+                    state->videoClockBase = state->videoClock;
+                    state->videoClockAt = state->videoHeardAt = now;
+                }
             } break;
             case Prog_CommandKind_InspectorSaveCover: {
                 // With 1, the covers of the folder's or the selection's audio files, a picture for each that differs.
@@ -5772,16 +5862,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
             } break;
             case Prog_CommandKind_InspectorSeek: {
-                if (state->focusedRow >= state->directory.count || !Prog_IsAudio(state->directory.entries[state->focusedRow].file.name)) break;
+                if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
                 Prog__StartPlayer(state, Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name), command->target);
             } break;
             case Prog_CommandKind_InspectorSeekBack:
             case Prog_CommandKind_InspectorSeekForward: {
                 // Five seconds either way in the file that plays, not past its ends.
-                if (state->focusedRow >= state->directory.count || !Prog_IsAudio(state->directory.entries[state->focusedRow].file.name)) break;
+                if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
-                if (!state->playerJob || state->playerHash != MapHashBytes(path.value, path.length)) break;
-                u64 at = atomic_load(&state->playerProgress[state->playerSlot].doneBytes), length = (u64)(state->previewSeconds * 1000);
+                if ((!state->playerJob && !state->videoJob) || state->playerHash != MapHashBytes(path.value, path.length)) break;
+                u64 at = state->videoJob ? state->videoClock : atomic_load(&state->playerProgress[state->playerSlot].doneBytes), length = (u64)(state->previewSeconds * 1000);
                 Prog__StartPlayer(state, path, Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack));
             } break;
             case Prog_CommandKind_InspectorVideoCodec: Prog_SetOption(state, Prog_Option_VideoCodec, (i32)command->row); break;

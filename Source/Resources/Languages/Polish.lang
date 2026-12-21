@@ -2856,12 +2856,6 @@ Download Torrent
 Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
 = Pobiera zaznaczone pliki .torrent obok nich przez aria2c; to samo robi otwarcie torrenta, gdy żaden program nie jest ustawiony do ich otwierania.
 
-Play Audio
-= Odtwórz dźwięk
-
-Play the audio file shown in the inspector, or pause it.
-= Odtwarza plik dźwiękowy pokazany w inspektorze lub go wstrzymuje.
-
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = „Kompresuj wideo” koduje do HEVC (H.265): małe pliki, które odtwarza większość odtwarzaczy.
 
@@ -4022,3 +4016,9 @@ Update to %S
 
 Open Setup
 = Otwórz instalator
+
+Play
+= Odtwórz
+
+Play the audio or video file shown in the inspector, or pause it.
+= Odtwórz plik audio lub wideo pokazany w inspektorze albo go wstrzymaj.

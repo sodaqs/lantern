@@ -2854,12 +2854,6 @@ Download Torrent
 Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
 = Скачать выбранные .torrent-файлы рядом с ними через aria2c; так же открывается торрент, если для торрентов не назначена программа.
 
-Play Audio
-= Воспроизвести звук
-
-Play the audio file shown in the inspector, or pause it.
-= Воспроизвести аудиофайл из инспектора или поставить на паузу.
-
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = «Сжать видео» кодирует в HEVC (H.265): маленькие файлы, которые играет большинство плееров.
 
@@ -4044,3 +4038,9 @@ Update to %S
 
 Open Setup
 = Открыть установку
+
+Play
+= Воспроизвести
+
+Play the audio or video file shown in the inspector, or pause it.
+= Воспроизвести аудио или видео, показанное в инспекторе, или поставить на паузу.

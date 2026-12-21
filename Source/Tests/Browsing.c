@@ -5319,6 +5319,12 @@ function void TestSettings(void)
         Check(Prog__PathsEqual(S("Music"), S("music")) == P_PathsIgnoreCase() && Prog__PathsEqual(S("Music"), S("Music")));
         ArenaRelease(&options.frameArena);
     }
+    // A playing video shows the last of the frames decoded whose time has come, those before it being late, and none before the first's.
+    {
+        Prog_VideoFrames video = { .fps = 50, .start = 1000 };
+        Check(Prog_VideoDue(&video, 0, 4, 999) == UINT64_MAX && Prog_VideoDue(&video, 0, 4, 1000) == 0 && Prog_VideoDue(&video, 0, 4, 1045) == 2);
+        Check(Prog_VideoDue(&video, 3, 4, 1100) == 3 && Prog_VideoDue(&video, 4, 4, 2000) == UINT64_MAX);
+    }
     // How the lists look, read back as the options show them; the defaults are {0}'s.
     {
         Prog_State look = {0};

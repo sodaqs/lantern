@@ -12971,6 +12971,32 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
     Prog__ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
 }
 
+// The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late
+// ones before it passed over; frames go on being drawn while it plays.
+function void Prog__VideoAdvance(Prog_State *state)
+{
+    Prog_VideoFrames *video = state->video;
+    if (!video) return;
+    u64 clock = Prog_VideoClock(state, PlatformNowMicroseconds());
+    u64 taken = atomic_load(&video->taken), written = atomic_load(&video->written);
+    u64 due = Prog_VideoDue(video, taken, written, clock);
+    if (due != UINT64_MAX) {
+        const u32 *pixels = (const u32 *)(video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4);
+        if (state->videoTexture.u64[0] && state->videoTextureWidth == video->width && state->videoTextureHeight == video->height) {
+            R_TextureUpdateRGBA(state->videoTexture, 0, 0, video->width, video->height, pixels);
+        } else {
+            R_TextureRelease(state->videoTexture);
+            state->videoTexture = R_TextureCreateRGBA(video->width, video->height, pixels);
+            R_TextureLinear(state->videoTexture);
+            state->videoTextureWidth = video->width;
+            state->videoTextureHeight = video->height;
+        }
+        state->videoHash = state->playerHash;
+        atomic_store(&video->taken, due + 1);
+    }
+    if (!state->videoPaused) UI_KeepAnimating();
+}
+
 // The inspector's image: fitted, at its own size or zoomed, centered in the view and dragged to move it while it does not fit,
 // over a checkered grid, with a minimap of the part in sight. An audio file's waveform fills the view instead, in the accent.
 function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
@@ -13005,7 +13031,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
     }
     f32 shownWidth = audio ? roomWidth : floorf(width * scale + 0.5f), shownHeight = audio ? roomHeight : floorf(height * scale + 0.5f);
     if (drag.pressed) state->imageDragFrom = UI->mouse;
-    if (drag.active && drag.isDragging && !audio) {
+    if (drag.active && drag.isDragging && !audio && !state->scrubbing) {
         state->imagePan.x += UI->mouse.x - state->imageDragFrom.x;
         state->imagePan.y += UI->mouse.y - state->imageDragFrom.y;
         state->imageDragFrom = UI->mouse;
@@ -13042,22 +13068,31 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             // shows where a press would go.
             f32 start = view->rect.x0 + left + x;
             f32 pointed = UI__Clamp((UI->mouse.x - start) / MaxF32(shownWidth, 1), 0, 1);
-            if (audio && drag.pressed && UI->mouse.x >= start && UI->mouse.x < start + shownWidth) state->scrubbing = true;
-            if (!audio || (!drag.active && !drag.released)) state->scrubbing = false;
+            // A video seeks as the waveform does, from a band along the bottom of its picture, which leaves the rest of it to drag about.
+            b32 video = !audio && state->previewSeconds > 0 && Prog_IsVideo(state->previewPath);
+            f32 band = floorf(28.0f * s + 0.5f), bandTop = view->rect.y0 + top + y + shownHeight - band;
+            b32 across = UI->mouse.x >= start && UI->mouse.x < start + shownWidth;
+            b32 inBand = video && across && UI->hotKey == view->key && UI->mouse.y >= bandTop && UI->mouse.y < bandTop + band;
+            if ((audio || inBand) && drag.pressed && across) state->scrubbing = true;
+            if (!(audio || video) || (!drag.active && !drag.released)) state->scrubbing = false;
             // The frame it is let go in still shows it where it was dropped, as the seek starts playing from there only on the next.
             b32 dropped = state->scrubbing && drag.released;
             if (dropped) {
                 Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * state->previewSeconds * 1000);
                 state->scrubbing = false;
             }
-            b32 played = audio && state->playerJob && state->playerHash == MapHashBytes(state->previewPath.value, state->previewPath.length);
+            u64 previewHash = MapHashBytes(state->previewPath.value, state->previewPath.length);
+            b32 played = audio && state->playerJob && state->playerHash == previewHash;
+            // A video shows the frame that plays, and the one it stopped on, in place of its still.
+            b32 framed = video && state->videoTexture.u64[0] && state->videoHash == previewHash;
+            b32 playing = video && (state->playerJob || state->videoJob) && state->playerHash == previewHash;
             P_Progress *progress = &state->playerProgress[state->playerSlot];
             u64 heard = atomic_load(&progress->doneBytes), now = UI->nowMicroseconds;
             if (heard != state->playheadHeard) state->playheadHeard = heard, state->playheadAt = now;
             u64 since = played && !atomic_load(&progress->paused) ? Min((now - Min(state->playheadAt, now)) / 1000, (u64)250) : 0;
             f64 length = MaxF64(state->previewSeconds * 1000, 1);
             f64 along = state->scrubbing || dropped ? (f64)pointed : played ? MinF64((f64)(heard + since) / length, 1) : 0;
-            b32 split = state->scrubbing || dropped || played;
+            b32 split = audio && (state->scrubbing || dropped || played);
             f32 cut = split ? floorf((f32)along * shownWidth) : shownWidth;
             R_Color dim = theme->accent;
             dim.a *= 0.35f;
@@ -13069,8 +13104,23 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextPrefHeight(UI_Pixels(shownHeight));
                 R_Rect uv = { from / shownWidth, 0, to / shownWidth, 1 };
                 R_Color tint = !audio ? (R_Color){ 1, 1, 1, 1 } : part ? dim : theme->accent;
-                UI_SetNextImage(state->previewTexture, audio ? uv : (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ to - from, shownHeight }, tint);
+                UI_SetNextImage(framed ? state->videoTexture : state->previewTexture, audio ? uv : (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ to - from, shownHeight }, tint);
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
+            }
+            // A video's bar along its picture's bottom: how far it has played, in the accent over a dark track, thicker under the pointer, where
+            // a press and a drag move it and letting go plays from there.
+            f32 videoAlong = state->scrubbing || dropped ? pointed : (playing || framed) ? (f32)MinF64((f64)state->videoClock / length, 1) : 0;
+            if (video && (playing || framed || inBand || state->scrubbing || dropped)) {
+                b32 thick = inBand || state->scrubbing;
+                f32 tall = thick ? MaxF32(3, floorf(5.0f * s + 0.5f)) : MaxF32(2, floorf(3.0f * s + 0.5f)), filled = floorf(videoAlong * shownWidth + 0.5f);
+                for (u32 layer = 0; layer < 2; ++layer) {
+                    UI_SetNextFloatingOffset((UI_Vec2){ x, y + shownHeight - tall });
+                    UI_SetNextPrefWidth(UI_Pixels(layer ? filled : shownWidth));
+                    UI_SetNextPrefHeight(UI_Pixels(tall));
+                    UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : (R_Color){ 0, 0, 0, 0.45f } });
+                    if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                }
+                if (playing && !state->videoPaused) UI_KeepAnimating();
             }
             f32 head = MaxF32(1, floorf(1.6f * s + 0.5f));
             if (split) {
@@ -13090,11 +13140,13 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextColors((UI_Colors){ .background = faint });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform.
-            if (audio && state->previewSeconds > 0 && (state->scrubbing || (UI->hotKey == view->key && UI->mouse.x >= start && UI->mouse.x < start + shownWidth))) {
+            // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform, or over a video's bar.
+            b32 tagged = audio ? state->scrubbing || (UI->hotKey == view->key && across) : state->scrubbing || inBand;
+            if ((audio || video) && state->previewSeconds > 0 && tagged) {
                 String at = Prog__Clock(&state->frameArena, (u64)((f64)pointed * state->previewSeconds * 1000));
                 f32 pad = floorf(4.8f * s + 0.5f), tagWidth = R_TextWidth(m->detail, at) + 2 * pad, tagHeight = floorf(m->line * 1.3f), lineX = x + floorf(pointed * shownWidth);
-                UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, y + pad });
+                f32 tagY = audio ? y + pad : y + shownHeight - band - tagHeight;
+                UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, tagY });
                 UI_SetNextPrefWidth(UI_Pixels(tagWidth));
                 UI_SetNextPrefHeight(UI_Pixels(tagHeight));
                 UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
@@ -13341,9 +13393,9 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
     Arena *frame = &state->frameArena;
     String path = Prog_JoinPath(frame, state->directory.path, entry->file.name);
     u64 hash = MapHashBytes(path.value, path.length);
-    b32 audio = Prog_IsAudio(entry->file.name);
-    // An audio file's are in the toolbar, a video's and a torrent's in the footer.
-    if (footer == audio) return;
+    b32 audio = Prog_IsAudio(entry->file.name), video = Prog_IsVideo(entry->file.name);
+    // Playing an audio file or a video is in the toolbar; compressing a video and a torrent's download are in the footer.
+    if (footer ? audio : !(audio || video)) return;
     if (!footer) {
         Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
         Prog__Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -13356,12 +13408,14 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         line = Prog__Box(UI_Pixels(room), UI_Pixels(bar), UI_Layout_Horizontal, (R_Color){0}, 0);
         outer = UI_PushParent(line);
     }
-    if (audio) {
+    if (!footer) {
+        // A video's time is its frames' clock, which goes on past its sound.
         P_Progress *progress = &state->playerProgress[state->playerSlot];
-        b32 mine = state->playerJob && state->playerHash == hash, playing = mine && !atomic_load(&progress->paused);
+        b32 mine = (state->playerJob || state->videoJob) && state->playerHash == hash;
+        b32 playing = mine && !(state->videoJob ? state->videoPaused : atomic_load(&progress->paused));
         Prog__ToolbarRowButton(state, S("InspectorPlay"), playing ? Icon_Pause : Icon_Play, Prog_CommandKind_InspectorPlay, 0, (String){0}, m);
         if (mine) {
-            u64 at = atomic_load(&progress->doneBytes), length = (u64)(state->previewSeconds * 1000);
+            u64 at = state->videoJob ? state->videoClock : atomic_load(&progress->doneBytes), length = (u64)(state->previewSeconds * 1000);
             String clock = length ? StrFormat(frame, "%S / %S", Prog__Clock(frame, Min(at, length)), Prog__Clock(frame, length)) : Prog__Clock(frame, at);
             UI_SetNextFont(m->detail);
             Prog__LabelPadded(clock, UI_TextContent(), bar, apart, apart, theme->textDim, 0);
@@ -13407,7 +13461,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         // Its percent, in room for 100% so that nothing after it moves.
         UI_SetNextFont(m->detail);
         Prog__LabelPadded(StrFormat(frame, "%u%%", volume), UI_Pixels(R_TextWidth(m->detail, S("100%")) + 2 * apart), bar, apart, apart, theme->textDim, 0);
-    } else if (Prog_IsVideo(entry->file.name)) {
+    } else if (video) {
         local_persist const String codecKeys[3] = { SInit("InspectorCodecHevc"), SInit("InspectorCodecH264"), SInit("InspectorCodecAv1") };
         const String codecLabels[3] = { NoTr("HEVC"), NoTr("H.264"), NoTr("AV1") };
         const R_Font *codecFonts[3] = { m->detail, m->detail, m->detail };
@@ -13943,7 +13997,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
                 if (grid.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorToggleImageGrid, 0, 0, grid.clickOrder);
                 Prog__ToolbarButton(state, S("InspectorMinimap"), state->imageHideMinimap ? Icon_LocateOff : Icon_Locate, Prog_CommandKind_InspectorToggleImageMinimap, true, m);
             }
-            if (entry && Prog_IsAudio(entry->file.name) && Prog__HasFfmpeg(state)) Prog__InspectorTools(state, entry, tight, false, 0, m);
+            if (entry && Prog_IsPlayable(entry->file.name) && Prog__HasFfmpeg(state)) Prog__InspectorTools(state, entry, tight, false, 0, m);
             if (text) {
                 f32 apart = floorf(6.4f * s + 0.5f);
                 Prog__Spacer(UI_Pixels(tight), UI_Pixels(bar));
@@ -15986,6 +16040,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     UI->root->props.childrenPadding = (UI_Padding){0};
     UI->root->props.childrenLayout = UI_Layout_Horizontal;
     R_Rect view = UI->root->rect;
+    Prog__VideoAdvance(state);
     if (state->setupOpen) {
         Prog__SetupPage(state, m);
         Prog__SetupWindowButtons(state, scale, m);
