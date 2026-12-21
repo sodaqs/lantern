@@ -2769,6 +2769,35 @@ function f32 Prog__PopupReveal(UI_Key key)
 // The size a popup opening as `key` takes of its own, as it grows from a tenth smaller into place.
 function f32 Prog__PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog__PopupReveal(key); }
 
+// The scroll bar of the palette's or Go To's list, at `x`, `y` in the block being built: a rail `width` wide and `track` long, the gutter,
+// which takes the pointer, with a thumb `thumb` long `at` down it, `bar` wide in its middle. The thumb is dragged, and a press on the rail
+// elsewhere takes the thumb's middle there. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
+function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    UI_Key key = UI_KeyFromStr(0, identity);
+    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(track));
+    UI_Block *rail = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
+    UI_Interaction drag = UI_InteractionFromBlock(rail);
+    b32 held = UI->activeKey == key, hot = UI->hotKey == key;
+    if (drag.pressed) {
+        f32 inside = UI->mouse.y - rail->rect.y0 - at;
+        state->scrollGrab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
+    }
+    f32 result = held ? UI__Clamp(UI->mouse.y - rail->rect.y0 - state->scrollGrab, 0, MaxF32(0, track - thumb)) : -1;
+    UI_Parent(rail) {
+        UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - bar) * 0.5f), at });
+        UI_SetNextPrefWidth(UI_Pixels(bar));
+        UI_SetNextPrefHeight(UI_Pixels(thumb));
+        UI_SetNextCornerRadius(floorf(bar * 0.5f));
+        UI_SetNextColors((UI_Colors){ .background = held || hot ? theme->textDim : theme->track });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    }
+    return result;
+}
+
 // A cubic Bezier easing from 0 to 1 through the control points (x1, y1) and (x2, y2), as CSS's cubic-bezier(), at `t` of the way.
 function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
 {
@@ -8567,16 +8596,15 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
             if (outside) UI_PopParent(outside);
             if (scrolls) {
                 // The scroll bar: a thumb as long as the share of the rows shown, where they are among all of them. It sits in the list's
-                // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much.
+                // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much. Dragged, as
+                // the palette's.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 offset = floorf((track - thumb) * pixel / most) + floorf(lag);
-                UI_SetNextFloatingOffset((UI_Vec2){ width - pad - gutter + floorf((gutter - bar) * 0.5f), offset });
-                UI_SetNextPrefWidth(UI_Pixels(bar));
-                UI_SetNextPrefHeight(UI_Pixels(thumb));
-                UI_SetNextCornerRadius(floorf(bar * 0.5f));
-                UI_SetNextOpacity(opacity);
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                f32 wanted = Prog__ListScrollBar(state, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most));
+                if (wanted >= 0 && rowCount > visible) {
+                    f32 to = wanted / MaxF32(1, track - thumb) * most;
+                    state->gotoScroll = Min((u32)floorf(to / row + 0.5f), rowCount - visible);
+                    state->paletteWheeled = true;
+                }
             }
         }
         Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -10521,16 +10549,15 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
 #undef Prog__RowHeading
             if (overflows) {
                 // The scroll bar: a thumb as long as the share of the rows shown, where they are among all of them. It sits in the list's padding,
-                // which moves up with the rows while they slide part of a row, so it is moved back down by as much.
+                // which moves up with the rows while they slide part of a row, so it is moved back down by as much. Dragged, the list scrolls to
+                // the row nearest where it is taken, and stays there rather than following the highlight.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 offset = floorf((track - thumb) * pixel / most) + floorf(lag);
-                UI_SetNextFloatingOffset((UI_Vec2){ width - side - gutter + floorf((gutter - bar) * 0.5f), offset });
-                UI_SetNextPrefWidth(UI_Pixels(bar));
-                UI_SetNextPrefHeight(UI_Pixels(thumb));
-                UI_SetNextCornerRadius(floorf(bar * 0.5f));
-                UI_SetNextOpacity(opacity);
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                f32 wanted = Prog__ListScrollBar(state, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most));
+                if (wanted >= 0) {
+                    f32 to = wanted / MaxF32(1, track - thumb) * most;
+                    state->paletteScroll = Min((u32)floorf(to / row + 0.5f), count - visible);
+                    state->paletteWheeled = true;
+                }
             }
         }
         // The keys that work the palette.

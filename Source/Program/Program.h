@@ -2000,6 +2000,7 @@ typedef struct Prog_State {
     u8 optionHovered;         // the Settings screen's option under the pointer, plus one
     b32 paletteWheeled;       // the wheel scrolled the list last, which keeps its place rather than following the highlight until a key is pressed
     f32 paletteWheelRows;     // the wheel's turn not yet a whole row, as a fine wheel or a touchpad gives it in small steps
+    f32 scrollGrab;           // how far down the thumb of the palette's or Go To's scroll bar the pointer took it
     u16 paletteFolded;        // bits by Prog_CommandGroup, the groups shown closed; all open at first
     // The palette's group easing open or shut, as a list's group does, since when; its rows stay listed while it shuts.
     u64 paletteEaseStart;
