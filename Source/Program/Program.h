@@ -593,6 +593,8 @@ typedef struct Prog_JobInput {
     b32 explorer;          // Open: the folder `path` in the system's file manager
     b32 pinned;            // Places: the folders pinned to Explorer's Quick access are read too
     b32 clouds;            // Places: the cloud drives' folders are read too
+    b32 opening;           // Places: for the window's first frame, with the last run's devices, as naming them is slow; they are listed right after
+    u64 devicesHash;       // Places: of the devices' lines in the file `name` as last read or written, which is written again once they change
     b32 expanded;
     b32 tree;               // a tree: the folders `treeOpen` names, by their paths from `path`, are listed too
     String *treeOpen;
@@ -1005,6 +1007,7 @@ typedef struct Prog_Places {
     b32 pinnedRead;
     P_ArrayPlace clouds; // P_CloudPlaces, likewise
     b32 cloudsRead;
+    u64 devicesHash;
 } Prog_Places;
 
 typedef enum Prog_PaletteMode {
@@ -2522,6 +2525,8 @@ typedef struct Prog_State {
     u32 groupDrag, groupGap;
     f32 groupTops[Prog_SidebarGroupMax];
     b32 placesWanted;         // the sidebar was built, so its places are kept current
+    b32 devicesRemembered;    // the devices among the drives are the last run's, until the first full listing: they have no icons to ask for yet
+    u64 devicesHash;
     // The bookmarks show the folders pinned to Explorer's Quick access after their own, read at most every Prog_PinnedMicroseconds into pinnedArena.
     b32 pinnedPlaces;
     Arena pinnedArena;
@@ -2654,6 +2659,9 @@ typedef struct Prog_State {
     const R_Font *mediumIcons; // and at four fifths, for an icon that fills more of its square than those beside it
     // Set by the app so that the first listing loads shell extensions in the background; the first context menu would otherwise stall on them.
     b32 warmMenus;
+    // The app's, not the tests': the window is opening, and what its first frames do not show waits until Prog_Opened, as measuring folders,
+    // git and warming up, so that the disk and the workers are the listing's and the icons'.
+    b32 opening;
 } Prog_State;
 
 function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, void *user);

@@ -435,8 +435,10 @@ function ArrayStr P_SearchPlaces(Arena *arena);
 // shares none or does not answer, or where the system has no way to ask (Linux, where mounted shares are drives). A server that does not
 // answer takes a while to give up, so run it in a job.
 function P_ArrayPlace P_ServerShares(Arena *arena, String server, const P_CancelToken *cancel);
-// Mounted drives with their sizes; network drives may be slow to answer, so run it in a job.
-function P_ArrayPlace P_Drives(Arena *arena);
+// Mounted drives with their sizes, and the phones and cameras after them. With `quick`, for a window waiting to show them, a drive that does
+// not answer in a few hundredths of a second is listed as busy, and devices slow to name are left out, as Windows' shell takes a tenth of a
+// second or more for the first in a run. Network drives may be slow to answer, so run it in a job.
+function P_ArrayPlace P_Drives(Arena *arena, b32 quick);
 // The folder Lantern keeps its settings in, created when missing; empty when there is none.
 // LANTERN_CONFIG_DIR, when set, names the folder instead, for portable or test setups.
 function String P_ConfigDirectory(Arena *arena);

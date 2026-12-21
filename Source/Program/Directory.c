@@ -2932,6 +2932,41 @@ function String Prog__UpdateText(Arena *arena, i64 checked, const Prog_LatestRel
 
 function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count);
 
+// Devices.conf in the cache folder: the phones and cameras of the last full listing, a line each of a name and a type, a tab apart, for the
+// next run's window to open with, rather than have their rows come in a moment later and move those after them.
+#define Prog_DevicesFile S("Devices.conf")
+
+// Adds the last run's devices to a listing for the opening window, or keeps those a full one found, in the file `input->name`.
+function void Prog__RememberDevices(Arena *arena, const Prog_JobInput *input, Prog_Places *result)
+{
+    result->devicesHash = input->devicesHash;
+    if (!input->name.length) return;
+    String text = {0};
+    if (input->opening) {
+        P_ReadFile(arena, input->name, &text);
+        for (String rest = text; rest.length;) {
+            Index end = StrIndexChar(rest, '\n', SSF_None);
+            String line = end.exists ? StrFromTo(rest, 0, (i64)end.value) : rest;
+            rest = end.exists ? StrFrom(rest, end.value + 1) : (String){0};
+            Index tab = StrIndexChar(line, '\t', SSF_None);
+            if (!tab.exists || !tab.value) continue;
+            String name = StrFromTo(line, 0, (i64)tab.value);
+            ArrayPush(arena, result->drives, ((P_Place){ .name = name, .path = StrFormat(arena, "%S/%S", Prog_ThisPC, name), .type = StrFrom(line, tab.value + 1), .device = true }));
+        }
+        result->devicesHash = MapHashBytes(text.value, text.length);
+        return;
+    }
+    StrBuilder devices = {0};
+    for (u64 i = 0; i < result->drives.header.count; ++i) {
+        const P_Place *drive = &result->drives.v[i];
+        // Only those of This PC, which Windows names; Linux's are read from the mounts at once.
+        if (drive->device && Prog__PathInside(drive->path, Prog_ThisPC)) StrBuildStr(arena, &devices, StrFormat(arena, "%S\t%S\n", drive->name, drive->type));
+    }
+    text = devices.buffer;
+    result->devicesHash = MapHashBytes(text.value, text.length);
+    if (result->devicesHash != input->devicesHash) P_WriteFile(arena, input->name, text);
+}
+
 function void Prog__DirectoryJob(P_Job *job)
 {
     Prog_JobInput *input = job->input;
@@ -3133,7 +3168,7 @@ function void Prog__DirectoryJob(P_Job *job)
         // What the list would show of it, sorted as a list by name sorts it, folders first; This PC's drives in the system's order.
         Prog_FilesListed *result = ArenaPushStruct(&job->arena, Prog_FilesListed);
         if (StrIsEqual(input->path, Prog_ThisPC)) {
-            P_ArrayPlace drives = P_Drives(&job->arena);
+            P_ArrayPlace drives = P_Drives(&job->arena, false);
             result->items = ArenaPushArray(&job->arena, Max(drives.header.count, (u64)1), Prog_Entry);
             for (u64 i = 0; i < drives.header.count; ++i) {
                 result->items[i] = (Prog_Entry){ .file = { .name = drives.v[i].path, .kind = P_FileKind_Directory }, .drive = true, .label = drives.v[i].name };
@@ -3722,12 +3757,13 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_Places) {
         Prog_Places *result = ArenaPushStruct(&job->arena, Prog_Places);
         ProfileScope("ListPlaces") {
-            result->places = P_UserPlaces(&job->arena);
-            result->drives = P_Drives(&job->arena);
-            result->roots = P_PathRoots(&job->arena);
-            result->searched = P_SearchPlaces(&job->arena);
-            if (input->pinned) result->pinned = P_PinnedFolders(&job->arena), result->pinnedRead = true;
-            if (input->clouds) result->clouds = P_CloudPlaces(&job->arena), result->cloudsRead = true;
+            ProfileScope("UserPlaces") result->places = P_UserPlaces(&job->arena);
+            ProfileScope("Drives") result->drives = P_Drives(&job->arena, input->opening);
+            Prog__RememberDevices(&job->arena, input, result);
+            ProfileScope("PathRoots") result->roots = P_PathRoots(&job->arena);
+            ProfileScope("SearchPlaces") result->searched = P_SearchPlaces(&job->arena);
+            if (input->pinned) ProfileScope("PinnedFolders") result->pinned = P_PinnedFolders(&job->arena), result->pinnedRead = true;
+            if (input->clouds) ProfileScope("CloudPlaces") result->clouds = P_CloudPlaces(&job->arena), result->cloudsRead = true;
             for (u64 i = 0; i < input->pathCount; ++i) if (!P_PathExists(input->paths[i])) ArrayPush(&job->arena, result->missing, input->paths[i]);
         }
         job->result = result;
@@ -3862,7 +3898,7 @@ function void Prog__DirectoryJob(P_Job *job)
     P_DirectoryResult listing = {0};
     // This PC lists the drives.
     if (StrIsEqual(input->path, Prog_ThisPC)) {
-        P_ArrayPlace drives = P_Drives(&job->arena);
+        P_ArrayPlace drives = P_Drives(&job->arena, false);
         // In the order the sidebar has them, of when each first came.
         Prog__SortDrives(&job->arena, input->drivesSeen, &drives);
         result->entries = ArenaPushArray(&job->arena, Max(drives.header.count, (u64)1), Prog_Entry);
@@ -4125,6 +4161,7 @@ function b32 Prog_ShowsThumbnails(const Prog_State *state)
 // Measures the shown folder's subfolders that have no totals yet, one job at a time; when the settings measure none, only those asked for again.
 function void Prog__MeasureFolders(Prog_State *state)
 {
+    if (state->opening) return;
     b32 all = Prog_MeasuresFolders(state);
     // Drives are not walked to be measured, the bin knows its folders' sizes, and an archive's folders are not on disk.
     if (StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || state->directory.archive) return;
@@ -4159,7 +4196,7 @@ function void Prog__MeasureFolders(Prog_State *state)
 // Finds out `folder`'s git status in a job, at most one at a time; a request while one runs asks again, for the folder shown then, once it is done.
 function void Prog_RequestGitStatus(Prog_State *state, String folder)
 {
-    if (state->gitJob) {
+    if (state->gitJob || state->opening) {
         state->gitAgain = true;
         return;
     }
@@ -4175,6 +4212,37 @@ function void Prog_RequestGitStatus(Prog_State *state, String folder)
     P_JobSubmit(job);
 }
 
+// Starts what of the system is slow the first time, for the current panel's folder, off this thread, before it is asked for.
+function void Prog__WarmUp(Prog_State *state)
+{
+    if (state->opening) return;
+    // The first PDF listed in the run has a page of it drawn and dropped: the system's renderer takes seconds to start, which the first PDF
+    // shown in the inspector would otherwise wait for.
+    for (u64 i = 0; state->warmPdf && !state->directory.archive && i < state->directory.count; ++i) {
+        String name = state->directory.entries[i].file.name;
+        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog__EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
+        state->warmPdf = false;
+        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
+        warmInput->kind = Prog_JobKind_WarmPdf;
+        warmInput->path = Prog_JoinPath(&warm->arena, state->directory.path, name);
+        warm->input = warmInput;
+        P_JobSubmit(warm);
+    }
+    if (state->warmMenus && state->directory.count) {
+        state->warmMenus = false;
+        u64 file = 0;
+        while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
+        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
+        warmInput->kind = Prog_JobKind_WarmMenu;
+        warmInput->path = StrCopy(&warm->arena, state->directory.path);
+        warmInput->name = StrCopy(&warm->arena, state->directory.entries[file].file.name);
+        warm->input = warmInput;
+        P_JobSubmit(warm);
+    }
+}
+
 // Removes, in a job, what the runs that are over left in their run folders: the files taken out of archives to be opened or previewed,
 // which another program may have had open while they ran. The app's start does it, not every state, so that the tests leave them be.
 function void Prog_TidyRunFolders(Prog_State *state)
@@ -4184,6 +4252,23 @@ function void Prog_TidyRunFolders(Prog_State *state)
     input->kind = Prog_JobKind_Tidy;
     job->input = input;
     P_JobSubmit(job);
+}
+
+function void Prog__UsePanel(Prog_State *state, u32 index);
+
+// The window shows: what waited while it opened starts, in every panel.
+function void Prog_Opened(Prog_State *state)
+{
+    if (!state->opening) return;
+    state->opening = false;
+    for (u32 panel = 0; panel < state->panelCount; ++panel) {
+        Prog__UsePanel(state, panel);
+        Prog__MeasureFolders(state);
+        if (state->gitAgain && !state->gitJob) Prog_RequestGitStatus(state, state->directory.path);
+        Prog__WarmUp(state);
+    }
+    Prog__UsePanel(state, state->activePanel);
+    Prog_TidyRunFolders(state);
 }
 
 // Lists the folder at `path` again in a job to bring the finished drive index up to date with it, as a folder shown or changed by a file
@@ -8329,7 +8414,7 @@ function void Prog__PollTorrentProgress(Prog_State *state)
 // Looks for ffmpeg and aria2c on the PATH, once a run, off the UI thread; they count as missing until the answer comes.
 function void Prog_LookUpPrograms(Prog_State *state)
 {
-    if (state->programsAsked || !state->jobs.initialized) return;
+    if (state->programsAsked || state->opening || !state->jobs.initialized) return;
     state->programsAsked = true;
     P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
@@ -8406,7 +8491,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     }
     Prog__UsePanel(state, active);
     // GitHub is asked for a newer release at most once a day, by the main window.
-    if (state->checkUpdates && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {
+    if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {
         Prog_CheckForUpdates(state, false);
     }
     // A new version in place starts, as this one quits, once the copies and downloads under way are done.
@@ -8434,6 +8519,9 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         input->pinned = state->pinnedPlaces && (!state->pinnedTime || now - state->pinnedTime >= Prog_PinnedMicroseconds);
         if (input->pinned) state->pinnedTime = now;
         input->clouds = clouds;
+        input->opening = state->opening && !state->places.header.count;
+        if (state->cacheDirectory.length) input->name = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_DevicesFile);
+        input->devicesHash = state->devicesHash;
         state->cloudsRead = true;
         input->pathCount = state->bookmarks.header.count;
         input->paths = ArenaPushArray(&job->arena, Max(input->pathCount, (u64)1), String);
@@ -9284,6 +9372,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             }
         } else if (input->kind == Prog_JobKind_Places) {
             if (state->placesJob == job) state->placesJob = NULL;
+            // The first listing left the devices out, for the window to open without them; they are asked for now.
+            if (input->opening) state->placesTime = 0;
+            state->devicesRemembered = input->opening;
+            if (job->result) state->devicesHash = ((Prog_Places *)job->result)->devicesHash;
             if (job->result) {
                 Prog_Places *result = job->result;
                 Prog__LeaveLostDrives(state, state->drives, result->drives);
@@ -9751,31 +9843,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     }
                     if (state->directory.tree || state->treeWatches.count) Prog__StartTreeWatches(state);
                     if (renamePicked) Prog_BeginRename(state, pickRow);
-                    // The first PDF listed in the run has a page of it drawn, off this thread, and dropped: the system's renderer takes seconds
-                    // to start, which the first PDF shown in the inspector would otherwise wait for.
-                    for (u64 i = 0; state->warmPdf && !state->directory.archive && i < state->directory.count; ++i) {
-                        String name = state->directory.entries[i].file.name;
-                        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog__EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
-                        state->warmPdf = false;
-                        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-                        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
-                        warmInput->kind = Prog_JobKind_WarmPdf;
-                        warmInput->path = Prog_JoinPath(&warm->arena, state->directory.path, name);
-                        warm->input = warmInput;
-                        P_JobSubmit(warm);
-                    }
-                    if (state->warmMenus && state->directory.count) {
-                        state->warmMenus = false;
-                        u64 file = 0;
-                        while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
-                        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-                        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
-                        warmInput->kind = Prog_JobKind_WarmMenu;
-                        warmInput->path = StrCopy(&warm->arena, state->directory.path);
-                        warmInput->name = StrCopy(&warm->arena, state->directory.entries[file].file.name);
-                        warm->input = warmInput;
-                        P_JobSubmit(warm);
-                    }
+                    Prog__WarmUp(state);
                 }
             }
         }

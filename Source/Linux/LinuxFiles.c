@@ -2399,8 +2399,10 @@ function P_FileError P_MountRemote(Arena *arena, String address, String password
     return result;
 }
 
-function P_ArrayPlace P_Drives(Arena *arena)
+function P_ArrayPlace P_Drives(Arena *arena, b32 quick)
 {
+    // The devices are read from the mounts with the disks, which takes no longer.
+    (void)quick;
     // Phones and cameras after the disks, as they are in GVFS's one mount, made as the session starts, though they come later.
     P_ArrayPlace result = {0}, devices = {0};
     Scratch scratch = GetScratchEx(arena);

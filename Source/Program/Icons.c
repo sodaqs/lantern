@@ -377,8 +377,9 @@ function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String direct
     return icon ? icon : Prog__ThumbnailElsewhere(state, slot, key);
 }
 
-// A job for `count` of the queued requests that are thumbnails, or that are not; the thumbnails' asks the system's cache only.
-function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 count)
+// A job for `count` of the queued requests that are thumbnails, or that are not, past the first `skip` of them; the thumbnails' asks the
+// system's cache only.
+function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 skip, u64 count)
 {
     if (!count) return;
     P_Job *job = P_JobCreate(&state->jobs, Prog__IconJob);
@@ -389,7 +390,7 @@ function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 count)
     input->icons = ArenaPushArray(&job->arena, count, Prog_IconRequest);
     for (u64 i = 0; i < state->iconRequests.header.count && input->iconCount < count; ++i) {
         Prog_IconRequest *source = &state->iconRequests.v[i];
-        if ((source->size != state->iconSize && !source->plain) != (thumbnails != 0)) continue;
+        if ((source->size != state->iconSize && !source->plain) != (thumbnails != 0) || (skip && skip--)) continue;
         Prog_IconRequest *copy = &input->icons[input->iconCount++];
         *copy = *source;
         copy->cacheOnly = (b8)(thumbnails != 0);
@@ -453,7 +454,7 @@ function void Prog__MakeThumbnails(Prog_State *state)
         P_JobSubmit(job);
     }
     // Only with nothing else to make, one at a time, the last one shown first.
-    if (!waiting->header.count && !state->thumbnailsMaking && state->thumbnailWarming.header.count) {
+    if (!waiting->header.count && !state->thumbnailsMaking && !state->opening && state->thumbnailWarming.header.count) {
         Prog_IconRequest request = state->thumbnailWarming.v[--state->thumbnailWarming.header.count];
         P_Job *job = P_JobCreate(&state->thumbnailJobs, Prog__IconJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
@@ -480,9 +481,12 @@ function void Prog_SubmitIconRequests(Prog_State *state)
 {
     u64 total = state->iconRequests.header.count, thumbnails = 0;
     for (u64 i = 0; i < total; ++i) thumbnails += state->iconRequests.v[i].size != state->iconSize && !state->iconRequests.v[i].plain;
-    Prog__SubmitIconJob(state, false, total - thumbnails);
+    // The icons in a few jobs side by side, as the shell takes several milliseconds for each folder's own, which the first frame waits for.
+    enum { Prog_IconsAJob = 3, Prog_IconJobs = 4 };
+    u64 icons = total - thumbnails, share = Max((u64)Prog_IconsAJob, (icons + Prog_IconJobs - 1) / Prog_IconJobs);
+    for (u64 at = 0; at < icons; at += share) Prog__SubmitIconJob(state, false, at, Min(share, icons - at));
     // The thumbnails ask the system's cache first, all in one job, as that answers at once; those it lacks wait to be made.
-    Prog__SubmitIconJob(state, true, thumbnails);
+    Prog__SubmitIconJob(state, true, 0, thumbnails);
     state->iconRequests = (Prog_ArrayIconRequest){0};
     Prog__MakeThumbnails(state);
 }

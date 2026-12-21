@@ -6460,8 +6460,12 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         // A drive spinning up a disc shows a spinner until it answers.
         const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
         if (spinner) UI_KeepAnimating();
-        const Prog_Icon *icon = spinner ? spinner : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
-        if (icon) {
+        // The last run's device is not known to the shell yet, whose icon it gets once it is.
+        b32 remembered = drive && drive->device && state->devicesRemembered;
+        const Prog_Icon *icon = spinner ? spinner : remembered ? NULL : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
+        if (remembered) {
+            Prog__Spacer(UI_Pixels(slot), UI_Pixels(m->row));
+        } else if (icon) {
             UI_SetNextPrefWidth(UI_Pixels(slot));
             UI_SetNextPrefHeight(UI_Pixels(m->row));
             UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });

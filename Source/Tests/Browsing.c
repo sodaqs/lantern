@@ -5527,7 +5527,27 @@ function void TestSidebar(TestFileFixture *fixture)
     Arena arena = {0};
     P_ArrayPlace places = P_UserPlaces(&arena);
     Check(places.header.count >= 1 && places.v[0].home && StrIsEqual(places.v[0].name, Prog__FolderName(places.v[0].path)) && places.v[0].path.length);
-    P_ArrayPlace drives = P_Drives(&arena);
+    // The devices a full listing finds are kept for the next run's window to open with, and written again only once they change.
+    {
+        String kept = Prog_JoinPath(&arena, fixture->path, S("Devices.conf")), text = {0};
+        Prog_JobInput listing = { .name = kept }, opening = { .name = kept, .opening = true };
+        Prog_Places found = {0}, shown = {0}, gone = {0};
+        ArrayPush(&arena, found.drives, ((P_Place){ .name = S("Disk"), .path = S("D:/") }));
+        ArrayPush(&arena, found.drives, ((P_Place){ .name = S("My Phone"), .path = S("This PC/My Phone"), .type = S("Mobile Phone"), .device = true }));
+        Prog__RememberDevices(&arena, &listing, &found);
+        Check(P_ReadFile(&arena, kept, &text) && StrIsEqual(text, S("My Phone\tMobile Phone\n")));
+        Prog__RememberDevices(&arena, &opening, &shown);
+        Check(shown.drives.header.count == 1 && shown.drives.v[0].device && StrIsEqual(shown.drives.v[0].name, S("My Phone")));
+        Check(StrIsEqual(shown.drives.v[0].path, S("This PC/My Phone")) && StrIsEqual(shown.drives.v[0].type, S("Mobile Phone")) && shown.devicesHash == found.devicesHash);
+        P_DeleteItems(&arena, &kept, 1, false, NULL);
+        listing.devicesHash = found.devicesHash;
+        Prog__RememberDevices(&arena, &listing, &found);
+        Check(!P_PathExists(kept));
+        Prog__RememberDevices(&arena, &listing, &gone);
+        Check(P_ReadFile(&arena, kept, &text) && !text.length && gone.devicesHash != found.devicesHash);
+        P_DeleteItems(&arena, &kept, 1, false, NULL);
+    }
+    P_ArrayPlace drives = P_Drives(&arena, false);
     Check(drives.header.count >= 1);
     b32 sized = false;
     for (u64 i = 0; i < drives.header.count; ++i) sized |= drives.v[i].totalBytes > 0 && drives.v[i].freeBytes <= drives.v[i].totalBytes;

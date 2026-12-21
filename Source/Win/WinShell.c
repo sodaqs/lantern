@@ -1833,7 +1833,7 @@ function P_DirectoryResult P__EnumerateDevice(Arena *arena, String path, const P
     return result;
 }
 
-function P_ArrayPlace P_Drives(Arena *arena)
+function P_ArrayPlace P_Drives(Arena *arena, b32 quick)
 {
     P_ArrayPlace result = {0};
     wchar drives[512];
@@ -1860,7 +1860,7 @@ function P_ArrayPlace P_Drives(Arena *arena)
         types[count] = type;
         answers[count++] = answer;
     }
-    u64 deadline = PlatformNowMicroseconds() + 300000;
+    u64 deadline = PlatformNowMicroseconds() + (quick ? 50000 : 300000);
     Scratch scratch = GetScratchEx(arena);
     for (u32 i = 0; i < count; ++i) {
         P__DriveAnswer *answer = answers[i];
@@ -1900,12 +1900,12 @@ function P_ArrayPlace P_Drives(Arena *arena)
         P__DriveAnswerRelease(answer);
     }
     // After the drives, the devices in This PC, such as phones.
-    P_FileArray devices = {0};
+    P_FileArray found = {0};
     ArrayStr kinds = {0};
-    P__ListDevice(scratch.arena, S("This PC"), NULL, &devices, &kinds, NULL);
-    for (u64 i = 0; i < devices.header.count; ++i) {
-        if (devices.v[i].kind != P_FileKind_Directory) continue;
-        String name = StrCopy(arena, devices.v[i].name);
+    if (!quick) ProfileScope("Devices") P__ListDevice(scratch.arena, S("This PC"), NULL, &found, &kinds, NULL);
+    for (u64 i = 0; i < found.header.count; ++i) {
+        if (found.v[i].kind != P_FileKind_Directory) continue;
+        String name = StrCopy(arena, found.v[i].name);
         ArrayPush(arena, result, ((P_Place){ .name = name, .path = StrFormat(arena, "This PC/%S", name), .type = StrCopy(arena, kinds.v[i]), .device = true }));
     }
     ReleaseScratch(scratch);
