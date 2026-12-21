@@ -12986,9 +12986,12 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
 }
 
 // A video's controls, as a phone's player has them, in a frosted bar: Play or Pause, the time it is at, how far it has played, which a press
-// or a drag seeks along, its length, and its speaker. Under the picture where the room has space for them below it, where they always
-// show; else over the picture's bottom, showing while the pointer moves over the picture and for two seconds after, and while the video is
-// not playing, fading in and out. `x`, `y` are where the picture is in the room the block being built is, `shownWidth` by `shownHeight`.
+// or a drag seeks along, its length, and its speaker, the buttons round as the bar is. Under the picture where the room has space for them
+// below it, where they always show; else over the picture's bottom, showing while the pointer moves over the picture and for two seconds
+// after, and while the video is not playing, fading in and out. `x`, `y` are where the picture is in the room the block being built is,
+// `shownWidth` by `shownHeight` its size there.
+// The speaker turns the sound off and on; under the pointer, as Sonora's, a slider rises over it, which a press or a drag sets how loud by,
+// and the wheel over either turns it up and down, a twentieth a notch, which turns the sound on.
 function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 y, f32 shownWidth, f32 shownHeight, f32 roomWidth, f32 roomHeight,
                                   const Prog_Metrics *m)
 {
@@ -13002,12 +13005,17 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     u64 hash = MapHashBytes(state->previewPath.value, state->previewPath.length), now = UI->nowMicroseconds;
     b32 mine = (state->playerJob || state->videoJob) && state->playerHash == hash, playing = mine && state->videoJob && !state->videoPaused;
     b32 framed = state->videoTexture.u64[0] && state->videoHash == hash;
+    // How loud, and whether the slider is open: while the pointer is over the speaker, the slider or the way between them, or drags it.
+    UI_Key speakerKey = UI_KeyFromStr(0, S("VideoMute")), zoneKey = UI_KeyFromStr(0, S("VideoVolumeZone")), sliderKey = UI_KeyFromStr(0, S("VideoVolume"));
+    b32 volumeOpen = UI->hotKey == speakerKey || UI->hotKey == zoneKey || UI->hotKey == sliderKey || UI->activeKey == sliderKey;
+    u32 level = state->volumeDragging ? state->volumeDragged : state->videoUnmuted ? state->audioVolume : 0;
+    atomic_store(&state->playerVolume, level);
     // Over the picture, they show while the pointer moves over it and a little after.
     b32 over = UI->mouseKnown && UI__Contains(view->rect, UI->mouse);
     if (over && (UI->mouse.x != state->videoPointer.x || UI->mouse.y != state->videoPointer.y)) state->videoPointerAt = now;
     state->videoPointer = UI->mouse;
     UI_Key key = UI_KeyFromStr(0, S("VideoControls"));
-    b32 wanted = below || !playing || state->scrubbing || (over && now - Min(state->videoPointerAt, now) < 2000000);
+    b32 wanted = below || !playing || state->scrubbing || volumeOpen || (over && now - Min(state->videoPointerAt, now) < 2000000);
     f32 opacity = UI_Steady(key, wanted ? 1.0f : 0.0f, 0.18f);
     if (opacity <= 0) return;
     f64 length = MaxF64(state->previewSeconds * 1000, 1);
@@ -13024,9 +13032,12 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     UI_SetNextBlur(Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
     UI_Block *bar = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    f32 speakerX = 0;
+    i32 notches = 0;
     UI_Parent(bar) {
         UI_Interaction play = Prog__TextButton(S("VideoPlay"), playing ? Icon_Pause : Icon_Play, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
                                                theme->iconDisabled, true, m);
+        UI->parent->last->props.cornerRadius = side * 0.5f;
         if (play.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorPlay, 0, 0, play.clickOrder);
         Prog__NoteTooltip(state, Prog_CommandKind_InspectorPlay, (String){0});
         // The times either side of the bar, in room for the longer so that the bar keeps its place.
@@ -13070,12 +13081,82 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         if (UI->hotKey == seekKey || seek.active) Prog__DescribeTooltip(state, Prog_CommandKind_None, Prog__Clock(frame, (u64)((f64)pointed * length)));
         UI_SetNextFont(m->detail);
         Prog__Label(total, UI_Pixels(clock), side, 0, theme->textDim, 0.5f);
-        b32 muted = !state->videoUnmuted;
-        UI_Interaction mute = Prog__TextButton(S("VideoMute"), muted ? Icon_VolumeX : Icon_Volume2, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
-                                               theme->iconDisabled, true, m);
+        String speaker = !level ? Icon_VolumeX : level < 34 ? Icon_Volume : level < 67 ? Icon_Volume1 : Icon_Volume2;
+        UI_Interaction mute = Prog__TextButton(S("VideoMute"), speaker, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text, theme->iconDisabled, true, m);
+        UI_Block *speakerBlock = UI->parent->last;
+        speakerBlock->props.cornerRadius = side * 0.5f;
+        speakerBlock->flags |= UI_Flag_TakesWheel;
+        speakerX = left + pad + (speakerBlock->rect.x0 - bar->rect.x0 - pad);
+        notches += Prog__WheelNotches(speakerBlock);
         if (mute.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorMute, 0, 0, mute.clickOrder);
-        Prog__DescribeTooltip(state, Prog_CommandKind_InspectorMute, muted ? Tr("Turn the sound on.") : Tr("Turn the sound off."));
+        if (!volumeOpen) Prog__DescribeTooltip(state, Prog_CommandKind_InspectorMute, level ? Tr("Turn the sound off.") : Tr("Turn the sound on."));
     }
+    // The slider over the speaker, in a frosted box of its own, the way down to the speaker counting as over it; its fill rises from the
+    // bottom as far as how loud, with its knob there and the percent over it.
+    if (volumeOpen || state->volumeDragging) {
+        f32 rise = floorf(132.0f * s + 0.5f), inset = floorf(8.0f * s + 0.5f), label = m->detail->lineHeight + floorf(4.0f * s + 0.5f);
+        f32 boxWidth = side + 2 * floorf(4.0f * s + 0.5f), boxHeight = label + rise + 2 * inset, rim = floorf(6.0f * s + 0.5f);
+        f32 boxX = UI__Clamp(speakerX + floorf((side - boxWidth) * 0.5f), 0, MaxF32(0, roomWidth - boxWidth));
+        f32 boxY = MaxF32(0, top + pad - rim - boxHeight);
+        UI_SetNextFloatingOffset((UI_Vec2){ boxX, boxY });
+        UI_SetNextPrefWidth(UI_Pixels(boxWidth));
+        UI_SetNextPrefHeight(UI_Pixels(top + pad - boxY));
+        UI_Block *zone = UI_AddBlockFromKey(zoneKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
+        notches += Prog__WheelNotches(zone);
+        UI_Parent(zone) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+            UI_SetNextPrefWidth(UI_Pixels(boxWidth));
+            UI_SetNextPrefHeight(UI_Pixels(boxHeight));
+            UI_SetNextCornerRadius(floorf(boxWidth * 0.5f));
+            UI_SetNextBorderThickness(m->stroke);
+            UI_SetNextOpacity(opacity);
+            UI_SetNextBlur(Prog__FloatingBlur(m));
+            UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+            UI_Block *box = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
+            UI_Parent(box) {
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, inset });
+                UI_SetNextPrefWidth(UI_Pixels(boxWidth));
+                UI_SetNextPrefHeight(UI_Pixels(label));
+                UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+                UI_SetNextFont(m->detail);
+                UI_SetNextColors((UI_Colors){ .text = theme->textDim });
+                UI_SetNextText(StrFormat(frame, "%u", level));
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, inset + label });
+                UI_SetNextPrefWidth(UI_Pixels(boxWidth));
+                UI_SetNextPrefHeight(UI_Pixels(rise));
+                UI_Block *slider = UI_AddBlockFromKey(sliderKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
+                UI_Interaction drag = UI_InteractionFromBlock(slider);
+                notches += Prog__WheelNotches(slider);
+                if (drag.pressed) state->volumeDragging = true;
+                if (state->volumeDragging && drag.active) state->volumeDragged = (u8)(UI__Clamp((slider->rect.y1 - UI->mouse.y) / MaxF32(1, rise), 0, 1) * 100 + 0.5f);
+                if (state->volumeDragging && !drag.active) {
+                    state->volumeDragging = false;
+                    Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->volumeDragged;
+                }
+                UI_Parent(slider) {
+                    f32 thick = MaxF32(3, floorf(4.0f * s + 0.5f)), knob = floorf(12.0f * s + 0.5f), filled = floorf(rise * (f32)level / 100.0f + 0.5f);
+                    f32 middle = floorf((boxWidth - thick) * 0.5f);
+                    for (u32 layer = 0; layer < 2; ++layer) {
+                        UI_SetNextFloatingOffset((UI_Vec2){ middle, layer ? rise - filled : 0 });
+                        UI_SetNextPrefWidth(UI_Pixels(thick));
+                        UI_SetNextPrefHeight(UI_Pixels(layer ? filled : rise));
+                        UI_SetNextCornerRadius(thick * 0.5f);
+                        UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : theme->track });
+                        if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                    }
+                    UI_SetNextFloatingOffset((UI_Vec2){ floorf((boxWidth - knob) * 0.5f), UI__Clamp(rise - filled - floorf(knob * 0.5f), 0, rise - knob) });
+                    UI_SetNextPrefWidth(UI_Pixels(knob));
+                    UI_SetNextPrefHeight(UI_Pixels(knob));
+                    UI_SetNextCornerRadius(knob * 0.5f);
+                    UI_SetNextColors((UI_Colors){ .background = theme->text });
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                }
+            }
+        }
+    }
+    // The wheel over the speaker or the slider, a twentieth a notch, which turns the sound on.
+    if (notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)(level ? level : 0) + notches * 5, 100));
     if (playing || opacity < 1) UI_KeepAnimating();
     // Hidden once the pointer has rested a while, which needs a frame then though nothing else moves.
     if (!below && playing && over) Prog_WakeAt(state, state->videoPointerAt + 2000000);
