@@ -13088,7 +13088,6 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         speakerX = left + pad + (speakerBlock->rect.x0 - bar->rect.x0 - pad);
         notches += Prog__WheelNotches(speakerBlock);
         if (mute.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorMute, 0, 0, mute.clickOrder);
-        if (!volumeOpen) Prog__DescribeTooltip(state, Prog_CommandKind_InspectorMute, level ? Tr("Turn the sound off.") : Tr("Turn the sound on."));
     }
     // The slider over the speaker, in a frosted box of its own, the way down to the speaker counting as over it; its fill rises from the
     // bottom as far as how loud, with its knob there and the percent over it.

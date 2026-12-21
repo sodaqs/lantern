@@ -497,8 +497,6 @@ global const char *const Prog_Strings[] = {
     "(%u%% smaller)",
     "(no smaller)",
     "Loading...",
-    "Turn the sound off.",
-    "Turn the sound on.",
     "Compress Video encodes to HEVC (H.265): small files that most players play.",
     "Compress Video encodes to H.264: larger, but plays everywhere.",
     "Compress Video encodes to AV1: the smallest, for newer players and graphics cards.",
