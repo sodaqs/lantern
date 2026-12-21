@@ -24,8 +24,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector
 
-- Videos play in the inspector with their sound: Play is in its toolbar, with the time and the volume as an audio file has, and a bar
-  along the picture's bottom shows how far it has played and seeks where it is pressed or dragged.
+- Videos play in the inspector with their sound, as soon as they show and with the sound off: Play or Pause, the time, a bar that
+  seeks where it is pressed or dragged, the length and the speaker are in a frosted bar under the picture, or over its bottom while the
+  pointer moves there. Settings, under Inspector and Media, have Play Videos at Once and Start Videos Muted to change that
+  (`video.autoplay`, `video.muted`).
 - The names of the codecs Compress Video encodes to no longer overlap.
 
 ### Command palette and Go To
