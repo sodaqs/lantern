@@ -24,10 +24,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector
 
-- Videos play in the inspector with their sound, as soon as they show and with the sound off: Play or Pause, the time, a bar that
-  seeks where it is pressed or dragged, the length and the speaker are in a frosted bar under the picture, or over its bottom while the
-  pointer moves there. Settings, under Inspector and Media, have Play Videos at Once and Start Videos Muted to change that
-  (`video.autoplay`, `video.muted`).
+- Videos play in the inspector with their sound, which starts off: Play or Pause, the time, a bar that seeks where it is pressed or
+  dragged, the length and the speaker are in a frosted bar under the picture, or over its bottom while the pointer moves there.
+  Settings, under Inspector and Media, have Play Videos at Once, off by default, which plays a video as soon as it shows, and Start
+  Videos Muted, on by default, which turned off starts a video with its sound on (`video.autoplay`, `video.muted`).
 - The bar's buttons are round, and over its speaker a slider rises, as Sonora's, which a drag or the wheel sets how loud by.
 - Pausing a video or an audio file stops its sound and its picture at once, rather than playing on for a moment.
 - The names of the codecs Compress Video encodes to no longer overlap.
