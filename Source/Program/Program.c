@@ -6342,7 +6342,10 @@ function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Bloc
     return result;
 }
 
-function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, String name, String path, const P_Place *drive, b32 faded, const Prog_Metrics *m)
+// The room between two of the sidebar's rows, which its rows' slots are taller by.
+function f32 Prog__SidebarRowGap(const Prog_Metrics *m) { return floorf(3.0f * m->scale + 0.5f); }
+
+function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, String name, String path, const P_Place *drive, b32 faded, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     // A tree's row is known by its depth and its folder, rather than its node, which a copy of the tree down to what it shows numbers anew.
@@ -6526,6 +6529,20 @@ function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, 
     }
 }
 
+// A row of the sidebar's in its slot, `m->row` tall: the row a control tall, as Sonora's are, and lit that tall, the rest of the slot the
+// room apart from the next.
+function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, String name, String path, const P_Place *drive, b32 faded, const Prog_Metrics *m)
+{
+    f32 apart = Prog__SidebarRowGap(m), above = floorf(apart * 0.5f);
+    Prog_Metrics own = *m;
+    own.row = m->row - apart;
+    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefHeight(UI_Pixels(m->row));
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ 0, above, 0, apart - above });
+    UI_Parent(UI_AddBlock(0)) Prog__SidebarRow(state, group, index, name, path, drive, faded, &own);
+}
+
 // The folders under the tree's folder `node`, a step in at `depth`, while it is unfolded, easing open and shut as a group does, none while the sidebar's filter finds items by name.
 // Only the rows in sight get blocks, those above and below a space of their height.
 function void Prog__SidebarTree(Prog_State *state, u32 node, u32 depth, const Prog_Metrics *m)
@@ -6661,9 +6678,9 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
 function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    // Its rows a control tall and a few pixels apart, as Sonora's are: a row takes the room between them too.
+    // Its rows a control tall and a few pixels apart, as Sonora's are: each row's slot takes the room between them too.
     Prog_Metrics own = *m;
-    own.row = m->row + floorf(3.0f * m->scale + 0.5f);
+    own.row = m->row + Prog__SidebarRowGap(m);
     m = &own;
     state->placesWanted = true;
     UI_SetNextPrefWidth(UI_Pixels(m->sidebar));

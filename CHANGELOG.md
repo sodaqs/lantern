@@ -41,6 +41,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - They open and close smoothly, rising into place at their own size, and open over a see-through window looking as they will once in.
 - The thumb of their scroll bar can be dragged.
 
+### Sidebar
+
+- Its rows are lit a control tall, 32 pixels, 3 apart, as Sonora's are, rather than across the room between them.
+
 ## [0.1.0] - 2026-12-18
 
 The first release of Lantern, a fast, good-looking file manager for Windows and Linux. Lantern is built on Filey, the MIT-licensed
