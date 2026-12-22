@@ -13298,6 +13298,18 @@ function void Prog__VideoAdvance(Prog_State *state)
     if (!state->videoPaused && !state->scrubbing) UI_WakeAt(Prog_VideoNext(video, taken, written, clock, now));
 }
 
+// The pixel at (`x`, `y`) of the inspector's picture, read back from the graphics card as the pointer comes to it.
+function u32 Prog__PreviewPixel(Prog_State *state, i32 x, i32 y)
+{
+    u64 texture = state->previewTexture.u64[0];
+    if (state->pixelRead.texture != texture || state->pixelRead.filled != state->previewSubmitted || state->pixelRead.x != x || state->pixelRead.y != y) {
+        state->pixelRead.texture = texture, state->pixelRead.filled = state->previewSubmitted;
+        state->pixelRead.x = x, state->pixelRead.y = y;
+        state->pixelRead.color = R_TextureReadPixel(state->previewTexture, x, y);
+    }
+    return state->pixelRead.color;
+}
+
 // The inspector's image: fitted, at its own size or zoomed, centered in the view and dragged to move it while it does not fit,
 // over a checkered grid, with a minimap of the part in sight. An audio file's waveform fills the view instead, in the accent.
 function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
@@ -13453,11 +13465,11 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
         // Zoomed in far enough that its pixels show, the one under the pointer is read out beside it: its color, its value and where it is.
         f32 overX = UI->mouse.x - (view->rect.x0 + left + x), overY = UI->mouse.y - (view->rect.y0 + top + y);
         b32 over = UI->hotKey == view->key && !drag.active && overX >= 0 && overY >= 0 && overX < shownWidth && overY < shownHeight;
-        if (!audio && over && scale >= 4 && state->previewPixels && state->previewTextureWidth > 0 && state->previewTextureHeight > 0) {
+        if (!audio && over && scale >= 4 && state->previewImage && state->previewTexture.u64[0] && state->previewTextureWidth > 0 && state->previewTextureHeight > 0) {
             i32 px = Min((i32)(overX / scale), (i32)width - 1), py = Min((i32)(overY / scale), (i32)height - 1);
             i32 tx = Min((i32)((f32)px * (f32)state->previewTextureWidth / width), state->previewTextureWidth - 1);
             i32 ty = Min((i32)((f32)py * (f32)state->previewTextureHeight / height), state->previewTextureHeight - 1);
-            u32 pixel = state->previewPixels[(u64)ty * (u64)state->previewTextureWidth + (u64)tx];
+            u32 pixel = Prog__PreviewPixel(state, tx, ty);
             u32 r = pixel & 0xFF, g = (pixel >> 8) & 0xFF, b = (pixel >> 16) & 0xFF, a = pixel >> 24;
             Arena *frame = &state->frameArena;
             String value = a == 255 ? StrFormat(frame, "#%02X%02X%02X", r, g, b) : StrFormat(frame, "#%02X%02X%02X%02X", r, g, b, a);

@@ -5046,6 +5046,81 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// A large picture goes a while after its inspector closes, or its tab is left, and is read again in its place as it shows; what is known of it
+// and how it was zoomed and moved stay. A small one stays, and so do thumbnails until none of their size shows.
+function void TestUnseen(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Unseen"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Unseen"));
+    // An uncompressed bitmap, whose bytes say how large it is.
+    i32 width = 1400, height = 1000;
+    u64 row = ((u64)width * 3 + 3) / 4 * 4, size = 54 + row * (u64)height;
+    u8 *bitmap = ArenaPushArray(&arena, size, u8);
+    bitmap[0] = 'B', bitmap[1] = 'M', bitmap[10] = 54, bitmap[14] = 40, bitmap[26] = 1, bitmap[28] = 24;
+    MemCopy(bitmap + 2, &(u32){ (u32)size }, 4);
+    MemCopy(bitmap + 18, &width, 4);
+    MemCopy(bitmap + 22, &height, 4);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, S("large.bmp")), StrMake((const char *)bitmap, size)).code);
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+        Prog_SelectRow(&state, 0, 0);
+        state.previewShown = true;
+        u64 now = 1;
+        // Loaded, let go of with the inspector closed, and loaded again; then the same with another tab over it.
+        for (u32 pass = 0; pass < 3; ++pass) {
+            for (u64 start = PlatformNowMicroseconds(); !state.previewTexture.u64[0] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+                TestWindowFrame(&state, NULL, 0, now++);
+                Check(!pass || (state.previewImage && state.previewImageWidth == width));
+                Prog_TakeCompletions(&state);
+            }
+            Check(state.previewTexture.u64[0] && !state.previewDropped && !state.previewJob && state.previewHeld == (u64)width * (u64)height * 4);
+            if (pass) Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 3 && state.imagePan.x == 5);
+            state.imageScaleMode = Prog_ImageScale_Custom, state.imageScale = 3, state.imagePan.x = 5;
+            Prog__DropUnseen(&state);
+            Check(!state.previewUnseen);
+            u64 *since = &state.previewUnseen;
+            const R_TextureHandle *texture = &state.previewTexture;
+            const b32 *dropped = &state.previewDropped;
+            if (pass == 0) {
+                state.previewShown = false;
+            } else if (pass == 1) {
+                TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
+                Check(state.tabCount == 2 && state.activeTab == 1);
+                since = &state.tabs[0].previewUnseen, texture = &state.tabs[0].previewTexture, dropped = &state.tabs[0].previewDropped;
+            } else {
+                break;
+            }
+            Prog__DropUnseen(&state);
+            Check(*since && texture->u64[0] && state.wakeAt);
+            *since -= Prog_UnseenMicroseconds;
+            Prog__DropUnseen(&state);
+            Check(!*since && !texture->u64[0] && *dropped);
+            if (pass == 0) state.previewShown = true;
+            else TestBrowsingCommand(&state, Prog_CommandKind_TabSelectPrev, 0);
+        }
+        // Small, it stays.
+        state.previewHeld = 4096, state.previewShown = false;
+        Prog__DropUnseen(&state);
+        Check(!state.previewUnseen && state.previewTexture.u64[0]);
+
+        Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(&state, 256);
+        Prog__DropUnseen(&state);
+        Check(slot->atlas.size == 256 && !slot->unseen);
+        state.ui.frameIndex += 2;
+        Prog__DropUnseen(&state);
+        Check(slot->atlas.size == 256 && slot->unseen);
+        slot->unseen -= Prog_UnseenMicroseconds;
+        Prog__DropUnseen(&state);
+        Check(!slot->atlas.size && !slot->unseen);
+    }
+    Prog_Release(&state);
+    TestRemoveTree(&arena, fixture, S("Unseen"));
+    ArenaRelease(&arena);
+}
+
 // Splitting makes a second panel with its own listing; a command from a panel's UI makes it active, and closing a panel's only tab closes the panel.
 function void TestPanels(TestFileFixture *fixture)
 {
@@ -6360,6 +6435,7 @@ function void TestBrowsing(void)
         TestColumnEdgeDrag(&fixture);
         TestInspectorSelection(&fixture);
         TestInspectorAgain(&fixture);
+        TestUnseen(&fixture);
         TestUndo(&fixture);
         TestSettings();
         TestSidebar(&fixture);

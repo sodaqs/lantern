@@ -7846,7 +7846,7 @@ function void Prog__DropModel(Prog_ModelView *model)
     model->seeIndices = NULL;
     model->seeMiddles = NULL;
     model->seeTriangles = 0;
-    ArenaClear(&model->arena);
+    ArenaReset(&model->arena, Prog_IdleArenaBytes);
 }
 
 // Lets go of an inspector's preview: its jobs, its textures, its model's mesh and its arena.
@@ -8346,10 +8346,11 @@ function void Prog__DropPdf(Prog_State *state)
     state->pdf.sizes = NULL;
 }
 
-// Whether the inspector's item is still being read for the first time: read again as it changed, what is known of it stands until then.
+// Whether the inspector's item is still being read for the first time, or again after its picture went: read again as it changed, what is known
+// of it stands until then.
 function b32 Prog_PreviewComing(const Prog_State *state)
 {
-    return state->previewJob && !((const Prog_JobInput *)state->previewJob->input)->again;
+    return state->previewJob && (state->previewDropped || !((const Prog_JobInput *)state->previewJob->input)->again);
 }
 
 // Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
@@ -8357,7 +8358,7 @@ function b32 Prog_PreviewComing(const Prog_State *state)
 function void Prog__ClearPreview(Prog_State *state, String path)
 {
     path = StrCopy(&state->frameArena, path);
-    ArenaClear(&state->previewArena);
+    ArenaReset(&state->previewArena, Prog_IdleArenaBytes);
     state->previewPath = StrCopy(&state->previewArena, path);
     state->previewText = state->previewMedia = (String){0};
     state->previewLinks = 0;
@@ -8371,7 +8372,7 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     state->torrentRead = false;
     state->previewAnchor = state->previewCaret = 0;
     state->previewTextFocus = false;
-    state->previewPixels = NULL;
+    state->previewDropped = false;
     state->previewHex = state->previewArchive = state->previewArchiveCounted = state->previewDocument = false;
     state->hexPages = state->hexSlots = NULL;
     state->hexSlotPage = NULL;
@@ -8757,8 +8758,14 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             }
             if (job == state->previewJob) {
                 state->previewTook = now - Min(state->previewSubmitted, now);
-                state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
+                state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = state->previewDropped = false;
                 Prog__DropModel(&state->model);
+                state->previewHeld = 0;
+                // The last picture, kept up until now, takes no memory under what is not one.
+                if (!preview || !preview->pixels) {
+                    R_TextureRelease(state->previewTexture);
+                    state->previewTexture = (R_TextureHandle){0};
+                }
             }
             if (job == state->previewJob && preview && preview->hex) {
                 // Its first page, and room for the rest as they are read.
@@ -8833,6 +8840,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->model.radius = preview->model.radius;
                     state->model.zUp = preview->model.zUp;
                     state->model.stale = true;
+                    state->previewHeld += (u64)shape->vertexCount * 24 + shape->indexCount * sizeof(u32) + state->model.seeTriangles * 24;
+                    for (u32 i = 0; i < shape->imageCount; ++i) state->previewHeld += (u64)shape->images[i].width * (u64)shape->images[i].height * 4;
                 }
                 state->previewArchiveTotals = preview->archiveTotals;
                 state->previewArchiveCounted = preview->archiveCounted;
@@ -8880,12 +8889,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     // What the picture is, kept with it while the next item's preview is read, which draws it as it was drawn.
                     state->previewWaveform = state->previewImage && state->previewSeconds > 0 && Prog_IsAudio(state->previewPath);
                     state->previewVector = state->previewImage && Prog_IsSvg(state->previewPath);
-                    state->previewPixels = NULL;
-                    if (state->previewImage) {
-                        u64 pixels = (u64)preview->width * (u64)preview->height;
-                        state->previewPixels = ArenaPushArrayNoZero(&state->previewArena, pixels, u32);
-                        MemCopy(state->previewPixels, preview->pixels, pixels * sizeof(u32));
-                    }
+                    state->previewHeld += (u64)preview->width * (u64)preview->height * 4;
                     if (preview->pdfPages && state->previewPicture) {
                         state->pdf.sizes = ArenaPushArray(&state->previewArena, (u64)preview->pdfPages * 2, f32);
                         MemCopy(state->pdf.sizes, preview->pdfSizes, (u64)preview->pdfPages * 2 * sizeof(f32));

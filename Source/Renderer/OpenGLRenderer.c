@@ -765,6 +765,26 @@ function void R_TextureUpdateAlpha(R_TextureHandle texture, i32 x, i32 y, i32 wi
     ++GL.textureEpoch;
 }
 
+function u32 R_TextureReadPixel(R_TextureHandle texture, i32 x, i32 y)
+{
+    u32 result = 0;
+    if (x < 0 || y < 0) return result;
+    if (!GL.ready) {
+        const GL_Kept *kept = GL__KeptTexture(texture);
+        if (kept && kept->bytes == 4 && x < kept->width && y < kept->height) MemCopy(&result, kept->pixels + ((u64)y * (u64)kept->width + (u64)x) * 4, 4);
+        return result;
+    }
+    GLuint name = GL__TextureRefFromHandle(texture);
+    if (!name) return result;
+    // Through the blur's framebuffer, which is free between frames.
+    GL.BindFramebuffer(GL_READ_FRAMEBUFFER, GL.framebuffer);
+    GL.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, name, 0);
+    GL.ReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &result);
+    GL.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    GL.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    return result;
+}
+
 function void R_TextureRelease(R_TextureHandle texture)
 {
     if (GL__Keeps(false)) {
@@ -1445,7 +1465,9 @@ function void R_DrawTexturedRect(R_Rect rect, R_Rect uv, R_TextureHandle texture
 function void R_DrawImage(R_Rect rect, R_Rect uv, R_TextureHandle texture, R_Color tint)
 {
     f32 kind = texture.u64[0] & GL__TexturePremultiplied ? 4.0f : 2.0f;
-    GL__PushInstance((GL_Instance){ .rect = rect, .uv = uv, .color = tint, .textured = kind }, GL__TextureRefFromHandle(texture));
+    GLuint name = GL__TextureRefFromHandle(texture);
+    // A picture not there yet leaves its place empty.
+    if (name) GL__PushInstance((GL_Instance){ .rect = rect, .uv = uv, .color = tint, .textured = kind }, name);
 }
 
 function void R_PushClip(R_Rect rect)

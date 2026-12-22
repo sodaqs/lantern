@@ -458,7 +458,8 @@ typedef struct Prog_ThumbnailSlot {
     Arena arena;
     Prog_IconMap map;
     Prog_IconAtlas atlas;
-    u64 drawn;  // the frame it was last drawn in
+    u64 drawn;   // the frame it was last drawn in
+    u64 unseen;  // when it was first found not drawn any more; 0 while it is
 } Prog_ThumbnailSlot;
 
 #define Prog_ThumbnailSlots 3
@@ -1611,9 +1612,10 @@ typedef struct Prog_PdfView {
 // The inspector each tab has of its own, beside its list while shown, previewing its focused item, so that tabs of one panel and other panels
 // each keep theirs:
 //   previewShown: open; previewPath: the item shown or on its way, loaded by previewJob into previewArena; previewText, previewTexture: what it is
-//   previewPicture: the texture holds previewPath's picture, previewTextureWidth by previewTextureHeight, an image file's with its pixels kept
-//     in previewPixels, for the readout of the one under the pointer; previewImage: it is an image file's own,
-//     previewImageWidth by previewImageHeight; previewFolder: a folder, which the inspector's panel lists
+//   previewPicture: the texture holds previewPath's picture, previewTextureWidth by previewTextureHeight; previewImage: it is an
+//     image file's own, previewImageWidth by previewImageHeight; previewFolder: a folder, which the inspector's panel lists
+//   previewHeld: the bytes its picture and model take, which go once it has been out of sight a while, since previewUnseen, and previewDropped
+//     has them read again as it shows (Prog__DropUnseen)
 //   previewHex: the file shows as hex from hexPages, its pages kept, NULL for the rest, hexPageCount of them out of hexSize bytes, each in
 //     one of the hexSlots, which hold the pages hexSlotPage says, in previewArena; hexPageJob the page on its way, one at a time; hexBase the
 //     byte the view's rows start from; previewAnchor to previewCaret the bytes selected, from the one pressed, hexPress; hexFindJob a find
@@ -1647,7 +1649,7 @@ typedef struct Prog_PdfView {
     X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
     X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
     X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
-    X(u32 *, previewPixels) \
+    X(u64, previewHeld) X(u64, previewUnseen) X(b32, previewDropped) \
     X(b32, previewFolder) X(b32, previewHex) X(u64, hexSize) X(u8 **, hexPages) X(u64, hexPageCount) X(P_Job *, hexPageJob) \
     X(u8 **, hexSlots) X(u64 *, hexSlotPage) X(u64, hexBase) X(u64, hexPress) X(P_Job *, hexFindJob) X(b32, hexFindAgain) X(u64, hexJumpTo) \
     X(b32, previewArchive) X(b32, previewDocument) X(P_DirectoryTotals, previewArchiveTotals) X(b32, previewArchiveCounted) X(u64, previewStamp) \
@@ -1661,6 +1663,9 @@ typedef struct Prog_PdfView {
     X(P_Job *, textWindowJob) X(u64, textWindowFrom) X(u64, textWindowLine) X(u8, textWindowOpen) X(b32, textWindowAgain) X(b32, textKeepTop) X(b32, textJump) X(Prog_TextIndex, textIndex) X(P_Job *, textIndexJob) X(Arena, textIndexArena) \
     X(u64, textTopLine) X(f32, textTopPart) X(Prog_FoundLines, textFind) X(P_Job *, textFindJob) X(u32, textFindAsked) X(Arena, textFindArena) X(b32, textFound) \
     X(Prog_FoundLines, textSaved) X(f32, textSavedScroll) X(u64 *, previewNumbers)
+
+// The most an emptied arena keeps for the next contents, past which its memory goes back (ArenaReset).
+#define Prog_IdleArenaBytes (UINT64_C(1) << 20)
 
 // The Prog_State fields each tab has its own of.
 // The shown tab's live in Prog_State; switching swaps them with the tab's slot, so a tab keeps its listing, selection, filter, scroll and view:
@@ -1880,6 +1885,8 @@ typedef struct Prog_State {
     // Each tier in use has a slot of its own, so that panels zoomed apart keep theirs; a new tier takes the slot drawn from longest ago, and until its thumbnails come another slot's are drawn.
     // A full atlas gives a new thumbnail the cell of the one drawn longest ago, and drops its slot's thumbnails only when every one was drawn in the last frame.
     Prog_ThumbnailSlot thumbnailSlots[Prog_ThumbnailSlots];
+    // The picture's pixel last read out under the pointer: of which texture, as which preview filled it, where and what.
+    struct { u64 texture, filled; i32 x, y; u32 color; } pixelRead;
     // The tiers whose slots were taken while they showed, which borrow the nearest while every slot is drawn, and the frame each was last asked for in; one not asked for since the frame before is forgotten.
     i32 thumbnailDisplaced[Prog_MaxPanels];
     u64 thumbnailDisplacedAt[Prog_MaxPanels];

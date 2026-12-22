@@ -73,6 +73,9 @@ function void R_TextureUpdateRGBA(R_TextureHandle texture, i32 x, i32 y, i32 wid
 function void R_TextureSmooth(R_TextureHandle texture);
 // A picture drawn a little larger or smaller than its size blends the pixels around each point rather than taking the nearest, without mipmaps, so that updates need nothing more.
 function void R_TextureLinear(R_TextureHandle texture);
+// The pixel at (`x`, `y`) of a texture made with R_TextureCreateRGBA, as it was given; 0 outside it or without one. It waits for the graphics
+// card, so it is for one now and then, as the one under the pointer.
+function u32 R_TextureReadPixel(R_TextureHandle texture, i32 x, i32 y);
 // A {0} handle is ignored.
 function void R_TextureRelease(R_TextureHandle texture);
 // The same texture, marked as holding colors premultiplied by their alpha, which R_DrawImage then draws as they are.

@@ -3169,6 +3169,11 @@ function void Prog__UpdatePreview(Prog_State *state)
     b32 drive = want.length && state->focusedRow < state->directory.count && state->directory.entries[state->focusedRow].file.kind == P_FileKind_Drive;
     if (state->inspectorUsage && (drive || (folder && !archive))) Prog_RequestUsage(state, want, false);
     if (StrIsEqual(want, state->previewPath)) {
+        // Its picture or model went while it was out of sight, and is read again to take its place as it was.
+        if (state->previewDropped && !state->previewJob) {
+            state->previewStamp = stamp;
+            Prog__SubmitPreview(state, want, false, false, size, true);
+        }
         // A folder whose list went with the inspector closing is listed again as it opens.
         if (state->previewFolder && want.length && Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) == UINT32_MAX) Prog_ListInInspector(state, want);
         if (stamp == state->previewStamp) return;
@@ -3212,6 +3217,82 @@ function void Prog__UpdatePreview(Prog_State *state)
     }
     if (folder || archive) Prog_ListInInspector(state, want);
     Prog__SubmitPreview(state, want, folder, archive, size, false);
+}
+
+// How long what is out of sight is kept, so that going back and forth shows it at once, and how large an inspector's picture or model has to be to
+// be let go of then, as a small one is not worth reading again.
+#define Prog_UnseenMicroseconds Millions(15)
+#define Prog_UnseenBytes (UINT64_C(4) << 20)
+
+// A preview's fields, in the state, a panel's slot or a tab's.
+typedef struct Prog__Unseen {
+    R_TextureHandle *texture;
+    Prog_ModelView *model;
+    Prog_PdfView *pdf;
+    u64 *held, *since;
+    b32 *dropped;
+    b32 busy;
+} Prog__Unseen;
+#define Prog__UnseenIn(owner) \
+    ((Prog__Unseen){ &(owner)->previewTexture, &(owner)->model, &(owner)->pdf, &(owner)->previewHeld, &(owner)->previewUnseen, &(owner)->previewDropped, \
+                     (owner)->previewJob || (owner)->pdf.job })
+
+// Lets go of the picture, the PDF's pages and the model of a preview that has been out of sight long enough.
+function void Prog__DropUnseenPreview(Prog_State *state, Prog__Unseen preview, b32 seen, u64 now)
+{
+    b32 pages = false;
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) pages |= preview.pdf->drawn[i].texture.u64[0] != 0;
+    if (seen || preview.busy || (*preview.held <= Prog_UnseenBytes && !pages)) {
+        *preview.since = 0;
+        return;
+    }
+    if (!*preview.since) *preview.since = now;
+    if (now - *preview.since < Prog_UnseenMicroseconds) {
+        Prog_WakeAt(state, *preview.since + Prog_UnseenMicroseconds);
+        return;
+    }
+    R_TextureRelease(*preview.texture);
+    *preview.texture = (R_TextureHandle){0};
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(preview.pdf->drawn[i].texture);
+    MemZero(preview.pdf->drawn, sizeof(preview.pdf->drawn));
+    R_TextureRelease(preview.model->texture);
+    preview.model->texture = (R_TextureHandle){0};
+    preview.model->textureWidth = preview.model->textureHeight = 0;
+    Prog__DropModel(preview.model);
+    *preview.held = *preview.since = 0;
+    // A PDF's pages are drawn again as they come in sight, and the rest is read again whole.
+    *preview.dropped = !preview.pdf->pageCount;
+}
+
+// Lets go of the pictures and models of inspectors closed or in the tabs behind the shown ones, and of the thumbnails of sizes no longer shown,
+// which are read again once they are.
+function void Prog__DropUnseen(Prog_State *state)
+{
+    u64 now = PlatformNowMicroseconds();
+    for (u32 i = 0; i < state->panelCount; ++i) {
+        // The current panel's fields are in the state, and the shown tab's in its panel's.
+        b32 current = i == state->currentPanel;
+        Prog_Panel *panel = &state->panels[i];
+        Prog__DropUnseenPreview(state, current ? Prog__UnseenIn(state) : Prog__UnseenIn(panel), current ? state->previewShown : panel->previewShown, now);
+        Prog_Tab *tabs = current ? state->tabs : panel->tabs;
+        u32 count = current ? state->tabCount : panel->tabCount, shown = current ? state->activeTab : panel->activeTab;
+        for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, Prog__UnseenIn(&tabs[t]), false, now);
+    }
+    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
+        Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
+        if (!slot->atlas.size || slot->drawn + 1 >= state->ui.frameIndex) {
+            slot->unseen = 0;
+            continue;
+        }
+        if (!slot->unseen) slot->unseen = now;
+        if (now - slot->unseen < Prog_UnseenMicroseconds) {
+            Prog_WakeAt(state, slot->unseen + Prog_UnseenMicroseconds);
+            continue;
+        }
+        for (u32 page = 0; page < CArrayCount(slot->atlas.pages); ++page) R_TextureRelease(slot->atlas.pages[page]);
+        ArenaRelease(&slot->arena);
+        *slot = (Prog_ThumbnailSlot){0};
+    }
 }
 
 // The scale the inspector's image fits the view at: no larger than its own size, but for a drawing, which has no pixels of its own to keep 1:1.
@@ -6183,6 +6264,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
         Prog__UpdatePreview(state);
     }
     Prog__UsePanel(state, state->activePanel);
+    Prog__DropUnseen(state);
     Prog__UpdateBulk(state);
     Prog_KeepLockedView(state);
     for (u32 i = 0; i < state->noticeCount;) {
