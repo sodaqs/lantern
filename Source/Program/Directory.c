@@ -2663,7 +2663,7 @@ typedef struct Prog__Walk {
 } Prog__Walk;
 
 function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 count);
-function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
+function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
 
 // The rows found so far, as a listing of their own handed to the window. What each lane has found is read under the lock; an array that grows
 // afterwards moves on and leaves the part read here in place.
@@ -2679,24 +2679,17 @@ function void Prog__WalkPartial(Prog__Walk *walk)
         total += counts[i];
     }
     P_MutexUnlock(&walk->mutex);
-    Arena arena = {0};
+    Arena arena = {0}, drafts = {0};
     P_FileArray all = {0};
-    ArrayReserve(&arena, all, Max(total, (u64)1));
-    for (u64 i = 0; i < walk->top.header.count; ++i) {
-        P_File file = walk->top.v[i];
-        file.name = StrCopy(&arena, file.name);
-        ArrayPush(&arena, all, file);
-    }
+    ArrayReserve(&drafts, all, Max(total, (u64)1));
+    for (u64 i = 0; i < walk->top.header.count; ++i) ArrayPush(&drafts, all, walk->top.v[i]);
     for (u32 lane = 0; lane < Prog_WalkLanes; ++lane) {
-        for (u64 i = 0; i < counts[lane]; ++i) {
-            P_File file = found[lane][i];
-            file.name = StrCopy(&arena, file.name);
-            ArrayPush(&arena, all, file);
-        }
+        for (u64 i = 0; i < counts[lane]; ++i) ArrayPush(&drafts, all, found[lane][i]);
     }
     Prog_Directory listed = *walk->base;
     listed.path = StrCopy(&arena, walk->base->path);
-    Prog__FillListing(&arena, walk->input, all, &listed, walk->cancel);
+    Prog__FillListing(&arena, &drafts, walk->input, all, &listed, walk->cancel);
+    ArenaRelease(&drafts);
     Prog_Partial *partial = walk->input->partial;
     P_MutexLock(&partial->mutex);
     if (partial->ready) ArenaRelease(&partial->arena);
@@ -2966,6 +2959,8 @@ function void Prog__RememberDevices(Arena *arena, const Prog_JobInput *input, Pr
     result->devicesHash = MapHashBytes(text.value, text.length);
     if (result->devicesHash != input->devicesHash) P_WriteFile(arena, input->name, text);
 }
+
+function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel);
 
 function void Prog__DirectoryJob(P_Job *job)
 {
@@ -3895,7 +3890,6 @@ function void Prog__DirectoryJob(P_Job *job)
     result->showHidden = input->showHidden;
     result->expanded = input->expanded;
     result->driveKind = StrIsEqual(input->path, Prog_ThisPC) ? P_DriveKind_SolidState : (u8)P_PathDriveKind(input->path);
-    P_DirectoryResult listing = {0};
     // This PC lists the drives.
     if (StrIsEqual(input->path, Prog_ThisPC)) {
         P_ArrayPlace drives = P_Drives(&job->arena, false);
@@ -3948,12 +3942,22 @@ function void Prog__DirectoryJob(P_Job *job)
         else result->cancelled = true;
         return;
     }
+    Arena drafts = {0};
+    Prog__ListFolder(&job->arena, &drafts, input, result, &job->cancelToken);
+    ArenaRelease(&drafts);
+}
+
+// Lists the folder `input` names into `result`, whose rows are kept in `arena`; what the listing is made from, several times their size, goes
+// into `drafts`.
+function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel)
+{
+    P_DirectoryResult listing = {0};
     // A folder inside an archive is listed from the archive, or from the copy taken out of one inside another.
     String archive = {0}, inner = {0};
-    result->archive = Prog_ResolveArchive(&job->arena, input->path, &archive, &inner, &job->cancelToken);
-    ProfileScope("EnumerateDirectory") listing = result->archive ? P_EnumerateArchive(&job->arena, archive, inner, &job->cancelToken)
-                                                                 : P_EnumerateDirectory(&job->arena, input->path, &job->cancelToken);
-    result->error = (P_FileError){ listing.errorCode, listing.errorString };
+    result->archive = Prog_ResolveArchive(arena, input->path, &archive, &inner, cancel);
+    ProfileScope("EnumerateDirectory") listing = result->archive ? P_EnumerateArchive(drafts, archive, inner, cancel)
+                                                                 : P_EnumerateDirectory(drafts, input->path, cancel);
+    result->error = (P_FileError){ listing.errorCode, StrCopy(arena, listing.errorString) };
     result->cancelled = listing.cancelled;
     result->hidden = listing.hidden;
     result->locked = listing.locked;
@@ -3962,12 +3966,12 @@ function void Prog__DirectoryJob(P_Job *job)
     if (result->error.code && !result->cancelled && !result->archive && !input->expanded && !input->addHistory && !P_PathExists(input->path)) {
         // Not out of the drive it was on, which is gone with it when it was taken away, until the drives are listed again and its tabs go
         // where a new tab would.
-        for (String up = Prog_UpPath(input->path); up.length && !StrIsEqual(up, Prog_ThisPC) && !P_IsCancelled(&job->cancelToken); up = Prog_UpPath(up)) {
+        for (String up = Prog_UpPath(input->path); up.length && !StrIsEqual(up, Prog_ThisPC) && !P_IsCancelled(cancel); up = Prog_UpPath(up)) {
             if (input->driveRoot.length && !Prog__IsUnder(up, input->driveRoot)) break;
             if (!P_IsDirectory(up)) continue;
-            listing = P_EnumerateDirectory(&job->arena, up, &job->cancelToken);
+            listing = P_EnumerateDirectory(drafts, up, cancel);
             if (listing.errorCode) break;
-            result->path = StrCopy(&job->arena, up);
+            result->path = StrCopy(arena, up);
             result->driveKind = (u8)P_PathDriveKind(up);
             result->error = (P_FileError){0};
             result->cancelled = listing.cancelled;
@@ -3982,31 +3986,31 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->tree && input->treeOpenCount) ProfileScope("TreeFolders") {
         // A tree lists its unfolded folders too, their items named by their path from the listed folder; one gone since is left out.
         P_FileArray all = {0};
-        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(&job->arena, all, files.v[i]);
+        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(drafts, all, files.v[i]);
         // A folder unfolded with all inside it has its subfolders listed after it as they are found, which the result names.
         // A folder found that is unfolded already is listed once; the subfolders added stop at a number that keeps the list and its lookups quick.
         ArrayStr folders = {0};
         struct { MapHeader header; struct { String key; b32 value; } *v; } listed = {0};
         for (u64 o = 0; o < input->treeOpenCount; ++o) {
-            ArrayPush(&job->arena, folders, input->treeOpen[o]);
-            MapsPut(&job->arena, listed, input->treeOpen[o], true);
+            ArrayPush(drafts, folders, input->treeOpen[o]);
+            MapsPut(drafts, listed, input->treeOpen[o], true);
         }
-        for (u64 o = 0; o < folders.header.count && !P_IsCancelled(&job->cancelToken); ++o) {
+        for (u64 o = 0; o < folders.header.count && !P_IsCancelled(cancel); ++o) {
             String folder = folders.v[o];
-            P_DirectoryResult inside = result->archive ? P_EnumerateArchive(&job->arena, archive, inner.length ? Prog_JoinPath(&job->arena, inner, folder) : folder, &job->cancelToken)
-                                                       : P_EnumerateDirectory(&job->arena, Prog_JoinPath(&job->arena, input->path, folder), &job->cancelToken);
+            P_DirectoryResult inside = result->archive ? P_EnumerateArchive(drafts, archive, inner.length ? Prog_JoinPath(drafts, inner, folder) : folder, cancel)
+                                                       : P_EnumerateDirectory(drafts, Prog_JoinPath(drafts, input->path, folder), cancel);
             if (inside.errorCode || inside.cancelled) continue;
             b32 everything = false;
             for (u64 a = 0; a < input->treeAllCount && !everything; ++a) everything = Prog__PathInside(folder, input->treeAll[a]);
             for (u64 i = 0; i < inside.files.header.count; ++i) {
                 P_File file = inside.files.v[i];
-                file.name = StrFormat(&job->arena, "%S/%S", folder, file.name);
-                ArrayPush(&job->arena, all, file);
+                file.name = StrFormat(drafts, "%S/%S", folder, file.name);
+                ArrayPush(drafts, all, file);
                 if (everything && file.kind == P_FileKind_Directory && !file.symbolicLink && (!file.hidden || input->showHidden) && !MapsGet(listed, b32, file.name) &&
                     result->treeAdded.header.count < 1000) {
-                    ArrayPush(&job->arena, folders, file.name);
-                    ArrayPush(&job->arena, result->treeAdded, file.name);
-                    MapsPut(&job->arena, listed, file.name, true);
+                    ArrayPush(drafts, folders, file.name);
+                    ArrayPush(arena, result->treeAdded, StrCopy(arena, file.name));
+                    MapsPut(drafts, listed, file.name, true);
                 }
             }
         }
@@ -4015,7 +4019,7 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->expanded) ProfileScope("ExpandDirectory") {
         // Lanes on threads of their own list folders from one shared stack, keeping what they find apart; links are not followed and
         // unreadable folders are skipped.
-        Prog__Walk walk = { .input = input, .cancel = &job->cancelToken, .top = files, .base = result, .nextPartial = PlatformNowMicroseconds() + UINT64_C(150000) };
+        Prog__Walk walk = { .input = input, .cancel = cancel, .top = files, .base = result, .nextPartial = PlatformNowMicroseconds() + UINT64_C(150000) };
         if (!P_MutexInit(&walk.mutex)) {
             result->cancelled = true;
             return;
@@ -4036,32 +4040,33 @@ function void Prog__DirectoryJob(P_Job *job)
         u64 total = files.header.count;
         for (u32 i = 0; i < lanes; ++i) total += walk.lanes[i].found.header.count;
         P_FileArray all = {0};
-        ArrayReserve(&job->arena, all, total);
-        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(&job->arena, all, files.v[i]);
+        ArrayReserve(drafts, all, total);
+        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(drafts, all, files.v[i]);
         for (u32 i = 0; i < lanes; ++i) {
             for (u64 j = 0; j < walk.lanes[i].found.header.count; ++j) {
                 P_File file = walk.lanes[i].found.v[j];
-                file.name = StrCopy(&job->arena, file.name);
-                ArrayPush(&job->arena, all, file);
+                file.name = StrCopy(drafts, file.name);
+                ArrayPush(drafts, all, file);
             }
             ArenaRelease(&walk.lanes[i].arena);
         }
         ArenaRelease(&walk.arena);
-        if (P_IsCancelled(&job->cancelToken)) {
+        if (P_IsCancelled(cancel)) {
             result->cancelled = true;
             return;
         }
         files = all;
     }
-    Prog__FillListing(&job->arena, input, files, result, &job->cancelToken);
+    Prog__FillListing(arena, drafts, input, files, result, cancel);
 }
 
 // The rows of `files` in `result`: the shown ones with their type names, an expanded listing's folder totals, sorted.
-function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel)
+// They are made in `drafts` and end in `arena` alone, with only their own names, so that a big folder takes no more than its rows.
+function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel)
 {
-    result->entries = ArenaPushArray(arena, Max(files.header.count, (u64)1), Prog_Entry);
+    Prog_Entry *rows = ArenaPushArray(drafts, Max(files.header.count, (u64)1), Prog_Entry);
     // The walk keeps each folder's items together, so that a folder is a run of them.
-    if (input->expanded) result->parents = ArenaPushArrayNoZero(arena, Max(files.header.count, (u64)1), String);
+    String *parents = input->expanded ? ArenaPushArrayNoZero(drafts, Max(files.header.count, (u64)1), String) : NULL;
     // Type names repeat per type, so each is asked of the system once per listing.
     struct { MapHeader header; struct { String key; String value; } *v; } types = {0};
     // The keys are made in scratch, and only a type seen for the first time keeps a copy.
@@ -4069,6 +4074,7 @@ function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_File
     ProfileScope("ListEntries") for (u64 i = 0; i < files.header.count; ++i) {
         if (P_IsCancelled(cancel)) {
             result->cancelled = true;
+            result->count = 0;
             ReleaseScratch(keys);
             return;
         }
@@ -4076,15 +4082,15 @@ function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_File
         if (file.kind == P_FileKind_Directory) ++result->totalFolders;
         else ++result->totalFiles;
         if ((file.hidden && !input->showHidden) || (file.system && !input->showSystem)) continue;
-        Prog_Entry *entry = &result->entries[result->count++];
+        Prog_Entry *entry = &rows[result->count++];
         entry->file = file;
         for (u32 r = 0; r < input->recentCount && !entry->recent; ++r) entry->recent = (b8)StrIsEqual(file.name, input->recentNames[r]);
         entry->recentFirst = (b8)(entry->recent && input->sortRecents);
         result->recentCount += entry->recent ? 1 : 0;
         result->folderCount += file.kind == P_FileKind_Directory;
-        if (result->parents) {
+        if (parents) {
             String parent = Prog_EntryParent(file.name);
-            if (!result->parentCount || !StrIsEqual(result->parents[result->parentCount - 1], parent)) result->parents[result->parentCount++] = parent;
+            if (!result->parentCount || !StrIsEqual(parents[result->parentCount - 1], parent)) parents[result->parentCount++] = parent;
             entry->parent = result->parentCount - 1;
         }
         u64 mark = ArenaPos(keys.arena);
@@ -4094,7 +4100,7 @@ function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_File
             entry->type = *type;
         } else {
             entry->type = P_FileTypeName(arena, file.name, file.kind);
-            MapsPut(arena, types, StrCopy(arena, typeKey), entry->type);
+            MapsPut(drafts, types, StrCopy(drafts, typeKey), entry->type);
         }
         ArenaPopTo(keys.arena, mark);
         if (file.symbolicLink) entry->type = Prog_EntryBrokenLink(entry) ? TrMark("Broken link") : file.kind == P_FileKind_Directory ? TrMark("Folder link") : TrMark("Link");
@@ -4105,17 +4111,17 @@ function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_File
         // Hidden items count only when they are shown.
         struct { MapHeader header; struct { String key; u64 value; } *v; } folders = {0};
         for (u64 i = 0; i < result->count; ++i) {
-            Prog_Entry *entry = &result->entries[i];
+            Prog_Entry *entry = &rows[i];
             if (entry->file.kind != P_FileKind_Directory) continue;
             entry->measured = true;
-            MapsPut(arena, folders, entry->file.name, i + 1);
+            MapsPut(drafts, folders, entry->file.name, i + 1);
         }
         for (u64 i = 0; i < result->count; ++i) {
-            const Prog_Entry *entry = &result->entries[i];
+            const Prog_Entry *entry = &rows[i];
             for (String parent = Prog_EntryParent(entry->file.name); parent.length; parent = Prog_EntryParent(parent)) {
                 u64 at = MapsGet(folders, u64, parent);
                 if (!at) break;
-                Prog_Entry *owner = &result->entries[at - 1];
+                Prog_Entry *owner = &rows[at - 1];
                 if (entry->file.kind == P_FileKind_Directory) {
                     ++owner->folders;
                 } else {
@@ -4125,13 +4131,21 @@ function void Prog__FillListing(Arena *arena, const Prog_JobInput *input, P_File
             }
         }
     }
-    Prog_Entry *buffer = ArenaPushArray(arena, Max(result->count, (u64)1), Prog_Entry);
+    result->entries = ArenaPushArrayNoZero(arena, Max(result->count, (u64)1), Prog_Entry);
     Prog_Entry *sorted = NULL;
-    ProfileScope("SortEntries") sorted = Prog__SortEntries(result->entries, buffer, result->count, input->sort, input->descending, input->folderSort, cancel);
-    if (sorted) result->entries = sorted;
-    else result->cancelled = true;
+    ProfileScope("SortEntries") sorted = Prog__SortEntries(rows, result->entries, result->count, input->sort, input->descending, input->folderSort, cancel);
     result->tree = input->tree;
-    if (sorted && input->tree) result->count = Prog__TreeOrder(result->entries, result->count);
+    if (!sorted) {
+        result->cancelled = true;
+        result->count = result->parentCount = 0;
+        return;
+    }
+    if (input->tree) result->count = Prog__TreeOrder(result->entries, result->count);
+    for (u64 i = 0; i < result->count; ++i) result->entries[i].file.name = StrCopy(arena, result->entries[i].file.name);
+    if (result->parentCount) {
+        result->parents = ArenaPushArrayNoZero(arena, result->parentCount, String);
+        for (u32 i = 0; i < result->parentCount; ++i) result->parents[i] = StrCopy(arena, parents[i]);
+    }
 }
 
 // Whether the window has what its first frame should show: the folder listed, the sidebar's places, and every file icon the last build drew.
