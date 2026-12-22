@@ -1007,25 +1007,30 @@ function void R_BeginFrame(i32 width, i32 height, R_Color clear)
     GL.Scissor(0, 0, width, height);
     GL.ClearColor(clear.r * clear.a, clear.g * clear.a, clear.b * clear.a, clear.a);
     GL.Clear(GL_COLOR_BUFFER_BIT);
-    // The blur levels follow the window's size.
-    if (GL.blurWidth != width || GL.blurHeight != height) {
-        GL.blurHeld = 0;
-        if (GL.blurLevels[0]) GL.DeleteTextures(GL_BlurLevels + 1, GL.blurLevels);
-        if (GL.layerTexture) GL.DeleteTextures(1, &GL.layerTexture);
-        if (GL.sourceTexture) GL.DeleteTextures(1, &GL.sourceTexture);
-        if (GL.blurScratch) GL.DeleteTextures(1, &GL.blurScratch);
-        GL.layerTexture = GL__BlurTexture(width, height);
-        GL.sourceTexture = GL__BlurTexture(width, height);
-        GL.blurScratch = GL__BlurTexture(width, height);
-        i32 levelWidth = width, levelHeight = height;
-        for (u32 level = 0; level <= GL_BlurLevels; ++level) {
-            GL.blurLevels[level] = GL__BlurTexture(levelWidth, levelHeight);
-            levelWidth = levelWidth / 2 + 1;
-            levelHeight = levelHeight / 2 + 1;
-        }
-        GL.blurWidth = width;
-        GL.blurHeight = height;
+}
+
+// The textures blurs and layers are drawn through, which follow the window's size, made as a frame first needs them: Go To's own window, of
+// another size, needs none and leaves the main window's as they are.
+function void GL__SizeTargets(void)
+{
+    i32 width = GL.width, height = GL.height;
+    if (GL.blurWidth == width && GL.blurHeight == height) return;
+    GL.blurHeld = 0;
+    if (GL.blurLevels[0]) GL.DeleteTextures(GL_BlurLevels + 1, GL.blurLevels);
+    if (GL.layerTexture) GL.DeleteTextures(1, &GL.layerTexture);
+    if (GL.sourceTexture) GL.DeleteTextures(1, &GL.sourceTexture);
+    if (GL.blurScratch) GL.DeleteTextures(1, &GL.blurScratch);
+    GL.layerTexture = GL__BlurTexture(width, height);
+    GL.sourceTexture = GL__BlurTexture(width, height);
+    GL.blurScratch = GL__BlurTexture(width, height);
+    i32 levelWidth = width, levelHeight = height;
+    for (u32 level = 0; level <= GL_BlurLevels; ++level) {
+        GL.blurLevels[level] = GL__BlurTexture(levelWidth, levelHeight);
+        levelWidth = levelWidth / 2 + 1;
+        levelHeight = levelHeight / 2 + 1;
     }
+    GL.blurWidth = width;
+    GL.blurHeight = height;
 }
 
 function R_Rect GL__Scaled(R_Rect rect)
@@ -1249,6 +1254,7 @@ function b32 R_BlurBehind(R_Rect rect, f32 cornerRadius, f32 radius, f32 opacity
         (i32)MinF32((f32)GL.width, ceilf(MinF32(rect.x1, clip.x1) + margin)), (i32)MinF32((f32)GL.height, ceilf(MinF32(rect.y1, clip.y1) + margin)),
     };
     if (region[2] <= region[0] || region[3] <= region[1]) return false;
+    GL__SizeTargets();
     // The blur ends in the level it settles at, which holds the region at that level's size from its bottom-left corner, bottom row first, as
     // the frame is; the composite's bilinear sample stretches it back.
     f32 width = (f32)(region[2] - region[0]), height = (f32)(region[3] - region[1]);
@@ -1495,6 +1501,7 @@ function void R_BeginBlurSource(void)
 {
     // A layer's texture is not the frame.
     if (GL.inLayer || GL.inSource || GL.soft) return;
+    GL__SizeTargets();
     GL_Batch *batch = ArrayAddClear(&GL.frameArena, GL.batches, 1);
     *batch = (GL_Batch){ .clip = GL__CurrentClip(), .first = (u32)GL.instances.header.count, .source = true };
     GL.inSource = true;
@@ -1513,6 +1520,7 @@ function void R_PushLayer(R_Rect rect)
         GL.inLayer = true;
         return;
     }
+    GL__SizeTargets();
     rect = GL__Scaled(rect);
     R_Rect clip = GL__CurrentClip();
     i32 region[4] = {
