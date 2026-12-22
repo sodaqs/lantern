@@ -3259,7 +3259,7 @@ function void Prog__DirectoryJob(P_Job *job)
         } else if (undo->kind == Prog_UndoKind_Trash || undo->kind == Prog_UndoKind_Create || undo->kind == Prog_UndoKind_Copy) {
             // Each item from the bin by where it was, the one deleted last where it holds several from the same place.
             // That is what was trashed, on undo, and on redo what was made or copied, which undoing it sent there, as Explorer's Redo makes them again.
-            // On Linux an item from another file system went to the trash at the top of its mount, so each bin is read and restored from in turn.
+            // An item from another drive, or on Linux from another file system, went to a bin of its own there, so each is read and restored from in turn.
             String *bins = ArenaPushArray(&job->arena, Max(undo->count, (u64)1), String);
             // An item merged into a folder there before has no path, nor a bin to read.
             for (u64 i = 0; i < undo->count; ++i) bins[i] = undo->to[i].length ? P_TrashFolderOf(&job->arena, undo->to[i]) : (String){0};

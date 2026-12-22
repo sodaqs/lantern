@@ -1168,9 +1168,13 @@ function String P_ShellLocation(Arena *arena, String text)
     return result;
 }
 
-// The Recycle Bin lists every drive's deleted items.
 function String P_TrashFolderOf(Arena *arena, String path)
 {
+    // Each drive has a bin of its own; a drive letter without one, as subst makes, is another drive's folder.
+    if (path.length >= 2 && path.value[1] == ':') {
+        String result = StrFormat(arena, "%S/$Recycle.Bin", StrFromTo(path, 0, 2));
+        if (P_PathExists(result)) return result;
+    }
     return P_TrashFolder(arena);
 }
 

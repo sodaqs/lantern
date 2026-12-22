@@ -6154,6 +6154,11 @@ function void TestTrash(TestFileFixture *fixture)
     Check(P__TestRemovePath(fixture, S("Bin/S-1/$ICD34.txt"), false) && P__TestRemovePath(fixture, S("Bin/S-1/$RCD34.txt"), false) && P__TestRemovePath(fixture, S("Bin/S-1"), true));
     Check(P__TestRemovePath(fixture, S("Gone/note.txt"), false) && P__TestRemovePath(fixture, S("Gone"), true));
     Check(P_IsTrashFolder(S("D:/$RECYCLE.BIN/")) && !P_IsTrashFolder(S("D:/Recycle")));
+    // An item goes to its own drive's bin, and one of a letter without a bin to the system drive's.
+    for (char letter = 'A'; letter <= 'Z'; ++letter) {
+        String own = StrFormat(&arena, "%c:/$Recycle.Bin", letter);
+        Check(StrIsEqual(P_TrashFolderOf(&arena, StrFormat(&arena, "%c:/Folder/note.txt", letter)), P_PathExists(own) ? own : P_TrashFolder(&arena)));
+    }
 #elif defined(__linux__)
     Check(P__TestMakeDirectory(fixture, S("Bin/files")) && P__TestMakeDirectory(fixture, S("Bin/info")));
     Check(P__TestWriteFile(fixture, S("Bin/files/note.txt"), 5, false));
