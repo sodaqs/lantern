@@ -1014,6 +1014,65 @@ function String P__PlacedPath(Arena *arena, String directory, String path)
     return StrFormat(arena, separated ? "%S%S" : "%S/%S", directory, StrFrom(path, cut));
 }
 
+// A path's own name, whatever its separators.
+function String P__LeafName(String path)
+{
+    u64 cut = path.length;
+    while (cut && path.value[cut - 1] != '/' && path.value[cut - 1] != '\\') --cut;
+    return StrFrom(path, cut);
+}
+
+// An operation's items by their own names apart from case, by which the shell's answers find them without going through all of them for each.
+typedef struct P__NamedItems {
+    const String *paths;
+    u64 mask;
+    u32 *heads, *next;  // one more than an item's place, 0 for none
+} P__NamedItems;
+
+function u64 P__LeafHash(String path)
+{
+    String name = P__LeafName(path);
+    u64 result = UINT64_C(1469598103934665603);
+    for (u64 i = 0; i < name.length; ++i) {
+        u8 c = (u8)name.value[i];
+        result = (result ^ (c >= 'A' && c <= 'Z' ? c + 32 : c)) * UINT64_C(1099511628211);
+    }
+    return result;
+}
+
+function P__NamedItems P__NameItems(Arena *arena, const String *paths, u64 count)
+{
+    u64 slots = 1;
+    while (slots < count * 2) slots <<= 1;
+    P__NamedItems result = { paths, slots - 1, ArenaPushArray(arena, slots, u32), ArenaPushArray(arena, Max(count, (u64)1), u32) };
+    // From the last, so that those of a name come in order.
+    for (u64 i = count; i-- > 0;) {
+        u32 *head = &result.heads[P__LeafHash(paths[i]) & result.mask];
+        result.next[i] = *head;
+        *head = (u32)i + 1;
+    }
+    return result;
+}
+
+// Which item the shell calls `old`, UINT64_MAX for none: the one at that path, else one not `mapped` yet that would be `placed` there, else one
+// with its name, as the shell may give the folder its long name where the item's path had its short one, "USER~1".
+function u64 P__FindNamedItem(const P__NamedItems *items, const String *placed, const b8 *mapped, String old)
+{
+    u64 result = UINT64_MAX;
+    u32 best = 0;
+    String name = P__LeafName(old);
+    for (u32 at = items->heads[P__LeafHash(old) & items->mask]; at && best < 3; at = items->next[at - 1]) {
+        u64 i = at - 1;
+        String path = items->paths[i], own = P__LeafName(path);
+        u32 fit = P__PathWithin(old, path) && P__PathWithin(path, old) ? 3
+                  : mapped[i] ? 0
+                  : P__PathWithin(old, placed[i]) && P__PathWithin(placed[i], old) ? 2
+                  : P__PathWithin(name, own) && P__PathWithin(own, name) ? 1 : 0;
+        if (fit > best) best = fit, result = i;
+    }
+    return result;
+}
+
 // `placed`, for copies and moves, gets each item's new path: in `directory` under its own name, or under the one the shell gave it when that was taken.
 // Set by WinWindow.c; dialogs that verbs open are owned by it.
 global HWND P__shellOwner;
@@ -1207,22 +1266,15 @@ function P_FileError P__ShellFileOperation(Arena *arena, u32 operation, const St
         if (placed && op.hNameMappings) {
             // The handle is a count followed by the mappings, each from the item's old path to its new one.
             struct { UINT count; SHNAMEMAPPINGW *mappings; } *names = op.hNameMappings;
+            P__NamedItems items = P__NameItems(scratch.arena, paths, count);
             for (UINT n = 0; n < names->count; ++n) {
                 const SHNAMEMAPPINGW *mapping = &names->mappings[n];
-                String old = P__FileStringWide(scratch.arena, mapping->pszOldPath, mapping->cchOldPath);
-                for (u64 i = 0; i < count; ++i) {
-                    if (!P__PathWithin(old, paths[i]) || !P__PathWithin(paths[i], old)) {
-                        // The shell may give the folder its long name where the path had its short one, as in "USER~1", which leaves the
-                        // item's own name to tell which it is.
-                        String oldName = P__PlacedPath(scratch.arena, S(""), old), name = P__PlacedPath(scratch.arena, S(""), paths[i]);
-                        b32 named = P__PathWithin(oldName, name) && P__PathWithin(name, oldName);
-                        if (!named && (!P__PathWithin(old, placed[i]) || !P__PathWithin(placed[i], old))) continue;
-                    }
-                    String fresh = P__FileStringWide(arena, mapping->pszNewPath, mapping->cchNewPath);
-                    for (u64 c = 0; c < fresh.length; ++c) if (fresh.value[c] == '\\') ((char *)fresh.value)[c] = '/';
-                    placed[i] = fresh;
-                    mapped[i] = true;
-                }
+                u64 item = P__FindNamedItem(&items, placed, mapped, P__FileStringWide(scratch.arena, mapping->pszOldPath, mapping->cchOldPath));
+                if (item == UINT64_MAX) continue;
+                String fresh = P__FileStringWide(arena, mapping->pszNewPath, mapping->cchNewPath);
+                for (u64 c = 0; c < fresh.length; ++c) if (fresh.value[c] == '\\') ((char *)fresh.value)[c] = '/';
+                placed[item] = fresh;
+                mapped[item] = true;
             }
             SHFreeNameMappings(op.hNameMappings);
         }

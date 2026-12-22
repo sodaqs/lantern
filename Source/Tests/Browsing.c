@@ -3707,6 +3707,28 @@ function void TestUpdates(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+#if defined(_WIN32)
+// The shell's new names of what it copied find their items by path, whatever the case and the separators, or by name where the folder is named
+// another way, each item once.
+function void TestNamedItems(void)
+{
+    Arena arena = {0};
+    String paths[] = { S("C:/USER~1/a.txt"), S("C:/Work/a.txt"), S("C:/Work/b"), S("C:/USER~1/c.txt") }, placed[4];
+    b8 mapped[4] = {0};
+    for (u32 i = 0; i < 4; ++i) placed[i] = P__PlacedPath(&arena, S("D:/To"), paths[i]);
+    P__NamedItems items = P__NameItems(&arena, paths, 4);
+    Check(P__FindNamedItem(&items, placed, mapped, S("c:\\WORK\\A.TXT")) == 1);
+    mapped[1] = true;
+    Check(P__FindNamedItem(&items, placed, mapped, S("C:\\Username\\a.txt")) == 0);
+    mapped[0] = true;
+    Check(P__FindNamedItem(&items, placed, mapped, S("C:\\Username\\a.txt")) == UINT64_MAX);
+    Check(P__FindNamedItem(&items, placed, mapped, S("D:\\To\\b")) == 2 && P__FindNamedItem(&items, placed, mapped, S("C:\\Work\\none")) == UINT64_MAX);
+    items = P__NameItems(&arena, NULL, 0);
+    Check(P__FindNamedItem(&items, NULL, NULL, S("C:\\a")) == UINT64_MAX);
+    ArenaRelease(&arena);
+}
+#endif
+
 // The finished drive index brought up to date by a folder listed again: its folders found by path whatever their case, an item no longer
 // there marked gone with what was inside it, and a new one added in its folder, where the next listing finds it.
 function void TestIndexPatch(void)
@@ -6371,6 +6393,9 @@ function void TestBrowsing(void)
         TestSidebarKeys();
         TestSidebarTree(&fixture);
         TestIndexPatch();
+#if defined(_WIN32)
+        TestNamedItems();
+#endif
         TestSidebarNames(&fixture);
         TestOpenFlags(&fixture);
 #if defined(_WIN32)
