@@ -3093,7 +3093,7 @@ function void Prog__UpdateBulk(Prog_State *state)
             state->bulkCover = (R_TextureHandle){0};
         }
         if (key) {
-            P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_BulkTags;
             input->folder = folder.length != 0;
@@ -3254,7 +3254,7 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
         Prog_Notify(state, Prog_NoticeKind_Warning, S("transfer.busy"), Tr("Too many transfers at once"), Tr("Wait for one of them to finish, or stop one."));
         return NULL;
     }
-    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->tagJobs : tool ? &state->toolJobs : &state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->tagJobs : tool ? &state->toolJobs : &state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog__PanelId(state);
     input->kind = (u8)kind;

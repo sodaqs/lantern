@@ -1817,6 +1817,10 @@ typedef struct Prog_State {
     // never wait behind them.
     Arena thumbnailJobsArena;
     P_JobQueue thumbnailJobs;
+    // File operations, undoing them, and walks of folders and drives can take minutes too, so they have workers of their own, away from the
+    // listings, icons and previews of `jobs`: one for each transfer slot, and four for the rest.
+    Arena longJobsArena;
+    P_JobQueue longJobs;
     // The programs run for minutes or hours, the audio player, downloads, video compression and git's fetches and pulls, have workers of their own too:
     // one for each transfer slot, two players, as one stopped may still be ending, and a fetch and a pull of two repositories.
     Arena toolJobsArena;

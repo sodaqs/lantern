@@ -4173,7 +4173,7 @@ function void Prog__MeasureFolders(Prog_State *state)
         count += entry->file.kind == P_FileKind_Directory && (all ? !entry->measured || entry->remeasure : entry->remeasure);
     }
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog__PanelId(state);
     input->kind = Prog_JobKind_Measure;
@@ -4202,7 +4202,7 @@ function void Prog_RequestGitStatus(Prog_State *state, String folder)
     }
     state->gitAgain = false;
     state->gitTime = PlatformNowMicroseconds();
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog__PanelId(state);
     input->kind = Prog_JobKind_Git;
@@ -4222,7 +4222,7 @@ function void Prog__WarmUp(Prog_State *state)
         String name = state->directory.entries[i].file.name;
         if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog__EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
         state->warmPdf = false;
-        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *warm = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
         Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
         warmInput->kind = Prog_JobKind_WarmPdf;
         warmInput->path = Prog_JoinPath(&warm->arena, state->directory.path, name);
@@ -4233,7 +4233,7 @@ function void Prog__WarmUp(Prog_State *state)
         state->warmMenus = false;
         u64 file = 0;
         while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
-        P_Job *warm = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *warm = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
         Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
         warmInput->kind = Prog_JobKind_WarmMenu;
         warmInput->path = StrCopy(&warm->arena, state->directory.path);
@@ -4247,7 +4247,7 @@ function void Prog__WarmUp(Prog_State *state)
 // which another program may have had open while they ran. The app's start does it, not every state, so that the tests leave them be.
 function void Prog_TidyRunFolders(Prog_State *state)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Tidy;
     job->input = input;
@@ -4278,7 +4278,7 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
     String archive = {0}, inner = {0};
     if (!state->indexDone || !state->index.firstChild || !path.length || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) ||
         P_IsTrashFolder(path)) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_IndexRefresh;
     input->path = StrCopy(&job->arena, path);
@@ -4486,7 +4486,7 @@ function b32 Prog_ShowsGit(const Prog_State *state)
 // Finds out the shown folder's repositories among its subfolders `names`, or with `status` how changed one of them is, one job at a time.
 function void Prog__RepoJob(Prog_State *state, const String *names, u64 count, b32 status)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog__PanelId(state);
     input->kind = Prog_JobKind_Repos;
@@ -4874,7 +4874,7 @@ function void Prog_CheckRecents(Prog_State *state)
     state->recentsCheckTime = PlatformNowMicroseconds();
     state->recentsCheckAgain = state->recentsCheckJob != NULL;
     if (state->recentsCheckJob || !state->recents.header.count) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_RecentsCheck;
     u64 count = state->recents.header.count;
@@ -5744,7 +5744,7 @@ function void Prog__RequestShares(Prog_State *state)
     } else if (!state->sharesJob && (key != state->sharesKey || now - state->sharesTime >= Millions(30))) {
         state->sharesKey = key;
         state->sharesTime = now;
-        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_Shares;
         input->pathCount = servers.header.count;
@@ -6334,6 +6334,18 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
         ArenaRelease(&state->thumbnailJobsArena);
         ArenaRelease(&state->toolJobsArena);
         ArenaRelease(&state->tagJobsArena);
+        return false;
+    }
+    if (!P_JobsInit(&state->longJobs, &state->longJobsArena, Prog_MaxTransfers + 4, wake, user)) {
+        P_JobsShutdown(&state->tagJobs);
+        P_JobsShutdown(&state->toolJobs);
+        P_JobsShutdown(&state->thumbnailJobs);
+        P_JobsShutdown(&state->jobs);
+        ArenaRelease(&state->jobsArena);
+        ArenaRelease(&state->thumbnailJobsArena);
+        ArenaRelease(&state->toolJobsArena);
+        ArenaRelease(&state->tagJobsArena);
+        ArenaRelease(&state->longJobsArena);
         return false;
     }
     // Settings loaded after replace it with the starred commands.
@@ -6990,7 +7002,7 @@ function void Prog__ReverseLast(Prog_State *state, b32 redo)
         return;
     }
     Prog_Undo undo = stack->v[--stack->header.count];
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Undo;
     input->panel = Prog__PanelId(state);
@@ -8550,7 +8562,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             Prog_IndexAdd(index, root, UINT32_MAX, 0);
         }
         if (state->cacheDirectory.length) {
-            P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_IndexLoad;
             input->name = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_IndexFile);
@@ -8587,7 +8599,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 P_JobSubmit(job);
             }
         } else {
-            P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_Index;
             input->pathCount = batchCount;
@@ -8609,7 +8621,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     u64 fetched = 0, pulled = 0;
     String fetchedRoot = {0}, pulledRoot = {0};
     for (P_Job *job; (job = P_JobTakeCompleted(&state->jobs)) != NULL || (job = P_JobTakeCompleted(&state->thumbnailJobs)) != NULL ||
-                     (job = P_JobTakeCompleted(&state->toolJobs)) != NULL || (job = P_JobTakeCompleted(&state->tagJobs)) != NULL;) {
+                     (job = P_JobTakeCompleted(&state->toolJobs)) != NULL || (job = P_JobTakeCompleted(&state->tagJobs)) != NULL ||
+                     (job = P_JobTakeCompleted(&state->longJobs)) != NULL;) {
         Prog_JobInput *input = job->input;
         // Results about a panel's folder go to that panel, and are dropped once it is closed.
         b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video || input->kind == Prog_JobKind_VideoPeek ||
@@ -10066,6 +10079,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->configWatch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
     if (state->usageJob) P_RequestCancel(&state->usageJob->cancelToken);
+    P_JobsShutdown(&state->longJobs);
     P_JobsShutdown(&state->tagJobs);
     P_JobsShutdown(&state->toolJobs);
     P_JobsShutdown(&state->thumbnailJobs);
@@ -10094,6 +10108,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->thumbnailJobsArena);
     ArenaRelease(&state->toolJobsArena);
     ArenaRelease(&state->tagJobsArena);
+    ArenaRelease(&state->longJobsArena);
     ArenaRelease(&state->bulkArena);
     R_TextureRelease(state->bulkCover);
     ArenaRelease(&state->thumbnailWaitArena);
