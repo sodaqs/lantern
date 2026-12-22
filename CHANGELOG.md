@@ -15,6 +15,20 @@ Every release of Lantern is described here, newest first. A release's notes on G
 ### Lists
 
 - Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.
+- A big folder with a file written to all the time no longer keeps the processor busy: it is listed again after a pause that grows with its size.
+- The largest thumbnails in a big window are loaded once, rather than over and over while they show.
+
+### Inspector
+
+- A file that changes while the inspector shows it, as a log does, shows its new contents, with the scroll and the selection kept.
+- Videos play with animations turned off, and take less of the processor: only their own frames are drawn.
+- A damaged USD model no longer crashes Lantern.
+
+### Files and menus
+
+- Undoing a delete finds the item on any drive, not only the system one.
+- Copies, folder sizes and other long work no longer hold up opening folders, icons and previews.
+- Looking through many files on Windows no longer leaves a thread behind for each one's menu.
 
 ## [0.2.0] - 2026-12-22
 
