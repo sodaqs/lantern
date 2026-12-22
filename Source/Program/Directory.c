@@ -8469,10 +8469,17 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 Prog_WakeAt(state, state->gitTime + 1500000);
             }
         }
-        // A change while the folder is being listed reloads it once that is done, which wakes the window.
+        // A change while the folder is being listed reloads it once that is done, which wakes the window. A folder that keeps changing is
+        // left alone for four times as long as its last listing took, two seconds at most unless that took longer, so that a big one is not
+        // listed over and over.
         if (state->watchDirty && !state->directoryJob) {
-            state->watchDirty = false;
-            Prog_Reload(state);
+            u64 next = state->listStarted + state->listTook + Min(state->listTook * 4, Max(state->listTook, (u64)2000000));
+            if (now >= next) {
+                state->watchDirty = false;
+                Prog_Reload(state);
+            } else {
+                Prog_WakeAt(state, next);
+            }
         }
         // An expanded listing shows the rows found so far while its walk goes on.
         Prog_JobInput *walking = state->directoryJob ? state->directoryJob->input : NULL;
