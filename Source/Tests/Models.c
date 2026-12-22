@@ -104,6 +104,35 @@ function void Test3dsEnd(TestBytes *bytes, u64 at)
     MemCopy(bytes->data + at + 2, &length, 4);
 }
 
+function void TestPutU64(TestBytes *bytes, u64 value) { TestPut(bytes, &value, 8); }
+
+// A block of a .usdc: its compressed size, one chunk, and LZ4 that holds `data` as it is.
+function void TestUsdBlock(TestBytes *bytes, const void *data, u64 length)
+{
+    u64 at = bytes->length;
+    TestPutU64(bytes, 0);
+    u8 start[2] = { 0, (u8)(Min(length, (u64)15) << 4) };
+    TestPut(bytes, start, 2);
+    for (u64 left = length - 15; length >= 15; left -= 255) {
+        u8 more = (u8)Min(left, (u64)255);
+        TestPut(bytes, &more, 1);
+        if (left < 255) break;
+    }
+    TestPut(bytes, data, length);
+    u64 packed = bytes->length - at - 8;
+    MemCopy(bytes->data + at, &packed, 8);
+}
+
+// Integers of a .usdc: a common delta, two bits each that say it takes four bytes, then the deltas.
+function void TestUsdInts(TestBytes *bytes, const i32 *values, u32 count)
+{
+    TestBytes raw = {0};
+    TestPutU32(&raw, 0);
+    for (u32 i = 0; i < (count + 3) / 4; ++i) TestPut(&raw, &(u8){ 0xFF }, 1);
+    for (u32 i = 0; i < count; ++i) TestPutU32(&raw, (u32)(values[i] - (i ? values[i - 1] : 0)));
+    TestUsdBlock(bytes, raw.data, raw.length);
+}
+
 // A zip of `count` files stored as they are, as a .3mf package can be.
 function void TestZip(TestBytes *bytes, const String *names, const String *contents, u32 count)
 {
@@ -389,6 +418,80 @@ function void TestModels(void)
         Check(mesh.positions.v[0] == 10 && mesh.positions.v[3] == 11 && mesh.positions.v[21 + 2] == -3 && mesh.parts.header.count == 4);
         Check(mesh.parts.v[0].color == 0xFF0000FFu && !mesh.parts.v[1].color && !mesh.parts.v[2].color && mesh.colors.v[4] == 0xFF00FF00u);
         Check(Prog_ModelKindOf(S("scene.DAE")) == Prog_ModelKind_Dae && Prog_ModelKindOf(S("scene.usda")) == Prog_ModelKind_Usda);
+    }
+
+    // USD's binary form: a square of four points under the root. Any eight bytes of it made a number near the top of 64 bits, as a broken or a
+    // hostile file has for where something is, how long it is or how many there are, are read without going past the file.
+    {
+        enum { Quad = 1, Mesh, TypeName, Default, Points, Counts, Corners };
+        local_persist const char tokens[] = "\0quad\0Mesh\0typeName\0default\0points\0faceVertexCounts\0faceVertexIndices";
+        local_persist const f32 points[12] = { 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0 };
+        local_persist const char *const names[] = { "TOKENS", "FIELDS", "FIELDSETS", "PATHS", "SPECS" };
+        TestBytes bytes = {0};
+        u64 starts[CArrayCount(names)], array = UINT64_C(1) << 63;
+        TestPut(&bytes, "PXR-USDC\0\x08", 10);
+        bytes.length = 88;
+        // The values: each array's count, then its elements.
+        u64 pointsAt = bytes.length;
+        TestPutU64(&bytes, 4);
+        TestPut(&bytes, points, sizeof(points));
+        u64 countsAt = bytes.length;
+        TestPutU64(&bytes, 1);
+        TestPutU32(&bytes, 4);
+        u64 cornersAt = bytes.length;
+        TestPutU64(&bytes, 4);
+        for (u32 i = 0; i < 4; ++i) TestPutU32(&bytes, i);
+        starts[0] = bytes.length;
+        TestPutU64(&bytes, 8);
+        TestPutU64(&bytes, sizeof(tokens));
+        TestUsdBlock(&bytes, tokens, sizeof(tokens));
+        starts[1] = bytes.length;
+        TestPutU64(&bytes, 4);
+        TestUsdInts(&bytes, (i32[]){ TypeName, Default, Default, Default }, 4);
+        u64 values[] = { UINT64_C(1) << 62 | UINT64_C(11) << 48 | Mesh, array | UINT64_C(24) << 48 | pointsAt, array | UINT64_C(3) << 48 | countsAt,
+                         array | UINT64_C(3) << 48 | cornersAt };
+        TestUsdBlock(&bytes, values, sizeof(values));
+        starts[2] = bytes.length;
+        TestPutU64(&bytes, 9);
+        TestUsdInts(&bytes, (i32[]){ -1, 0, -1, 1, -1, 2, -1, 3, -1 }, 9);
+        starts[3] = bytes.length;
+        TestPutU64(&bytes, 5);
+        TestPutU64(&bytes, 5);
+        TestUsdInts(&bytes, (i32[]){ 0, 1, 2, 3, 4 }, 5);
+        TestUsdInts(&bytes, (i32[]){ 0, Quad, -Points, -Counts, -Corners }, 5);
+        TestUsdInts(&bytes, (i32[]){ -1, -1, 0, 0, -2 }, 5);
+        starts[4] = bytes.length;
+        TestPutU64(&bytes, 5);
+        TestUsdInts(&bytes, (i32[]){ 0, 1, 2, 3, 4 }, 5);
+        TestUsdInts(&bytes, (i32[]){ 0, 1, 3, 5, 7 }, 5);
+        TestUsdInts(&bytes, (i32[]){ 7, 6, 1, 1, 1 }, 5);
+        u64 toc = bytes.length;
+        MemCopy(bytes.data + 16, &toc, 8);
+        TestPutU64(&bytes, CArrayCount(names));
+        for (u32 i = 0; i < CArrayCount(names); ++i) {
+            u8 name[16] = {0};
+            MemCopy(name, names[i], StrFromCStr(names[i]).length);
+            TestPut(&bytes, name, sizeof(name));
+            TestPutU64(&bytes, starts[i]);
+            TestPutU64(&bytes, 0);
+        }
+        Check(bytes.length < sizeof(bytes.data));
+        String file = StrMake((const char *)bytes.data, bytes.length);
+        Check(TestReadModel(&arena, Prog_ModelKind_Usd, file, &mesh) && !mesh.zUp && mesh.positions.header.count == 12 && mesh.indices.header.count == 6);
+        Check(mesh.positions.v[3] == 1 && mesh.positions.v[4] == 0 && mesh.positions.v[7] == 1);
+        Arena broken = {0};
+        P_CancelToken token = {0};
+        for (u64 at = 0; at + 8 <= bytes.length; ++at) {
+            for (u32 low = 0; low < 3; ++low) {
+                TestBytes copy = bytes;
+                u64 huge = low == 2 ? UINT64_MAX / 2 : UINT64_MAX - low * bytes.length;
+                MemCopy(copy.data + at, &huge, 8);
+                Prog_Mesh any = {0};
+                Prog_ReadModel(&broken, Prog_ModelKind_Usd, S("/model"), StrMake((const char *)copy.data, copy.length), &token, &any);
+                ArenaClear(&broken);
+            }
+        }
+        ArenaRelease(&broken);
     }
 
     // 3MF: a triangle in a base material's red, but for a corner a color group makes green, placed by a component and by the build's item,

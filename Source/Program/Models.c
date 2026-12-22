@@ -3270,15 +3270,19 @@ function u32 Prog__UsdTokenIndex(const Prog__Usd *usd, String name)
     return UINT32_MAX;
 }
 
+// The most values a table of the file can hold: LZ4 makes at most 255 bytes of one, and the smallest value, an integer that is its table's
+// common delta, takes two bits. A broken count past it would take gigabytes for nothing.
+function u64 Prog__UsdMost(String file) { return Min(file.length * 1024, UINT64_C(1) << 28); }
+
 // `count` integers compressed at `*at`, after their compressed size: a common delta, two bits each for which width its delta takes,
 // then the deltas that are not the common one; the values are their running sum.
 function i32 *Prog__UsdInts(Arena *arena, const Prog__Usd *usd, u64 *at, u64 count)
 {
     const u8 *d = (const u8 *)usd->file.value;
-    if (*at + 8 > usd->file.length || count > (1u << 28)) return NULL;
+    if (*at + 8 > usd->file.length || count > Prog__UsdMost(usd->file)) return NULL;
     u64 packed = Prog__Read64(d + *at);
     *at += 8;
-    if (*at + packed > usd->file.length) return NULL;
+    if (packed > usd->file.length - *at) return NULL;
     u64 codes = (count * 2 + 7) / 8, size = 4 + codes + count * 4;
     Scratch scratch = GetScratchEx(arena);
     u8 *raw = ArenaPushArrayNoZero(scratch.arena, Max(size, (u64)1), u8);
@@ -3309,14 +3313,17 @@ function b32 Prog__UsdParse(Arena *arena, String file, Prog__Usd *usd)
     if (file.length < 88 || !StrIsEqual(StrFromTo(file, 0, 8), S("PXR-USDC"))) return false;
     usd->file = file;
     usd->counts64 = d[8] > 0 || d[9] >= 7;
-    u64 toc = Prog__Read64(d + 16);
-    if (toc + 8 > file.length) return false;
+    // Where the file says something is and how long it is can be anything in a broken one, so each is compared with what is left rather than
+    // added to, which could wrap round to a small number.
+    u64 toc = Prog__Read64(d + 16), most = Min(Prog__UsdMost(file), (u64)(1u << 26));
+    if (toc > file.length - 8) return false;
     u64 sectionCount = Prog__Read64(d + toc);
     u64 tokensAt = 0, fieldsAt = 0, fieldSetsAt = 0, pathsAt = 0, specsAt = 0;
     for (u64 i = 0; i < sectionCount && toc + 8 + (i + 1) * 32 <= file.length; ++i) {
         const u8 *s = d + toc + 8 + i * 32;
         String name = Prog__BlendName(s, 16);
         u64 start = Prog__Read64(s + 16);
+        if (start > file.length) continue;
         if (StrIsEqual(name, S("TOKENS"))) tokensAt = start;
         else if (StrIsEqual(name, S("FIELDS"))) fieldsAt = start;
         else if (StrIsEqual(name, S("FIELDSETS"))) fieldSetsAt = start;
@@ -3331,7 +3338,7 @@ function b32 Prog__UsdParse(Arena *arena, String file, Prog__Usd *usd)
     if (!tokensAt || !fieldsAt || !fieldSetsAt || !pathsAt || !specsAt || tokensAt + 24 > file.length) return false;
     // The tokens: their count, then their text, each ending in a zero byte, compressed.
     u64 count = Prog__Read64(d + tokensAt), size = Prog__Read64(d + tokensAt + 8), packed = Prog__Read64(d + tokensAt + 16);
-    if (count > (1u << 26) || size > Prog_ModelMaxBytes || tokensAt + 24 + packed > file.length) return false;
+    if (count > (1u << 26) || count > size || size > Prog_ModelMaxBytes || packed > file.length - tokensAt - 24) return false;
     u8 *text = ArenaPushArrayNoZero(arena, Max(size, (u64)1), u8);
     if (Prog__UsdInflate(d + tokensAt + 24, packed, text, size) != size) return false;
     usd->tokens = ArenaPushArray(arena, Max(count, (u64)1), String);
@@ -3343,22 +3350,22 @@ function b32 Prog__UsdParse(Arena *arena, String file, Prog__Usd *usd)
     // The fields: each one's name token, then its value, a 64-bit rep, all of those compressed together.
     if (fieldsAt + 8 > file.length) return false;
     u64 at = fieldsAt + 8;
-    usd->fieldCount = (u32)Min(Prog__Read64(d + fieldsAt), (u64)(1u << 26));
+    usd->fieldCount = (u32)Min(Prog__Read64(d + fieldsAt), most);
     usd->fieldTokens = (u32 *)Prog__UsdInts(arena, usd, &at, usd->fieldCount);
     if (!usd->fieldTokens || at + 8 > file.length) return false;
     packed = Prog__Read64(d + at);
     usd->fieldValues = ArenaPushArray(arena, Max(usd->fieldCount, 1u), u64);
-    if (at + 8 + packed > file.length || Prog__UsdInflate(d + at + 8, packed, (u8 *)usd->fieldValues, (u64)usd->fieldCount * 8) != (u64)usd->fieldCount * 8) return false;
+    if (packed > file.length - at - 8 || Prog__UsdInflate(d + at + 8, packed, (u8 *)usd->fieldValues, (u64)usd->fieldCount * 8) != (u64)usd->fieldCount * 8) return false;
     // The field sets: runs of field indices, each run ending in -1.
     if (fieldSetsAt + 8 > file.length) return false;
     at = fieldSetsAt + 8;
-    usd->fieldSetCount = (u32)Min(Prog__Read64(d + fieldSetsAt), (u64)(1u << 26));
+    usd->fieldSetCount = (u32)Min(Prog__Read64(d + fieldSetsAt), most);
     usd->fieldSets = Prog__UsdInts(arena, usd, &at, usd->fieldSetCount);
     // The paths: as a tree walked depth first, each entry its path's index, its element's token, negative for a property, and a jump
     // that says whether it has a child, which is the next entry, and a sibling, that far on.
     if (!usd->fieldSets || pathsAt + 16 > file.length) return false;
-    usd->pathCount = (u32)Min(Prog__Read64(d + pathsAt), (u64)(1u << 26));
-    u64 encoded = Min(Prog__Read64(d + pathsAt + 8), (u64)(1u << 26));
+    usd->pathCount = (u32)Min(Prog__Read64(d + pathsAt), most);
+    u64 encoded = Min(Prog__Read64(d + pathsAt + 8), most);
     at = pathsAt + 16;
     i32 *indices = Prog__UsdInts(arena, usd, &at, encoded), *elements = Prog__UsdInts(arena, usd, &at, encoded), *jumps = Prog__UsdInts(arena, usd, &at, encoded);
     if (!indices || !elements || !jumps) return false;
@@ -3393,7 +3400,7 @@ function b32 Prog__UsdParse(Arena *arena, String file, Prog__Usd *usd)
     // The specs: each one's path, field set and kind, 1 for an attribute and 6 for a prim.
     if (specsAt + 8 > file.length) return false;
     at = specsAt + 8;
-    usd->specCount = (u32)Min(Prog__Read64(d + specsAt), (u64)(1u << 26));
+    usd->specCount = (u32)Min(Prog__Read64(d + specsAt), most);
     usd->specPath = (u32 *)Prog__UsdInts(arena, usd, &at, usd->specCount);
     usd->specFieldSet = (u32 *)Prog__UsdInts(arena, usd, &at, usd->specCount);
     usd->specType = (u32 *)Prog__UsdInts(arena, usd, &at, usd->specCount);
