@@ -2,6 +2,12 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
+## [Unreleased]
+
+### Lists
+
+- Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.
+
 ## [0.2.0] - 2026-12-22
 
 Lantern opens about three times as fast, has a Settings screen in place of the Options popup, and plays videos in the inspector.

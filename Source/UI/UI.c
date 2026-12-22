@@ -145,6 +145,30 @@ function f32 UI_Fall(UI_Key key, f32 target)
     return animation->value;
 }
 
+function f32 UI_ScrollBarShown(UI_Key key, f32 at, f32 content, b32 held)
+{
+    // The place keeps the content's length as its velocity, 0 before the first frame, and what shows keeps when it was last scrolled.
+    UI_Animation *place = UI__Animation(UI_KeyFromStr(key, S("ScrolledTo")), at), *shown = UI__Animation(UI_KeyFromStr(key, S("Shown")), 0);
+    if (!place || !shown) return 1;
+    b32 fresh = place->velocity == 0, same = fabsf(content - place->velocity) < 0.5f, moved = fabsf(at - place->value) >= 0.5f;
+    if (fresh) shown->startMicroseconds = 0;
+    if (held || (moved && same && !fresh)) shown->startMicroseconds = UI->nowMicroseconds;
+    // A slow ease's steps of less than half a pixel add up rather than each being forgotten.
+    if (moved || !same) place->value = at;
+    place->velocity = MaxF32(content, 1);
+    u64 since = UI->nowMicroseconds - Min(shown->startMicroseconds, UI->nowMicroseconds);
+    b32 shows = shown->startMicroseconds && since < UI_ScrollBarHold;
+    if (shows && !held) UI_WakeAt(shown->startMicroseconds + UI_ScrollBarHold);
+    f32 target = shows ? 1.0f : 0.0f, step = UI->dt / (shows ? 0.08f : 0.3f);
+    if (!UI->animate || fabsf(target - shown->value) <= step) {
+        shown->value = target;
+    } else {
+        shown->value += shows ? step : -step;
+        UI->animating = true;
+    }
+    return shown->value;
+}
+
 function f32 UI_KeptOr(UI_Key key, f32 fallback)
 {
     u16 at = UI->animationSlots[UI__AnimationSlot(key)];

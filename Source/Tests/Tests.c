@@ -790,6 +790,7 @@ int main(void)
     TestUIClippingAndDrawOrder();
     TestUIScrolling();
     TestUISlides();
+    TestUIScrollBarShown();
     TestUIFrameFontLifetime();
     TestUICommandEventOrder();
     TestProgramCommands();

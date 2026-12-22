@@ -596,6 +596,48 @@ function void TestUISlides(void)
     ArenaRelease(&frame);
 }
 
+// A scroll bar stays out of sight until its view scrolls, shows for a while after, fades, and shows for as long as it is held.
+function void TestUIScrollBarShown(void)
+{
+    UI_Context context = { .animate = true };
+    Arena frame = {0};
+    UI_Key key = UI_KeyFromStr(0, S("Bar"));
+    u64 now = 1000000;
+#define Step(at, content, held) (TestUIBegin(&context, &frame, (PlatformEventList){0}, now += 16667), shown = UI_ScrollBarShown(key, at, content, held), wake = context.wakeAt, UI_EndFrame())
+    f32 shown = 1;
+    u64 wake = 0;
+    for (u32 i = 0; i < 3; ++i) {
+        Step(200, 1000, false);
+        Check(shown == 0 && !wake);
+    }
+    // Another folder, scrolled elsewhere, brings no bar.
+    Step(0, 600, false);
+    Check(shown == 0);
+    // A scroll does, and asks for the frame it starts to fade in.
+    for (u32 i = 1; i <= 8; ++i) Step((f32)i * 10, 600, false);
+    Check(shown == 1 && wake == now + UI_ScrollBarHold);
+    now = wake - 20000;
+    Step(80, 600, false);
+    Check(shown == 1);
+    Step(80, 600, false);
+    Check(shown < 1 && shown > 0 && !wake);
+    for (u32 i = 0; i < 20; ++i) Step(80, 600, false);
+    Check(shown == 0);
+    // Under the pointer it stays, with nothing to wake for.
+    for (u32 i = 0; i < 100; ++i) Step(80, 600, true);
+    Check(shown == 1 && !wake);
+    // Without animations it comes and goes at once.
+    context.animate = false;
+    now += UI_ScrollBarHold;
+    Step(80, 600, false);
+    Check(shown == 0);
+    Step(90, 600, false);
+    Check(shown == 1);
+#undef Step
+    UI_Release(&context);
+    ArenaRelease(&frame);
+}
+
 function void TestUIFrameFontLifetime(void)
 {
     UI_Context context = {0};

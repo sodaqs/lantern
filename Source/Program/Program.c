@@ -2785,8 +2785,9 @@ function f32 Prog__PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog__PopupRevea
 
 // The scroll bar of the palette's or Go To's list, at `x`, `y` in the block being built: a rail `width` wide and `track` long, the gutter,
 // which takes the pointer, with a thumb `thumb` long `at` down it, `bar` wide in its middle. The thumb is dragged, and a press on the rail
-// elsewhere takes the thumb's middle there. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
-function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at)
+// elsewhere takes the thumb's middle there. It shows while the list, `total` long and `scrolled` down, scrolls and while the pointer is over
+// the rail. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
+function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, identity);
@@ -2796,6 +2797,7 @@ function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 
     UI_Block *rail = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
     UI_Interaction drag = UI_InteractionFromBlock(rail);
     b32 held = UI->activeKey == key, hot = UI->hotKey == key;
+    f32 visible = UI_ScrollBarShown(key, scrolled, total, held || hot);
     if (drag.pressed) {
         f32 inside = UI->mouse.y - rail->rect.y0 - at;
         state->scrollGrab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
@@ -2805,6 +2807,7 @@ function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 
         UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - bar) * 0.5f), at });
         UI_SetNextPrefWidth(UI_Pixels(bar));
         UI_SetNextPrefHeight(UI_Pixels(thumb));
+        UI_SetNextOpacity(visible);
         UI_SetNextCornerRadius(floorf(bar * 0.5f));
         UI_SetNextColors((UI_Colors){ .background = held || hot ? theme->textDim : theme->track });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
@@ -5113,8 +5116,22 @@ function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 o
     return result;
 }
 
+// Whether the pointer is at `view`'s right edge, where its scroll bar `key` is, or holds that: a bar out of sight comes back under it. A menu
+// or a box over the view keeps the pointer from it, and so does a drag of something else.
+function b32 Prog__ScrollBarNear(UI_Key key, const UI_Block *view, f32 s)
+{
+    if (UI->activeKey) return UI->activeKey == key;
+    if (UI->hotKey == key) return true;
+    R_Rect lane = UI__Intersect((R_Rect){ view->rect.x1 - Prog__ScrollLane(s), view->rect.y0, view->rect.x1, view->rect.y1 }, view->clipRect);
+    if (!UI->mouseKnown || !UI__Contains(lane, UI->mouse)) return false;
+    // What is under the pointer is the view, or in it.
+    const UI_Block *hot = UI__Find(UI->hotKey);
+    while (hot && hot != view) hot = hot->parent;
+    return !UI->hotKey || hot;
+}
+
 // The scroll bar at the right edge of `view`, a block in the current parent: a thin thumb as long as the share in sight, where that is,
-// dragged to scroll. `pitch` is kept for the callers, which pass the view's row.
+// dragged to scroll. It shows while the view scrolls and while the pointer is at that edge. `pitch` is kept for the callers, which pass the view's row.
 function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
 {
     (void)pitch;
@@ -5125,7 +5142,9 @@ function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacit
         f32 thumb = MinF32(track, MaxF32(floorf(track * viewHeight / content), floorf(24.0f * s + 0.5f)));
         f32 at = floorf((track - thumb) * MinF32(1, view->scrollShown.y / (content - viewHeight)));
         f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
-        UI_Block *bar = Prog__ScrollThumb(UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name)), x, y + margin + at, thumb, opacity, s);
+        UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name));
+        f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, content, Prog__ScrollBarNear(key, view, s));
+        UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + at, thumb, opacity * shown, s);
         // Dragged, the thumb follows the pointer from where it was taken, and the view scrolls with it at once.
         local_persist f32 grab;
         UI_Interaction drag = UI_InteractionFromBlock(bar);
@@ -8634,7 +8653,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much. Dragged, as
                 // the palette's.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog__ListScrollBar(state, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most));
+                f32 wanted = Prog__ListScrollBar(state, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0 && rowCount > visible) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
                     state->gotoScroll = Min((u32)floorf(to / row + 0.5f), rowCount - visible);
@@ -9474,6 +9493,7 @@ function void Prog__FontsDropdown(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextFloatingOffset((UI_Vec2){ width - inset - floorf((gutter + bar) * 0.5f), field + line + pad + offset });
             UI_SetNextPrefWidth(UI_Pixels(bar));
             UI_SetNextPrefHeight(UI_Pixels(thumb));
+            UI_SetNextOpacity(UI_ScrollBarShown(UI_KeyFromStr(0, S("FontsScrollBar")), (f32)first * row, (f32)count * row, false));
             UI_SetNextCornerRadius(floorf(bar * 0.5f));
             UI_SetNextColors((UI_Colors){ .background = theme->track });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
@@ -10587,7 +10607,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                 // which moves up with the rows while they slide part of a row, so it is moved back down by as much. Dragged, the list scrolls to
                 // the row nearest where it is taken, and stays there rather than following the highlight.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog__ListScrollBar(state, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most));
+                f32 wanted = Prog__ListScrollBar(state, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
                     state->paletteScroll = Min((u32)floorf(to / row + 0.5f), count - visible);
@@ -11746,7 +11766,9 @@ function b32 Prog__WholeScrollBar(UI_Block *view, f32 share, f32 visible, String
     b32 holding = held >= 0 && heldKey == key;
     f32 place = floorf((track - thumb) * MinF32(MaxF32(holding ? held : share, 0), 1));
     f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
-    UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + place, thumb, 1, s);
+    // By the view's own scroll, as a big file's moves the thumb by less than a pixel.
+    f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, 1, holding || Prog__ScrollBarNear(key, view, s));
+    UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + place, thumb, shown, s);
     UI_Interaction drag = UI_InteractionFromBlock(bar);
     if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + margin + place);
     if (drag.active && track > thumb) {
@@ -15838,6 +15860,11 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                 f32 bar = floorf(6.0f * s + 0.5f), track = contentHeight - 2 * bar, thumb = MaxF32(floorf(track * contentHeight / layout.height), floorf(32.0f * s + 0.5f));
                 UI_Key key = UI_KeyFromStr(0, S("SettingsThumb"));
                 b32 active = UI->activeKey == key;
+                // It shows while the page scrolls, and while the pointer is at the page's right edge.
+                R_Rect lane = state->settingsPageRect;
+                lane.x0 = lane.x1 - 2 * bar;
+                b32 reached = active || UI->hotKey == key || (!UI->activeKey && !UI->hotKey && UI->mouseKnown && UI__Contains(lane, UI->mouse));
+                UI_SetNextOpacity(UI_ScrollBarShown(key, scroll, layout.height, reached));
                 UI_SetNextFloatingOffset((UI_Vec2){ width - 2 * bar, header + bar + floorf((track - thumb) * scroll / state->settingsScrollMax) });
                 UI_SetNextPrefWidth(UI_Pixels(bar));
                 UI_SetNextPrefHeight(UI_Pixels(thumb));

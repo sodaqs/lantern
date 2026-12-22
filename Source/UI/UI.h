@@ -238,6 +238,11 @@ function f32 UI_Steady(UI_Key key, f32 target, f32 seconds);
 function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f32 damping);
 // The value kept under `key`, which rises to `target` at once and eases only on the way down, as hover washes fade.
 function f32 UI_Fall(UI_Key key, f32 target);
+// How much of a scroll bar shows, from 0 to 1: it comes as its view scrolls or while it is `held`, stays for UI_ScrollBarHold microseconds
+// after, and fades. `at` is where the view is scrolled to and `content` how long it is: a place that changes with the content, as another
+// folder's does, is no scroll, and neither is the place it is first seen at.
+#define UI_ScrollBarHold UINT64_C(1000000)
+function f32 UI_ScrollBarShown(UI_Key key, f32 at, f32 content, b32 held);
 // The value last kept under `key`, or 0 without one, without keeping it for another frame.
 function f32 UI_Kept(UI_Key key);
 // The same, or `fallback` without one.
