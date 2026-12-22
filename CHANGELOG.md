@@ -2,7 +2,16 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-22
+
+Lantern opens about three times as fast, has a Settings screen in place of the Options popup, and plays videos in the inspector.
+
+### Startup
+
+- The window shows its folder, sidebar and icons in about a third of the time it took on Windows. Its first frames are drawn without
+  waiting for the graphics driver, which opens behind them; letters and icons are drawn as they are first needed; and measuring
+  folders, Git and other work in the background starts once the window shows.
+- The phones and cameras of the last run have their rows in the sidebar from the first frame.
 
 ### Settings
 
@@ -24,15 +33,15 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector
 
-- Videos play in the inspector with their sound, which starts off: Play or Pause, the time, a bar that seeks where it is pressed or
-  dragged, the length and the speaker are in a frosted bar under the picture, or over its bottom while the pointer moves there.
-  Settings, under Inspector and Media, have Play Videos at Once, off by default, which plays a video as soon as it shows, and Start
-  Videos Muted, on by default, which turned off starts a video with its sound on (`video.autoplay`, `video.muted`).
-- The bar's buttons are round, and over its speaker a slider rises, as Sonora's, which a drag or the wheel sets how loud by.
-- Pausing a video or an audio file stops its sound and its picture at once, rather than playing on for a moment.
-- A video sought to shows the nearest keyframe there at once, and while its bar is dragged, then plays on from the very frame with its
-  sound and its time, which wait for it rather than running on ahead; a video without a picture of its own from the system shows one
-  sooner.
+- Videos play in the inspector with their sound, through FFmpeg on the PATH. A frosted bar under the picture, or over its bottom while
+  the pointer moves there, has Play or Pause, the time, a bar to seek by, the length and the speaker, over which a slider rises that a
+  drag or the wheel sets how loud by.
+- Seeking shows the nearest keyframe at once, and while the bar is dragged, then plays on from the very frame. Alt+Shift+Left and
+  Alt+Shift+Right seek five seconds either way.
+- A video waits for its Play and starts with its sound off. Settings, under Inspector and Media, have Play Videos at Once and Start
+  Videos Muted to change either (`video.autoplay`, `video.muted`).
+- A video the system has no picture of shows one sooner.
+- Pausing an audio file stops its sound at once, rather than playing on for a moment.
 - The names of the codecs Compress Video encodes to no longer overlap.
 
 ### Command palette and Go To
@@ -41,16 +50,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - They open and close smoothly, rising into place at their own size, and open over a see-through window looking as they will once in.
 - The thumb of their scroll bar can be dragged.
 
-### Startup
-
-- The window shows its folder, sidebar and icons in about a third of the time it took. Its first frames are drawn without waiting for the
-  graphics driver, which opens behind them, letters and icons are drawn as they are first needed, and measuring folders, Git and other
-  work in the background starts once the window shows.
-- The phones and cameras of the last run have their rows in the sidebar from the start, rather than coming in after it.
-
 ### Sidebar
 
 - Its rows are lit a control tall, 32 pixels, 3 apart, as Sonora's are, rather than across the room between them.
+- Its toggle keeps still while the sidebar slides in and out.
 
 ## [0.1.0] - 2026-12-18
 
