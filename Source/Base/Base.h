@@ -174,6 +174,8 @@ function void *_ArenaPush(Arena *arena, u64 size, u64 alignment, b32 clearToZero
 function u64   ArenaPos(const Arena *arena);
 function void  ArenaPopTo(Arena *arena, u64 pos);
 function void  ArenaClear(Arena *arena);
+// Clears it, and gives its memory back when that is more than `keep` bytes.
+function void  ArenaReset(Arena *arena, u64 keep);
 function void  ArenaRelease(Arena *arena);
 
 function ArenaMark ArenaGetMark(Arena *arena);
@@ -210,6 +212,8 @@ function Scratch GetScratchEx(Arena *conflict);
 function void    ReleaseScratch(Scratch scratch);
 // Gives back the calling thread's scratch arenas, for a thread that is about to end.
 function void    ReleaseThreadScratch(void);
+// Does so with each that holds more than `keep` bytes, as after a big piece of work; neither may be in use.
+function void    TrimThreadScratch(u64 keep);
 
 #define GetScratch() GetScratchEx(NULL)
 

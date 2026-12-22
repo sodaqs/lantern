@@ -10,6 +10,9 @@ function void P_RequestCancel(P_CancelToken *token)
     }
 }
 
+// What an idle worker keeps of its scratch memory; the rest of what a big job needed, as tens of megabytes to sort a huge folder, goes back.
+#define P__IdleScratch (UINT64_C(1) << 20)
+
 function void P__JobsRunWorker(P_JobQueue *queue)
 {
     for (;;) {
@@ -36,10 +39,12 @@ function void P__JobsRunWorker(P_JobQueue *queue)
         P__MutexLock(&queue->mutex);
         job->state = P_JobState_Completed;
         QueuePush(queue->completedFirst, queue->completedLast, job);
+        b32 idle = !queue->pendingFirst;
         P__MutexUnlock(&queue->mutex);
         if (queue->wake) {
             queue->wake(queue->wakeUser);
         }
+        if (idle) TrimThreadScratch(P__IdleScratch);
     }
 
     Scratch scratch = GetScratch();

@@ -198,6 +198,17 @@ function void TestScratch(void)
     Scratch again = GetScratch();
     Check(StrIsEqual(StrCopy(again.arena, S("again")), S("again")));
     ReleaseScratch(again);
+
+    // Trimming leaves a little alone and gives a lot back.
+    TrimThreadScratch(UINT64_C(1) << 20);
+    Scratch little = GetScratch();
+    Check(little.arena->committed > 0);
+    ArenaPush(little.arena, UINT64_C(2) << 20);
+    ReleaseScratch(little);
+    TrimThreadScratch(UINT64_C(1) << 20);
+    Scratch trimmed = GetScratch();
+    Check(!trimmed.arena->committed);
+    ReleaseScratch(trimmed);
 }
 
 typedef struct Node Node;

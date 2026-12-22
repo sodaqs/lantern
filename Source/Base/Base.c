@@ -168,6 +168,12 @@ function void ArenaRelease(Arena *arena)
     }
 }
 
+function void ArenaReset(Arena *arena, u64 keep)
+{
+    if (arena->basePos + arena->committed > keep) ArenaRelease(arena);
+    else ArenaClear(arena);
+}
+
 function ArenaMark ArenaGetMark(Arena *arena)
 {
     return (ArenaMark){
@@ -215,6 +221,11 @@ function void ReleaseScratch(Scratch scratch)
 function void ReleaseThreadScratch(void)
 {
     for (u32 i = 0; i < CArrayCount(ScratchArenas); ++i) ArenaRelease(&ScratchArenas[i]);
+}
+
+function void TrimThreadScratch(u64 keep)
+{
+    for (u32 i = 0; i < CArrayCount(ScratchArenas); ++i) ArenaReset(&ScratchArenas[i], keep);
 }
 
 // -----------------------------------------------------------------------------
