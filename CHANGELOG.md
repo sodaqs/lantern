@@ -30,6 +30,15 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - Copies, folder sizes and other long work no longer hold up opening folders, icons and previews.
 - Looking through many files on Windows no longer leaves a thread behind for each one's menu.
 
+### Memory
+
+- A folder of 100,000 files takes about 80 MB less while it shows.
+- Pictures, models and PDF pages in a closed inspector or a tab in the background, and thumbnails once the icon view is left, give their
+  memory back after 15 seconds, up to 130 MB of it. They are read again as they show, zoomed and moved as they were.
+- The index of the drives, which Go To searches with Alt+E, leaves memory a minute after the last search, about 200 MB for four million
+  files, and is read back from the disk in a tenth of a second.
+- Copying thousands of files into the folder they are in no longer holds on to memory afterwards.
+
 ## [0.2.0] - 2026-12-22
 
 Lantern opens about three times as fast, has a Settings screen in place of the Options popup, and plays videos in the inspector.

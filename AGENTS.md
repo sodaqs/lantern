@@ -19,6 +19,7 @@ The project's repository is https://github.com/sodaqs/lantern. `Prog_Repository`
 - Layers are Base, Platform, Renderer, UI, and Program. Dependencies only point downward.
 - OS APIs (Win32, COM, POSIX, X11/Wayland) live only in the platform layer. The renderer's graphics API lives only in its backend files.
 - Memory is arena/lifetime based (permanent, frame, scratch, job, feature). Do not add per-object `malloc`/`free`.
+- `ArenaClear` keeps an arena's memory for its next contents; one that can grow large is emptied with `ArenaReset`, which gives a large one back. A job keeps only its result in the job's arena, which the window may adopt whole, and makes it in an arena of its own, as `Prog__ListFolder` does with its drafts. What is out of sight and can be read again does not stay: `Prog__DropUnseen` lets go of the pictures, models and thumbnails not shown for 15 seconds, and `Prog__RestIndex` of the drive index a minute after Go To last searched it, read back from `Index.bin`.
 - `{0}` must be a valid state for core types, including for the first mutation.
 - Strings are UTF-8 `String { const char *value; u64 length; }` views. Convert to UTF-16 or null-terminated strings only at the platform boundary.
 - UI is immediate-mode with keyed retained blocks. UI code only queues commands; never block or do I/O while building UI.
