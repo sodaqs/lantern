@@ -1081,11 +1081,12 @@ function PlatformWindowInfo PlatformWindowGetInfo(void)
 
 function PlatformEventList PlatformPollEvents(b32 wait, u64 wakeAt)
 {
-    // Minimized, what would be drawn all the time, as a spinner, goes on four times a second, for what the program does as it draws.
+    // Minimized, what would be drawn all the time, as a spinner or a video, goes on four times a second, for what the program does as it draws.
     u64 now = PlatformNowMicroseconds();
-    if (!wait && Win.window && IsIconic(Win.window) && !Win.panelShown) {
+    if (Win.window && IsIconic(Win.window) && !Win.panelShown) {
+        if (!wait) wakeAt = now + 250000;
+        else if (wakeAt) wakeAt = Max(wakeAt, now + 250000);
         wait = true;
-        wakeAt = wakeAt ? Min(wakeAt, now + 250000) : now + 250000;
     }
     if (wait && EventQueue.pending.count == 0) {
         // A timeout ends up to 16 ms late, which a video's frames would stutter by; a timer of the finer kind keeps to its time.
