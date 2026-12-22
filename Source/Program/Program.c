@@ -13268,13 +13268,13 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     }
     // The wheel over the speaker or the slider, a twentieth a notch, which turns the sound on.
     if (notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)(level ? level : 0) + notches * 5, 100));
-    if (playing || opacity < 1) UI_KeepAnimating();
+    if (opacity < 1) UI_KeepAnimating();
     // Hidden once the pointer has rested a while, which needs a frame then though nothing else moves.
     if (!below && playing && over) Prog_WakeAt(state, state->videoPointerAt + 2000000);
 }
 
 // The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late
-// ones before it passed over; frames go on being drawn while it plays.
+// ones before it passed over, and the window wakes for the next one, whether or not anything is animated.
 function void Prog__VideoAdvance(Prog_State *state)
 {
     Prog_VideoFrames *video = state->video;
@@ -13292,9 +13292,10 @@ function void Prog__VideoAdvance(Prog_State *state)
     // While its bar is dragged, the keyframes where it is dragged to show in place of what plays.
     if (due != UINT64_MAX && !state->scrubbing) {
         Prog_ShowVideoFrame(state, video, video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4, state->playerHash);
-        atomic_store(&video->taken, due + 1);
+        taken = due + 1;
+        atomic_store(&video->taken, taken);
     }
-    if (!state->videoPaused) UI_KeepAnimating();
+    if (!state->videoPaused && !state->scrubbing) UI_WakeAt(Prog_VideoNext(video, taken, written, clock, now));
 }
 
 // The inspector's image: fitted, at its own size or zoomed, centered in the view and dragged to move it while it does not fit,
@@ -13414,7 +13415,8 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextPrefHeight(UI_Pixels(shownHeight));
                 UI_SetNextColors((UI_Colors){ .background = theme->text });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                if (played && !atomic_load(&progress->paused)) UI_KeepAnimating();
+                // Thirty times a second is as smooth as a playhead this slow can look.
+                if (played && !atomic_load(&progress->paused)) UI_WakeAt(now + 33000);
             }
             if (audio && !state->scrubbing && UI->hotKey == view->key && UI->mouse.x >= start && UI->mouse.x < start + shownWidth) {
                 R_Color faint = theme->text;
@@ -13701,7 +13703,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
             String clock = length ? StrFormat(frame, "%S / %S", Prog__Clock(frame, Min(at, length)), Prog__Clock(frame, length)) : Prog__Clock(frame, at);
             UI_SetNextFont(m->detail);
             Prog__LabelPadded(clock, UI_TextContent(), bar, apart, apart, theme->textDim, 0);
-            if (playing) UI_KeepAnimating();
+            if (playing) UI_WakeAt(UI->nowMicroseconds + 100000);
         }
         // How loud: the speaker turns the sound off and on again, and the bar beside it sets it by a press, a drag or the wheel, which what
         // plays follows as it moves; the setting is kept once it is let go.
@@ -14426,7 +14428,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
                         Prog__Label(StrFormat(&state->frameArena, TrF("%S of %S"), Prog_FormatSize(&state->frameArena, done), Prog_FormatSize(&state->frameArena, total)), UI_Flex(), m->row, 0,
                                     theme->textDim, 0);
                     }
-                    if (taking) UI_KeepAnimating();
+                    if (taking) UI_WakeAt(UI->nowMicroseconds + Prog_ProgressMicroseconds);
                 }
             }
         }

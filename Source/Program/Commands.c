@@ -2170,6 +2170,14 @@ function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written
     return result;
 }
 
+// When to draw next for the video, with the frames before `taken` shown and those before `written` decoded, from the time `now` at `clock`
+// milliseconds in: as the next one's time comes, or in a moment while that one is late or not decoded yet.
+function u64 Prog_VideoNext(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock, u64 now)
+{
+    u64 at = (u64)ceil((f64)video->start + (f64)taken * 1000.0 / MaxF64(video->fps, 1)), wait = at > clock ? at - clock : 0;
+    return now + (taken < written ? wait : Max(wait, (u64)4)) * 1000;
+}
+
 // Decodes the video at `path` from `start` milliseconds in, for the inspector to show beside its sound: in its picture's proportions, at
 // most 960 wide and 60 frames a second. Its sound and its clock wait for its first frame, so that they start with it. False before its
 // picture is read.
@@ -6202,10 +6210,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     }
     // The recents are checked for folders gone at the start and every minute after; opening Go To checks them at once.
     if (!state->recentsCheckTime || PlatformNowMicroseconds() - state->recentsCheckTime > Millions(60)) Prog_CheckRecents(state);
-    // Transfers redraw while they run, for their progress and questions.
-    b32 transferring = false;
-    for (u32 i = 0; i < Prog_TransferSlots; ++i) transferring |= state->transfers[i].job != NULL;
-    return changed || transferring || Prog__AnyMeasuring(state);
+    // Transfers and the measuring of folders redraw while they run, for their progress and questions, as often as a number can be read.
+    b32 running = Prog__AnyMeasuring(state);
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->transfers[i].job != NULL;
+    if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_ProgressMicroseconds);
+    return changed;
 }
 
 // The types of the shown listing for the Types popup, in the order its items first show them, gathered again once it is another listing.

@@ -569,6 +569,9 @@ typedef struct Prog_VideoFrames {
     atomic_uint ended;  // ffmpeg is done, and the frames in the ring are the last
 } Prog_VideoFrames;
 
+// How long a frame waits for the next while only the progress of work under way changes, as often as a number can be read.
+#define Prog_ProgressMicroseconds UINT64_C(50000)
+
 typedef struct Prog_JobInput {
     enum8(Prog_JobKind) kind;
     enum8(Prog_TransferOp) transferOp;
@@ -2716,6 +2719,7 @@ function void Prog_VideoWallClock(Prog_State *state);
 function void Prog_AutoplayVideo(Prog_State *state);
 function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
+function u64 Prog_VideoNext(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock, u64 now);
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function u64 Prog_MediaLength(Arena *arena, String path, const P_CancelToken *cancel);

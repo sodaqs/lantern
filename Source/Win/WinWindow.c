@@ -59,6 +59,8 @@ typedef struct WinWindowState {
     b32 panelBordered;  // the system draws its edge
     b32 drawInPanel;
     b32 panelPaced;     // its swaps wait for the display's refresh, which is asked once for each window
+
+    HANDLE wakeTimer;   // ends the wait for events at a time asked for
 } WinWindowState;
 
 global WinWindowState Win;
@@ -1079,9 +1081,18 @@ function PlatformWindowInfo PlatformWindowGetInfo(void)
 
 function PlatformEventList PlatformPollEvents(b32 wait, u64 wakeAt)
 {
+    // Minimized, what would be drawn all the time, as a spinner, goes on four times a second, for what the program does as it draws.
+    u64 now = PlatformNowMicroseconds();
+    if (!wait && Win.window && IsIconic(Win.window) && !Win.panelShown) {
+        wait = true;
+        wakeAt = wakeAt ? Min(wakeAt, now + 250000) : now + 250000;
+    }
     if (wait && EventQueue.pending.count == 0) {
-        u64 now = PlatformNowMicroseconds();
+        // A timeout ends up to 16 ms late, which a video's frames would stutter by; a timer of the finer kind keeps to its time.
+        if (!Win.wakeTimer) Win.wakeTimer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        LARGE_INTEGER due = { .QuadPart = wakeAt > now ? -(i64)(wakeAt - now) * 10 : 0 };
         if (!wakeAt) WaitMessage();
+        else if (wakeAt > now && Win.wakeTimer && SetWaitableTimer(Win.wakeTimer, &due, 0, NULL, NULL, FALSE)) MsgWaitForMultipleObjects(1, &Win.wakeTimer, FALSE, INFINITE, QS_ALLINPUT);
         else if (wakeAt > now) MsgWaitForMultipleObjects(0, NULL, FALSE, (DWORD)((wakeAt - now + 999) / 1000), QS_ALLINPUT);
     }
 

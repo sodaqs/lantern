@@ -5381,6 +5381,9 @@ function void TestSettings(void)
         Prog_VideoFrames video = { .fps = 50, .start = 1000 };
         Check(Prog_VideoDue(&video, 0, 4, 999) == UINT64_MAX && Prog_VideoDue(&video, 0, 4, 1000) == 0 && Prog_VideoDue(&video, 0, 4, 1045) == 2);
         Check(Prog_VideoDue(&video, 3, 4, 1100) == 3 && Prog_VideoDue(&video, 4, 4, 2000) == UINT64_MAX);
+        // The window wakes as the next frame's time comes, at once for one decoded late, and in a moment for one still on its way.
+        Check(Prog_VideoNext(&video, 1, 4, 1005, 7000) == 22000 && Prog_VideoNext(&video, 1, 4, 1030, 7000) == 7000);
+        Check(Prog_VideoNext(&video, 4, 4, 1050, 7000) == 37000 && Prog_VideoNext(&video, 4, 4, 2000, 7000) == 11000);
     }
     // How the lists look, read back as the options show them; the defaults are {0}'s.
     {
