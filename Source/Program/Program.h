@@ -635,6 +635,7 @@ typedef struct Prog_JobInput {
     u64 line;              // TextWindow: the number of the line at `offset`, and what it starts inside of
     u8 open;
     b32 hex;               // Preview: the file's bytes, whatever it holds
+    b32 again;             // Preview: the item shown already, which changed; the view stays where it is
     u64 size;              // Preview: the file's size; PdfPage: the width to draw it at
     b32 inTab;             // Reveal: shown in a new tab
     b32 move;
@@ -1618,9 +1619,9 @@ typedef struct Prog_PdfView {
 //     byte the view's rows start from; previewAnchor to previewCaret the bytes selected, from the one pressed, hexPress; hexFindJob a find
 //     on its way, and hexJumpTo the place it found, which the view goes to
 //   previewArchive: previewText lists an archive's contents; previewArchiveTotals, once previewArchiveCounted, what the inspector's panel lists of
-//     one; previewStamp: its size and modified time as counted, so that a change counts it again
+//     one; previewStamp: its size and modified time as counted, or a file's as read, so that a change counts or reads it again
 //   previewDocument: previewText is a Word document's, which wraps unless documentUnwrapped; previewSubmitted: when the job started, so that a quick
-//     one shows no progress
+//     one shows no progress; previewTook: how long it then took, which a file that keeps changing is read again by
 //   imageScaleMode, imageScale (for Custom), imageFit (the scale Fit last showed, where the zoom commands start from and stop going down),
 //     imagePan (of the image's center from the view's, in pixels) and imageDragFrom: the image view
 //   previewLines: where each line of previewText starts, and one past its end; previewSyntax, previewLineStates: its code coloring, what each line
@@ -1650,7 +1651,7 @@ typedef struct Prog_PdfView {
     X(b32, previewFolder) X(b32, previewHex) X(u64, hexSize) X(u8 **, hexPages) X(u64, hexPageCount) X(P_Job *, hexPageJob) \
     X(u8 **, hexSlots) X(u64 *, hexSlotPage) X(u64, hexBase) X(u64, hexPress) X(P_Job *, hexFindJob) X(b32, hexFindAgain) X(u64, hexJumpTo) \
     X(b32, previewArchive) X(b32, previewDocument) X(P_DirectoryTotals, previewArchiveTotals) X(b32, previewArchiveCounted) X(u64, previewStamp) \
-    X(u64, previewSubmitted) \
+    X(u64, previewSubmitted) X(u64, previewTook) \
     X(enum8(Prog_ImageScale), imageScaleMode) X(f32, imageScale) X(f32, imageFit) X(UI_Vec2, imagePan) X(UI_Vec2, imageDragFrom) \
     X(u32 *, previewLines) X(enum8(Prog_Syntax), previewSyntax) X(u8 *, previewLineStates) X(u32, previewLineCount) X(u32 *, previewRows) \
     X(u32, previewRowColumns) X(u64, previewAnchor) X(u64, previewCaret) X(u32, previewClicks) X(b32, previewTextFocus) X(R_Rect, inspectorTextRect) X(R_Rect, inspectorFilterRect) \

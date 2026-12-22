@@ -4414,11 +4414,9 @@ function void Prog_ShowTextWindow(Prog_State *state)
     state->textFound = false;
 }
 
-// Reads the big text file's window from `offset`, the line numbered `line`, which starts inside `open`, unless one is on its way already
-// or it is the window shown; `jump` starts the view at its top.
-function void Prog_RequestTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
+// Reads the big text file's window from `offset`, the line numbered `line`, which starts inside `open`; `jump` starts the view at its top.
+function void Prog__ReadTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
 {
-    if (state->textWindowJob || !state->previewWindowed || offset == state->previewOffset || offset >= state->previewSize) return;
     P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TextWindow;
@@ -4436,6 +4434,13 @@ function void Prog_RequestTextWindow(Prog_State *state, u64 offset, u64 line, u8
     state->textWindowOpen = open;
     state->textJump = jump;
     P_JobSubmit(job);
+}
+
+// The same, unless one is on its way already or it is the window shown.
+function void Prog_RequestTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
+{
+    if (state->textWindowJob || !state->previewWindowed || offset == state->previewOffset || offset >= state->previewSize) return;
+    Prog__ReadTextWindow(state, offset, line, open, jump);
 }
 
 // Notes the repository `hash` as fetched now, in its place among those fetched last or in that of the one fetched longest ago.
@@ -8327,6 +8332,60 @@ function void Prog__DropPdf(Prog_State *state)
     state->pdf.sizes = NULL;
 }
 
+// Whether the inspector's item is still being read for the first time: read again as it changed, what is known of it stands until then.
+function b32 Prog_PreviewComing(const Prog_State *state)
+{
+    return state->previewJob && !((const Prog_JobInput *)state->previewJob->input)->again;
+}
+
+// Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
+// the model shown stay.
+function void Prog__ClearPreview(Prog_State *state, String path)
+{
+    path = StrCopy(&state->frameArena, path);
+    ArenaClear(&state->previewArena);
+    state->previewPath = StrCopy(&state->previewArena, path);
+    state->previewText = state->previewMedia = (String){0};
+    state->previewLinks = 0;
+    state->previewSeconds = 0;
+    state->previewTags = (Prog_AudioTags){0};
+    R_TextureRelease(state->previewCover);
+    state->previewCover = (R_TextureHandle){0};
+    state->torrent = (Prog_TorrentInfo){0};
+    state->torrentSkip = NULL;
+    state->torrentDone = NULL;
+    state->torrentRead = false;
+    state->previewAnchor = state->previewCaret = 0;
+    state->previewTextFocus = false;
+    state->previewPixels = NULL;
+    state->previewHex = state->previewArchive = state->previewArchiveCounted = state->previewDocument = false;
+    state->hexPages = state->hexSlots = NULL;
+    state->hexSlotPage = NULL;
+    state->hexPageCount = state->hexBase = state->hexPress = 0;
+    state->hexJumpTo = UINT64_MAX;
+    if (state->hexFindJob) P_RequestCancel(&state->hexFindJob->cancelToken);
+    state->hexFindJob = NULL;
+    state->hexSize = 0;
+    if (state->hexPageJob) P_RequestCancel(&state->hexPageJob->cancelToken);
+    state->hexPageJob = NULL;
+    Prog__DropPdf(state);
+    state->previewLines = state->previewRows = state->previewKept = NULL;
+    state->findMatches = NULL;
+    state->findCount = 0;
+    state->previewLineStates = NULL;
+    state->previewSyntax = Prog_Syntax_None;
+    state->previewLineCount = state->previewRowColumns = 0;
+    Prog__ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
+    state->textWindowJob = state->textIndexJob = state->textFindJob = NULL;
+    state->textIndex = (Prog_TextIndex){0};
+    state->textFind = state->textSaved = (Prog_FoundLines){0};
+    state->textFindAsked = UINT32_MAX;
+    state->previewNumbers = NULL;
+    state->previewWindowed = state->textJump = state->textFound = state->textKeepTop = false;
+    state->previewSize = state->previewOffset = state->previewFirstLine = state->textTopLine = 0;
+    state->textTopPart = 0;
+}
+
 function void Prog_WakeAt(Prog_State *state, u64 at);
 function void Prog__StartWaitingTorrents(Prog_State *state);
 
@@ -8661,7 +8720,29 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             // Only the latest one is shown; the texture is made on first use and refilled after, and the last picture, kept up while it
             // was read, goes unless it brought one.
             const Prog_Preview *preview = job->result;
+            // The item shown, read again as it changed, takes its own place: the bytes in sight, the model's turn and what is selected, while
+            // that is still the same, stay.
+            b32 again = job == state->previewJob && preview && input->again;
+            // One that could not be read, as while another program holds or replaces it, leaves what is shown.
+            if (again && input->size && !preview->text.length && !preview->pixels && !preview->model.indexCount && !preview->torrent.fileCount) {
+                state->previewJob = NULL;
+                state->previewTook = now - Min(state->previewSubmitted, now);
+                again = false;
+            }
+            Prog_ModelView turned = state->model;
+            u64 anchor = state->previewAnchor, caret = state->previewCaret, base = state->hexBase, selected = Max(anchor, caret);
+            b32 focused = state->previewTextFocus;
+            b32 same = again && (preview->hex ? state->previewHex && selected <= input->size
+                                              : selected <= Min(state->previewText.length, preview->text.length) && !MemCompare(state->previewText.value, preview->text.value, selected));
+            if (again) {
+                Prog__ClearPreview(state, state->previewPath);
+                state->hexSize = input->size;
+                R_TextureRelease(state->videoTexture);
+                state->videoTexture = (R_TextureHandle){0};
+                state->videoHash = 0;
+            }
             if (job == state->previewJob) {
+                state->previewTook = now - Min(state->previewSubmitted, now);
                 state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
                 Prog__DropModel(&state->model);
             }
@@ -8800,6 +8881,11 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->previewImageHeight = preview->sourceHeight;
                 }
                 changed = true;
+            }
+            if (again) {
+                state->hexBase = Min(base, input->size);
+                if (same) state->previewAnchor = anchor, state->previewCaret = caret, state->previewTextFocus = focused;
+                if (turned.zoom > 0 && preview->model.indexCount) state->model.yaw = turned.yaw, state->model.pitch = turned.pitch, state->model.zoom = turned.zoom;
             }
         } else if (input->kind == Prog_JobKind_Git) {
             if (state->gitJob == job) state->gitJob = NULL;
@@ -9000,6 +9086,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->textIndexArena = job->arena;
                 job->arena = (Arena){0};
                 state->textIndex = *index;
+                state->previewTook = now - Min(state->previewSubmitted, now);
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_BulkTags) {
@@ -9140,6 +9227,12 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         }
                         if (!StrIsEqual(state->previewPath, input->paths[i])) continue;
                         // One being read meanwhile may have read it before it changed, so it is read again too.
+                        Prog_JobInput *reading = state->previewJob ? state->previewJob->input : NULL;
+                        if (reading && reading->again) {
+                            P_RequestCancel(&state->previewJob->cancelToken);
+                            state->previewJob = NULL;
+                            state->previewStamp = 0;
+                        }
                         if (error.code || !input->name.length || state->previewJob) {
                             state->previewPath = (String){0};
                             continue;

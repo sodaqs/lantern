@@ -4987,6 +4987,43 @@ function void TestInspectorSelection(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// A file that changes while the inspector shows it is read again in place: what was selected stays where the text before it is the same.
+function void TestInspectorAgain(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Changing"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Changing")), path = Prog_JoinPath(&arena, folder, S("log.txt"));
+    Check(!P_WriteFile(&arena, path, S("first line\n")).code);
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+        Prog_SelectRow(&state, 0, 0);
+        state.previewShown = true;
+        String contents[] = { S("first line\n"), S("first line\nsecond line\n"), S("another\nthird line\nand more\n") };
+        u64 now = 1;
+        for (u32 pass = 0; pass < CArrayCount(contents); ++pass) {
+            if (pass) {
+                Check(!P_WriteFile(&arena, path, contents[pass]).code);
+                state.previewAnchor = 0, state.previewCaret = 5;
+                state.previewSubmitted = state.previewTook = 0;
+                Prog_Reload(&state);
+            }
+            u64 start = PlatformNowMicroseconds();
+            do {
+                TestWindowFrame(&state, NULL, 0, now++);
+                Prog_TakeCompletions(&state);
+                P__TestPause();
+            } while (!StrIsEqual(state.previewText, contents[pass]) && PlatformNowMicroseconds() - start < Millions(5));
+            Check(StrIsEqual(state.previewText, contents[pass]) && StrIsEqual(state.previewPath, path));
+            Check(state.previewCaret == (pass == 1 ? 5u : 0u) && !state.inspectorResetScroll == (pass != 0));
+        }
+    }
+    Prog_Release(&state);
+    TestRemoveTree(&arena, fixture, S("Changing"));
+    ArenaRelease(&arena);
+}
+
 // Splitting makes a second panel with its own listing; a command from a panel's UI makes it active, and closing a panel's only tab closes the panel.
 function void TestPanels(TestFileFixture *fixture)
 {
@@ -6300,6 +6337,7 @@ function void TestBrowsing(void)
         TestNoticeCopy(&fixture);
         TestColumnEdgeDrag(&fixture);
         TestInspectorSelection(&fixture);
+        TestInspectorAgain(&fixture);
         TestUndo(&fixture);
         TestSettings();
         TestSidebar(&fixture);

@@ -12562,11 +12562,11 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     labels[count] = Tr("Created"), values[count++] = created;
     labels[count] = Tr("Modified"), values[count++] = Prog_EntryModified(frame, entry);
     // A file with more than one name, each a hard link to the same data, once its preview has counted them.
-    if (!folder && state->previewLinks > 1 && !state->previewJob) labels[count] = Tr("Hard links"), values[count++] = StrFormat(frame, "%u", state->previewLinks);
+    if (!folder && state->previewLinks > 1 && !Prog_PreviewComing(state)) labels[count] = Tr("Hard links"), values[count++] = StrFormat(frame, "%u", state->previewLinks);
     // A picture's size in pixels, once it is read; a video's is among its details.
     // Not the picture kept up from the item before while this one's is read.
     // A PDF's page has a size in points, not pixels, so it has none.
-    b32 pictured = state->previewImage && !state->previewJob && !state->previewWaveform && !state->pdf.pageCount && !Prog_IsVideo(entry->file.name) && state->previewImageWidth > 0;
+    b32 pictured = state->previewImage && !Prog_PreviewComing(state) && !state->previewWaveform && !state->pdf.pageCount && !Prog_IsVideo(entry->file.name) && state->previewImageWidth > 0;
     if (pictured) labels[count] = Tr("Dimensions"), values[count++] = StrFormat(frame, "%d \u00D7 %d", state->previewImageWidth, state->previewImageHeight);
     // An audio or video file's details, once its preview has read them.
     for (u64 at = 0; state->previewMedia.length && at < state->previewMedia.length && count < CArrayCount(labels);) {
@@ -14453,7 +14453,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
             // An image's type, size and date there, the name being in the toolbar, cut short of the scale beside it.
             } else if (image && !Prog_IsAudio(entry->file.name)) {
                 String facts = StrFormat(&state->frameArena, "%S, %S", Prog__FactsLine(state, entry), Prog_EntryModified(&state->frameArena, entry));
-                if (state->previewImageWidth > 0 && !state->previewJob && !state->pdf.pageCount) facts = StrFormat(&state->frameArena, "%d \u00D7 %d, %S", state->previewImageWidth, state->previewImageHeight, facts);
+                if (state->previewImageWidth > 0 && !Prog_PreviewComing(state) && !state->pdf.pageCount) facts = StrFormat(&state->frameArena, "%d \u00D7 %d, %S", state->previewImageWidth, state->previewImageHeight, facts);
                 f32 fits = MaxF32(0, pane->rect.x1 - pane->rect.x0 - radius - m->inset - floorf(m->line * 2.4f) - 2 * radius - m->gap - floorf(9.6f * s + 0.5f));
                 Prog__LabelPadded(Prog__Ellipsize(&state->frameArena, m->font, facts, fits), UI_Flex(), m->pill, radius + m->inset, 0, theme->textDim, 0);
             } else {

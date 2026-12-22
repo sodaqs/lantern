@@ -3016,7 +3016,7 @@ function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths
     return at;
 }
 
-function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b32 archive, u64 size)
+function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again)
 {
     P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
@@ -3028,10 +3028,12 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
     input->showHidden = state->showHidden;
     input->hex = state->inspectorHex;
     input->size = size;
+    input->again = again;
     // A file inside an archive is taken out first, which the inspector shows the progress of.
     String within = {0}, inside = {0};
     if (!folder && !archive && Prog_ArchiveSplit(path, &within, &inside) && inside.length) input->progress = ArenaPushStruct(&job->arena, P_Progress);
-    state->hexSize = size;
+    // Of the item shown, its bytes stay as they are until the new ones come.
+    if (!again) state->hexSize = size;
     state->previewSubmitted = PlatformNowMicroseconds();
     job->input = input;
     state->previewJob = job;
@@ -3109,6 +3111,30 @@ function void Prog__UpdateBulk(Prog_State *state)
     ReleaseScratch(scratch);
 }
 
+// Reads the file the inspector shows again, as it changed: `stamp` and `size` are what the listing says of it now. What it shows stays until
+// the new comes, and the view where it is. One that keeps changing, as a log or a download, is read at most every second and for a fifth of
+// the time at most; and it waits while the file plays, while it is being read, and while a filter shows lines picked from it.
+function void Prog__RefreshPreview(Prog_State *state, String path, u64 stamp, u64 size)
+{
+    b32 plays = (state->playerJob || state->videoJob) && state->playerHash == MapHashBytes(path.value, path.length);
+    if (plays || state->previewJob || state->textWindowJob || state->textIndexJob || state->textFindJob || state->textFound) return;
+    u64 now = PlatformNowMicroseconds(), next = state->previewSubmitted + state->previewTook + Max(state->previewTook * 4, (u64)1000000);
+    if (now < next) {
+        Prog_WakeAt(state, next);
+        return;
+    }
+    state->previewStamp = stamp;
+    if (!state->previewWindowed || size <= Prog_TextWindow || size <= state->previewOffset) {
+        Prog__SubmitPreview(state, path, false, false, size, true);
+        return;
+    }
+    // A big text's window is read where it is, and the lines of all of it counted again.
+    state->previewSubmitted = now;
+    state->previewSize = size;
+    Prog__ReadTextWindow(state, state->previewOffset, state->previewFirstLine, state->textWindowFrom == state->previewOffset ? state->textWindowOpen : 0, false);
+    Prog__RequestTextIndex(state);
+}
+
 // Starts loading the preview of the current panel's focused item when it is another than the one shown; a folder is listed in the inspector's panel.
 // While the keyboard is in that panel, the item is still its owner's; once the inspector no longer lists a folder, the keyboard goes back to the owner.
 function void Prog__UpdatePreview(Prog_State *state)
@@ -3137,19 +3163,25 @@ function void Prog__UpdatePreview(Prog_State *state)
         folder = entry->file.kind == P_FileKind_Directory;
         archive = Prog_PreviewsArchive(state, entry);
         size = entry->file.size;
-        stamp = archive ? entry->file.size ^ (u64)entry->file.modifiedTimeUnix : 0;
+        // What a file inside an archive holds changes only with the archive.
+        stamp = archive || (!folder && !online && !state->directory.archive) ? entry->file.size ^ (u64)entry->file.modifiedTimeUnix : 0;
     }
     b32 drive = want.length && state->focusedRow < state->directory.count && state->directory.entries[state->focusedRow].file.kind == P_FileKind_Drive;
     if (state->inspectorUsage && (drive || (folder && !archive))) Prog_RequestUsage(state, want, false);
     if (StrIsEqual(want, state->previewPath)) {
         // A folder whose list went with the inspector closing is listed again as it opens.
         if (state->previewFolder && want.length && Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) == UINT32_MAX) Prog_ListInInspector(state, want);
+        if (stamp == state->previewStamp) return;
+        if (!archive && stamp) {
+            Prog__RefreshPreview(state, want, stamp, size);
+            return;
+        }
+        state->previewStamp = stamp;
+        if (!archive) return;
         // An archive that changed, as when files are dropped into it, is counted again; its list stays where it is and its old totals show
         // until the new ones come.
-        if (!archive || stamp == state->previewStamp) return;
-        state->previewStamp = stamp;
         if (state->previewJob) P_RequestCancel(&state->previewJob->cancelToken);
-        Prog__SubmitPreview(state, want, false, true, size);
+        Prog__SubmitPreview(state, want, false, true, size, false);
         return;
     }
     state->previewStamp = stamp;
@@ -3158,18 +3190,7 @@ function void Prog__UpdatePreview(Prog_State *state)
     // A file after a picture or a model keeps that up until its own preview is read, rather than its details showing for a moment between them.
     b32 hold = want.length && !folder && !archive && !online;
     if (!hold) Prog__DropModel(&state->model);
-    ArenaClear(&state->previewArena);
-    state->previewPath = StrCopy(&state->previewArena, want);
-    state->previewText = state->previewMedia = (String){0};
-    state->previewLinks = 0;
-    state->previewSeconds = 0;
-    state->previewTags = (Prog_AudioTags){0};
-    R_TextureRelease(state->previewCover);
-    state->previewCover = (R_TextureHandle){0};
-    state->torrent = (Prog_TorrentInfo){0};
-    state->torrentSkip = NULL;
-    state->torrentDone = NULL;
-    state->torrentRead = false;
+    Prog__ClearPreview(state, want);
     // What played stops once another item is shown, and a video's frame goes with it, for its still to show when it is back.
     u64 wanted = MapHashBytes(want.value, want.length);
     if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog__StopPlayer(state);
@@ -3179,38 +3200,9 @@ function void Prog__UpdatePreview(Prog_State *state)
         state->videoTexture = (R_TextureHandle){0};
         state->videoHash = 0;
     }
-    state->previewAnchor = state->previewCaret = 0;
-    state->previewTextFocus = false;
     if (!hold || !state->previewImage) state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
-    state->previewPixels = NULL;
     state->previewFolder = folder || archive;
-    state->previewHex = state->previewArchive = state->previewArchiveCounted = state->previewDocument = false;
-    state->hexPages = state->hexSlots = NULL;
-    state->hexSlotPage = NULL;
-    state->hexPageCount = state->hexBase = state->hexPress = 0;
-    state->hexJumpTo = UINT64_MAX;
-    if (state->hexFindJob) P_RequestCancel(&state->hexFindJob->cancelToken);
-    state->hexFindJob = NULL;
-    state->hexSize = 0;
-    if (state->hexPageJob) P_RequestCancel(&state->hexPageJob->cancelToken);
-    state->hexPageJob = NULL;
-    Prog__DropPdf(state);
     state->imagePan = (UI_Vec2){0};
-    state->previewLines = state->previewRows = state->previewKept = NULL;
-    state->findMatches = NULL;
-    state->findCount = 0;
-    state->previewLineStates = NULL;
-    state->previewSyntax = Prog_Syntax_None;
-    state->previewLineCount = state->previewRowColumns = 0;
-    Prog__ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
-    state->textWindowJob = state->textIndexJob = state->textFindJob = NULL;
-    state->textIndex = (Prog_TextIndex){0};
-    state->textFind = state->textSaved = (Prog_FoundLines){0};
-    state->textFindAsked = UINT32_MAX;
-    state->previewNumbers = NULL;
-    state->previewWindowed = state->textJump = state->textFound = state->textKeepTop = false;
-    state->previewSize = state->previewOffset = state->previewFirstLine = state->textTopLine = 0;
-    state->textTopPart = 0;
     state->inspectorResetScroll = true;
     if (!want.length) return;
     // A file only in the cloud is not read, which would download it; opening it does.
@@ -3219,7 +3211,7 @@ function void Prog__UpdatePreview(Prog_State *state)
         return;
     }
     if (folder || archive) Prog_ListInInspector(state, want);
-    Prog__SubmitPreview(state, want, folder, archive, size);
+    Prog__SubmitPreview(state, want, folder, archive, size, false);
 }
 
 // The scale the inspector's image fits the view at: no larger than its own size, but for a drawing, which has no pixels of its own to keep 1:1.
