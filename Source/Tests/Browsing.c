@@ -1795,6 +1795,13 @@ function void TestFileIcons(TestFileFixture *fixture)
         if (!seen) Check(after.v[i].kind == P_FileKind_Directory && P__TestRemovePath(fixture, after.v[i].name, true));
     }
     P_ContextMenuClose(&menu);
+    // The handler that leaves a thread behind each time it is made is not made again while no menu holds it.
+    for (u32 i = 0; i < 6; ++i) {
+        opened = P_ContextMenuOpen(&arena, fixture->path, names, 1, &menu);
+        Check(opened && menu.rootCount);
+        P_ContextMenuClose(&menu);
+    }
+    Check(!P__handlers.kept[2]);
     // A drive named by its path gets its own menu, with Properties, instead of its root's background.
     String drive = P_TrashFolder(&arena);
     drive.length = 3;

@@ -477,10 +477,66 @@ function LRESULT CALLBACK P__MenuWindowProc(HWND window, UINT message, WPARAM wp
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
+// Windows' own menu handler for Work Folders, made anew for every menu of a file or folder, starts a thread each time that never ends. So on
+// the menu thread the shell gets it from a class factory of Lantern's, which gives out again one that no menu holds any longer, as a menu
+// starts its handlers over for its files anyway. More than P__MaxKeptHandlers menus at once have theirs made as ever.
+#define P__MaxKeptHandlers 4
+
+global const CLSID P__CLSID_WorkFoldersMenu = { 0xE61BF828, 0x5E63, 0x4287, { 0xBE, 0xF1, 0x60, 0xB1, 0xA4, 0xFD, 0xE0, 0xE3 } };
+global const IID P__IID_IClassFactory = { 0x00000001, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+
+global struct {
+    IClassFactory *real;
+    IUnknown *kept[P__MaxKeptHandlers];
+} P__handlers;
+
+function HRESULT STDMETHODCALLTYPE P__HandlersQueryInterface(IClassFactory *self, REFIID iid, void **object)
+{
+    b32 known = IsEqualIID(iid, &P__IID_IUnknown) || IsEqualIID(iid, &P__IID_IClassFactory);
+    *object = known ? self : NULL;
+    return known ? S_OK : E_NOINTERFACE;
+}
+
+function ULONG STDMETHODCALLTYPE P__HandlersAddRef(IClassFactory *self) { (void)self; return 1; }
+function ULONG STDMETHODCALLTYPE P__HandlersRelease(IClassFactory *self) { (void)self; return 1; }
+
+function HRESULT STDMETHODCALLTYPE P__HandlersCreateInstance(IClassFactory *self, IUnknown *outer, REFIID iid, void **object)
+{
+    (void)self;
+    *object = NULL;
+    for (u32 i = 0; !outer && i < P__MaxKeptHandlers; ++i) {
+        IUnknown *handler = P__handlers.kept[i];
+        if (!handler) {
+            HRESULT made = P__handlers.real->lpVtbl->CreateInstance(P__handlers.real, NULL, &P__IID_IUnknown, (void **)&handler);
+            if (FAILED(made)) return made;
+            P__handlers.kept[i] = handler;
+        } else {
+            // Its only reference is the one kept here.
+            handler->lpVtbl->AddRef(handler);
+            if (handler->lpVtbl->Release(handler) != 1) continue;
+        }
+        return handler->lpVtbl->QueryInterface(handler, iid, object);
+    }
+    return P__handlers.real->lpVtbl->CreateInstance(P__handlers.real, outer, iid, object);
+}
+
+function HRESULT STDMETHODCALLTYPE P__HandlersLockServer(IClassFactory *self, BOOL lock) { (void)self; (void)lock; return S_OK; }
+
+global IClassFactoryVtbl P__HandlersVtbl = { P__HandlersQueryInterface, P__HandlersAddRef, P__HandlersRelease, P__HandlersCreateInstance, P__HandlersLockServer };
+global IClassFactory P__HandlersFactory = { &P__HandlersVtbl };
+
+function void P__KeepMenuHandlers(void)
+{
+    if (FAILED(CoGetClassObject(&P__CLSID_WorkFoldersMenu, CLSCTX_INPROC_SERVER, NULL, &P__IID_IClassFactory, (void **)&P__handlers.real)) || !P__handlers.real) return;
+    DWORD registered = 0;
+    CoRegisterClassObject(&P__CLSID_WorkFoldersMenu, (IUnknown *)&P__HandlersFactory, CLSCTX_INPROC_SERVER, REGCLS_MULTIPLEUSE, &registered);
+}
+
 function DWORD WINAPI P__MenuThread(void *started)
 {
     OleInitialize(NULL);
     P__EnsureCom();
+    P__KeepMenuHandlers();
     for (u32 i = 0; i < P__MenuSlots; ++i) P__menus.slots[i].invoked = CreateEventW(NULL, TRUE, FALSE, NULL);
     WNDCLASSEXW windowClass = { .cbSize = sizeof(windowClass), .lpfnWndProc = P__MenuWindowProc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"LanternMenus" };
     RegisterClassExW(&windowClass);
