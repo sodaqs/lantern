@@ -28,7 +28,8 @@ function String Prog_IndexName(const Prog_Index *index, u64 entry)
     return Prog__PackedName(index->names[entry]);
 }
 
-function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags)
+// Adds an entry whose name is packed already, in memory the index keeps.
+function void Prog__IndexAddPacked(Prog_Index *index, const u8 *packed, u32 parent, u8 flags)
 {
     if (index->count >= Prog_MaxIndexed) return;
     if (!index->names) {
@@ -36,10 +37,6 @@ function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags
         index->parents = ArenaPushArrayNoZero(&index->tables, Prog_MaxIndexed, u32);
         index->flags = ArenaPushArrayNoZero(&index->tables, Prog_MaxIndexed, u8);
     }
-    u16 length = (u16)Min(name.length, (u64)UINT16_MAX);
-    u8 *packed = _ArenaPush(&index->arena, sizeof(length) + (u64)length, 1, 0);
-    MemCopy(packed, &length, sizeof(length));
-    MemCopy(packed + sizeof(length), name.value, length);
     index->names[index->count] = packed;
     index->parents[index->count] = parent;
     index->flags[index->count] = flags;
@@ -54,6 +51,16 @@ function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags
         }
     }
     ++index->count;
+}
+
+function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags)
+{
+    if (index->count >= Prog_MaxIndexed) return;
+    u16 length = (u16)Min(name.length, (u64)UINT16_MAX);
+    u8 *packed = _ArenaPush(&index->arena, sizeof(length) + (u64)length, 1, 0);
+    MemCopy(packed, &length, sizeof(length));
+    MemCopy(packed + sizeof(length), name.value, length);
+    Prog__IndexAddPacked(index, packed, parent, flags);
 }
 
 // Links each entry to its folder's other items, once the index is whole, so that a folder listed again can bring them up to date.
@@ -3067,15 +3074,40 @@ function void Prog__DirectoryJob(P_Job *job)
         u64 size = 0;
         if (!P_FileSize(input->name, &size) || !P_ReadFileAt(&job->arena, input->name, 0, size, &text) || text.length < Prog_IndexFileMagic.length ||
             !StrIsEqual(StrFromTo(text, 0, (i64)Prog_IndexFileMagic.length), Prog_IndexFileMagic)) return;
-        // Counted first, so that the entries fill arrays of their size.
+        // Counted first, so that the entries fill arrays of their size. A parent always comes before what is inside it, so anything else means
+        // that the file is damaged from there on.
         u64 count = 0;
-        for (u64 at = Prog_IndexFileMagic.length; at + 7 <= text.length;) {
-            u16 length;
-            MemCopy(&length, text.value + at + 5, sizeof(length));
-            at += 7 + length;
-            if (at <= text.length) ++count;
+        b32 sound = true;
+        for (u64 at = Prog_IndexFileMagic.length; at < text.length && count < Prog_MaxIndexed && sound;) {
+            u32 parent = 0;
+            u16 length = 0;
+            sound = at + 7 <= text.length;
+            if (sound) {
+                MemCopy(&parent, text.value + at, sizeof(parent));
+                MemCopy(&length, text.value + at + 5, sizeof(length));
+                at += 7 + length;
+                sound = at <= text.length && (parent == UINT32_MAX || parent < count);
+            }
+            if (sound) ++count;
         }
-        count = Min(count, (u64)Prog_MaxIndexed);
+        // Whole and written by a walk that ended less than a day ago, it serves as it is, as an index of its own that the folders listed
+        // again bring up to date.
+        i64 age = P_NowUnix() - P_FileModifiedTime(input->name);
+        result->fresh = sound && count && age >= 0 && age < Prog_IndexFreshSeconds;
+        if (result->fresh) {
+            for (u64 at = Prog_IndexFileMagic.length; result->count < count && !P_IsCancelled(&job->cancelToken);) {
+                const u8 *entry = (const u8 *)text.value + at;
+                u32 parent;
+                u16 length;
+                MemCopy(&parent, entry, sizeof(parent));
+                MemCopy(&length, entry + 5, sizeof(length));
+                Prog__IndexAddPacked(&result->whole, entry + 5, parent, entry[4]);
+                ++result->count;
+                at += 7 + length;
+            }
+            Prog_IndexLink(&result->whole);
+            return;
+        }
         result->packed = ArenaPushArray(&job->arena, Max(count, (u64)1), const u8 *);
         result->parents = ArenaPushArray(&job->arena, Max(count, (u64)1), u32);
         result->flags = ArenaPushArray(&job->arena, Max(count, (u64)1), b8);
@@ -3084,27 +3116,17 @@ function void Prog__DirectoryJob(P_Job *job)
             u16 length;
             MemCopy(&parent, text.value + at, sizeof(parent));
             MemCopy(&length, text.value + at + 5, sizeof(length));
-            // A parent always comes before what is inside it, so anything else means the file is damaged.
-            if (parent != UINT32_MAX && parent >= result->count) break;
             result->parents[result->count] = parent;
             result->flags[result->count] = (b8)text.value[at + 4];
             result->packed[result->count++] = (const u8 *)text.value + at + 5;
             at += 7 + length;
         }
-        // Whole and written by a walk that ended less than a day ago, it serves as it is, as an index of its own that the folders listed
-        // again bring up to date.
-        i64 age = P_NowUnix() - P_FileModifiedTime(input->name);
-        result->fresh = result->count == count && age >= 0 && age < Prog_IndexFreshSeconds;
-        if (result->fresh) {
-            for (u64 i = 0; i < result->count && !P_IsCancelled(&job->cancelToken); ++i) {
-                Prog_IndexAdd(&result->whole, Prog__PackedName(result->packed[i]), result->parents[i], (u8)result->flags[i]);
-            }
-            Prog_IndexLink(&result->whole);
-        }
         return;
     }
     if (input->kind == Prog_JobKind_IndexFinish) {
-        P_ReplaceFile(&job->arena, input->path, input->name);
+        b32 *kept = ArenaPushStruct(&job->arena, b32);
+        *kept = !P_ReplaceFile(&job->arena, input->path, input->name).code;
+        job->result = kept;
         return;
     }
     if (input->kind == Prog_JobKind_IndexRefresh) {
@@ -4290,14 +4312,59 @@ function void Prog_Opened(Prog_State *state)
 function void Prog_IndexRefresh(Prog_State *state, String path)
 {
     String archive = {0}, inner = {0};
-    if (!state->indexDone || !state->index.firstChild || !path.length || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) ||
-        P_IsTrashFolder(path)) return;
+    if (!state->indexKnown || !path.length || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) || P_IsTrashFolder(path)) return;
+    // Noted for the index read again from its file, the newest last.
+    b32 noted = false;
+    for (u64 i = 0; i < state->indexTouched.header.count && !noted; ++i) noted = StrIsEqual(state->indexTouched.v[i], path);
+    if (!noted) {
+        if (state->indexTouched.header.count >= Prog_MaxIndexTouched) {
+            Arena newer = {0};
+            ArrayStr kept = {0};
+            for (u64 i = Prog_MaxIndexTouched / 2; i < state->indexTouched.header.count; ++i) ArrayPush(&newer, kept, StrCopy(&newer, state->indexTouched.v[i]));
+            ArenaRelease(&state->indexTouchedArena);
+            state->indexTouchedArena = newer;
+            state->indexTouched = kept;
+        }
+        ArrayPush(&state->indexTouchedArena, state->indexTouched, StrCopy(&state->indexTouchedArena, path));
+    }
+    if (!state->indexDone || !state->index.firstChild) return;
     P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_IndexRefresh;
     input->path = StrCopy(&job->arena, path);
     job->input = input;
     P_JobSubmit(job);
+}
+
+function void Prog_WakeAt(Prog_State *state, u64 at);
+
+// Whether Go To shows, over the window or in its own.
+function b32 Prog__GoToShows(const Prog_State *state)
+{
+    return state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo);
+}
+
+// Lets go of the drive index once it has not been searched for a while, when it can be read back from its file: a few million items take a couple
+// of hundred megabytes. An agent's searches find what is in it without waiting for it, so it stays while they can come.
+function void Prog__RestIndex(Prog_State *state, u64 now)
+{
+    b32 rests = state->indexDone && state->indexSaved && !state->indexJob && !state->indexLoadJob && !state->mcpWanted && !(state->gotoDrives && Prog__GoToShows(state));
+    if (!rests) {
+        state->indexIdle = 0;
+        return;
+    }
+    if (!state->indexIdle) state->indexIdle = now;
+    if (now - state->indexIdle < Prog_IndexIdleMicroseconds) {
+        Prog_WakeAt(state, state->indexIdle + Prog_IndexIdleMicroseconds);
+        return;
+    }
+    Prog_IndexRelease(&state->index);
+    Prog_IndexRelease(&state->savedIndex);
+    // What Go To found last is gathered anew, and its next search of the drives reads the index again.
+    ArenaRelease(&state->gotoFoundArena);
+    state->gotoPool = NULL;
+    state->gotoDrives = state->indexStarted = state->indexDone = state->indexSaved = false;
+    state->indexAt = state->indexIdle = 0;
 }
 
 // Asks for a picture with the system's dialog, in a job as it waits for the answer, to be the cover of the audio files `paths`.
@@ -8401,7 +8468,6 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     state->textTopPart = 0;
 }
 
-function void Prog_WakeAt(Prog_State *state, u64 at);
 function void Prog__StartWaitingTorrents(Prog_State *state);
 
 // Whether the download of the .torrent `path` with the files `selection` chooses took every file in it.
@@ -8659,7 +8725,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         }
         state->indexAt = batchCount ? batch[0] : at;
         if (!batchCount || index->count >= Prog_MaxIndexed) {
-            state->indexDone = true;
+            state->indexDone = state->indexKnown = true;
+            state->indexSaved = false;
+            ArenaRelease(&state->indexTouchedArena);
+            state->indexTouched = (ArrayStr){0};
             Prog_IndexLink(index);
             // The walk replaces the last run's, on disk too.
             Prog_IndexRelease(&state->savedIndex);
@@ -8692,6 +8761,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             P_JobSubmit(job);
         }
     }
+    Prog__RestIndex(state, now);
     u64 fetched = 0, pulled = 0;
     String fetchedRoot = {0}, pulledRoot = {0};
     for (P_Job *job; (job = P_JobTakeCompleted(&state->jobs)) != NULL || (job = P_JobTakeCompleted(&state->thumbnailJobs)) != NULL ||
@@ -9383,15 +9453,21 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 u32 folder = Prog__IndexFind(&state->index, input->path);
                 if (folder != UINT32_MAX) Prog_IndexApply(&state->index, folder, listing->files.v, listing->files.header.count);
             }
+        } else if (input->kind == Prog_JobKind_IndexFinish) {
+            state->indexSaved = job->result && *(const b32 *)job->result;
         } else if (input->kind == Prog_JobKind_IndexLoad) {
             if (state->indexLoadJob == job) state->indexLoadJob = NULL;
             const Prog_Indexed *result = job->result;
             b32 usable = result && result->count && !state->indexDone && !P_IsCancelled(&job->cancelToken);
             if (usable && result->fresh && result->whole.count) {
-                // A recent one is the index, with no walk.
+                // A recent one is the index, with no walk. Its names are in the file read, in the job's arena.
                 Prog_IndexRelease(&state->index);
                 state->index = result->whole;
-                state->indexDone = true;
+                state->index.arena = job->arena;
+                job->arena = (Arena){0};
+                state->indexDone = state->indexSaved = state->indexKnown = true;
+                // The folders that changed since the file was written.
+                for (u64 i = 0; i < state->indexTouched.header.count; ++i) Prog_IndexRefresh(state, state->indexTouched.v[i]);
                 changed = true;
             } else {
                 if (result) {
@@ -10249,6 +10325,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->filesArena);
     ArenaRelease(&state->filesListArena);
     ArenaRelease(&state->knownArena);
+    ArenaRelease(&state->indexTouchedArena);
     Prog_IndexRelease(&state->index);
     Prog_IndexRelease(&state->savedIndex);
     ArenaRelease(&state->gotoFoundArena);

@@ -4661,15 +4661,59 @@ function void TestTabs(TestFileFixture *fixture)
     const Prog_Indexed *loaded = load.result;
     // Just written whole, it serves as the index without another walk.
     Check(loaded && loaded->count == state.index.count && loaded->fresh);
-    for (u64 i = 0; loaded && i < loaded->count; ++i) {
-        Check(StrIsEqual(Prog__PackedName(loaded->packed[i]), Prog_IndexName(&state.index, i)) && loaded->parents[i] == state.index.parents[i] &&
-              (u8)loaded->flags[i] == state.index.flags[i]);
-    }
-    // And the index it makes, whole and linked, which the app takes as its own.
+    // The index it makes is whole and linked, which the app takes as its own.
     Prog_Index whole = loaded ? loaded->whole : (Prog_Index){0};
     Check(whole.count == state.index.count && whole.firstChild && Prog__IndexFind(&whole, Prog_IndexName(&whole, 0)) == 0);
+    for (u64 i = 0; i < whole.count; ++i) {
+        Check(StrIsEqual(Prog_IndexName(&whole, i), Prog_IndexName(&state.index, i)) && whole.parents[i] == state.index.parents[i] && whole.flags[i] == state.index.flags[i]);
+    }
     Prog_IndexRelease(&whole);
     ArenaRelease(&load.arena);
+    // Cut short, it is searched as far as it goes while the drives are walked again.
+    {
+        String cutShort = Prog_JoinPath(&driveArena, cache, S("Cut.bin"));
+        Check(!P_WriteFile(&driveArena, cutShort, StrFromTo(contents, 0, (i64)contents.length - 1)).code);
+        P_Job cut = {0};
+        Prog_JobInput cutInput = { .kind = Prog_JobKind_IndexLoad, .name = cutShort };
+        cut.input = &cutInput;
+        Prog__DirectoryJob(&cut);
+        const Prog_Indexed *rest = cut.result;
+        Check(rest && !rest->fresh && !rest->whole.count && rest->count + 1 == state.index.count);
+        for (u64 i = 0; rest && i < rest->count; ++i) Check(StrIsEqual(Prog__PackedName(rest->packed[i]), Prog_IndexName(&state.index, i)) && rest->parents[i] == state.index.parents[i]);
+        ArenaRelease(&cut.arena);
+    }
+    // Long unsearched, the index goes, and is read again as Go To next searches the drives, with what was made in a folder shown meanwhile.
+    {
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
+        u64 entries = state.index.count;
+        state.gotoDrives = true;
+        for (start = PlatformNowMicroseconds(); !state.indexSaved && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+        Prog_TakeCompletions(&state);
+        Check(state.indexSaved && state.indexIdle && state.index.count == entries && state.wakeAt);
+        state.indexIdle -= Prog_IndexIdleMicroseconds;
+        Prog_TakeCompletions(&state);
+        Check(!state.index.count && !state.index.names && !state.indexStarted && !state.gotoDrives && state.indexKnown);
+        String late = Prog_JoinPath(&driveArena, fixture->path, S("made-later.txt"));
+        Check(!P_WriteFile(&driveArena, late, S("x")).code);
+        Prog_IndexRefresh(&state, fixture->path);
+        Prog_IndexRefresh(&state, fixture->path);
+        Check(state.indexTouched.header.count == 1 && !state.index.count);
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        state.gotoDrives = true;
+        b32 there = false;
+        for (start = PlatformNowMicroseconds(); !there && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+            Prog_TakeCompletions(&state);
+            for (u64 i = entries; i < state.index.count; ++i) there |= StrIsEqual(Prog_IndexName(&state.index, i), S("made-later.txt"));
+        }
+        Check(there && state.indexDone && !state.indexIdle);
+        Check(P__TestRemovePath(fixture, S("made-later.txt"), false));
+        // Only so many folders are remembered, the last ones.
+        for (u32 i = 0; i < Prog_MaxIndexTouched + 3; ++i) Prog_IndexRefresh(&state, StrFormat(&driveArena, "%S/none-%u", fixture->path, i));
+        Check(state.indexTouched.header.count <= Prog_MaxIndexTouched &&
+              TestEndsWith(state.indexTouched.v[state.indexTouched.header.count - 1], StrFormat(&driveArena, "/none-%u", Prog_MaxIndexTouched + 2)));
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
+        state.gotoDrives = false;
+    }
     // The options write their lines into Settings.conf, over the commented-out defaults, and apply at once; each keeps the others.
     {
         Prog_SetOption(&state, Prog_Option_FontSize, 16);

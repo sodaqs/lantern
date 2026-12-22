@@ -1359,8 +1359,8 @@ typedef struct Prog_Index {
 typedef struct Prog_Indexed {
     String *names;
     const u8 **packed;  // IndexLoad: the names, in the file read
-    b32 fresh;          // IndexLoad: the file was written less than Prog_IndexFreshSeconds ago
-    Prog_Index whole;   // IndexLoad: then the index made of it, linked, to serve as it is
+    b32 fresh;          // IndexLoad: the file is whole and was written less than Prog_IndexFreshSeconds ago
+    Prog_Index whole;   // IndexLoad: then the index made of it, linked, to serve as it is, its names in the file read, in the job's arena
     u32 *parents;
     b8 *flags;
     u64 count;
@@ -2249,6 +2249,13 @@ typedef struct Prog_State {
     P_Job *indexLoadJob;
     b32 indexStarted;
     b32 indexDone;
+    // A whole index that is also in its file goes once Go To has not searched it for a while, since indexIdle, and is read again as it next does
+    // (Prog__RestIndex); the folders brought up to date in it since it was walked, indexTouched, are then listed again, as the file has them as
+    // they were. indexKnown: it has been whole in this run.
+    b32 indexSaved, indexKnown;
+    u64 indexIdle;
+    Arena indexTouchedArena;
+    ArrayStr indexTouched;
     // Go To's search, which goes through the folders close at hand and then the index a few milliseconds at every look, so that typing never waits
     // for it; what it found is kept while the text, the folders close at hand and the index searched stay the same.
     Arena gotoFoundArena;
@@ -2966,6 +2973,10 @@ function u32 Prog_TabMatches(const Prog_State *state, u32 *out);
 // read from the drives' file tables is worth keeping.
 #define Prog_IndexFreshSeconds (24 * 60 * 60)
 #define Prog_IndexFileMagic S("Lantern index 1\n")
+// How long after Go To's last search of the drives the index stays in memory, about 50 bytes an item, and how many of the folders
+// brought up to date in it are remembered, past which the older half is forgotten.
+#define Prog_IndexIdleMicroseconds Millions(60)
+#define Prog_MaxIndexTouched 256
 // The searched index's entry `entry` as a whole path, in `arena`.
 function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry);
 // When the entry was last changed as the list shows it, in `arena`; made only for the rows shown, since a big tree has millions.
