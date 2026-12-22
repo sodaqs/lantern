@@ -409,6 +409,7 @@ typedef enum Prog_IconState {
 // Square icons of one size packed into RGBA pages; pages survive resets and are reused.
 typedef struct Prog_IconAtlas {
     R_TextureHandle pages[8];
+    i32 pageSides[8];  // each page's own size, made again once that is no longer the atlas's
     u32 pageLimit;
     u32 pageCount;
     u32 cell;

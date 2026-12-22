@@ -223,8 +223,8 @@ function void Prog__ResetThumbnails(Prog_ThumbnailSlot *slot, i32 size)
 {
     slot->map = (Prog_IconMap){0};
     ArenaClear(&slot->arena);
-    // At most 64 MB of pages.
-    i32 pageSize = 2048;
+    // At most 64 MB of pages, until more are in sight at once (Prog__PlaceThumbnail). A picture larger than half a page would have one to itself.
+    i32 pageSize = Max(2048, size * 2);
     Prog__ResetAtlas(&slot->atlas, size, pageSize, (u32)Max((i64)1, (i64)(UINT64_C(64) << 20) / ((i64)pageSize * pageSize * 4)));
     // A tier's pictures are drawn at the sizes up to it, a nearest pixel each of which would notch their edges.
     slot->atlas.smooth = true;
@@ -524,9 +524,19 @@ function b32 Prog__PlaceIcon(Prog_IconAtlas *atlas, Prog_Icon *icon, const u32 *
     u32 page = atlas->cell / (u32)(perRow * perRow);
     u32 cell = atlas->cell % (u32)(perRow * perRow);
     if (page >= atlas->pageLimit) return false;
+    // Started over, it lets go of the pages it no longer needs, as those it grew by.
+    for (u32 i = atlas->pageLimit; !atlas->cell && i < CArrayCount(atlas->pages); ++i) {
+        R_TextureRelease(atlas->pages[i]);
+        atlas->pages[i] = (R_TextureHandle){0};
+    }
     if (page >= atlas->pageCount) {
+        if (atlas->pages[page].u64[0] && atlas->pageSides[page] != atlas->pageSize) {
+            R_TextureRelease(atlas->pages[page]);
+            atlas->pages[page] = (R_TextureHandle){0};
+        }
         if (!atlas->pages[page].u64[0]) {
             atlas->pages[page] = R_TextureCreateRGBA(atlas->pageSize, atlas->pageSize, NULL);
+            atlas->pageSides[page] = atlas->pageSize;
             if (atlas->smooth) R_TextureLinear(atlas->pages[page]);
         }
         atlas->pageCount = page + 1;
@@ -570,6 +580,20 @@ function b32 Prog__PlaceOrEvict(Prog_IconAtlas *atlas, Prog_IconMap *map, Prog_I
     String key = map->v[stale].key;
     MapsDel(*map, key);
     return true;
+}
+
+// Places `icon`, the thumbnail of `key`, in `slot`. When every picture there is in sight, as the largest are in a big window, another page is
+// made for it: starting the slot over would have them all loaded again, and so on without end. One no longer in sight itself is dropped, to be
+// asked for again once it is.
+function void Prog__PlaceThumbnail(Prog_ThumbnailSlot *slot, String key, Prog_Icon *icon, const u32 *pixels)
+{
+    b32 placed = Prog__PlaceOrEvict(&slot->atlas, &slot->map, icon, pixels, slot->drawn);
+    if (!placed && icon->wanted < slot->drawn) {
+        MapsDel(slot->map, key);
+    } else if (!placed) {
+        if (slot->atlas.pageLimit < CArrayCount(slot->atlas.pages)) ++slot->atlas.pageLimit;
+        if (!Prog__PlaceIcon(&slot->atlas, icon, pixels)) icon->state = Prog_IconState_Failed;
+    }
 }
 
 // An icon for pixels already in hand, such as a menu item's picture, cached by content so that reopening a menu reuses its cells.
@@ -683,9 +707,10 @@ function void Prog__TakeIcons(Prog_State *state, P_Job *job)
             if (pixels[i]) Prog__ReplaceIcon(slot ? &slot->atlas : &state->iconAtlas, icon, pixels[i]);
         } else if (pixels[i] == NULL) {
             icon->state = Prog_IconState_Failed;
-        } else if (!Prog__PlaceOrEvict(slot ? &slot->atlas : &state->iconAtlas, map, icon, pixels[i], slot ? slot->drawn : state->ui.frameIndex)) {
-            if (slot) Prog__ResetThumbnails(slot, request->size);
-            else icon->state = Prog_IconState_Failed;
+        } else if (slot) {
+            Prog__PlaceThumbnail(slot, request->key, icon, pixels[i]);
+        } else if (!Prog__PlaceOrEvict(&state->iconAtlas, map, icon, pixels[i], state->ui.frameIndex)) {
+            icon->state = Prog_IconState_Failed;
         }
     }
 }

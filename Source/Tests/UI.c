@@ -904,6 +904,34 @@ function void TestThumbnailSlots(void)
         Check(!Prog__PlaceOrEvict(&atlas, &map, MapsGetPtrNull(map, S("f")), pixels, 2) && MapsGetPtrNull(map, S("f"))->state == Prog_IconState_Pending);
         ArenaRelease(&arena);
     }
+    // More pictures in sight than a slot's pages hold get another page rather than starting it over; one out of sight is dropped, and once
+    // others are, the next takes the place of one of them.
+    {
+        Prog_ThumbnailSlot slot = {0};
+        Prog__ResetThumbnails(&slot, 1024);
+        u32 *large = ArenaPushArray(&slot.arena, 1024 * 1024, u32), limit = slot.atlas.pageLimit, room = limit * 4;
+        slot.drawn = 5;
+        for (u32 i = 0; i < room + 6; ++i) {
+            String key = StrFormat(&slot.arena, "%u", i);
+            MapsPut(&slot.arena, slot.map, key, ((Prog_Icon){ .state = Prog_IconState_Pending, .wanted = i == room ? 4 : 5 }));
+            Prog__PlaceThumbnail(&slot, key, MapsGetPtrNull(slot.map, key), large);
+            const Prog_Icon *icon = MapsGetPtrNull(slot.map, key);
+            Check(i == room ? !icon : icon && icon->state == Prog_IconState_Loaded);
+        }
+        Check(slot.atlas.pageLimit == limit + 2 && slot.map.header.count == room + 5);
+        slot.drawn = 6;
+        for (u32 i = 0; i < 4; ++i) {
+            String key = StrFormat(&slot.arena, "next %u", i);
+            MapsPut(&slot.arena, slot.map, key, ((Prog_Icon){ .state = Prog_IconState_Pending, .wanted = 6 }));
+            Prog__PlaceThumbnail(&slot, key, MapsGetPtrNull(slot.map, key), large);
+            Check(MapsGetPtrNull(slot.map, key)->state == Prog_IconState_Loaded);
+        }
+        Check(slot.atlas.pageLimit == limit + 2);
+        // Larger than half a page, two to a side still.
+        Prog__ResetThumbnails(&slot, 1280);
+        Check(slot.atlas.pageSize == 2560 && slot.atlas.pageLimit == 2);
+        ArenaRelease(&slot.arena);
+    }
 }
 
 function void TestProgramVirtualRows(void)
