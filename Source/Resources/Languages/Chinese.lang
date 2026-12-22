@@ -487,6 +487,12 @@ Open In One Window
 Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab.
 = 启动 Lantern 或从其他地方打开文件夹时，在已打开的窗口中以新标签页打开。
 
+Go To In Its Own Window
+= “转到”使用独立窗口
+
+Go To opens in the middle of the screen, in a window of its own. The key that opens it from any program is under Shortcuts.
+= “转到”在屏幕中央以独立窗口打开。从任何程序打开它的按键在“快捷键”中设置。
+
 VSync
 = 垂直同步
 
@@ -753,6 +759,12 @@ Mouse hotkeys cannot be changed.
 
 Character Key Action not set to Trigger Hotkey.
 = “字符键操作”未设为“触发快捷键”。
+
+Another program has this key.
+= 此按键已被其他程序占用。
+
+A key for any program needs Ctrl, Alt or Win.
+= 用于任何程序的按键需要包含 Ctrl、Alt 或 Win。
 
 Press to set or remove hotkey.
 = 按下以设置或移除快捷键。
@@ -2235,6 +2247,12 @@ Go To
 
 Open a recent folder, or type a path and expand its folders.
 = 打开最近使用的文件夹，或输入路径并展开其中的文件夹。
+
+Go To From Any Program
+= 从任何程序转到
+
+Open Go To in the middle of the screen, whatever program is in front, while Lantern runs.
+= Lantern 运行时，无论前台是哪个程序，都在屏幕中央打开“转到”。
 
 GoTo Move Back
 = 转到：后退

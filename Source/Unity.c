@@ -58,13 +58,14 @@ function void LogEvent(const PlatformEvent *event)
     static const char *names[] = {
         "None", "CloseRequested", "Resized", "FocusChanged", "KeyDown", "KeyUp",
         "Text", "MouseMove", "MouseDown", "MouseUp", "MouseWheel", "MouseLeave", "DrivesChanged",
+        "OpenPaths", "TabHover", "ColorsChanged", "ControlRequest", "GlobalHotkey",
     };
     static_assert(CArrayCount(names) == PlatformEventKind_Count);
 
-    fprintf(stderr, "%-14s key=%u mods=%u rune=%d button=%u pos=(%.0f,%.0f) wheel=(%.2f,%.2f) size=%dx%d%s\n",
+    fprintf(stderr, "%-14s key=%u mods=%u rune=%d button=%u pos=(%.0f,%.0f) wheel=(%.2f,%.2f) size=%dx%d%s%s\n",
             names[event->kind], event->key, event->mods, event->codepoint, event->button,
             (f64)event->x, (f64)event->y, (f64)event->wheelX, (f64)event->wheelY,
-            event->width, event->height, event->isRepeat ? " repeat" : "");
+            event->width, event->height, event->isRepeat ? " repeat" : "", event->panel ? " panel" : "");
 }
 #endif
 
@@ -99,6 +100,14 @@ typedef struct Prog_Loop {
     u64 launchTime;
     b32 shown;      // a frame has been presented
     u32 shownFrames;  // frames presented, up to the warm-up after the first
+    // Go To's own window: its UI, whether it has been made and shows, and its size.
+    UI_Context gotoUi;
+    b32 gotoMade, gotoShown;
+    i32 gotoWidth, gotoHeight;
+    u64 gotoAskedAt;  // when the key that opens it was pressed
+    // What each window still wants: another frame at once, or at a time.
+    b32 windowNeeds, gotoNeeds;
+    u64 windowWake, gotoWake;
     // A frame that is running; the system's modal loops can call back for a frame while one is, and that one is skipped.
     b32 inFrame;
     // LANTERN_CAPTURE_DIR: each presented frame is written there as frame.bmp, or with LANTERN_CAPTURE_SEQUENCE as numbered files named after their time,
@@ -110,6 +119,8 @@ typedef struct Prog_Loop {
 
 // The longest a window waits for its first frame to have everything in place, from the start of the program.
 #define Prog_OpeningMicroseconds UINT64_C(200000)
+// How long after the start Go To's own window is made ahead: with what the start leaves loading done, that takes milliseconds rather than a tenth of a second.
+#define Prog_GoToAheadMicroseconds UINT64_C(1000000)
 
 // Fonts are rasterized for one display scale, so another scale (a window moved to another monitor, or a changed display setting) rebuilds them.
 // The old fonts stay when the new ones fail.
@@ -180,7 +191,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     return true;
 }
 
-function void Prog__CaptureFrame(Prog_Loop *loop, u32 width, u32 height)
+function void Prog__CaptureFrame(Prog_Loop *loop, const char *window, u32 width, u32 height)
 {
     if (!width || !height) return;
     Arena *arena = &loop->state.frameArena;
@@ -195,7 +206,7 @@ function void Prog__CaptureFrame(Prog_Loop *loop, u32 width, u32 height)
     u32 rest[] = { 0, (u32)pixels };
     MemCopy(file + 30, rest, sizeof(rest));
     R_ReadPixels(width, height, file + 54);
-    String name = loop->captureSequence ? StrFormat(arena, "frame-%06" PRIu64 "-%" PRIu64 ".bmp", loop->captureCount++, PlatformNowMicroseconds()) : S("frame.bmp");
+    String name = loop->captureSequence ? StrFormat(arena, "%s-%06" PRIu64 "-%" PRIu64 ".bmp", window, loop->captureCount++, PlatformNowMicroseconds()) : StrFormat(arena, "%s.bmp", window);
     P_WriteFile(arena, StrFormat(arena, "%S/%S", loop->captureDirectory, name), StrMake((const char *)file, size));
 }
 
@@ -205,30 +216,97 @@ function void Prog__Wake(void *user)
     P_WakeWindow();
 }
 
-function void Prog__Frame(void *user, PlatformEventList events)
+// Go To's own window at the size its display has room for, as the theme has it.
+// ponytail: its text is at the main window's display's scale; give it fonts of its own if displays of two scales side by side matter.
+function b32 Prog__OpenGoTo(Prog_Loop *loop, b32 show)
 {
-    Prog_Loop *loop = user;
     Prog_State *state = &loop->state;
-    if (!loop->running) {
+    i32 roomWidth, roomHeight;
+    PlatformPanelRoom(&roomWidth, &roomHeight);
+    R_Color window = Prog_CurrentTheme()->window, edge = Prog_CurrentTheme()->tabBorder;
+    u32 border = 0;
+    // The system's edge has no alpha, so it is the border's color over the window's.
+    f32 shades[] = { window.r + (edge.r - window.r) * edge.a, window.g + (edge.g - window.g) * edge.a, window.b + (edge.b - window.b) * edge.a };
+    for (u32 i = 0; i < CArrayCount(shades); ++i) border = border << 8 | (u32)(MinF32(MaxF32(shades[i], 0), 1) * 255 + 0.5f);
+    PlatformPanelDesc desc = { .border = border, .square = state->squareCorners, .transparent = state->transparent, .backdrop = state->glassBackdrop };
+    Prog_GoToWindowSize(state, &loop->font, &loop->icons, loop->fontScale, roomWidth, roomHeight, &desc.width, &desc.height);
+    loop->gotoWidth = desc.width;
+    loop->gotoHeight = desc.height;
+    loop->gotoMade = true;
+    return PlatformPanelOpen(desc, show);
+}
+
+function void Prog__PresentGoTo(Prog_Loop *loop, b32 empty)
+{
+    PlatformDrawInPanel(true);
+    R_BeginFrame(loop->gotoWidth, loop->gotoHeight, Prog_CurrentTheme()->window);
+    if (!empty) UI_Draw();
+    R_EndFrame();
+    if (!empty && loop->captureDirectory.length) Prog__CaptureFrame(loop, "goto", (u32)loop->gotoWidth, (u32)loop->gotoHeight);
+    R_Present();
+    PlatformDrawInPanel(false);
+}
+
+// A frame of Go To's own window, which opens and closes as the commands say. It can come in the middle of the main window's, before that one is
+// built, so the UI goes back to it.
+function void Prog__GoToFrame(Prog_Loop *loop, PlatformEventList events)
+{
+    Prog_State *state = &loop->state;
+    UI_Context *ui = &loop->gotoUi;
+    // Drawn with the graphics driver alone, once the main window has been.
+    if (state->gotoApart && !loop->gotoShown && loop->shownFrames < 2) return;
+    b32 opens = state->gotoApart && !loop->gotoShown;
+    if (opens && !Prog__OpenGoTo(loop, true)) {
+        // Without a window of its own it opens in the main one after all.
+        state->gotoApart = false;
+        state->gotoInside = state->paletteOpen = true;
+        loop->windowNeeds = true;
+        PlatformWindowRaise();
         return;
     }
-    for (PlatformEvent *event = events.first; event; event = event->next) {
-#if defined(LOG_EVENTS)
-        LogEvent(event);
-#endif
-        if (event->kind == PlatformEventKind_CloseRequested) {
-            loop->running = false;
+    loop->gotoShown |= opens;
+    // What it was sent before is the last time's, as the news that it lost the keyboard as it closed.
+    if (opens) events = (PlatformEventList){0};
+    ui->defaultFont = state->ui.defaultFont;
+    ui->defaultColors = state->ui.defaultColors;
+    ui->doubleClickMicroseconds = state->ui.doubleClickMicroseconds;
+    ui->doubleClickDistance = state->ui.doubleClickDistance;
+    ui->animate = !state->animationsOff;
+    b32 handled = false;
+    ProfileScope("BuildGoTo") {
+        UI_BeginFrame(ui, &state->frameArena, (R_Rect){ 0, 0, (f32)loop->gotoWidth, (f32)loop->gotoHeight }, events, PlatformNowMicroseconds());
+        Prog_HandleGoToInput(state, events);
+        // The commands act on the main window, whose lists they look up.
+        UI = &state->ui;
+        handled = Prog_ProcessCommands(state);
+        UI = ui;
+        if (state->gotoApart) Prog_BuildGoTo(state, &loop->font, &loop->icons, loop->fontScale);
+        UI_EndFrame();
+        UI = &state->ui;
+        handled |= Prog_ProcessCommands(state);
+        UI = ui;
+    }
+    if (ui->wakeAt) Prog_WakeAt(state, ui->wakeAt);
+    loop->gotoNeeds = state->gotoApart && (handled || events.count || ui->animating);
+    loop->windowNeeds |= handled;
+    if (state->gotoApart) {
+        ProfileScope("PresentGoTo") Prog__PresentGoTo(loop, false);
+        if (opens) {
+            PlatformPanelReveal();
+            if (loop->gotoAskedAt) ProfileRecordSince("HotkeyToGoTo", loop->gotoAskedAt);
         }
+    } else if (loop->gotoShown) {
+        PlatformPanelHide();
+        loop->gotoShown = false;
     }
-    if (!loop->running || loop->inFrame) {
-        return;
-    }
-    loop->inFrame = true;
-    ProfileScope("Frame") {
-        ArenaClear(&state->frameArena);
-        state->wakeAt = 0;
-        b32 completed = false, handled = false;
-        ProfileScope("TakeCompletions") completed = Prog_TakeCompletions(state);
+    UI = &state->ui;
+}
+
+function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 completed)
+{
+    Prog_State *state = &loop->state;
+    b32 handled = false;
+    {
         PlatformWindowInfo window = PlatformWindowGetInfo();
         // The settings' scale multiplies the display's.
         f32 scale = window.scale * (state->uiScale > 0 ? state->uiScale : 1);
@@ -285,12 +363,14 @@ function void Prog__Frame(void *user, PlatformEventList events)
             Prog_HandleInput(state, events);
             // Hotkey commands apply before the UI is built, so this frame already shows them.
             handled = Prog_ProcessCommands(state);
+            // Go To shows before this window draws anew, which waits for the display's refresh.
+            if (state->gotoApart != loop->gotoShown) Prog__GoToFrame(loop, (PlatformEventList){0});
             Prog_BuildUI(state, &loop->font, &loop->icons, scale);
             PlatformSetCursor(state->cursor);
         }
         ProfileScope("Layout") UI_EndFrame();
         if (state->ui.wakeAt) Prog_WakeAt(state, state->ui.wakeAt);
-        ProfileScope("ProcessCommands") loop->needsFrame = Prog_ProcessCommands(state) || handled || completed || events.count != 0 || state->ui.animating;
+        ProfileScope("ProcessCommands") loop->windowNeeds = Prog_ProcessCommands(state) || handled || completed || events.count != 0 || state->ui.animating;
         if (!state->opening) Prog_PrepareMenu(state);
         // The first frame waits for the folder, the sidebar and their icons, for a moment at most, so that the window opens whole rather
         // than filling in; until then it shows the theme's color.
@@ -345,14 +425,81 @@ function void Prog__Frame(void *user, PlatformEventList events)
             R_BeginFrame(window.width, window.height, Prog_CurrentTheme()->window);
             UI_Draw();
             R_EndFrame();
-            if (loop->shownFrames == 1) loop->needsFrame = true;
-            if (loop->captureDirectory.length) Prog__CaptureFrame(loop, (u32)Max(window.width, 0), (u32)Max(window.height, 0));
+            if (loop->shownFrames == 1) loop->windowNeeds = true;
+            if (loop->captureDirectory.length) Prog__CaptureFrame(loop, "frame", (u32)Max(window.width, 0), (u32)Max(window.height, 0));
         }
         // Includes the wait for vsync.
         if (loop->shown) ProfileScope("Present") R_Present();
         // The driver opens once there is something to look at; the work that waited for the window starts once it has.
         if (opening) R_Open();
         else if (loop->shown) Prog_Opened(state);
+    }
+}
+
+function void Prog__Frame(void *user, PlatformEventList events)
+{
+    Prog_Loop *loop = user;
+    Prog_State *state = &loop->state;
+    if (!loop->running) {
+        return;
+    }
+    // Go To's own window has its events to itself.
+    PlatformEventList windowEvents = {0}, gotoEvents = {0};
+    PlatformEvent *hotkey = NULL;
+    for (PlatformEvent *event = events.first, *next = NULL; event; event = next) {
+#if defined(LOG_EVENTS)
+        LogEvent(event);
+#endif
+        next = event->next;
+        if (event->kind == PlatformEventKind_CloseRequested) loop->running = false;
+        if (event->kind == PlatformEventKind_GlobalHotkey) {
+            hotkey = event;
+            continue;
+        }
+        PlatformEventList *list = event->panel ? &gotoEvents : &windowEvents;
+        QueuePush(list->first, list->last, event);
+        ++list->count;
+    }
+    if (!loop->running || loop->inFrame) {
+        return;
+    }
+    loop->inFrame = true;
+    ProfileScope("Frame") {
+        ArenaClear(&state->frameArena);
+        state->wakeAt = 0;
+        b32 completed = false;
+        ProfileScope("TakeCompletions") completed = Prog_TakeCompletions(state);
+        u64 now = PlatformNowMicroseconds(), wake = state->wakeAt;
+        loop->gotoAskedAt = hotkey ? hotkey->timeMicroseconds : events.first ? events.first->timeMicroseconds : now;
+        if (hotkey) {
+            Prog_QueueCommand(state, Prog_CommandKind_GoToAnywhere, !hotkey->focused, 0, 0);
+            Prog_ProcessCommands(state);
+            loop->windowNeeds = true;
+        }
+        b32 gotoDue = state->gotoApart != loop->gotoShown ||
+                      (loop->gotoShown && (gotoEvents.count || completed || loop->gotoNeeds || (loop->gotoWake && now >= loop->gotoWake)));
+        if (gotoDue) {
+            state->wakeAt = 0;
+            Prog__GoToFrame(loop, gotoEvents);
+            loop->gotoWake = state->wakeAt;
+        }
+        // While Go To is worked in its own window, the main one is drawn only for what concerns it, or a tenth of a second later for what else
+        // it may have been woken for.
+        if (!loop->gotoShown || !gotoDue || windowEvents.count || completed || loop->windowNeeds || (loop->windowWake && now >= loop->windowWake)) {
+            state->wakeAt = wake;
+            Prog__WindowFrame(loop, windowEvents, completed);
+            loop->windowWake = state->wakeAt;
+        } else {
+            loop->windowWake = loop->windowWake ? Min(loop->windowWake, now + 100000) : now + 100000;
+        }
+        // Made ahead, hidden, once there is nothing else to do, so that it only has to be shown.
+        if (!loop->gotoMade && !loop->windowNeeds && loop->shownFrames >= 2 && !state->gotoInside && PlatformHasPanel()) {
+            u64 at = loop->launchTime + Prog_GoToAheadMicroseconds;
+            if (now < at) loop->windowWake = loop->windowWake ? Min(loop->windowWake, at) : at;
+            else ProfileScope("MakeGoTo") if (Prog__OpenGoTo(loop, false)) Prog__PresentGoTo(loop, true);
+        }
+        loop->needsFrame = loop->windowNeeds || loop->gotoNeeds || state->gotoApart != loop->gotoShown;
+        state->wakeAt = loop->windowWake && loop->gotoShown && loop->gotoWake ? Min(loop->windowWake, loop->gotoWake) : loop->windowWake ? loop->windowWake : loop->gotoShown ? loop->gotoWake : 0;
     }
     loop->inFrame = false;
     if (loop->startTime && loop->shown) {
@@ -387,6 +534,7 @@ function void Prog__WriteProfile(void)
     "  --replace           Show the first folder in the shown tab rather than a new one.\n" \
     "  --split[=bottom]    Show the folders in a new split, on the right or below.\n" \
     "  --inspect           Show a file given in the inspector.\n" \
+    "  --go-to             Open Go To, in the middle of the screen on Windows, for a key of the desktop's own.\n" \
     "  --this-pc           Open This PC.\n" \
     "  --mcp               Serve MCP over the standard input and output, for AI agents to see what Lantern shows and act in it;\n" \
     "                      the window answers while its settings have mcp = on (Settings, Agent Access).\n" \
@@ -445,10 +593,12 @@ int main(void)
     if (P_StartupFlag(S("--replace"))) ArrayPush(startup.arena, handed, S("--replace"));
     if (P_StartupFlag(S("--split")) || split.length) ArrayPush(startup.arena, handed, StrIsEqual(split, S("bottom")) ? S("--split=bottom") : S("--split"));
     if (P_StartupFlag(S("--inspect"))) ArrayPush(startup.arena, handed, S("--inspect"));
+    b32 goTo = P_StartupFlag(S("--go-to"));
+    if (goTo) ArrayPush(startup.arena, handed, S("--go-to"));
     b32 flagged = handed.header.count != 0;
     for (u64 i = 0; flagged && i < startPaths.header.count; ++i) ArrayPush(startup.arena, handed, startPaths.v[i]);
     b32 single = !separateWindow && !Prog_SeparateInstances(configDirectory);
-    if (single && !PlatformInstanceClaim(configDirectory, flagged ? handed : startPaths)) {
+    if (single && !PlatformInstanceClaim(configDirectory, flagged ? handed : startPaths, goTo && !startPaths.header.count)) {
         ReleaseScratch(startup);
         return 0;
     }
@@ -564,6 +714,7 @@ int main(void)
     // Closed, the window goes at once; the session is saved and the background work stops behind it, which a slow disk can draw out.
     PlatformWindowHide();
     Prog_Release(&loop.state);
+    UI_Release(&loop.gotoUi);
     P_ReleaseWindowWake();
     ArenaRelease(&permanent);
 #if defined(PROFILE)

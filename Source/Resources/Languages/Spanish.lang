@@ -487,6 +487,12 @@ Open In One Window
 Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab.
 = Al iniciar Lantern o abrir una carpeta desde otro sitio se usa la ventana abierta, en una nueva pestaña.
 
+Go To In Its Own Window
+= Ir a en su propia ventana
+
+Go To opens in the middle of the screen, in a window of its own. The key that opens it from any program is under Shortcuts.
+= Ir a se abre en el centro de la pantalla, en su propia ventana. La tecla que lo abre desde cualquier programa está en Atajos.
+
 VSync
 = Sincronización vertical
 
@@ -753,6 +759,12 @@ Mouse hotkeys cannot be changed.
 
 Character Key Action not set to Trigger Hotkey.
 = Acción de las teclas de carácter no está en Activar tecla de acceso rápido.
+
+Another program has this key.
+= Otro programa usa esta tecla.
+
+A key for any program needs Ctrl, Alt or Win.
+= Una tecla para cualquier programa necesita Ctrl, Alt o Win.
 
 Press to set or remove hotkey.
 = Pulse para asignar o quitar la tecla de acceso rápido.
@@ -2235,6 +2247,12 @@ Go To
 
 Open a recent folder, or type a path and expand its folders.
 = Abrir una carpeta reciente, o escribir una ruta y expandir sus carpetas.
+
+Go To From Any Program
+= Ir a desde cualquier programa
+
+Open Go To in the middle of the screen, whatever program is in front, while Lantern runs.
+= Abrir Ir a en el centro de la pantalla, sea cual sea el programa que esté delante, mientras Lantern esté abierto.
 
 GoTo Move Back
 = Ir a: atrás

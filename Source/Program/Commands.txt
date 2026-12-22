@@ -6,7 +6,7 @@
 //     tooltip = "One sentence."
 //     hotkey  = "Ctrl+Shift+Key"               repeatable; Key is a Key_ name without the prefix; "G G" is G pressed twice
 //     repeat  = "false"                        ignore auto-repeat key events
-//     scope   = "Rename"                       where its hotkeys work: "Text" boxes, the rename box, "GoTo" or the folder dropdown, "Files"; the browser when omitted
+//     scope   = "Rename"                       where its hotkeys work: "Text" boxes, the rename box, "GoTo" or the folder dropdown, "Files", or "Global", any program at all; the browser when omitted
 // }
 //
 // Hotkeys match modifiers exactly, so every accepted combination is listed.
@@ -1558,6 +1558,16 @@ command GoTo {
     hotkey  = "F4"
     hotkey  = "Shift+Space"
     repeat  = "false"
+}
+
+// Go To for every program: the system's own hotkeys, which the main window holds while it runs. Its row is 1 when another program had the
+// keyboard, whose choice of a folder then brings Lantern forward with it in a new tab.
+command GoToAnywhere {
+    label   = "Go To From Any Program^global,system,hotkey,launcher,open,folder"
+    tooltip = "Open Go To in the middle of the screen, whatever program is in front, while Lantern runs."
+    hotkey  = "Super+Alt+P"
+    repeat  = "false"
+    scope   = "Global"
 }
 
 // Go To's buttons: the text before the last expansion, the one after it, and the folder above the one typed.

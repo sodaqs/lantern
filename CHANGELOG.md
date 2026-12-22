@@ -4,6 +4,14 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Go To
+
+- On Windows Go To (Ctrl+P) opens in a window of its own, in the middle of the screen, rather than over Lantern's. Turn it off under
+  Settings, General, "Go To In Its Own Window".
+- Win+Alt+P opens it over any program while Lantern runs, minimized too. A folder chosen there brings Lantern forward with it in a new tab, a
+  file opens in its app, and Escape goes back to the program you were in. The key is "Go To From Any Program" under Settings, Shortcuts.
+- `lantern --go-to` opens Go To from a script or a key of the desktop's, on Linux too.
+
 ### Lists
 
 - Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.

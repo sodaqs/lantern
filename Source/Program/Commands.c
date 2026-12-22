@@ -28,6 +28,7 @@ function b32 Prog_CommandApplies(Prog_CommandKind kind)
 {
     if (kind == Prog_CommandKind_SetupOpen) return P_CanInstall();
     if (kind == Prog_CommandKind_ConnectToServer) return P_MountsRemote();
+    if (kind == Prog_CommandKind_GoToAnywhere) return PlatformHasPanel();
     return kind != Prog_CommandKind_ToggleSystemFiles || P_HasSystemFiles();
 }
 
@@ -585,8 +586,8 @@ function String Prog_HotkeyString(Arena *arena, const Prog_Hotkey *hotkey, b32 s
 {
     String name = Prog__KeyName(arena, hotkey->key, spelled), lead = Prog__KeyName(arena, hotkey->lead, spelled);
     if (!name.length) return name;
-    return StrFormat(arena, "%S%s%s%s%s%s%S", lead, lead.length ? " " : "", (hotkey->mods & KeyMod_Control) ? "Ctrl+" : "", (hotkey->mods & KeyMod_Alt) ? "Alt+" : "",
-                     (hotkey->mods & KeyMod_Shift) ? "Shift+" : "", (hotkey->mods & KeyMod_Super) ? "Super+" : "", name);
+    return StrFormat(arena, "%S%s%s%s%s%s%S", lead, lead.length ? " " : "", (hotkey->mods & KeyMod_Super) ? (spelled ? "Super+" : Prog_SuperKeyName) : "",
+                     (hotkey->mods & KeyMod_Control) ? "Ctrl+" : "", (hotkey->mods & KeyMod_Alt) ? "Alt+" : "", (hotkey->mods & KeyMod_Shift) ? "Shift+" : "", name);
 }
 
 // The hotkeys `kind` has, up to `max` of them, in the order they are looked up: the settings' own, or else its defaults; returns how many.
@@ -601,9 +602,14 @@ function u32 Prog_CommandHotkeys(const Prog_State *state, Prog_CommandKind kind,
     return count;
 }
 
-// Whether `hotkey` does nothing now, being a character key that types while Character Key Action is not Trigger Hotkey.
+// Whether `key` with `mods` can be taken from every other program: a key they would miss, as a letter or F5 alone, cannot.
+function b32 Prog_GlobalKeyFits(KeyMods mods) { return (mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super)) != 0; }
+
+// Whether `hotkey` does nothing now, being a character key that types while Character Key Action is not Trigger Hotkey, or one no program can
+// take from the others.
 function b32 Prog_HotkeyIdle(const Prog_State *state, const Prog_Hotkey *hotkey)
 {
+    if (Prog_Commands[hotkey->command].scope == Prog_HotkeyScope_Global) return !Prog_GlobalKeyFits(hotkey->mods) || hotkey->lead;
     b32 character = Prog_IsCharacterKey(hotkey->key, hotkey->mods) || Prog_IsCharacterKey(hotkey->lead, 0);
     return character && Prog_Commands[hotkey->command].scope == Prog_HotkeyScope_Browser && state->characterKeys != Prog_CharacterKeys_TriggerHotkey;
 }
@@ -684,6 +690,31 @@ function b32 Prog_HotkeyConflicts(const Prog_State *state, const Prog_Hotkey *ho
     return false;
 }
 
+// Whether a key with `mods` can be a hotkey of `kind`, whose chip waits for another when it cannot.
+function b32 Prog__KeyBinds(Prog_CommandKind kind, KeyMods mods) { return Prog_Commands[kind].scope != Prog_HotkeyScope_Global || Prog_GlobalKeyFits(mods); }
+
+// Whether another program has hotkey `slot` of `kind`, a global one.
+function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u32 slot)
+{
+    return kind == Prog_CommandKind_GoToAnywhere && slot < PlatformHotkeySlots && (state->globalKeysTaken & (1u << slot));
+}
+
+// The main window holds Go To From Any Program's hotkeys, but while a chip is being rebound, whose key they would take.
+function void Prog__HoldGlobalKeys(Prog_State *state)
+{
+    const Prog_Hotkey *hotkeys[PlatformHotkeySlots];
+    u32 count = state->separateWindow || state->hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
+    u64 held = 0;
+    for (u32 i = 0; i < count; ++i) held = (held * 1024 + hotkeys[i]->key) * 16 + hotkeys[i]->mods + 1;
+    if (held == state->globalKeys) return;
+    state->globalKeys = held;
+    state->globalKeysTaken = 0;
+    PlatformHotkeysRelease();
+    for (u32 i = 0; i < count; ++i) {
+        if (!Prog_HotkeyIdle(state, hotkeys[i]) && !PlatformHotkeyHold(i, hotkeys[i]->key, hotkeys[i]->mods)) state->globalKeysTaken |= 1u << i;
+    }
+}
+
 // The chips of `kind`'s hotkeys, up to `max` of them: the one being rebound as "Press A Key", and a new one after them while one is being added.
 // Returns how many.
 function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_CommandKind kind, Prog_HotkeyChip *out, u32 max)
@@ -696,7 +727,7 @@ function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_Comman
         if (!text.length) continue;
         b32 here = recording && state->hotkeySlot == i;
         out[count++] = (Prog_HotkeyChip){ .text = here ? Tr("Press A Key") : text, .slot = (u8)i, .recording = (b8)here,
-                                          .idle = (b8)(!here && Prog_HotkeyIdle(state, hotkeys[i])), .conflict = (b8)(!here && Prog_HotkeyConflicts(state, hotkeys[i])) };
+                                          .idle = (b8)(!here && Prog_HotkeyIdle(state, hotkeys[i])), .conflict = (b8)(!here && (Prog_HotkeyConflicts(state, hotkeys[i]) || Prog_HotkeyTaken(state, kind, i))) };
     }
     if (recording && state->hotkeySlot >= found && count < max) out[count++] = (Prog_HotkeyChip){ .text = Tr("Press A Key"), .slot = state->hotkeySlot, .recording = true, .adds = true };
     return count;
@@ -884,7 +915,7 @@ global const u16 Prog_PaletteTree[] = {
     Prog__PaletteGroup(GoTo),
     Prog_CommandKind_GoToSelectInPanel, Prog_CommandKind_GoToBack, Prog_CommandKind_GoToForward, Prog_CommandKind_GoToUp,
     Prog__PaletteGroup(Misc),
-    Prog_CommandKind_ToggleQuickAccess, Prog_CommandKind_StartQuickAccessFilter, Prog_CommandKind_FocusSidebar, Prog_CommandKind_GoTo, Prog_CommandKind_CommandPalette, Prog_CommandKind_QuickCommandsOpen, Prog_CommandKind_ContextMenu,
+    Prog_CommandKind_ToggleQuickAccess, Prog_CommandKind_StartQuickAccessFilter, Prog_CommandKind_FocusSidebar, Prog_CommandKind_GoTo, Prog_CommandKind_GoToAnywhere, Prog_CommandKind_CommandPalette, Prog_CommandKind_QuickCommandsOpen, Prog_CommandKind_ContextMenu,
     Prog_CommandKind_ConsoleOpen, Prog_CommandKind_WindowMinimize, Prog_CommandKind_ToggleFullscreen, Prog_CommandKind_OpenSettings, Prog_CommandKind_LanguageCreate, Prog_CommandKind_BookmarksClear, Prog_CommandKind_FolderViewsClear,
     Prog_CommandKind_RecentsClear, Prog_CommandKind_PlacesShowHidden, Prog_CommandKind_PlacesRestore, Prog_CommandKind_GroupNew, Prog_CommandKind_GroupsRestore, Prog_CommandKind_NoticesUnmuteAll, Prog_CommandKind_NewWindow, Prog_CommandKind_WindowClose,
     Prog_CommandKind_LayoutsSave, Prog_CommandKind_LayoutsLoad, Prog_CommandKind_ExplorerOpen, Prog_CommandKind_SetupOpen, Prog_CommandKind_CopyVersion,
@@ -1431,8 +1462,10 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         // Once a frame, so that every look in a frame sees the same rows; the walk's new entries are reached in turn. Each frame looks for
         // about 4 ms.
         u64 entries = index ? index->count : 0;
-        if (index && state->gotoScanFrame != state->ui.frameIndex && state->gotoScanAt < entries) ProfileScope("GoToSearch") {
-            state->gotoScanFrame = state->ui.frameIndex;
+        // In a window of its own, that window's frames count.
+        u64 frameIndex = state->gotoApart && UI ? UI->frameIndex : state->ui.frameIndex;
+        if (index && state->gotoScanFrame != frameIndex && state->gotoScanAt < entries) ProfileScope("GoToSearch") {
+            state->gotoScanFrame = frameIndex;
             Prog__GoToLook look = {
                 .state = state, .index = index, .text = text, .other = other, .first = state->gotoScanAt, .count = Min(entries - state->gotoScanAt, (u64)1 << 20),
                 .until = PlatformNowMicroseconds() + 4000, .floor = state->gotoFloor,
@@ -5442,13 +5475,22 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->paletteWheelRows = 0;
             } break;
             case Prog_CommandKind_GoTo:
+            case Prog_CommandKind_GoToAnywhere:
             case Prog_CommandKind_ConnectToServer:
             case Prog_CommandKind_EditPath: {
                 Prog_CloseMenu(state);
                 b32 edit = command->kind == Prog_CommandKind_EditPath || command->kind == Prog_CommandKind_ConnectToServer;
                 if (!edit) Prog_CheckRecents(state);
                 state->gotoDrives = false;
-                state->paletteOpen = edit || !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo);
+                // A window of its own is Go To's alone: the shown folder's path is edited where it shows.
+                b32 open = edit || !(state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo));
+                b32 apart = !edit && !state->gotoInside && PlatformHasPanel();
+                state->gotoApart = open && apart;
+                state->paletteOpen = open && !apart;
+                state->gotoOutside = command->kind == Prog_CommandKind_GoToAnywhere && command->row;
+                // Nor does a palette that was open or closing show behind it.
+                if (state->gotoApart) state->paletteShown = false, state->paletteClosedAt = 0;
+                else if (open && command->kind == Prog_CommandKind_GoToAnywhere) PlatformWindowRaise();
                 state->paletteMode = Prog_PaletteMode_GoTo;
                 state->palette = (Prog_TextEdit){0};
                 state->paletteHighlight = 0;
@@ -5499,10 +5541,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->palette = (Prog_TextEdit){0};
                 state->paletteHighlight = 0;
             } break;
-            case Prog_CommandKind_PaletteClose: state->paletteOpen = false; break;
+            case Prog_CommandKind_PaletteClose: state->paletteOpen = state->gotoApart = false; break;
             case Prog_CommandKind_PaletteToggleDetails: state->paletteCompact = !state->paletteCompact; break;
             case Prog_CommandKind_PaletteRun: {
-                if (!state->paletteOpen) break;
+                if (!state->paletteOpen && !state->gotoApart) break;
                 if (state->paletteMode == Prog_PaletteMode_GoTo) {
                     u32 count;
                     String folder;
@@ -5510,7 +5552,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     String typed = Prog_EditText(&state->palette);
                     Index scheme = StrIndexStr(typed, S("://"), SSF_None);
                     if (P_MountsRemote() && scheme.exists && scheme.value > 1 && !StrIsEqual(StrFromTo(typed, 0, (i64)scheme.value), S("file"))) {
-                        state->paletteOpen = false;
+                        state->paletteOpen = state->gotoApart = false;
                         P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
                         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                         input->kind = Prog_JobKind_Mount;
@@ -5526,11 +5568,19 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     // With nothing found, the text itself is the place to go.
                     Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ Prog__GoToPath(state, Prog_EditText(&state->palette)), Prog_GoToSection_Folder, false, false, {0}, NULL };
                     item.path = Prog__GoToResolved(state, item.path);
-                    state->paletteOpen = false;
-                    state->settingsOpen = false;
+                    b32 outside = state->gotoApart && state->gotoOutside;
+                    state->paletteOpen = state->gotoApart = false;
                     // Ctrl shows it in the panel instead: its folder, with it selected.
                     String name = Prog__FolderName(item.path), parent = Prog_ParentPath(item.path);
-                    if ((command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path) && Prog_SelectNext(state, name)) {
+                    b32 inPanel = (command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path);
+                    // A file asked for over another program opens in its app, and Lantern stays where it is; a folder brings Lantern forward with
+                    // it in a tab of its own, unless the shown one has it.
+                    if (!outside || inPanel || !item.file) state->settingsOpen = false;
+                    if (outside && (inPanel || !item.file)) {
+                        PlatformWindowRaise();
+                        if (inPanel) Prog_ShowInFolder(state, item.path, true);
+                        else if (item.path.length && !StrIsEqual(item.path, state->directory.path)) Prog_OpenTab(state, item.path, state->activeTab + 1, true);
+                    } else if (inPanel && Prog_SelectNext(state, name)) {
                         Prog_RequestDirectory(state, parent, !StrIsEqual(parent, state->directory.path), 0);
                     } else {
                         Prog__GoToOpen(state, item);
@@ -6348,8 +6398,141 @@ function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64
     return Prog__TypesInBox(event->key, event->mods);
 }
 
+// An event for the palette, which takes the keyboard and the wheel while it is open, here or in Go To's own window.
+function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 order)
+{
+    // A key that alone neither types nor moves, a modifier or one without a code such as Caps Lock, leaves the list as it is.
+    b32 modifier = event->key == Key_None || event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
+    if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteKeyed = true;
+    // The wheel scrolls the list three rows a notch, leaving the highlight where it is until the keyboard moves it; over a slider
+    // that takes the wheel, it is the slider's alone. The list's end is kept when it is built.
+    if (event->kind == PlatformEventKind_MouseWheel && state->paletteMode != Prog_PaletteMode_Tabs) {
+        UI_Block *hot = UI__Find(UI->hotKey);
+        if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) return;
+        // A turn of less than a row waits for the rest of it, rather than moving a whole row each step.
+        f32 turn = state->reverseScroll ? -1.0f : 1.0f;
+        // A turn the other way starts afresh, rather than first taking back what was left of the last one.
+        f32 step = event->wheelY * 3 * turn;
+        if (step * state->paletteWheelRows < 0) state->paletteWheelRows = 0;
+        state->paletteWheelRows += step;
+        i64 rows = (i64)state->paletteWheelRows;
+        state->paletteWheelRows -= (f32)rows;
+        u32 *scroll = state->paletteMode == Prog_PaletteMode_GoTo ? &state->gotoScroll : &state->paletteScroll;
+        *scroll = (u32)Max((i64)*scroll - rows, (i64)0);
+        // Only a turn that moved the list keeps it from following the highlight.
+        if (rows) state->paletteWheeled = true;
+        return;
+    }
+    if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteWheeled = false, state->paletteWheelRows = 0;
+    if (event->kind == PlatformEventKind_Text) {
+        Prog__EditInsert(&state->palette, event->codepoint);
+        Prog__KeepHighlight(state);
+        Prog__GoToExpandVariables(state);
+    } else if (event->kind == PlatformEventKind_KeyDown) {
+        Prog_PaletteRow matches[Prog_MaxPaletteRows];
+        u32 tabs[Prog_MaxTabs];
+        b32 goTo = state->paletteMode == Prog_PaletteMode_GoTo;
+        u32 count = 0;
+        String folder = {0};
+        Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
+        u32 layouts[Prog_MaxLayouts];
+        if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
+        else if (!goTo && state->paletteMode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
+        else if (!goTo) count = state->paletteMode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
+        u32 version = state->palette.version;
+        // Go To's own hotkeys, such as Alt+Left for its back button.
+        const Prog_Hotkey *own = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_GoTo, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
+        if (own) {
+            // Select In Panel runs the highlighted row as Ctrl+Enter does.
+            if (own->command == Prog_CommandKind_GoToSelectInPanel && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, order)->mods = KeyMod_Control;
+            else if (!event->isRepeat || !Prog_Commands[own->command].noRepeat) Prog_QueueCommand(state, own->command, 0, 0, order);
+            return;
+        }
+        // Alt+E, which expands a folder in the lists, searches the drives as well, and again only the short list.
+        if (goTo && event->key == Key_E && (event->mods & KeyMod_Alt) && !(event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Super))) {
+            state->gotoDrives = !state->gotoDrives;
+            state->paletteHighlight = 0;
+            state->gotoScroll = 0;
+            state->swallowText = true;
+            return;
+        }
+        // Tab goes on to the next folder down the list and Shift+Tab back up, around the ends; the character the key also types is
+        // not typed.
+        b32 tab = event->key == Key_Tab && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super));
+        if (goTo && tab) {
+            state->swallowText = true;
+            for (u32 step = 1; step <= count; ++step) {
+                u32 at = (event->mods & KeyMod_Shift) ? (state->paletteHighlight + count - step % count) % count : (state->paletteHighlight + step) % count;
+                if (found[at].file) continue;
+                state->paletteHighlight = at;
+                state->paletteWheeled = false;
+                state->paletteWheelRows = 0;
+                break;
+            }
+            return;
+        }
+        // Right at the end of the text goes into the highlighted folder; anywhere else it moves the caret.
+        b32 atEnd = state->palette.cursor == state->palette.length && state->palette.anchor == state->palette.cursor;
+        if (goTo && event->key == Key_Right && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Shift | KeyMod_Super)) && atEnd &&
+            state->paletteHighlight < count && !found[state->paletteHighlight].file) {
+            Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
+            return;
+        }
+        // Autocomplete in Go To puts the highlighted folder in the box, to go on into it.
+        const Prog_Hotkey *boxKey = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
+        if (boxKey && boxKey->command == Prog_CommandKind_TextAutocomplete) {
+            state->swallowText = true;
+            if (state->paletteHighlight < count && !found[state->paletteHighlight].file) Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
+            return;
+        }
+        // Its own hotkeys close it again.
+        if (goTo && (event->key == Key_F4 || (event->key == Key_P && (event->mods & KeyMod_Control) && !(event->mods & KeyMod_Shift)))) {
+            Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
+            return;
+        }
+        // With nothing typed, Right opens the highlighted group and Left closes the group of the highlighted row, moving to its title.
+        b32 tree = state->paletteMode == Prog_PaletteMode_Commands && !state->palette.length && state->paletteHighlight < count;
+        if (tree && (event->key == Key_Right || event->key == Key_Left)) {
+            Prog_PaletteRow at = matches[state->paletteHighlight];
+            if (event->key == Key_Right && at.kind == Prog_CommandKind_None) Prog__PaletteFold(state, at.group, true);
+            if (event->key == Key_Left) {
+                Prog__PaletteFold(state, at.group, false);
+                // Quick commands have no group titles, so the walk stops at the first row.
+                while (state->paletteHighlight && matches[state->paletteHighlight].kind != Prog_CommandKind_None) --state->paletteHighlight;
+            }
+            return;
+        }
+        // Escape closes at once, with the text typed, which Ctrl+U clears instead.
+        if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
+        else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, order)->mods = event->mods;
+        // The command list wraps around; Go To stops at its ends.
+        else if (event->key == Key_Up || Prog__ListCursorKey(state, event) < 0) state->paletteHighlight = state->paletteHighlight && state->paletteHighlight != UINT32_MAX ? state->paletteHighlight - 1 : (count && !goTo ? count - 1 : 0);
+        else if (event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) state->paletteHighlight = state->paletteHighlight + 1 < count ? state->paletteHighlight + 1 : (goTo && count ? count - 1 : 0);
+        else if ((event->key == (state->paletteMode == Prog_PaletteMode_Tabs ? Key_A : Key_P)) && (event->mods & KeyMod_Control) && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
+        else Prog__EditKey(state, &state->palette, event);
+        if (state->palette.version != version) Prog__KeepHighlight(state), Prog__GoToExpandVariables(state);
+    }
+}
+
+// The input of Go To's own window: the palette's, and another window taking the keyboard, which closes it.
+function void Prog_HandleGoToInput(Prog_State *state, PlatformEventList events)
+{
+    u64 order = 0;
+    for (PlatformEvent *event = events.first; event; event = event->next) {
+        ++order;
+        if (event->kind == PlatformEventKind_FocusChanged && !event->focused) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
+        if (event->kind == PlatformEventKind_Text && state->swallowText) {
+            state->swallowText = false;
+            continue;
+        }
+        if (event->kind == PlatformEventKind_KeyDown) state->swallowText = false;
+        Prog__PaletteInput(state, event, order);
+    }
+}
+
 function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
 {
+    Prog__HoldGlobalKeys(state);
     // The control channel listens while the settings turn it on, in the main window, as the agents' server asks the settings folder's.
     // One another window held is tried again every few seconds, for when that one closes.
     b32 wanted = state->mcp && !state->separateWindow && state->configDirectory.length;
@@ -6401,7 +6584,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             b32 modifier = event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
             if (event->key == Key_Escape) {
                 Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, order);
-            } else if (!modifier && !state->hotkeyAsking && !event->isRepeat) {
+            } else if (!modifier && !state->hotkeyAsking && !event->isRepeat && Prog__KeyBinds((Prog_CommandKind)state->hotkeyKind, event->mods)) {
                 Prog_Command *bind = Prog_QueueCommand(state, Prog_CommandKind_HotkeyBind, state->hotkeyKind, 0, order);
                 bind->target = state->hotkeySlot;
                 bind->pressCount = event->key;
@@ -6593,117 +6776,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // The palette takes the keyboard: typing finds commands, Up and Down pick one, Enter runs it and Escape closes.
         if (state->paletteOpen) {
-            // A key that alone neither types nor moves, a modifier or one without a code such as Caps Lock, leaves the list as it is.
-            b32 modifier = event->key == Key_None || event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
-            if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteKeyed = true;
-            // The wheel scrolls the list three rows a notch, leaving the highlight where it is until the keyboard moves it; over a slider
-            // that takes the wheel, it is the slider's alone. The list's end is kept when it is built.
-            if (event->kind == PlatformEventKind_MouseWheel && state->paletteMode != Prog_PaletteMode_Tabs) {
-                UI_Block *hot = UI__Find(UI->hotKey);
-                if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) continue;
-                // A turn of less than a row waits for the rest of it, rather than moving a whole row each step.
-                f32 turn = state->reverseScroll ? -1.0f : 1.0f;
-                // A turn the other way starts afresh, rather than first taking back what was left of the last one.
-                f32 step = event->wheelY * 3 * turn;
-                if (step * state->paletteWheelRows < 0) state->paletteWheelRows = 0;
-                state->paletteWheelRows += step;
-                i64 rows = (i64)state->paletteWheelRows;
-                state->paletteWheelRows -= (f32)rows;
-                u32 *scroll = state->paletteMode == Prog_PaletteMode_GoTo ? &state->gotoScroll : &state->paletteScroll;
-                *scroll = (u32)Max((i64)*scroll - rows, (i64)0);
-                // Only a turn that moved the list keeps it from following the highlight.
-                if (rows) state->paletteWheeled = true;
-                continue;
-            }
-            if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteWheeled = false, state->paletteWheelRows = 0;
-            if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->palette, event->codepoint);
-                Prog__KeepHighlight(state);
-                Prog__GoToExpandVariables(state);
-            } else if (event->kind == PlatformEventKind_KeyDown) {
-                Prog_PaletteRow matches[Prog_MaxPaletteRows];
-                u32 tabs[Prog_MaxTabs];
-                b32 goTo = state->paletteMode == Prog_PaletteMode_GoTo;
-                u32 count = 0;
-                String folder = {0};
-                Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
-                u32 layouts[Prog_MaxLayouts];
-                if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
-                else if (!goTo && state->paletteMode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
-                else if (!goTo) count = state->paletteMode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
-                u32 version = state->palette.version;
-                // Go To's own hotkeys, such as Alt+Left for its back button.
-                const Prog_Hotkey *own = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_GoTo, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
-                if (own) {
-                    // Select In Panel runs the highlighted row as Ctrl+Enter does.
-                    if (own->command == Prog_CommandKind_GoToSelectInPanel && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, order)->mods = KeyMod_Control;
-                    else if (!event->isRepeat || !Prog_Commands[own->command].noRepeat) Prog_QueueCommand(state, own->command, 0, 0, order);
-                    continue;
-                }
-                // Alt+E, which expands a folder in the lists, searches the drives as well, and again only the short list.
-                if (goTo && event->key == Key_E && (event->mods & KeyMod_Alt) && !(event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Super))) {
-                    state->gotoDrives = !state->gotoDrives;
-                    state->paletteHighlight = 0;
-                    state->gotoScroll = 0;
-                    state->swallowText = true;
-                    continue;
-                }
-                // Tab goes on to the next folder down the list and Shift+Tab back up, around the ends; the character the key also types is
-                // not typed.
-                b32 tab = event->key == Key_Tab && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super));
-                if (goTo && tab) {
-                    state->swallowText = true;
-                    for (u32 step = 1; step <= count; ++step) {
-                        u32 at = (event->mods & KeyMod_Shift) ? (state->paletteHighlight + count - step % count) % count : (state->paletteHighlight + step) % count;
-                        if (found[at].file) continue;
-                        state->paletteHighlight = at;
-                        state->paletteWheeled = false;
-                        state->paletteWheelRows = 0;
-                        break;
-                    }
-                    continue;
-                }
-                // Right at the end of the text goes into the highlighted folder; anywhere else it moves the caret.
-                b32 atEnd = state->palette.cursor == state->palette.length && state->palette.anchor == state->palette.cursor;
-                if (goTo && event->key == Key_Right && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Shift | KeyMod_Super)) && atEnd &&
-                    state->paletteHighlight < count && !found[state->paletteHighlight].file) {
-                    Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
-                    continue;
-                }
-                // Autocomplete in Go To puts the highlighted folder in the box, to go on into it.
-                const Prog_Hotkey *boxKey = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
-                if (boxKey && boxKey->command == Prog_CommandKind_TextAutocomplete) {
-                    state->swallowText = true;
-                    if (state->paletteHighlight < count && !found[state->paletteHighlight].file) Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
-                    continue;
-                }
-                // Its own hotkeys close it again.
-                if (goTo && (event->key == Key_F4 || (event->key == Key_P && (event->mods & KeyMod_Control) && !(event->mods & KeyMod_Shift)))) {
-                    Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
-                    continue;
-                }
-                // With nothing typed, Right opens the highlighted group and Left closes the group of the highlighted row, moving to its title.
-                b32 tree = state->paletteMode == Prog_PaletteMode_Commands && !state->palette.length && state->paletteHighlight < count;
-                if (tree && (event->key == Key_Right || event->key == Key_Left)) {
-                    Prog_PaletteRow at = matches[state->paletteHighlight];
-                    if (event->key == Key_Right && at.kind == Prog_CommandKind_None) Prog__PaletteFold(state, at.group, true);
-                    if (event->key == Key_Left) {
-                        Prog__PaletteFold(state, at.group, false);
-                        // Quick commands have no group titles, so the walk stops at the first row.
-                        while (state->paletteHighlight && matches[state->paletteHighlight].kind != Prog_CommandKind_None) --state->paletteHighlight;
-                    }
-                    continue;
-                }
-                // Escape closes at once, with the text typed, which Ctrl+U clears instead.
-                if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
-                else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, order)->mods = event->mods;
-                // The command list wraps around; Go To stops at its ends.
-                else if (event->key == Key_Up || Prog__ListCursorKey(state, event) < 0) state->paletteHighlight = state->paletteHighlight && state->paletteHighlight != UINT32_MAX ? state->paletteHighlight - 1 : (count && !goTo ? count - 1 : 0);
-                else if (event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) state->paletteHighlight = state->paletteHighlight + 1 < count ? state->paletteHighlight + 1 : (goTo && count ? count - 1 : 0);
-                else if ((event->key == (state->paletteMode == Prog_PaletteMode_Tabs ? Key_A : Key_P)) && (event->mods & KeyMod_Control) && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
-                else Prog__EditKey(state, &state->palette, event);
-                if (state->palette.version != version) Prog__KeepHighlight(state), Prog__GoToExpandVariables(state);
-            }
+            Prog__PaletteInput(state, event, order);
             continue;
         }
         // The Settings screen takes the keyboard while it shows, and the wheel over its page. Typing goes into its search box, which Ctrl+F or /

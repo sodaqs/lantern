@@ -1437,8 +1437,9 @@ function void LinuxBusStart(struct sockaddr_un address, socklen_t size)
     if (pthread_create(&thread, NULL, LinuxBusThread, NULL) == 0) pthread_detach(thread);
 }
 
-function b32 PlatformInstanceClaim(String key, ArrayStr paths)
+function b32 PlatformInstanceClaim(String key, ArrayStr paths, b32 quiet)
 {
+    (void)quiet;
     struct sockaddr_un address;
     socklen_t size = 0;
     i32 fd = LinuxInstanceAddress(key, &address, &size) ? socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0) : -1;
@@ -1750,6 +1751,20 @@ function void PlatformWindowHide(void)
     wl_surface_commit(Wl.surface);
     wl_display_flush(Wl.display);
 }
+
+// A program brings its window forward only with a token of the launcher's, which LinuxInstance's lines bring.
+function void PlatformWindowRaise(void) {}
+
+// Wayland has no keys for a program without the keyboard, which the desktop's own settings bind to `lantern --go-to`, and places windows itself.
+function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods) { (void)slot, (void)key, (void)mods; return false; }
+function void PlatformHotkeysRelease(void) {}
+function b32 PlatformHasPanel(void) { return false; }
+function void PlatformPanelRoom(i32 *width, i32 *height) { *width = *height = 0; }
+function b32 PlatformPanelOpen(PlatformPanelDesc desc, b32 show) { (void)desc, (void)show; return false; }
+function void PlatformPanelReveal(void) {}
+function void PlatformPanelHide(void) {}
+function b32 PlatformPanelNeedsBorder(void) { return false; }
+function void PlatformDrawInPanel(b32 panel) { (void)panel; }
 
 // Only a size the compositor leaves to the window, as when it floats, takes.
 function void PlatformWindowSetSize(i32 width, i32 height, b32 maximized)

@@ -188,7 +188,7 @@ typedef struct Prog_ListGroup {
 // Prog_CommandKind is generated from Program/Commands.txt.
 #include "Meta/Commands.meta.h"
 
-// Where a command's hotkeys work: the browser, any text box, the rename box (before the text box's), Go To or the folder dropdown.
+// Where a command's hotkeys work: the browser, any text box, the rename box (before the text box's), Go To, the folder dropdown, or every program.
 // A key may mean a command in each.
 typedef enum Prog_HotkeyScope {
     Prog_HotkeyScope_Browser,
@@ -196,6 +196,7 @@ typedef enum Prog_HotkeyScope {
     Prog_HotkeyScope_Rename,
     Prog_HotkeyScope_GoTo,
     Prog_HotkeyScope_Files,
+    Prog_HotkeyScope_Global,
     Prog_HotkeyScope_Count,
 } Prog_HotkeyScope;
 
@@ -1141,6 +1142,7 @@ typedef enum Prog_Option {
     Prog_Option_NewTabShow,
     Prog_Option_NewTabView,
     Prog_Option_SingleWindow,
+    Prog_Option_GoToWindow,
     Prog_Option_Mcp,
     Prog_Option_VSync,
     Prog_Option_Transparency,
@@ -1498,8 +1500,10 @@ typedef struct Prog_FontName {
 #define Prog_FontPixels 14.0f
 #if defined(_WIN32)
 #define Prog_DefaultInspectorFont S("Consolas")
+#define Prog_SuperKeyName "Win+"
 #else
 #define Prog_DefaultInspectorFont S("monospace")
+#define Prog_SuperKeyName "Super+"
 #endif
 
 // The file types a listing shows, by the names its Type column gives them, each ended by '\n'; empty shows every type.
@@ -2004,6 +2008,12 @@ typedef struct Prog_State {
     u32 paletteHighlight;     // UINT32_MAX for none, which Go To starts with from Edit Path
     u32 paletteScroll;        // the first command row shown
     b32 paletteKeyed;         // a key was pressed since Options opened, which shows its highlight only from then on
+    // Go To open in a window of its own rather than as the palette over this one, which the app draws; it shares the palette's text and
+    // highlight, as only one of them is open. `gotoOutside` says another program was in front, `gotoInside` is the option turned off.
+    b32 gotoApart, gotoOutside, gotoInside;
+    // The global keys held, by a hash of them, and those another program has, a bit each by their place among Go To From Any Program's hotkeys.
+    u64 globalKeys;
+    u32 globalKeysTaken;
     u16 hotToolbarCommand;    // the command of the toolbar button under the pointer, which a press during a rename leaves to its click
     String permissionsPath;   // the item whose permissions the inspector shows this frame, which its letters change
     String crashReport;       // the crash report the last start found, in settingsArena, which Report on GitHub offers
@@ -2758,11 +2768,14 @@ function void Prog_SelectRow(Prog_State *state, u64 row, KeyMods mods);
 function void Prog_OpenRow(Prog_State *state, u64 row);
 function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kind, u64 row, u32 pressCount, u64 inputOrder);
 function void Prog_HandleInput(Prog_State *state, PlatformEventList events);
+function void Prog_HandleGoToInput(Prog_State *state, PlatformEventList events);
 function b32 Prog_ProcessCommands(Prog_State *state);
 function void Prog__WriteSetting(Prog_State *state, String name, String value);
 function void Prog_ClosePanelSliding(Prog_State *state, u32 index);
 function void Prog_FinishClosingPanel(Prog_State *state);
 function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
+function void Prog_BuildGoTo(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
+function void Prog_GoToWindowSize(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale, i32 roomWidth, i32 roomHeight, i32 *width, i32 *height);
 function f32 Prog_RowHeight(const R_Font *font, f32 scale);
 function const Prog_Icon *Prog_FileIcon(Prog_State *state, String directory, const Prog_Entry *entry);
 function const Prog_Icon *Prog_PathIcon(Prog_State *state, String path, P_FileKind kind);

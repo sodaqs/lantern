@@ -487,6 +487,12 @@ Open In One Window
 Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab.
 = Запуск Lantern или открытие папки извне идёт в уже открытое окно, новой вкладкой.
 
+Go To In Its Own Window
+= «Перейти» в отдельном окне
+
+Go To opens in the middle of the screen, in a window of its own. The key that opens it from any program is under Shortcuts.
+= «Перейти» открывается посреди экрана, в собственном окне. Клавиша, которая открывает его из любой программы, задаётся в сочетаниях клавиш.
+
 VSync
 = Вертикальная синхронизация
 
@@ -752,6 +758,12 @@ Mouse hotkeys cannot be changed.
 
 Character Key Action not set to Trigger Hotkey.
 = «Действие клавиш символов» не установлено на «Сочетание клавиш».
+
+Another program has this key.
+= Это сочетание занято другой программой.
+
+A key for any program needs Ctrl, Alt or Win.
+= Сочетанию для любой программы нужна Ctrl, Alt или Win.
 
 Press to set or remove hotkey.
 = Нажмите, чтобы задать или убрать сочетание клавиш.
@@ -2234,6 +2246,12 @@ Go To
 
 Open a recent folder, or type a path and expand its folders.
 = Открыть недавнюю папку или ввести путь и раскрыть его папки.
+
+Go To From Any Program
+= Перейти из любой программы
+
+Open Go To in the middle of the screen, whatever program is in front, while Lantern runs.
+= Открыть «Перейти» посреди экрана поверх любой программы, пока Lantern запущен.
 
 GoTo Move Back
 = «Перейти»: назад

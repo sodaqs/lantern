@@ -8054,6 +8054,8 @@ function void Prog_OpenPaths(Prog_State *state, String text)
             inspect |= StrIsEqual(line, S("--inspect"));
             // The items that follow shown selected in their folders, folders too, as a file manager's ShowItems asks.
             select |= StrIsEqual(line, S("--select"));
+            // Go To over whatever program started this, as its global key opens it.
+            if (StrIsEqual(line, S("--go-to"))) Prog_QueueCommand(state, Prog_CommandKind_GoToAnywhere, 1, 0, 0);
             if (StrIsEqual(line, S("--split")) || StrIsEqual(line, S("--split=right"))) splitKind = Prog_SplitKind_Horizontal;
             if (StrIsEqual(line, S("--split=bottom"))) splitKind = Prog_SplitKind_Vertical;
             continue;

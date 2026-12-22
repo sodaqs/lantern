@@ -4477,6 +4477,63 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByNone, 0);
         Check(!state.groupCount && state.viewCount == all && Prog_CommandChecked(&state, Prog_CommandKind_GroupByNone));
     }
+    // Go To opens in a window of its own where the platform has one, unless the settings keep it inside; its key opens and closes it alike.
+    {
+        Arena goArena = {0};
+        String home = StrCopy(&goArena, state.directory.path), empty = Prog_JoinPath(&goArena, home, S("Empty")), file = Prog_JoinPath(&goArena, home, S("plain.txt"));
+        u32 tabs = state.tabCount, raises = TestRaises;
+        TestHasPanel = true;
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        Check(state.gotoApart && !state.paletteOpen && state.paletteMode == Prog_PaletteMode_GoTo);
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        Check(!state.gotoApart && !state.paletteOpen);
+        // Editing the shown path stays in the window, and closes the other.
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        TestBrowsingCommand(&state, Prog_CommandKind_EditPath, 0);
+        Check(state.paletteOpen && !state.gotoApart);
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
+        // From Lantern a folder opens in the shown tab, with nothing to bring forward.
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
+        Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs && TestRaises == raises);
+        TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
+        Check(StrIsEqual(state.directory.path, home));
+        // From another program it brings Lantern forward with the folder in a tab of its own, and the one shown already as it is.
+        TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
+        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
+        Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs + 1 && TestRaises == raises + 1);
+        TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
+        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
+        Check(state.tabCount == tabs + 1 && TestRaises == raises + 2);
+        TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+        // Ctrl shows a file in its folder there; the folder is the shown one's, so its tab is another.
+        TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
+        Prog__EditReplace(&state.palette, (const u8 *)file.value, (u32)file.length);
+        Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, 0)->mods = KeyMod_Control;
+        Prog_ProcessCommands(&state);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, home) && state.tabCount == tabs + 1 && TestRaises == raises + 3);
+        TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+        // Another window taking the keyboard closes it, and its keys never reach the lists.
+        TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
+        PlatformEvent typed[] = { { .kind = PlatformEventKind_Text, .codepoint = 'e', .panel = true }, { .kind = PlatformEventKind_FocusChanged, .panel = true } };
+        Prog_HandleGoToInput(&state, TestUIEvents(typed, CArrayCount(typed)));
+        Check(StrIsEqual(Prog_EditText(&state.palette), S("e")) && !state.filter.length);
+        Prog_ProcessCommands(&state);
+        Check(!state.gotoApart);
+        // Turned off, it opens inside, and the key for any program brings Lantern forward with it.
+        Prog_ApplySettings(&state, S("goto.window = false"));
+        Check(!Prog_OptionValue(&state, Prog_Option_GoToWindow));
+        TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
+        Check(state.paletteOpen && !state.gotoApart && TestRaises == raises + 4);
+        TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
+        Prog_ApplySettings(&state, (String){0});
+        TestHasPanel = false;
+        Check(Prog_OptionIsDefault(&state, Prog_Option_GoToWindow) && state.tabCount == tabs && StrIsEqual(state.directory.path, home));
+        ArenaRelease(&goArena);
+    }
     // The drive index walks everything below the drives, writing itself to the cache folder as it goes, and Go To finds folders and files by name.
     Arena driveArena = {0};
     ArrayPush(&driveArena, state.drives, ((P_Place){ .path = fixture->path }));

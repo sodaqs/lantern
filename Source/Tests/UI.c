@@ -99,6 +99,20 @@ function void PlatformControlStop(void) {}
 function b32 PlatformWindowHasButtons(void) { return true; }
 function b32 PlatformHasBackdrops(void) { return true; }
 function b32 PlatformHasVSync(void) { return true; }
+global b32 TestHasPanel;      // whether Go To can have a window of its own
+global u32 TestRaises;        // how often the window was brought forward
+global u32 TestHeldKeys;      // the slots of the global keys held, a bit each
+global b32 TestKeysTaken;     // another program has them all
+function b32 PlatformHasPanel(void) { return TestHasPanel; }
+function b32 PlatformPanelNeedsBorder(void) { return false; }
+function void PlatformWindowRaise(void) { ++TestRaises; }
+function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods)
+{
+    (void)key, (void)mods;
+    if (!TestKeysTaken) TestHeldKeys |= 1u << slot;
+    return !TestKeysTaken;
+}
+function void PlatformHotkeysRelease(void) { TestHeldKeys = 0; }
 function b32 PlatformWindowIsMaximized(void) { return false; }
 function b32 PlatformWindowIsFullscreen(void) { return false; }
 function b32 PlatformWindowNeedsBorder(void) { return false; }

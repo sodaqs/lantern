@@ -839,7 +839,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->quickCount = Prog_QuickAction_Count;
     b32 pinnedBefore = state->pinnedPlaces;
     state->pinnedPlaces = false;
-    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = state->showSidebarFilter = state->showTabList = false;
+    state->showCheckboxes = state->noTrashConfirm = state->menuInline = state->menuQuickActions = state->noTooltips = state->separateInstances = state->gitFetch = state->mcp = state->showStatusBar = state->showSidebarFilter = state->showTabList = state->gotoInside = false;
     state->startup = Prog_Startup_LastSession;
     state->newTab = Prog_NewTab_Root;
     state->newTabView = Prog_NewTabView_Details;
@@ -1033,6 +1033,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             state->noTrashConfirm = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("instances.single"))) {
             state->separateInstances = Prog__SettingOff(value);
+        } else if (StrIsEqual(name, S("goto.window"))) {
+            state->gotoInside = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("mcp"))) {
             state->mcp = Prog__SettingOn(value);
         } else if (StrIsEqual(name, S("thumbnails"))) {
@@ -1188,6 +1190,8 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# newtab.view = details\n\n"
                                 "# Whether starting Lantern, or opening a folder in it from elsewhere, brings the open window forward, the folder in a new tab, rather\n"
                                 "# than opening another window.\n# instances.single = true\n\n"
+                                "# Whether Go To opens in a window of its own in the middle of the screen, on Windows, rather than over Lantern's; hotkey.GoToAnywhere\n"
+                                "# opens it from any program while Lantern runs.\n# goto.window = true\n\n"
                                 "# Whether AI agents can see what Lantern shows and act in it, through `lantern --mcp`, which an agent starts as an MCP server.\n# mcp = false\n\n"
                                 "# The notices in the window's corner: all, warnings (and errors), errors or off.\n# notices = all\n"
                                 "# Whether they and the progress of copies and downloads stack at the bottom of the sidebar while it shows, not in a panel's corner.\n"
@@ -1429,6 +1433,8 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                  Prog_OptionNewTabViews, CArrayCount(Prog_OptionNewTabViews), SInit("newtab.view") },
     [Prog_Option_SingleWindow] = { TrInit("Open In One Window"), TrInit("Starting Lantern or opening a folder from elsewhere uses the open window, in a new tab."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("instances.single") },
+    [Prog_Option_GoToWindow] = { TrInit("Go To In Its Own Window"), TrInit("Go To opens in the middle of the screen, in a window of its own. The key that opens it from any program is under Shortcuts."),
+                                 Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("goto.window") },
     [Prog_Option_Mcp] = { TrInit("Agent Access"), TrInit("Lets AI agents see what Lantern shows and act in it, through lantern --mcp, which an agent starts as an MCP server."),
                           Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("mcp") },
     [Prog_Option_VSync] = { TrInit("VSync"), TrInit("Reduces hardware demands during high activity, such as rapid mouse movements. This comes at the cost of slight input lag."),
@@ -1449,6 +1455,7 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
 {
     if (option == Prog_Option_Backdrop) return PlatformHasBackdrops();
+    if (option == Prog_Option_GoToWindow) return PlatformHasPanel();
     if (option == Prog_Option_VSync) return PlatformHasVSync();
     if (option == Prog_Option_ShowSystemFiles) return P_HasSystemFiles();
     if (option == Prog_Option_PinnedPlaces) return P_HasPinnedFolders();
@@ -1518,7 +1525,7 @@ global const struct { u8 tab; String name; } Prog_SettingsGroups[Prog_SettingsGr
 global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
     { Prog_SettingsGroup_General, Prog_Option_Language }, { Prog_SettingsGroup_General, Prog_Option_LoadOnStartup },
     { Prog_SettingsGroup_General, Prog_Option_NewTabShow }, { Prog_SettingsGroup_General, Prog_Option_NewTabView },
-    { Prog_SettingsGroup_General, Prog_Option_SingleWindow }, { Prog_SettingsGroup_General, Prog_Option_CheckUpdates },
+    { Prog_SettingsGroup_General, Prog_Option_SingleWindow }, { Prog_SettingsGroup_General, Prog_Option_GoToWindow }, { Prog_SettingsGroup_General, Prog_Option_CheckUpdates },
     { Prog_SettingsGroup_Notifications, Prog_Option_Notices }, { Prog_SettingsGroup_Notifications, Prog_Option_NoticesInSidebar },
     { Prog_SettingsGroup_Notifications, Prog_Option_MutedNotices },
     { Prog_SettingsGroup_System, Prog_Option_Mcp }, { Prog_SettingsGroup_System, Prog_Option_LongPaths }, { Prog_SettingsGroup_System, Prog_Option_VSync },
@@ -1776,6 +1783,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_NewTabShow: return state->newTab;
         case Prog_Option_NewTabView: return state->newTabView;
         case Prog_Option_SingleWindow: return !state->separateInstances;
+        case Prog_Option_GoToWindow: return !state->gotoInside;
         case Prog_Option_Mcp: return state->mcp;
         case Prog_Option_VSync: return !state->noVSync;
         case Prog_Option_HighlightCode: return !state->noHighlight;
@@ -2377,7 +2385,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_WindowOpacity: return (i32)floorf(Prog_DefaultGlassOpacity * 100 + 0.5f);
         case Prog_Option_Backdrop: return PlatformBackdrop_Acrylic;
         case Prog_Option_LoadThumbnails: case Prog_Option_Animations: case Prog_Option_RoundCorners: case Prog_Option_ShowFileExtension: case Prog_Option_SystemScheme:
-        case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow:
+        case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow: case Prog_Option_GoToWindow:
         case Prog_Option_VSync: case Prog_Option_HighlightCode: case Prog_Option_CalcFolderSizes: case Prog_Option_CalcFolderSizesSSD:
         case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips:
         case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoMuted: return 1;
@@ -2488,6 +2496,26 @@ function Prog_Metrics Prog__Metrics(const R_Font *font, const R_Font *icons, f32
         .radius = 3.0f * scale,
         .scale = scale,
     };
+}
+
+// The metrics of a frame as the settings have them: the spacing, the borders and the sidebar's width, with the fonts the app made.
+function Prog_Metrics Prog__FrameMetrics(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
+{
+    Prog_Metrics metrics = Prog__Metrics(font, icons, scale);
+    if (state->sidebarWidth > 0) metrics.sidebar = floorf(state->sidebarWidth * scale + 0.5f);
+    // Spacing moves the rows apart or together from the default 4, two pixels a step at 125%.
+    metrics.row = MaxF32(metrics.line + 2, metrics.row + (f32)state->spacingShift * floorf(1.6f * scale + 0.5f));
+    // The border size is in pixels at any scale: the outlines' as it is, half pixels drawn soft, and the lines between areas, which the
+    // layout sizes boxes by, in the nearest whole pixels, so that they stay crisp.
+    f32 border = 1 + 0.5f * (f32)state->borderSize;
+    metrics.stroke = border;
+    metrics.separator = floorf(border + 0.5f);
+    metrics.detail = state->smallFont ? state->smallFont : font;
+    metrics.section = state->sectionFont ? state->sectionFont : font;
+    metrics.title = state->titleFont ? state->titleFont : font;
+    metrics.iconsSmall = state->smallIcons ? state->smallIcons : icons;
+    metrics.iconsMedium = state->mediumIcons ? state->mediumIcons : icons;
+    return metrics;
 }
 
 function f32 Prog__CaretWidth(const Prog_Metrics *m)
@@ -7035,6 +7063,7 @@ function String Prog__ConflictText(Arena *arena, const Prog_State *state, Prog_C
     StrBuilder out = {0};
     StrBuildStr(arena, &out, Tr("Conflicts with commands:"));
     if (slot >= count) return out.buffer;
+    if (Prog_HotkeyTaken(state, kind, slot)) return Tr("Another program has this key.");
     const Prog_Hotkey *hotkey = hotkeys[slot];
     for (u32 k = Prog_CommandKind_None + 1; k < Prog_CommandKind_Count; ++k) {
         if (k == (u32)kind || Prog_Commands[k].scope != Prog_Commands[kind].scope) continue;
@@ -7105,6 +7134,7 @@ function void Prog__HotkeyChipButton(Prog_State *state, String identity, Prog_Co
             }
         }
         String tip = mouse ? Tr("Mouse hotkeys cannot be changed.") : chip->conflict ? Prog__ConflictText(frame, state, kind, chip->slot)
+                   : chip->idle && Prog_Commands[kind].scope == Prog_HotkeyScope_Global ? Tr("A key for any program needs Ctrl, Alt or Win.")
                    : chip->idle ? Tr("Character Key Action not set to Trigger Hotkey.") : Tr("Press to set or remove hotkey.");
         if (!chip->recording) Prog__PopupTooltip(state, tip);
     }
@@ -8352,24 +8382,33 @@ function void Prog__MarkedLabel(Prog_State *state, String text, String search, c
     }
 }
 
+// The heights of Go To's parts: the field typed in, the footer and what is left between its rows and their edges.
+typedef struct Prog__GoToParts { f32 field, footer, pad; } Prog__GoToParts;
+function Prog__GoToParts Prog__GoToSizes(f32 s) { return (Prog__GoToParts){ floorf(39.2f * s + 0.5f), floorf(31.2f * s + 0.5f), floorf(4.0f * s + 0.5f) }; }
+
 // The palette's Go To mode: the path typed in a field with buttons that step back, forward and up through what was typed,
 // then the recent folders and the bookmarks under titles that fold them, or what is inside the folder typed, and the keys that work it.
+// In a window of its own it fills that, whose corners, edge and shadow are the system's, and stays as tall however few its rows.
 function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
+    b32 apart = state->gotoApart;
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    if (!apart) {
+        UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
+        UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
+        UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
+        UI_Interaction outside = UI_InteractionFromBlock(catcher);
+        if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    }
     u32 count;
     String folder;
     Prog_GoToItem *found = Prog_GoToMatches(state, &count, &folder);
     if (state->paletteHighlight != UINT32_MAX) state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, row = m->row;
-    f32 field = floorf(39.2f * s + 0.5f), footer = floorf(31.2f * s + 0.5f), pad = floorf(4.0f * s + 0.5f);
-    f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f), bottom = floorf(60.0f * s + 0.5f);
+    Prog__GoToParts parts = Prog__GoToSizes(s);
+    f32 field = parts.field, footer = parts.footer, pad = parts.pad;
+    f32 top = apart ? 0 : 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f), bottom = apart ? 0 : floorf(60.0f * s + 0.5f);
     // The rows in order: each section's title, then its items unless it is folded; a folder typed shows its items alone.
     typedef struct { i32 item; i32 section; b32 ghost; } Row;
     // Typing without a separator searches, and the rows found are one list too.
@@ -8449,7 +8488,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
             }
         }
     }
-    f32 width = floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s));
+    f32 width = apart ? view.x1 - view.x0 : floorf(Prog__PaletteWidth(view.x1 - view.x0, margin, s));
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f);
     // As the palette's, the list is as tall as its rows, or the room while they overflow it, whatever its scroll: at the end the last row
     // lines up with its bottom, the rows starting a pixel offset into the one the scroll is on.
@@ -8459,14 +8498,14 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     f32 lag = pixel - (f32)from * row;
     shown = Min(rowCount - from, shown + (first - from) + 1);
     first = from;
-    f32 listHeight = inner + 2 * pad;
+    f32 listHeight = (apart ? room : inner) + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
-    // It rises into place as it opens and fades as it closes, at its own size throughout.
-    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("GoToReveal")));
+    // It rises into place as it opens and fades as it closes, at its own size throughout. A window of its own is there at once, whole.
+    Prog__PopupLook look = apart ? (Prog__PopupLook){ 1, 1 } : Prog__PaletteLook(state, UI_KeyFromStr(0, S("GoToReveal")));
     f32 opacity = look.opacity;
-    f32 radius = floorf(8.0f * s + 0.5f);
+    f32 radius = apart ? 0 : floorf(8.0f * s + 0.5f);
     UI_SetNextScale(look.scale);
-    Prog__DropShadow(x, top, width, height, radius, opacity, m);
+    if (!apart) Prog__DropShadow(x, top, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
@@ -8474,7 +8513,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextOpacity(opacity);
     UI_SetNextScale(look.scale);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(apart ? 0 : Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill() });
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("GoTo")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
@@ -8671,6 +8710,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
         if (state->gotoSearching) UI_KeepAnimating();
         Prog__PaletteHints(keys, state->gotoDrives ? wordsDrives : words, CArrayCount(keys), footer, theme->background, radius, m);
     }
+    if (apart && !PlatformPanelNeedsBorder()) return;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
@@ -8682,7 +8722,28 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
-// Queues `option` set to `value`, as its controls do.
+// Go To in its own window, which it fills.
+function void Prog_BuildGoTo(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
+{
+    Prog_Metrics metrics = Prog__FrameMetrics(state, font, icons, scale);
+    UI->squareCorners = state->squareCorners;
+    UI->reverseScroll = state->reverseScroll;
+    UI->root->props.childrenPadding = (UI_Padding){0};
+    Prog__GoTo(state, &metrics);
+}
+
+// That window's size on a display of `roomWidth` by `roomHeight` pixels: as wide as Go To is in a window over all of it, and two thirds as tall,
+// 800 logical pixels at most, less what no whole row fits in.
+function void Prog_GoToWindowSize(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale, i32 roomWidth, i32 roomHeight, i32 *width, i32 *height)
+{
+    Prog_Metrics metrics = Prog__FrameMetrics(state, font, icons, scale);
+    Prog__GoToParts parts = Prog__GoToSizes(scale);
+    f32 chrome = parts.field + parts.footer + 2 * parts.pad + metrics.separator;
+    f32 rows = MaxF32(1, floorf((MinF32((f32)roomHeight * 0.66f, 800.0f * scale) - chrome) / metrics.row));
+    *width = (i32)floorf(Prog__PaletteWidth((f32)roomWidth, floorf(32.8f * scale + 0.5f), scale));
+    *height = (i32)(chrome + rows * metrics.row);
+}
+
 // Queues `option` set to `value`, as its controls do; `preview` shows it without saving it yet.
 function void Prog__QueueOption(Prog_State *state, Prog_Option option, i32 value, u64 order, b32 preview)
 {
@@ -16234,22 +16295,9 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     if (state->tabDragCancelled && UI->activeKey != state->tabDragKey) state->tabDragCancelled = false;
     state->tabDrop.kind = Prog_TabDrop_None;
-    Prog_Metrics metrics = Prog__Metrics(font, icons, scale);
-    if (state->sidebarWidth > 0) metrics.sidebar = floorf(state->sidebarWidth * scale + 0.5f);
-    // Spacing moves the rows apart or together from the default 4, two pixels a step at 125%.
-    metrics.row = MaxF32(metrics.line + 2, metrics.row + (f32)state->spacingShift * floorf(1.6f * scale + 0.5f));
-    // The border size is in pixels at any scale: the outlines' as it is, half pixels drawn soft, and the lines between areas, which the
-    // layout sizes boxes by, in the nearest whole pixels, so that they stay crisp.
-    f32 border = 1 + 0.5f * (f32)state->borderSize;
-    metrics.stroke = border;
-    metrics.separator = floorf(border + 0.5f);
+    Prog_Metrics metrics = Prog__FrameMetrics(state, font, icons, scale);
     UI->squareCorners = state->squareCorners;
     UI->reverseScroll = state->reverseScroll;
-    metrics.detail = state->smallFont ? state->smallFont : font;
-    metrics.section = state->sectionFont ? state->sectionFont : font;
-    metrics.title = state->titleFont ? state->titleFont : font;
-    metrics.iconsSmall = state->smallIcons ? state->smallIcons : icons;
-    metrics.iconsMedium = state->mediumIcons ? state->mediumIcons : icons;
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);
     // Icons from another theme or the system's updated ones are loaded again in place; a new size's start over.
     b32 iconsChanged = P_IconThemeChanged();

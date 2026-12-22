@@ -50,6 +50,15 @@ typedef struct WinWindowState {
     HICON icons[2];     // the app icon at the window's size and at the small size, for its DPI
     b32 fullscreen;     // over the whole monitor without its frame, to go back to `placement`
     WINDOWPLACEMENT placement;
+
+    // The panel, made once it is first opened, and the window that had the keyboard before it.
+    HWND panel, panelBack;
+    HDC panelDc;
+    PlatformPanelDesc panelLook;
+    b32 panelShown;
+    b32 panelBordered;  // the system draws its edge
+    b32 drawInPanel;
+    b32 panelPaced;     // its swaps wait for the display's refresh, which is asked once for each window
 } WinWindowState;
 
 global WinWindowState Win;
@@ -61,6 +70,7 @@ global WinWindowState Win;
 // which a later run finds it to hand it its folders.
 #define WinInstanceProperty L"LanternInstance"
 #define WinOpenPathsMagic 0x46494C59u
+#define WinOpenQuietMagic 0x46494C5Au  // the same, without coming forward
 global HANDLE WinInstanceMutex;
 global u64 WinInstanceKey;
 
@@ -72,7 +82,7 @@ function HWND Win__InstanceWindow(u64 key)
     return NULL;
 }
 
-function b32 PlatformInstanceClaim(String key, ArrayStr paths)
+function b32 PlatformInstanceClaim(String key, ArrayStr paths, b32 quiet)
 {
     WinInstanceKey = MapHashBytes(key.value, key.length) | 1;
     wchar name[64];
@@ -102,7 +112,7 @@ function b32 PlatformInstanceClaim(String key, ArrayStr paths)
         GetWindowThreadProcessId(window, &process);
         // This run was just started by the user, so it may give the window the foreground.
         AllowSetForegroundWindow(process);
-        COPYDATASTRUCT data = { .dwData = WinOpenPathsMagic, .cbData = (DWORD)text.buffer.length, .lpData = (void *)text.buffer.value };
+        COPYDATASTRUCT data = { .dwData = quiet ? WinOpenQuietMagic : WinOpenPathsMagic, .cbData = (DWORD)text.buffer.length, .lpData = (void *)text.buffer.value };
         DWORD_PTR answer = 0;
         handed = SendMessageTimeoutW(window, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, &answer) && answer;
         break;
@@ -401,11 +411,11 @@ function void WinPushMouseEvent(PlatformEventKind kind, LPARAM lParam, MouseButt
     Win.postedPoint = (POINT){ (i16)LOWORD(lParam), (i16)HIWORD(lParam) };
 }
 
-function void WinMouseButton(PlatformEventKind kind, WPARAM wParam, LPARAM lParam, MouseButton button)
+function void WinMouseButton(HWND window, PlatformEventKind kind, WPARAM wParam, LPARAM lParam, MouseButton button)
 {
     // Capture keeps drags alive when the cursor leaves the window. wParam holds the buttons still down after this message.
     if (kind == PlatformEventKind_MouseDown && !Win.mouseCaptured) {
-        SetCapture(Win.window);
+        SetCapture(window);
         Win.mouseCaptured = true;
     }
     if (kind == PlatformEventKind_MouseUp && Win.mouseCaptured && (wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) == 0) {
@@ -564,11 +574,15 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         // A later run's folders, or none when it only brings the window forward.
         case WM_COPYDATA: {
             const COPYDATASTRUCT *data = (const COPYDATASTRUCT *)lParam;
-            if (!data || data->dwData != WinOpenPathsMagic) break;
+            if (!data || (data->dwData != WinOpenPathsMagic && data->dwData != WinOpenQuietMagic)) break;
             PlatformPushEventText(PlatformEventKind_OpenPaths, StrMake((const char *)data->lpData, data->cbData));
-            if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
-            SetForegroundWindow(window);
+            if (data->dwData == WinOpenPathsMagic) PlatformWindowRaise();
         } return TRUE;
+
+        case WM_HOTKEY: {
+            HWND front = GetForegroundWindow();
+            PlatformPushEvent(PlatformEventKind_GlobalHotkey)->focused = front && (front == Win.window || front == Win.panel);
+        } return 0;
 
         case WM_SIZE: {
             Win.width = LOWORD(lParam);
@@ -694,12 +708,12 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
             event->mods = WinCurrentMods();
             return 0;
         }
-        case WM_LBUTTONDOWN: WinMouseButton(PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Left); return 0;
-        case WM_LBUTTONUP:   WinMouseButton(PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Left); return 0;
-        case WM_RBUTTONDOWN: WinMouseButton(PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Right); return 0;
-        case WM_RBUTTONUP:   WinMouseButton(PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Right); return 0;
-        case WM_MBUTTONDOWN: WinMouseButton(PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Middle); return 0;
-        case WM_MBUTTONUP:   WinMouseButton(PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Middle); return 0;
+        case WM_LBUTTONDOWN: WinMouseButton(window, PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Left); return 0;
+        case WM_LBUTTONUP:   WinMouseButton(window, PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Left); return 0;
+        case WM_RBUTTONDOWN: WinMouseButton(window, PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Right); return 0;
+        case WM_RBUTTONUP:   WinMouseButton(window, PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Right); return 0;
+        case WM_MBUTTONDOWN: WinMouseButton(window, PlatformEventKind_MouseDown, wParam, lParam, MouseButton_Middle); return 0;
+        case WM_MBUTTONUP:   WinMouseButton(window, PlatformEventKind_MouseUp, wParam, lParam, MouseButton_Middle); return 0;
         case WM_XBUTTONDOWN:
         case WM_XBUTTONUP: {
             PlatformEvent *event = PlatformPushEvent(message == WM_XBUTTONDOWN ? PlatformEventKind_KeyDown : PlatformEventKind_KeyUp);
@@ -1099,6 +1113,10 @@ function void PlatformSetVSync(b32 on)
 
 function void PlatformSwapBuffers(void)
 {
+    if (Win.drawInPanel) {
+        SwapBuffers(Win.panelDc);
+        return;
+    }
     SwapBuffers(Win.dc);
     Win__FrameRelease();
     if (Win.background) {
@@ -1143,8 +1161,8 @@ typedef struct WinCompositionData {
 
 typedef i32 (WINAPI *WinSetCompositionFunction)(HWND, WinCompositionData *);
 
-// Turns the accent's acrylic on or off; false where the system has none to set.
-function b32 Win__SetAcrylicAccent(b32 on)
+// Turns `window`'s acrylic accent on or off; false where the system has none to set.
+function b32 Win__SetAcrylicAccent(HWND window, b32 on)
 {
     local_persist WinSetCompositionFunction set;
     local_persist b32 looked;
@@ -1157,28 +1175,34 @@ function b32 Win__SetAcrylicAccent(b32 on)
     // No tint of its own, but for the least alpha, without which it does not show: the window's own color tints it.
     WinAccentPolicy accent = { .state = on ? 4 : 0, .gradientColor = on ? 0x01000000u : 0 };
     WinCompositionData data = { .attribute = 19, .data = &accent, .size = sizeof(accent) };
-    return set(Win.window, &data) != 0;
+    return set(window, &data) != 0;
 }
 
-function void PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop backdrop)
+// Makes `window` see-through over `backdrop`, or opaque.
+function void Win__SetGlass(HWND window, b32 transparent, PlatformBackdrop backdrop)
 {
     // Acrylic is the accent's, as Sonora's is: a plain blur of what is behind the window, without the light layer the system's acrylic lays
     // over it, kept while another window has the focus. The window's alpha reaches the compositor through blur behind with an empty region,
     // which blurs nothing itself. Where the accent cannot be set, the system's acrylic stands in.
     b32 acrylic = transparent && (backdrop >= PlatformBackdrop_Count || backdrop == PlatformBackdrop_Acrylic);
-    b32 accent = Win__SetAcrylicAccent(acrylic) && acrylic;
+    b32 accent = Win__SetAcrylicAccent(window, acrylic) && acrylic;
     HRGN none = CreateRectRgn(0, 0, -1, -1);
     DWM_BLURBEHIND behind = { .dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION, .fEnable = accent, .hRgnBlur = none };
-    DwmEnableBlurBehindWindow(Win.window, &behind);
+    DwmEnableBlurBehindWindow(window, &behind);
     if (none) DeleteObject(none);
     // Otherwise the client area becomes glass, and the frame's backdrop fills it wherever the alpha is below one. The glass grows up from the
     // bottom edge over the whole window rather than in from every edge: extended from the top, the system draws its own caption buttons there
     // over Lantern's.
     MARGINS margins = transparent && !accent ? (MARGINS){ 0, 0, 0, 32767 } : (MARGINS){0};
-    DwmExtendFrameIntoClientArea(Win.window, &margins);
+    DwmExtendFrameIntoClientArea(window, &margins);
     local_persist const i32 types[PlatformBackdrop_Count] = { DWMSBT_TRANSIENTWINDOW, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_NONE };
     i32 type = !transparent ? DWMSBT_AUTO : accent ? DWMSBT_NONE : types[backdrop < PlatformBackdrop_Count ? backdrop : 0];
-    DwmSetWindowAttribute(Win.window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
+    DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
+}
+
+function void PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop backdrop)
+{
+    Win__SetGlass(Win.window, transparent, backdrop);
     Win.transparent = transparent;
     // The frame takes its state again, the backdrop the one it keeps while see-through.
     SendMessageW(Win.window, WM_NCACTIVATE, GetForegroundWindow() == Win.window, 0);
@@ -1246,8 +1270,168 @@ function void PlatformWindowToggleFullscreen(void)
 }
 function void PlatformWindowClose(void) { PlatformPushEvent(PlatformEventKind_CloseRequested); }
 
+function void PlatformWindowRaise(void)
+{
+    if (IsIconic(Win.window)) ShowWindow(Win.window, SW_RESTORE);
+    if (!Win.postedPointer) SetForegroundWindow(Win.window);
+}
+
+function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods)
+{
+    // The last code of a key, as some have two and the numeric keypad's comes first.
+    WPARAM code = 0xFE;
+    while (code && WinKeyFromVirtualKey(code) != key) --code;
+    if (!code || slot >= PlatformHotkeySlots) return false;
+    UINT held = MOD_NOREPEAT | ((mods & KeyMod_Shift) ? MOD_SHIFT : 0) | ((mods & KeyMod_Control) ? MOD_CONTROL : 0) | ((mods & KeyMod_Alt) ? MOD_ALT : 0) |
+                ((mods & KeyMod_Super) ? MOD_WIN : 0);
+    return RegisterHotKey(Win.window, (i32)slot + 1, held, (UINT)code) != 0;
+}
+
+function void PlatformHotkeysRelease(void)
+{
+    for (i32 slot = 1; slot <= PlatformHotkeySlots; ++slot) UnregisterHotKey(Win.window, slot);
+}
+
+function b32 PlatformHasPanel(void) { return true; }
+function b32 PlatformPanelNeedsBorder(void) { return !Win.panelBordered; }
+
+// The window's own handling serves the panel's keys and pointer, whose events are then marked the panel's.
+function LRESULT CALLBACK WinPanelProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    switch (message) {
+        case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: case WM_CHAR: case WM_MOUSEMOVE: case WM_MOUSELEAVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP:
+        case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_XBUTTONDOWN: case WM_XBUTTONUP: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
+        case WM_CAPTURECHANGED: {
+            PlatformEvent *last = EventQueue.pending.last;
+            LRESULT result = WinWindowProc(window, message, wParam, lParam);
+            for (PlatformEvent *event = last ? last->next : EventQueue.pending.first; event; event = event->next) event->panel = true;
+            return result;
+        }
+
+        // Another window took the keyboard, or Alt+F4 was pressed, which both close it.
+        case WM_KILLFOCUS:
+        case WM_CLOSE: PlatformPushEvent(PlatformEventKind_FocusChanged)->panel = true; return 0;
+
+        // It has no menu for Alt to go to, or to beep for want of.
+        case WM_SYSCOMMAND: return (wParam & 0xFFF0) == SC_KEYMENU ? 0 : DefWindowProcW(window, message, wParam, lParam);
+        // It is sized for where it opens.
+        case WM_DPICHANGED: return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: ValidateRect(window, NULL); return 0;
+        default: return DefWindowProcW(window, message, wParam, lParam);
+    }
+}
+
+// The display the user works on: the one with the window that has the keyboard, or with the pointer while that is the desktop, which is over all of them.
+function b32 Win__PanelMonitor(MONITORINFO *monitor)
+{
+    HWND front = GetForegroundWindow();
+    wchar name[16] = {0};
+    if (front) GetClassNameW(front, name, CArrayCount(name));
+    b32 desktop = !front || !lstrcmpW(name, L"Progman") || !lstrcmpW(name, L"WorkerW");
+    POINT pointer = {0};
+    if (desktop) GetCursorPos(&pointer);
+    *monitor = (MONITORINFO){ .cbSize = sizeof(*monitor) };
+    return GetMonitorInfoW(desktop ? MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY) : MonitorFromWindow(front, MONITOR_DEFAULTTOPRIMARY), monitor) != 0;
+}
+
+function void PlatformPanelRoom(i32 *width, i32 *height)
+{
+    MONITORINFO monitor;
+    b32 known = Win__PanelMonitor(&monitor);
+    *width = known ? monitor.rcWork.right - monitor.rcWork.left : Win.width;
+    *height = known ? monitor.rcWork.bottom - monitor.rcWork.top : Win.height;
+}
+
+function void Win__PanelCloak(b32 on)
+{
+    BOOL cloak = on;
+    DwmSetWindowAttribute(Win.panel, DWMWA_CLOAK, &cloak, sizeof(cloak));
+}
+
+function b32 PlatformPanelOpen(PlatformPanelDesc desc, b32 show)
+{
+    b32 made = false;
+    if (!Win.panel) {
+        HINSTANCE instance = GetModuleHandleW(NULL);
+        WNDCLASSEXW panelClass = { .cbSize = sizeof(panelClass), .style = CS_OWNDC, .lpfnWndProc = WinPanelProc, .hInstance = instance,
+                                   .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW), .lpszClassName = L"LanternPanel" };
+        RegisterClassExW(&panelClass);
+        Win.panel = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"LanternPanel", L"Lantern", WS_POPUP, 0, 0, desc.width, desc.height, NULL, NULL, instance, NULL);
+        if (!Win.panel) return false;
+        // The one context draws into windows of one pixel format.
+        Win.panelDc = GetDC(Win.panel);
+        PIXELFORMATDESCRIPTOR format = {0};
+        i32 index = GetPixelFormat(Win.dc);
+        if (!index || !DescribePixelFormat(Win.dc, index, sizeof(format), &format) || !SetPixelFormat(Win.panelDc, index, &format)) {
+            DestroyWindow(Win.panel);
+            Win.panel = NULL, Win.panelDc = NULL;
+            return false;
+        }
+        made = true;
+    }
+    if (made || desc.transparent != Win.panelLook.transparent || desc.backdrop != Win.panelLook.backdrop) Win__SetGlass(Win.panel, desc.transparent, (PlatformBackdrop)desc.backdrop);
+    if (made || desc.square != Win.panelLook.square || desc.border != Win.panelLook.border) {
+        // Windows 11 rounds the corners, draws the edge and casts the shadow; Windows 10 knows neither.
+        i32 corners = desc.square ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
+        COLORREF border = RGB((desc.border >> 16) & 0xFF, (desc.border >> 8) & 0xFF, desc.border & 0xFF);
+        DwmSetWindowAttribute(Win.panel, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+        Win.panelBordered = SUCCEEDED(DwmSetWindowAttribute(Win.panel, DWMWA_BORDER_COLOR, &border, sizeof(border)));
+    }
+    Win.panelLook = desc;
+    MONITORINFO monitor;
+    if (!Win__PanelMonitor(&monitor)) return false;
+    // The middle of the whole display, whatever side its taskbar is on.
+    RECT area = monitor.rcMonitor;
+    i32 x = area.left + (area.right - area.left - desc.width) / 2, y = area.top + (area.bottom - area.top - desc.height) / 2;
+    if (!show) {
+        SetWindowPos(Win.panel, HWND_TOPMOST, x, y, desc.width, desc.height, SWP_NOACTIVATE);
+        return true;
+    }
+    // On the screen but cloaked, so that its first frame is drawn into it as it is shown rather than after an empty one; the keys typed
+    // meanwhile are its own already.
+    Win.panelBack = GetForegroundWindow();
+    Win__PanelCloak(true);
+    SetWindowPos(Win.panel, HWND_TOPMOST, x, y, desc.width, desc.height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    Win.panelShown = true;
+    if (!Win.postedPointer) SetForegroundWindow(Win.panel);
+    return true;
+}
+
+function void PlatformPanelReveal(void)
+{
+    // Driven by posted messages, it stays off the screen, which is someone else's.
+    if (!Win.postedPointer) Win__PanelCloak(false);
+}
+
+function void PlatformPanelHide(void)
+{
+    if (!Win.panelShown) return;
+    Win.panelShown = false;
+    if (Win.mouseCaptured) ReleaseCapture();
+    // A hidden window is not told that the pointer left it.
+    Win.trackingLeave = false;
+    if (GetForegroundWindow() == Win.panel && Win.panelBack && IsWindow(Win.panelBack) && !IsIconic(Win.panelBack)) {
+        // The app a file just chosen opens in may still come forward.
+        AllowSetForegroundWindow(ASFW_ANY);
+        SetForegroundWindow(Win.panelBack);
+    }
+    ShowWindow(Win.panel, SW_HIDE);
+    Win.panelBack = NULL;
+}
+
+function void PlatformDrawInPanel(b32 panel)
+{
+    if (!Win.panel || panel == Win.drawInPanel) return;
+    Win.drawInPanel = panel;
+    wglMakeCurrent(panel ? Win.panelDc : Win.dc, Win.glContext);
+    if (panel && !Win.panelPaced && Win.swapInterval) Win.swapInterval(1);
+    if (panel) Win.panelPaced = true;
+}
+
 function void PlatformWindowHide(void)
 {
+    PlatformPanelHide();
     ShowWindow(Win.window, SW_HIDE);
     // A window closed before its first frame may still be making its context, which the process must not quit under, inside the driver's start.
     Win__JoinContextThread();

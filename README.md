@@ -36,7 +36,9 @@ restyled, so it can be as busy or as minimal as you like.
 - Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off
 
 **Everyday tools**
-- A command palette that runs any command by name (Ctrl+Shift+P), and Go To for recent, bookmarked or typed paths (Ctrl+P)
+- A command palette that runs any command by name (Ctrl+Shift+P), and Go To for recent, bookmarked or typed paths (Ctrl+P). On Windows Go To opens in the middle of
+  the screen in a window of its own, and Win+Alt+P opens it over any program while Lantern runs; both are settings. On Linux, bind
+  a key of the desktop's to `lantern --go-to`
 - Every hotkey can be changed
 - Git status in the list, branch switching and a safe pull
 - OneDrive, Google Drive, iCloud Drive and MEGA in Places, network shares, phones and cameras, and on Linux `sftp://`, `smb://`,

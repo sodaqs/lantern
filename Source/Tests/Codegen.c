@@ -81,7 +81,7 @@ function void TestCodegenParse(void)
         { S("command A {\n    repeat = \"maybe\"\n}"), S("line 2: repeat is \"true\" or \"false\"") },
         { S("command A {\n"), S("line 1: missing `}` for command A") },
         { S("command A {\n    hotkey = \"F5\"\n}\ncommand B {\n    hotkey = \"F5\"\n}"), S("hotkey F5 is bound twice (A, B)") },
-        { S("command A {\n    scope = \"Browser\"\n}"), S("line 2: scope is \"Text\", \"Rename\", \"GoTo\" or \"Files\"") },
+        { S("command A {\n    scope = \"Browser\"\n}"), S("line 2: scope is \"Text\", \"Rename\", \"GoTo\", \"Files\" or \"Global\"") },
     };
     for (u32 i = 0; i < CArrayCount(failures); ++i) {
         Codegen_ArrayCommand ignored = {0};
@@ -187,6 +187,45 @@ function void TestHotkeyDispatch(void)
         Prog_ApplySettings(&keys, S("hotkey.CalcDirsContents = Ctrl+R"));
         Prog_HotkeyChip chips[3];
         Check(Prog_HotkeyChips(&keys.frameArena, &keys, Prog_CommandKind_Refresh, chips, 3) == 2 && chips[0].conflict && !chips[1].conflict);
+        ArenaRelease(&keys.frameArena);
+    }
+
+    // Go To From Any Program's keys are held from the system, let go while one is bound anew, and show when another program has them; a key that
+    // every program types with is not held, and does not bind.
+    {
+        Prog_State keys = {0};
+        Prog_HotkeyChip chips[3];
+        TestHasPanel = true;
+        Prog_HandleInput(&keys, (PlatformEventList){0});
+        u32 row = Prog_SettingsRow_Command + Prog_CommandKind_GoToAnywhere, rows[Prog_SettingsMaxRows], shown = 0;
+        u8 groups[Prog_SettingsMaxRows];
+        for (u32 i = 0, count = Prog_SettingsTabRows(&keys, Prog_SettingsTab_Shortcuts, rows, groups); i < count; ++i) shown += rows[i] == row;
+        Check(shown == 1);
+        Check(TestHeldKeys == 1 && Prog_HotkeyChips(&keys.frameArena, &keys, Prog_CommandKind_GoToAnywhere, chips, 3) == 1 && !chips[0].conflict && !chips[0].idle);
+        Check(!Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_P, KeyMod_Super | KeyMod_Alt));
+        keys.hotkeyKind = Prog_CommandKind_GoToAnywhere;
+        PlatformEvent press[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_F7 } };
+        Prog_HandleInput(&keys, TestUIEvents(press, 1));
+        Check(!TestHeldKeys && !keys.commandFirst);
+        press[0].mods = KeyMod_Control | KeyMod_Alt;
+        Prog_HandleInput(&keys, TestUIEvents(press, 1));
+        Check(keys.commandFirst && keys.commandFirst->kind == Prog_CommandKind_HotkeyBind);
+        keys.commandFirst = keys.commandLast = NULL;
+        keys.hotkeyKind = 0;
+        TestKeysTaken = true;
+        Prog_ApplySettings(&keys, S("hotkey.GoToAnywhere = Ctrl+Alt+F7, F8"));
+        Prog_HandleInput(&keys, (PlatformEventList){0});
+        Check(Prog_HotkeyChips(&keys.frameArena, &keys, Prog_CommandKind_GoToAnywhere, chips, 3) == 2 && chips[0].conflict && !chips[1].conflict && chips[1].idle);
+        TestKeysTaken = false;
+        Prog_ApplySettings(&keys, S("hotkey.GoToAnywhere = none"));
+        Prog_HandleInput(&keys, (PlatformEventList){0});
+        Check(!TestHeldKeys && !keys.globalKeysTaken);
+        // A window of its own beside the main one holds none.
+        keys.separateWindow = true;
+        Prog_ApplySettings(&keys, (String){0});
+        Prog_HandleInput(&keys, (PlatformEventList){0});
+        Check(!TestHeldKeys);
+        TestHasPanel = false;
         ArenaRelease(&keys.frameArena);
     }
 
