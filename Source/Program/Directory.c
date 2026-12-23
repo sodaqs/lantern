@@ -3158,14 +3158,21 @@ function void Prog__DirectoryJob(P_Job *job)
     }
     if (input->kind == Prog_JobKind_GoTo) {
         Prog_GoToListed *result = ArenaPushStruct(&job->arena, Prog_GoToListed);
-        P_DirectoryResult listing = P_EnumerateDirectory(&job->arena, input->path, &job->cancelToken);
-        result->files = ArenaPushArray(&job->arena, Max(listing.files.header.count, (u64)1), P_File);
+        // The window keeps what it shows alone.
+        Arena drafts = {0};
+        P_DirectoryResult listing = P_EnumerateDirectory(&drafts, input->path, &job->cancelToken);
+        result->files = ArenaPushArrayNoZero(&job->arena, Max(listing.files.header.count, (u64)1), Prog_GoToFile);
         for (u32 pass = 0; pass < 2; ++pass) {
             for (u64 i = 0; i < listing.files.header.count; ++i) {
                 const P_File *file = &listing.files.v[i];
-                if ((file->kind == P_FileKind_Directory) == (pass == 0) && (input->showHidden || !file->hidden)) result->files[result->count++] = *file;
+                if ((file->kind == P_FileKind_Directory) != (pass == 0) || (file->hidden && !input->showHidden)) continue;
+                // Whatever the folder, an item's path ends with its name.
+                String path = Prog_JoinPath(&job->arena, input->path, file->name);
+                b32 hidden = file->hidden || (file->name.length && file->name.value[0] == '.');
+                result->files[result->count++] = (Prog_GoToFile){ path, (u32)(path.length - file->name.length), file->kind != P_FileKind_Directory, (b8)hidden };
             }
         }
+        ArenaRelease(&drafts);
         job->result = result;
         return;
     }
@@ -9513,6 +9520,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 job->arena = (Arena){0};
                 state->gotoListing = *(Prog_GoToListed *)job->result;
                 state->gotoListed = true;
+                state->gotoRows = NULL;
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_Mount) {
@@ -10350,6 +10358,7 @@ function void Prog_Release(Prog_State *state)
     Prog_IndexRelease(&state->index);
     Prog_IndexRelease(&state->savedIndex);
     ArenaRelease(&state->gotoFoundArena);
+    ArenaRelease(&state->gotoRowsArena);
     ArenaRelease(&state->previewArena);
     *state = (Prog_State){0};
 }

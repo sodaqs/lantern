@@ -4368,6 +4368,32 @@ function void TestTabs(TestFileFixture *fixture)
     }
     Prog_GoToItem *found = Prog_GoToMatches(&state, &offered, &folder);
     Check(state.gotoListed && offered >= 1 && TestEndsWith(found[0].path, S("/Empty")) && !found[0].file);
+    // They are kept from one look to the next, and worked out again for another text: the names that start with it, then those that hold it.
+    {
+        u32 again;
+        Check(Prog_GoToMatches(&state, &again, &folder) == found && again == offered && StrIsEqual(state.gotoRowsLeaf, S("em")));
+        state.palette.anchor = state.palette.length - 2;
+        state.palette.cursor = state.palette.length;
+        Prog__EditReplace(&state.palette, NULL, 0);
+        found = Prog_GoToMatches(&state, &again, &folder);
+        Check(again == state.gotoListing.count && again > offered);
+        for (u32 i = 0; i < again; ++i) {
+            Check(StrIsEqual(found[i].path, state.gotoListing.files[i].path) && StrIsEqual(Prog_ParentPath(found[i].path), fixture->path));
+        }
+        Prog__EditReplace(&state.palette, (const u8 *)"r", 1);
+        found = Prog_GoToMatches(&state, &again, &folder);
+        b32 holding = false;
+        u32 expected = 0;
+        for (u64 i = 0; i < state.gotoListing.count; ++i) expected += Prog__ContainsFolded(Prog__FolderName(state.gotoListing.files[i].path), S("r")) ? 1 : 0;
+        for (u32 i = 0; i < again; ++i) {
+            b32 starts = Prog__StartsFolded(Prog__FolderName(found[i].path), S("r"));
+            Check(!(starts && holding));
+            holding |= !starts;
+        }
+        Check(again >= expected && holding);
+        state.palette.anchor = state.palette.length - 1;
+        Prog__EditReplace(&state.palette, (const u8 *)"em", 2);
+    }
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
     Check(!state.paletteOpen && TestEndsWith(state.directory.path, S("/Empty")));
     // Ctrl+Enter shows the folder picked in its parent, selected there.
@@ -4380,6 +4406,12 @@ function void TestTabs(TestFileFixture *fixture)
     Check(TestWaitDirectory(&state));
     u64 shownEmpty = TestEntryIndex(&state, S("Empty"));
     Check(StrIsEqual(state.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.directory.entries[shownEmpty].selected);
+    // The folder listed for it is let go of once it has been closed a while, and not before.
+    Prog__DropUnseen(&state);
+    Check(state.gotoListed && state.gotoUnseen);
+    state.gotoUnseen -= Prog_UnseenMicroseconds;
+    Prog__DropUnseen(&state);
+    Check(!state.gotoListed && !state.gotoRows && !state.gotoListing.count && !state.gotoUnseen);
     // A folder's path pasted whole, ending in a separator, highlights nothing, so that Enter goes to that folder rather than into the first in it.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2/")));

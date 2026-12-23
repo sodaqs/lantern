@@ -1367,9 +1367,15 @@ typedef struct Prog_Indexed {
     u64 listed;
 } Prog_Indexed;
 
-// A folder's folders, then its files.
+// A folder's folders, then its files, each by its whole path, whose name starts at `name`.
+typedef struct Prog_GoToFile {
+    String path;
+    u32 name;
+    b8 file;
+    b8 hidden;
+} Prog_GoToFile;
 typedef struct Prog_GoToListed {
-    P_File *files;
+    Prog_GoToFile *files;
     u64 count;
 } Prog_GoToListed;
 
@@ -2225,6 +2231,12 @@ typedef struct Prog_State {
     Arena gotoArena;
     Prog_GoToListed gotoListing;
     b32 gotoListed;
+    // What of it matches gotoRowsLeaf, typed after the folder, kept until that or the listing changes; NULL for nothing worked out.
+    Arena gotoRowsArena;
+    Prog_GoToItem *gotoRows;
+    u32 gotoRowCount;
+    String gotoRowsLeaf;
+    u64 gotoUnseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog__DropUnseen)
     b32 gotoFolded[Prog_GoToSection_Folder];
     // The folder a shell location typed in Go To names, as shell:Downloads, resolved once for the text gotoShellText, in gotoShellArena.
     Arena gotoShellArena;

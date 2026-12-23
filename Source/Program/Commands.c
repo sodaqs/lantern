@@ -755,7 +755,10 @@ function b32 Prog__ContainsFolded(String text, String needle)
         if (same) return true;
     }
     if (!ascii) return false;
+    // Its first letter rules out most places at a glance.
+    u8 lead = needle.length ? Prog__FoldAscii((u8)needle.value[0]) : 0;
     for (u64 start = 0; start + needle.length <= text.length; ++start) {
+        if (needle.length && Prog__FoldAscii((u8)text.value[start]) != lead) continue;
         u64 i = 0;
         while (i < needle.length && Prog__FoldAscii((u8)text.value[start + i]) == Prog__FoldAscii((u8)needle.value[i])) ++i;
         if (i == needle.length) return true;
@@ -1562,6 +1565,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         MemCopy(state->gotoFolder, path.value, path.length);
         state->gotoFolderLength = (u32)path.length;
         state->gotoListed = false;
+        state->gotoRows = NULL;
         P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_GoTo;
@@ -1572,20 +1576,32 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         P_JobSubmit(job);
     }
     if (!state->gotoListed) return NULL;
-    Prog_GoToItem *result = ArenaPushArray(frame, Max(state->gotoListing.count, (u64)1), Prog_GoToItem);
-    // Names that start with what is typed after the folder come before those that only hold it, typed either way.
-    for (u32 tier = 0; tier < 2; ++tier) {
-        for (u64 i = 0; i < state->gotoListing.count; ++i) {
-            const P_File *file = &state->gotoListing.files[i];
-            b32 starts = Prog__StartsFolded(file->name, leaf) || (leafOther.length && Prog__StartsFolded(file->name, leafOther));
-            b32 holds = Prog__ContainsFolded(file->name, leaf) || (leafOther.length && Prog__ContainsFolded(file->name, leafOther));
-            if ((tier == 0 && starts) || (tier == 1 && !starts && holds)) {
-                b32 hidden = file->hidden || (file->name.length && file->name.value[0] == '.');
-                result[(*count)++] = (Prog_GoToItem){ Prog_JoinPath(frame, path, file->name), Prog_GoToSection_Folder, file->kind != P_FileKind_Directory, (b8)hidden, {0}, NULL };
+    if (!state->gotoRows || !StrIsEqual(state->gotoRowsLeaf, leaf)) ProfileScope("GoToFolder") {
+        Arena *arena = &state->gotoRowsArena;
+        ArenaClear(arena);
+        u64 files = state->gotoListing.count, starting = 0, holding = 0;
+        state->gotoRowsLeaf = StrCopy(arena, leaf);
+        state->gotoRows = ArenaPushArrayNoZero(arena, Max(files, (u64)1), Prog_GoToItem);
+        // Names that start with what is typed after the folder come before those that only hold it, typed either way.
+        u32 *held = ArenaPushArrayNoZero(frame, Max(files, (u64)1), u32);
+        for (u64 i = 0; i < files; ++i) {
+            const Prog_GoToFile *file = &state->gotoListing.files[i];
+            String name = StrFrom(file->path, file->name);
+            if (!Prog__ContainsFolded(name, leaf) && !(leafOther.length && Prog__ContainsFolded(name, leafOther))) continue;
+            if (Prog__StartsFolded(name, leaf) || (leafOther.length && Prog__StartsFolded(name, leafOther))) {
+                state->gotoRows[starting++] = (Prog_GoToItem){ file->path, Prog_GoToSection_Folder, file->file, file->hidden, {0}, NULL };
+            } else {
+                held[holding++] = (u32)i;
             }
         }
+        for (u64 i = 0; i < holding; ++i) {
+            const Prog_GoToFile *file = &state->gotoListing.files[held[i]];
+            state->gotoRows[starting + i] = (Prog_GoToItem){ file->path, Prog_GoToSection_Folder, file->file, file->hidden, {0}, NULL };
+        }
+        state->gotoRowCount = (u32)(starting + holding);
     }
-    return result;
+    *count = state->gotoRowCount;
+    return state->gotoRows;
 }
 
 // The row Go To highlights once its text changes: the first, but none while the text ends in a separator, as a folder's path pasted or gone
@@ -3277,6 +3293,24 @@ function void Prog__DropUnseen(Prog_State *state)
         Prog_Tab *tabs = current ? state->tabs : panel->tabs;
         u32 count = current ? state->tabCount : panel->tabCount, shown = current ? state->activeTab : panel->activeTab;
         for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, Prog__UnseenIn(&tabs[t]), false, now);
+    }
+    // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
+    if (!state->gotoListed || Prog__GoToShows(state)) {
+        state->gotoUnseen = 0;
+    } else {
+        if (!state->gotoUnseen) state->gotoUnseen = now;
+        if (now - state->gotoUnseen < Prog_UnseenMicroseconds) {
+            Prog_WakeAt(state, state->gotoUnseen + Prog_UnseenMicroseconds);
+        } else {
+            ArenaRelease(&state->gotoArena);
+            ArenaRelease(&state->gotoRowsArena);
+            state->gotoListing = (Prog_GoToListed){0};
+            state->gotoRows = NULL;
+            state->gotoRowsLeaf = (String){0};
+            state->gotoListed = false;
+            state->gotoFolderLength = state->gotoRowCount = 0;
+            state->gotoUnseen = 0;
+        }
     }
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
         Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
