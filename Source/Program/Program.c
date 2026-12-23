@@ -13234,6 +13234,8 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         UI_Block *track = UI_AddBlockFromKey(seekKey, UI_Flag_LeftMouseClickable);
         UI_Interaction seek = UI_InteractionFromBlock(track);
         f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI__Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
+        // How wide it is, is known only from the frame after its first.
+        if (trackWidth <= 1) UI->animating = true;
         if (seek.pressed) state->scrubbing = true;
         // The keyframe nearest the pointer shows as the bar is pressed and dragged, asked for again as it comes and the pointer has moved
         // a quarter of a second or more of the video on.
