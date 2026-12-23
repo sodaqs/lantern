@@ -383,6 +383,11 @@ global const IID P__IID_IWICImagingFactory = { 0xEC5EC8A9, 0xC395, 0x4314, { 0x9
 // {F5C7AD2D-6A8D-43DD-A7A8-A29935261AE9}, straight-alpha RGBA with red in the lowest byte, as P_Image holds it.
 global const GUID P__WICPixelFormat32bppRGBA = { 0xF5C7AD2D, 0x6A8D, 0x43DD, { 0xA7, 0xA8, 0xA2, 0x99, 0x35, 0x26, 0x1A, 0xE9 } };
 
+// {19E4A5AA-5662-4FC5-A0C0-1758028E1057}
+global const GUID P__WICContainerFormatJpeg = { 0x19E4A5AA, 0x5662, 0x4FC5, { 0xA0, 0xC0, 0x17, 0x58, 0x02, 0x8E, 0x10, 0x57 } };
+// {DAAC296F-7AA5-4DBF-8D15-225C5976F891}
+global const IID P__IID_IWICProgressiveLevelControl = { 0xDAAC296F, 0x7AA5, 0x4DBF, { 0x8D, 0x15, 0x22, 0x5C, 0x59, 0x76, 0xF8, 0x91 } };
+
 function IStream *P__PdfPageStream(const wchar *path, u32 page, u32 side, b32 sideIsWidth);
 
 // A PDF is drawn as its first page, which WIC has no codec for.
@@ -439,20 +444,27 @@ function b32 P_LoadPdfPage(Arena *arena, String path, u32 page, i32 width, P_Ima
 // The most pixels stb_image decodes, which a damaged header could otherwise make it try to hold.
 #define P__MostStbPixels (UINT64_C(16384) * 16384)
 
+// The file `wide`, or only its first `most` bytes; empty when it cannot be read.
+function String P__ReadWide(Arena *arena, const wchar *wide, u64 most)
+{
+    String result = {0};
+    HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    LARGE_INTEGER size = {0};
+    if (file != INVALID_HANDLE_VALUE && GetFileSizeEx(file, &size) && size.QuadPart > 0) {
+        u64 length = Min((u64)size.QuadPart, Min(most, (u64)INT32_MAX));
+        u8 *data = ArenaPushArrayNoZero(arena, length, u8);
+        DWORD got = 0;
+        if (ReadFile(file, data, (DWORD)length, &got, NULL) && got == (DWORD)length) result = StrMake((const char *)data, got);
+    }
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    return result;
+}
+
 // `bytes` (or the file `wide`) decoded by stb_image into a WIC bitmap, for the pictures WIC has no decoder for; NULL when they are not one.
 function IWICBitmap *P__StbBitmap(IWICImagingFactory *factory, const wchar *wide, String bytes)
 {
     Scratch scratch = GetScratch();
-    if (!bytes.length && wide) {
-        HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
-        LARGE_INTEGER size = {0};
-        if (file != INVALID_HANDLE_VALUE && GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart <= INT32_MAX) {
-            u8 *data = ArenaPushArrayNoZero(scratch.arena, (u64)size.QuadPart, u8);
-            DWORD got = 0;
-            if (ReadFile(file, data, (DWORD)size.QuadPart, &got, NULL) && got == (DWORD)size.QuadPart) bytes = StrMake((const char *)data, got);
-        }
-        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
-    }
+    if (!bytes.length && wide) bytes = P__ReadWide(scratch.arena, wide, UINT64_MAX);
     IWICBitmap *bitmap = NULL;
     i32 width = 0, height = 0, channels = 0;
     if (bytes.length && bytes.length <= INT32_MAX && stbi_info_from_memory((const u8 *)bytes.value, (i32)bytes.length, &width, &height, &channels) &&
@@ -475,6 +487,74 @@ function b32 P__IsStbPicture(const wchar *wide)
     return dot && (_wcsicmp(dot, L".tga") == 0 || _wcsicmp(dot, L".psd") == 0 || _wcsicmp(dot, L".tpic") == 0);
 }
 
+// How many passes the progressive JPEG `data` is saved in, each adding detail to those before, and in `colored` the first by which every color has
+// been given, before which it would show in gray, or UINT32_MAX when that is not in `data`; 0 for any other picture.
+function u32 P__JpegPasses(String data, u32 *colored)
+{
+    const u8 *bytes = (const u8 *)data.value;
+    u32 passes = 0, given = 0, colors = 0;
+    *colored = UINT32_MAX;
+    if (data.length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return 0;
+    for (u64 at = 2; at + 4 <= data.length;) {
+        // A pass's data goes on to the next marker: in it, 0xFF is followed by 0 or by a restart's number.
+        u8 marker = bytes[at] == 0xFF ? bytes[at + 1] : 0;
+        if (bytes[at] != 0xFF || marker == 0xFF) { ++at; continue; }
+        if (marker <= 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { at += 2; continue; }
+        if (marker == 0xD9) break;
+        u64 length = (u64)bytes[at + 2] << 8 | bytes[at + 3];
+        // The frame's header says whether it is progressive, 0xC2, and of how many colors.
+        if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+            if (marker != 0xC2 || at + 10 > data.length) return 0;
+            colors = bytes[at + 9];
+        }
+        if (marker == 0xDA && at + 5 <= data.length) {
+            // A pass over the average of each square, the first over it rather than one that refines it, gives its colors.
+            u64 end = at + 5 + 2 * (u64)bytes[at + 4];
+            if (end + 3 <= data.length && bytes[end] == 0 && bytes[end + 2] >> 4 == 0) given += bytes[at + 4];
+            if (given >= colors && *colored == UINT32_MAX) *colored = passes;
+            ++passes;
+        }
+        at += 2 + Max(length, (u64)2);
+    }
+    return passes;
+}
+
+// The pixels of `source`, `width` by `height`, in straight RGBA.
+function b32 P__BitmapSourcePixels(Arena *arena, IWICImagingFactory *factory, IWICBitmapSource *source, UINT width, UINT height, P_Image *image)
+{
+    b32 result = false;
+    IWICFormatConverter *converter = NULL;
+    if (SUCCEEDED(factory->lpVtbl->CreateFormatConverter(factory, &converter)) &&
+        SUCCEEDED(converter->lpVtbl->Initialize(converter, source, &P__WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, NULL, 0, WICBitmapPaletteTypeCustom))) {
+        u64 count = (u64)width * height;
+        u32 *pixels = ArenaPushArrayNoZero(arena, count, u32);
+        if (SUCCEEDED(converter->lpVtbl->CopyPixels(converter, NULL, width * 4, (UINT)(count * 4), (BYTE *)pixels))) {
+            *image = (P_Image){ pixels, (i32)width, (i32)height };
+            result = true;
+        }
+    }
+    if (converter) converter->lpVtbl->Release(converter);
+    return result;
+}
+
+function b32 P__IsJpeg(IWICBitmapDecoder *decoder)
+{
+    GUID format = {0};
+    return SUCCEEDED(decoder->lpVtbl->GetContainerFormat(decoder, &format)) && MemCompare(&format, &P__WICContainerFormatJpeg, sizeof(format)) == 0;
+}
+
+// Has `frame` read as far as the JPEG's pass `pass`.
+function b32 P__ReadToPass(IWICBitmapFrameDecode *frame, u32 pass)
+{
+    IWICProgressiveLevelControl *levels = NULL;
+    b32 result = SUCCEEDED(frame->lpVtbl->QueryInterface(frame, &P__IID_IWICProgressiveLevelControl, (void **)&levels)) && SUCCEEDED(levels->lpVtbl->SetCurrentLevel(levels, pass));
+    if (levels) levels->lpVtbl->Release(levels);
+    return result;
+}
+
+// How much of a file is read to tell what JPEG it is: past what a camera writes ahead of the picture.
+#define P__JpegHeadBytes (UINT64_C(256) << 10)
+
 function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, String bytes, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
     b32 result = false;
@@ -484,7 +564,6 @@ function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, Stri
     IWICBitmapFrameDecode *frame = NULL;
     IWICBitmap *decoded = NULL;
     IWICBitmapScaler *scaler = NULL;
-    IWICFormatConverter *converter = NULL;
     UINT width = 0, height = 0;
     b32 made = SUCCEEDED(CoCreateInstance(&P__CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &P__IID_IWICImagingFactory, (void **)&factory));
     IWICBitmapSource *source = NULL;
@@ -492,6 +571,15 @@ function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, Stri
                         : SUCCEEDED(factory->lpVtbl->CreateDecoderFromFilename(factory, wide, NULL, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder))) &&
         SUCCEEDED(decoder->lpVtbl->GetFrame(decoder, 0, &frame))) {
         source = (IWICBitmapSource *)frame;
+        // A progressive JPEG's decoder goes through all of the file only to count its passes, unless it is told which is the last.
+        if ((bytes.length || !stream) && P__IsJpeg(decoder)) {
+            Scratch scratch = GetScratchEx(arena);
+            u32 colored = 0;
+            b32 progressive = bytes.length || (P__JpegPasses(P__ReadWide(scratch.arena, wide, P__JpegHeadBytes), &colored));
+            u32 passes = progressive ? P__JpegPasses(bytes.length ? bytes : P__ReadWide(scratch.arena, wide, UINT64_MAX), &colored) : 0;
+            if (passes > 1) P__ReadToPass(frame, passes - 1);
+            ReleaseScratch(scratch);
+        }
     } else if (made && (bytes.length || P__IsStbPicture(wide)) && (decoded = P__StbBitmap(factory, wide, bytes))) {
         // Picture bytes given are tried whatever they hold; a file only by its name, as stb_image takes many other files for Targa.
         source = (IWICBitmapSource *)decoded;
@@ -510,19 +598,12 @@ function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, Stri
                 source = NULL;
             }
         }
-        if (source && SUCCEEDED(factory->lpVtbl->CreateFormatConverter(factory, &converter)) &&
-            SUCCEEDED(converter->lpVtbl->Initialize(converter, source, &P__WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, NULL, 0, WICBitmapPaletteTypeCustom))) {
-            u64 count = (u64)shownWidth * shownHeight;
-            u32 *pixels = ArenaPushArrayNoZero(arena, count, u32);
-            if (SUCCEEDED(converter->lpVtbl->CopyPixels(converter, NULL, shownWidth * 4, (UINT)(count * 4), (BYTE *)pixels))) {
-                *image = (P_Image){ pixels, (i32)shownWidth, (i32)shownHeight };
-                *sourceWidth = (i32)width;
-                *sourceHeight = (i32)height;
-                result = true;
-            }
+        if (source && P__BitmapSourcePixels(arena, factory, source, shownWidth, shownHeight, image)) {
+            *sourceWidth = (i32)width;
+            *sourceHeight = (i32)height;
+            result = true;
         }
     }
-    if (converter) converter->lpVtbl->Release(converter);
     if (scaler) scaler->lpVtbl->Release(scaler);
     if (decoded) decoded->lpVtbl->Release(decoded);
     if (frame) frame->lpVtbl->Release(frame);

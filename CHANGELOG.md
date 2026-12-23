@@ -22,6 +22,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector
 
+- Progressive JPEGs, as many sites save them, are read in about two thirds of the time on Windows.
 - A file that changes while the inspector shows it, as a log does, shows its new contents, with the scroll and the selection kept.
 - Videos play with animations turned off, and take less of the processor: only their own frames are drawn.
 - A file whose text is one very long line, as minified scripts are, shows, scrolls and is selected smoothly. A 2 MB one took half a second
