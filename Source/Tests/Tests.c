@@ -354,6 +354,11 @@ function void TestStrings(void)
     u64 heartAt = 0;
     u32 cells = 0;
     Check(StrDecodeCells(heart, &heartAt, &cells) == 0x2764 && cells == 2 && heartAt == 6 && StrDecodeCells(heart, &heartAt, &cells) == 'a' && cells == 1);
+    // A digit with the selector after it, as in a keycap, is one too, though it is ASCII.
+    String keycap = S("1\xEF\xB8\x8F" "2" "e\xCC\x81");
+    u64 keycapAt = 0;
+    Check(StrDecodeCells(keycap, &keycapAt, &cells) == '1' && cells == 2 && keycapAt == 4 && StrDecodeCells(keycap, &keycapAt, &cells) == '2' && cells == 1 && keycapAt == 5);
+    Check(StrDecodeCells(keycap, &keycapAt, &cells) == 'e' && cells == 1 && StrDecodeCells(keycap, &keycapAt, &cells) == 0x0301 && cells == 0 && keycapAt == keycap.length);
 
     StrBuilder builder = {0};
     StrBuild(&arena, &builder, "Files: ");

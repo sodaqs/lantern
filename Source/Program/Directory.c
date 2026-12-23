@@ -1990,7 +1990,42 @@ function b32 Prog__IdentChar(u8 c)
 
 function b32 Prog__StartsAt(String line, u64 at, String with)
 {
-    return with.length && at + with.length <= line.length && StrIsEqual(StrFromTo(line, at, (i64)(at + with.length)), with);
+    return with.length && at + with.length <= line.length && line.value[at] == with.value[0] && StrIsEqual(StrFromTo(line, at, (i64)(at + with.length)), with);
+}
+
+// Where each keyword of a syntax starts in its list, plus one, by its hash; 0 for none. Made the first time a line in that syntax is colored, which
+// only the window's thread does.
+typedef struct Prog__KeywordPlaces {
+    b32 made;
+    u16 at[512];
+} Prog__KeywordPlaces;
+global Prog__KeywordPlaces Prog__Keywords[Prog_Syntax_Count];
+
+function u32 Prog__KeywordSlot(String word)
+{
+    u32 hash = 2166136261u;
+    for (u64 i = 0; i < word.length; ++i) hash = (hash ^ (u8)word.value[i]) * 16777619u;
+    return (hash ^ (hash >> 15)) % CArrayCount(Prog__Keywords[0].at);
+}
+
+function b32 Prog__IsKeyword(Prog_Syntax syntax, String word)
+{
+    Prog__KeywordPlaces *places = &Prog__Keywords[syntax];
+    String list = Prog__Syntaxes[syntax].keywords;
+    if (!places->made) {
+        places->made = true;
+        for (u64 at = 1, end; at < list.length; at = end + 1) {
+            for (end = at; list.value[end] != ' '; ++end) {}
+            u32 slot = Prog__KeywordSlot(StrFromTo(list, at, (i64)end));
+            while (places->at[slot]) slot = (slot + 1) % CArrayCount(places->at);
+            places->at[slot] = (u16)(at + 1);
+        }
+    }
+    for (u32 slot = Prog__KeywordSlot(word); places->at[slot]; slot = (slot + 1) % CArrayCount(places->at)) {
+        u64 at = places->at[slot] - 1u;
+        if (at + word.length < list.length && list.value[at + word.length] == ' ' && !MemCompare(list.value + at, word.value, word.length)) return true;
+    }
+    return false;
 }
 
 function void Prog__MarkTokens(u8 *classes, u64 from, u64 to, Prog_Token kind)
@@ -2173,12 +2208,10 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
                 else end = at + 1;
             } else if (Prog__IdentChar(c)) {
                 while (end < n && Prog__IdentChar(t[end])) ++end;
-                char word[34];
+                char word[32];
                 if (classes && end - at < 32) {
-                    word[0] = ' ';
-                    for (u64 i = at; i < end; ++i) word[i - at + 1] = (char)(t[i] >= 'A' && t[i] <= 'Z' ? t[i] + 32 : t[i]);
-                    word[end - at + 1] = ' ';
-                    if (StrIndexStr(desc->keywords, StrMake(word, end - at + 2), SSF_None).exists) kind = Prog_Token_Keyword;
+                    for (u64 i = at; i < end; ++i) word[i - at] = (char)(t[i] >= 'A' && t[i] <= 'Z' ? t[i] + 32 : t[i]);
+                    if (Prog__IsKeyword(syntax, StrMake(word, end - at))) kind = Prog_Token_Keyword;
                 }
             }
             Prog__MarkTokens(classes, at, end, kind);
@@ -2291,19 +2324,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         if (Prog__IdentChar(c)) {
             u64 end = at + 1;
             while (end < n && Prog__IdentChar(t[end])) ++end;
-            if (classes && desc->keywords.length && end - at < 32) {
-                char word[34];
-                word[0] = ' ';
-                MemCopy(word + 1, t + at, end - at);
-                word[end - at + 1] = ' ';
-                String needle = StrMake(word, end - at + 2), list = desc->keywords;
-                for (u64 i = 0; i + needle.length <= list.length; ++i) {
-                    if (list.value[i] == ' ' && StrIsEqual(StrFromTo(list, i, (i64)(i + needle.length)), needle)) {
-                        Prog__MarkTokens(classes, at, end, Prog_Token_Keyword);
-                        break;
-                    }
-                }
-            }
+            if (classes && end - at < 32 && Prog__IsKeyword(syntax, StrFromTo(line, at, (i64)end))) Prog__MarkTokens(classes, at, end, Prog_Token_Keyword);
             at = end;
             continue;
         }

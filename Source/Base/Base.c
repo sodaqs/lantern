@@ -393,6 +393,13 @@ function u32 RuneCells(rune c)
 
 function rune StrDecodeCells(String s, u64 *pos, u32 *cells)
 {
+    // Most text is ASCII followed by more of it, a cell each.
+    u8 first = (u8)s.value[*pos];
+    if (first >= 0x20 && first < 0x7F && (*pos + 1 == s.length || (u8)s.value[*pos + 1] < 0x80)) {
+        ++*pos;
+        *cells = 1;
+        return first;
+    }
     rune c = StrDecodeUtf8(s, pos);
     *cells = RuneCells(c);
     // The emoji selector after a symbol drawn as text by default, as in ❤️, draws it as a wide emoji.
