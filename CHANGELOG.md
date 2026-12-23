@@ -11,17 +11,21 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - Win+Alt+P opens it over any program while Lantern runs, minimized too. A folder chosen there brings Lantern forward with it in a new tab, a
   file opens in its app, and Escape goes back to the program you were in. The key is "Go To From Any Program" under Settings, Shortcuts.
 - `lantern --go-to` opens Go To from a script or a key of the desktop's, on Linux too.
+- Typing the path of a folder with tens of thousands of files, and a name after it, no longer lags.
 
 ### Lists
 
 - Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.
 - A big folder with a file written to all the time no longer keeps the processor busy: it is listed again after a pause that grows with its size.
 - The largest thumbnails in a big window are loaded once, rather than over and over while they show.
+- Selecting everything in a huge folder with the inspector open no longer slows the window down.
 
 ### Inspector
 
 - A file that changes while the inspector shows it, as a log does, shows its new contents, with the scroll and the selection kept.
 - Videos play with animations turned off, and take less of the processor: only their own frames are drawn.
+- A file whose text is one very long line, as minified scripts are, shows, scrolls and is selected smoothly. A 2 MB one took half a second
+  for every frame.
 - A damaged USD model no longer crashes Lantern.
 
 ### Files and menus
