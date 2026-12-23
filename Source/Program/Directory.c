@@ -3699,7 +3699,7 @@ function void Prog__DirectoryJob(P_Job *job)
         b32 model = !input->hex && !input->folder && !input->archive && Prog_ModelMesh(&job->arena, path, input->size, &job->cancelToken, &result->model);
         b32 media = !input->hex && !input->folder && !input->archive, audio = media && Prog_IsAudio(path), video = media && Prog_IsVideo(path);
         f64 seconds = 0, fps = 0;
-        if (audio || video) result->media = Prog_MediaDetails(&job->arena, path, &job->cancelToken, &seconds, &fps);
+        if (audio || video) result->media = Prog_MediaDetails(&job->arena, path, &job->cancelToken, &seconds, &fps, &result->start);
         result->seconds = seconds;
         result->fps = fps;
         // An audio file's tags to edit, where FFmpeg writes them whole, and its cover, drawn for the inspector beside its name.
@@ -3891,8 +3891,11 @@ function void Prog__DirectoryJob(P_Job *job)
         Prog_PlayVideo(&job->arena, input->path, input->video, &job->cancelToken);
         return;
     }
-    if (input->kind == Prog_JobKind_VideoPeek) {
-        if (Prog_PeekVideo(&job->arena, input->path, input->video, &job->cancelToken)) job->result = input->video;
+    if (input->kind == Prog_JobKind_VideoTiles) {
+        Prog_VideoTiles *result = ArenaPushStruct(&job->arena, Prog_VideoTiles);
+        *result = *input->tiles;
+        Prog_ReadVideoTiles(&job->arena, input->path, result, &job->cancelToken);
+        job->result = result;
         return;
     }
     if (input->kind == Prog_JobKind_Programs) {
@@ -4379,6 +4382,8 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
 }
 
 function void Prog_WakeAt(Prog_State *state, u64 at);
+function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job);
+function void Prog__DropStrip(Prog_State *state);
 
 // Whether Go To shows, over the window or in its own.
 function b32 Prog__GoToShows(const Prog_State *state)
@@ -6447,7 +6452,7 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
         ArenaRelease(&state->thumbnailJobsArena);
         return false;
     }
-    if (!P_JobsInit(&state->toolJobs, &state->toolJobsArena, Prog_TransferSlots + 4, wake, user)) {
+    if (!P_JobsInit(&state->toolJobs, &state->toolJobsArena, Prog_TransferSlots + 5, wake, user)) {
         P_JobsShutdown(&state->thumbnailJobs);
         P_JobsShutdown(&state->jobs);
         ArenaRelease(&state->jobsArena);
@@ -8838,7 +8843,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                      (job = P_JobTakeCompleted(&state->longJobs)) != NULL;) {
         Prog_JobInput *input = job->input;
         // Results about a panel's folder go to that panel, and are dropped once it is closed.
-        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video || input->kind == Prog_JobKind_VideoPeek ||
+        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Inspect || input->kind == Prog_JobKind_GoTo || input->kind == Prog_JobKind_Index || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf || input->kind == Prog_JobKind_Tidy || input->kind == Prog_JobKind_LongPaths || input->kind == Prog_JobKind_IndexRefresh || input->kind == Prog_JobKind_ArchivePassword || input->kind == Prog_JobKind_Play || input->kind == Prog_JobKind_Video || input->kind == Prog_JobKind_VideoTiles ||
                          (input->kind == Prog_JobKind_FilesList && !input->miller) || input->kind == Prog_JobKind_Fonts;
         u32 owner = windowWide || !input->panel ? state->activePanel : Prog_PanelIndex(state, input->panel);
         // What the window keeps of a job, a transfer card, the pull button or the fetch under way, lets go of it first.
@@ -8909,6 +8914,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 R_TextureRelease(state->videoTexture);
                 state->videoTexture = (R_TextureHandle){0};
                 state->videoHash = 0;
+                Prog__DropStrip(state);
             }
             if (job == state->previewJob) {
                 state->previewTook = now - Min(state->previewSubmitted, now);
@@ -8940,6 +8946,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->previewMedia = StrCopy(&state->previewArena, preview->media);
                 state->previewSeconds = preview->seconds;
                 state->previewFps = preview->fps;
+                state->previewStart = preview->start;
                 state->previewLinks = preview->links;
                 state->previewTags = preview->tags;
                 for (u32 t = 0; t < Prog_AudioTagCount; ++t) state->previewTags.values[t] = StrCopy(&state->previewArena, preview->tags.values[t]);
@@ -9826,15 +9833,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 if (state->videoWaiting) state->videoWaiting = false, atomic_store(&state->playerHeld, false);
             }
             changed = true;
-        } else if (input->kind == Prog_JobKind_VideoPeek) {
-            // The keyframe shows while the video is sought to or its bar dragged, until the frame it plays from takes its place.
-            // One asked for in place of it is passed over.
-            b32 latest = job == state->videoPeekJob;
-            if (latest) state->videoPeekJob = NULL;
-            const Prog_VideoFrames *peeked = job->result;
-            u64 hash = MapHashBytes(input->path.value, input->path.length);
-            b32 shown = hash == MapHashBytes(state->previewPath.value, state->previewPath.length);
-            if (peeked && latest && shown && (state->videoWaiting || state->scrubbing)) Prog_ShowVideoFrame(state, peeked, peeked->pixels, hash);
+        } else if (input->kind == Prog_JobKind_VideoTiles) {
+            Prog__TakeVideoTiles(state, job);
             changed = true;
         } else if (input->kind == Prog_JobKind_Programs) {
             const b8 *found = job->result;

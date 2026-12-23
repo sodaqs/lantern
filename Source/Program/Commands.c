@@ -2104,31 +2104,102 @@ function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *vid
     state->videoHash = hash;
 }
 
-// The keyframe of the video at `path`, the one shown, nearest `at` milliseconds in, which shows while it is sought to: one asked for at a
-// time, so that a dragged bar asks again for where it is as each comes, or with `latest` in place of one asked for elsewhere.
-function void Prog__PeekVideo(Prog_State *state, String path, u64 at, b32 latest)
+// Lets go of the small pictures along a video's bar.
+function void Prog__DropStrip(Prog_State *state)
 {
-    i32 width, height;
-    if (!Prog_IsVideo(path) || !Prog__VideoSize(state, &width, &height)) return;
-    if (state->videoPeekJob) {
-        if (!latest || (at <= state->videoPeekAt + 250 && at + 250 >= state->videoPeekAt)) return;
-        P_RequestCancel(&state->videoPeekJob->cancelToken);
-        state->videoPeekJob = NULL;
-    }
+    Prog_VideoStrip *strip = &state->strip;
+    if (strip->coarse) P_RequestCancel(&strip->coarse->cancelToken);
+    if (strip->exact) P_RequestCancel(&strip->exact->cancelToken);
+    R_TextureRelease(strip->texture);
+    *strip = (Prog_VideoStrip){0};
+}
+
+function P_Job *Prog__ReadStrip(Prog_State *state, const u8 *tiles, u32 count, b32 exact)
+{
     P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_VideoPeek;
-    input->path = StrCopy(&job->arena, path);
-    Prog_VideoFrames *frame = ArenaPushStruct(&job->arena, Prog_VideoFrames);
-    frame->width = width;
-    frame->height = height;
-    frame->start = at;
-    frame->pixels = ArenaPushArrayNoZero(&job->arena, (u64)width * (u64)height * 4, u8);
-    input->video = frame;
+    Prog_VideoTiles *asked = ArenaPushStruct(&job->arena, Prog_VideoTiles);
+    *asked = (Prog_VideoTiles){ .width = state->strip.width, .height = state->strip.height, .start = state->previewStart, .seconds = state->previewSeconds, .exact = exact, .count = count };
+    MemCopy(asked->tiles, tiles, count);
+    input->kind = Prog_JobKind_VideoTiles;
+    input->path = StrCopy(&job->arena, state->previewPath);
+    input->tiles = asked;
     job->input = input;
     P_JobSubmit(job);
-    state->videoPeekJob = job;
-    state->videoPeekAt = at;
+    return job;
+}
+
+// Has the small pictures along the bar of the video shown, `hash`, read on: those of its keyframes until all are there, and where these are too far
+// apart, those around the pointer from their very times, once it rests at `at` along the bar; UINT32_MAX while it is not on it.
+function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
+{
+    Prog_VideoStrip *strip = &state->strip;
+    if (strip->hash != hash) {
+        Prog__DropStrip(state);
+        f64 fit = (f64)Prog_StripSide / Max(Max(state->previewImageWidth, state->previewImageHeight), 1);
+        strip->hash = hash;
+        strip->width = Max((i32)(state->previewImageWidth * fit + 0.5) & ~1, 2);
+        strip->height = Max((i32)(state->previewImageHeight * fit + 0.5) & ~1, 2);
+    }
+    // While the video waits for its first frame there, sought to or started, nothing else takes the processor from it.
+    if (state->videoWaiting) {
+        if (strip->exact) P_RequestCancel(&strip->exact->cancelToken);
+        strip->exact = NULL, strip->atSince = 0;
+        return;
+    }
+    u8 tiles[Prog_StripBatch];
+    u32 count = strip->coarse ? 0 : Prog_StripNear(strip->states, tiles);
+    if (count) strip->coarse = Prog__ReadStrip(state, tiles, count, false);
+    f64 share = state->previewSeconds / Prog_StripTiles;
+    if (at >= Prog_StripTiles || (share >= Prog_StripKeyframeSeconds && strip->states[at] != Prog_StripTile_Unkeyed)) {
+        strip->atSince = 0;
+        return;
+    }
+    if (!strip->atSince || strip->at != at) strip->at = at, strip->atSince = now;
+    if (now - strip->atSince < 80000) {
+        Prog_WakeAt(state, strip->atSince + 80000);
+        return;
+    }
+    if (strip->exact) {
+        // What is read for where the pointer was makes way for where it rests.
+        if (strip->states[at] >= Prog_StripTile_Exact || (at >= strip->exactFrom && at < strip->exactFrom + strip->exactCount)) return;
+        P_RequestCancel(&strip->exact->cancelToken);
+        strip->exact = NULL;
+    }
+    count = Prog_StripExact(strip->states, at, share, tiles);
+    if (!count) return;
+    strip->exact = Prog__ReadStrip(state, tiles, count, true);
+    strip->exactFrom = tiles[0], strip->exactCount = count;
+}
+
+// Puts the small pictures `job` read in their places.
+function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job)
+{
+    Prog_VideoStrip *strip = &state->strip;
+    const Prog_VideoTiles *asked = ((const Prog_JobInput *)job->input)->tiles, *read = job->result;
+    // One stopped in favor of another, or of a video no longer shown.
+    if (job != strip->coarse && job != strip->exact) return;
+    if (job == strip->coarse) strip->coarse = NULL;
+    else strip->exact = NULL;
+    u32 got = read ? read->count : 0;
+    if (got && !strip->texture.u64[0]) {
+        strip->texture = R_TextureCreateRGBA(strip->width * Prog_StripColumns, strip->height * (Prog_StripTiles / Prog_StripColumns), NULL);
+        R_TextureLinear(strip->texture);
+    }
+    for (u32 i = 0; i < asked->count; ++i) {
+        u8 *is = &strip->states[asked->tiles[i]];
+        // A keyframe's does not take the place of one read meanwhile from its very time; and one that does not come is not asked for again.
+        if (!asked->exact && *is) continue;
+        if (i < got) {
+            i32 column = asked->tiles[i] % Prog_StripColumns, row = asked->tiles[i] / Prog_StripColumns;
+            R_TextureUpdateRGBA(strip->texture, column * strip->width, row * strip->height, strip->width, strip->height, read->pixels + (u64)i * (u64)strip->width * (u64)strip->height);
+            *is = asked->exact ? Prog_StripTile_Exact : Prog_StripTile_Near;
+        } else {
+            *is = !asked->exact ? Prog_StripTile_Unkeyed : *is == Prog_StripTile_Near ? Prog_StripTile_Exact : Prog_StripTile_Missing;
+        }
+    }
+    // One in which no keyframe is found is not gone through.
+    if (!got && !asked->exact) for (u32 i = 0; i < Prog_StripTiles; ++i) if (!strip->states[i]) strip->states[i] = Prog_StripTile_Unkeyed;
 }
 
 function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
@@ -3262,6 +3333,7 @@ function void Prog__UpdatePreview(Prog_State *state)
         state->videoTexture = (R_TextureHandle){0};
         state->videoHash = 0;
     }
+    if (state->strip.hash && state->strip.hash != wanted) Prog__DropStrip(state);
     if (!hold || !state->previewImage) state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
     state->previewFolder = folder || archive;
     state->imagePan = (UI_Vec2){0};
@@ -6174,15 +6246,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     for (u32 i = 0; i < torrent->fileCount; ++i) if (!torrent->files[i].pad) state->torrentSkip[i] = (b8)all;
                 }
             } break;
-            case Prog_CommandKind_InspectorVideoPeek: {
-                if (state->focusedRow >= state->directory.count) break;
-                Prog__PeekVideo(state, Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name), command->target, false);
-            } break;
             case Prog_CommandKind_InspectorSeek: {
                 if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
-                // A video shows the keyframe there while it decodes on to the very frame.
-                Prog__PeekVideo(state, path, command->target, true);
+                // A video holds the frame it shows until the one there is decoded.
                 Prog__StartPlayer(state, path, command->target);
             } break;
             case Prog_CommandKind_InspectorSeekBack:
@@ -6193,7 +6260,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if ((!state->playerJob && !state->videoJob) || state->playerHash != MapHashBytes(path.value, path.length)) break;
                 u64 at = state->videoJob ? state->videoClock : atomic_load(&state->playerProgress[state->playerSlot].doneBytes), length = (u64)(state->previewSeconds * 1000);
                 u64 target = Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack);
-                Prog__PeekVideo(state, path, target, true);
                 Prog__StartPlayer(state, path, target);
             } break;
             case Prog_CommandKind_InspectorVideoCodec: Prog_SetOption(state, Prog_Option_VideoCodec, (i32)command->row); break;

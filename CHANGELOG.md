@@ -27,6 +27,8 @@ Every release of Lantern is described here, newest first. A release's notes on G
   a thumbnail of them. Going through a folder of photos no longer reads each of them whole.
 - Progressive JPEGs, as many sites save them, are read in about two thirds of the time on Windows.
 - A file that changes while the inspector shows it, as a log does, shows its new contents, with the scroll and the selection kept.
+- Pointing at a video's bar, or dragging it, shows a small picture of that place over it, and the video plays on meanwhile. It used to show in
+  the video's place a frame from up to ten seconds before, and then jump to another once the bar was let go.
 - A video's bar shows as soon as the video does, rather than once the pointer moves.
 - Videos play with animations turned off, and take less of the processor: only their own frames are drawn.
 - A file whose text is one very long line, as minified scripts are, shows, scrolls and is selected smoothly. A 2 MB one took half a second

@@ -21,7 +21,7 @@ restyled, so it can be as busy or as minimal as you like.
 **Inspector** (press Space)
 - Text with syntax highlighting, images, SVG, PDF, Word, Excel, archives and hex
 - 3D models: OBJ, STL, PLY, glTF, FBX, .blend, USD, Collada, 3DS and 3MF
-- Audio waveforms and tags, and videos played with their sound
+- Audio waveforms and tags, and videos played with their sound, with previews along the bar
 - Disk usage of a folder or drive as a treemap
 - File details: path, size, dates, hard links, picture size
 

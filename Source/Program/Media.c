@@ -59,14 +59,14 @@ function String Prog__MediaField(String line, String key)
 }
 
 // The details ffprobe reads of the media file at `path`, a "label\tvalue" line each, with the labels in English, translated where shown;
-// empty when ffprobe is not there or reads nothing. Its length in seconds goes into `seconds`, and a video's frames a second into `fps`.
-function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps)
+// empty when ffprobe is not there or reads nothing. Its length in seconds goes into `seconds`, a video's frames a second into `fps`, and the
+// second its times count from into `start`, which a recording cut out of a broadcast has far from 0.
+function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps, f64 *start)
 {
-    *seconds = 0;
-    *fps = 0;
+    *seconds = *fps = *start = 0;
     Scratch scratch = GetScratchEx(arena);
     String arguments[] = { S("ffprobe"), S("-v"), S("error"), S("-show_entries"),
-                           S("format=duration,bit_rate:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic"), S("-of"), S("compact=p=0"), path };
+                           S("format=duration,start_time,bit_rate:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic"), S("-of"), S("compact=p=0"), path };
     String output = {0};
     StrBuilder text = {0};
     if (P_RunCommandWith(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), NULL, 0, 10000, &output, false, cancel)) {
@@ -94,6 +94,7 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
                                                     (u32)Prog__MediaNumber(Prog__MediaField(line, S("channels")))));
             } else if (!type.length) {
                 duration = Prog__MediaNumber(Prog__MediaField(line, S("duration")));
+                *start = Prog__MediaNumber(Prog__MediaField(line, S("start_time")));
                 bitrate = Prog__MediaNumber(Prog__MediaField(line, S("bit_rate")));
             }
         }
@@ -1528,24 +1529,88 @@ function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, 
     return result;
 }
 
-// The keyframe of the video at `path` nearest before `frame->start` milliseconds in, `frame->width` by `frame->height` in RGBA, into
-// `frame->pixels`: ffmpeg decodes no other frame, so that it comes in a fraction of a second however far apart the keyframes are, as a
-// video's bar dragged shows it. False when ffmpeg is not there or cannot decode it.
-function b32 Prog_PeekVideo(Arena *arena, String path, Prog_VideoFrames *frame, const P_CancelToken *cancel)
+// The next of a video's small pictures to read from its keyframes, into `tiles`, Prog_StripBatch at most and half as many at first, which come
+// sooner: spread over all of it, then between those, so that what has come covers it evenly. Their number.
+function u32 Prog_StripNear(const u8 *states, u8 *tiles)
+{
+    u32 result = 0, most = Prog_StripBatch / 2;
+    for (u32 i = 0; i < Prog_StripTiles; ++i) if (states[i]) most = Prog_StripBatch;
+    for (u32 step = 128, first = 1; step; step /= 2, first = 0) {
+        // Every other one was a wider step's.
+        for (u32 i = first ? 0 : step; i < Prog_StripTiles && result < most; i += first ? step : 2 * step) if (!states[i]) tiles[result++] = (u8)i;
+    }
+    return result;
+}
+
+// Those to read from their very times, `share` seconds apart, with the pointer at `at`: the one there, or the nearest a few off that is not yet, and
+// those next to it away from the pointer, a few seconds of the video in all, one after another in `tiles`. Their number.
+function u32 Prog_StripExact(const u8 *states, u32 at, f64 share, u8 *tiles)
+{
+    u32 most = (u32)MinF64(MaxF64(Prog_StripSpanSeconds / MaxF64(share, 0.001), 1), Prog_StripBatch), from = Prog_StripTiles, result = 0;
+    for (u32 off = 0; off <= 5 && from == Prog_StripTiles; ++off) {
+        if (at + off < Prog_StripTiles && states[at + off] < Prog_StripTile_Exact) from = at + off;
+        else if (at >= off && states[at - off] < Prog_StripTile_Exact) from = at - off;
+    }
+    if (from == Prog_StripTiles) return 0;
+    if (from < at) for (u32 end = from; from > 0 && end - from + 1 < most && states[from - 1] < Prog_StripTile_Exact;) --from;
+    for (; result < most && from + result < Prog_StripTiles && states[from + result] < Prog_StripTile_Exact; ++result) tiles[result] = (u8)(from + result);
+    return result;
+}
+
+// Which of them shows for the pointer at `at`: its own from its very time, or one that near to it, else its own or the nearest there is;
+// Prog_StripTiles while there is none near.
+function u32 Prog_StripShown(const u8 *states, u32 at, f64 share)
+{
+    for (u32 pass = 0; pass < 2; ++pass) {
+        for (u32 off = 0; off <= 8 && (pass || (f64)off * share <= Prog_StripSpanSeconds); ++off) {
+            if (at >= off && (states[at - off] == Prog_StripTile_Exact || (pass && states[at - off] == Prog_StripTile_Near))) return at - off;
+            if (at + off < Prog_StripTiles && (states[at + off] == Prog_StripTile_Exact || (pass && states[at + off] == Prog_StripTile_Near))) return at + off;
+        }
+    }
+    return Prog_StripTiles;
+}
+
+// Reads the small pictures `tiles` asks for of the video at `path`, whose count becomes how many came, in their order. False when none did, as
+// when ffmpeg is not there or cannot decode it.
+function b32 Prog_ReadVideoTiles(Arena *arena, String path, Prog_VideoTiles *tiles, const P_CancelToken *cancel)
 {
     Scratch scratch = GetScratchEx(arena);
-    String filter = StrFormat(scratch.arena, "scale=%d:%d:flags=bilinear", frame->width, frame->height);
-    String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-nostdin"), S("-threads"), S("1"), S("-skip_frame"), S("nokey"),
-                           S("-noaccurate_seek"),
-                           S("-ss"), StrFormat(scratch.arena, "%.3f", (f64)frame->start / 1000), S("-i"), path, S("-an"), S("-sn"), S("-dn"), S("-frames:v"), S("1"),
-                           S("-vf"), filter, S("-pix_fmt"), S("rgba"), S("-f"), S("rawvideo"), S("-") };
-    String output = {0};
-    u64 size = (u64)frame->width * (u64)frame->height * 4;
-    b32 result = P_RunCommandWith(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), NULL, 0, 10000, &output, false, cancel) &&
-                 output.length >= size;
-    if (result) MemCopy(frame->pixels, output.value, size);
+    f64 share = tiles->seconds / Prog_StripTiles;
+    u64 size = (u64)tiles->width * (u64)tiles->height * 4;
+    String count = StrFormat(scratch.arena, "%u", tiles->count), scale = StrFormat(scratch.arena, "scale=%d:%d:flags=bilinear", tiles->width, tiles->height), output = {0};
+    if (tiles->exact) {
+        // One after another from the first's time. At their size it does not show that a frame nothing else needs is passed over, nor what a codec
+        // smooths at last, which takes a third of the time off.
+        String filter = StrFormat(scratch.arena, "fps=%u/%u:round=up:start_time=0,%S", Prog_StripTiles * 1000, (u32)MaxF64(tiles->seconds * 1000, 1), scale);
+        String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-nostdin"), S("-skip_loop_filter"), S("all"), S("-skip_frame"), S("noref"),
+                               S("-ss"), StrFormat(scratch.arena, "%.3f", ((f64)tiles->tiles[0] + 0.5) * share), S("-i"), path, S("-an"), S("-sn"), S("-dn"),
+                               S("-vf"), filter, S("-frames:v"), count, S("-pix_fmt"), S("rgba"), S("-f"), S("rawvideo"), S("-") };
+        P_RunCommandWith(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), NULL, 0, 20000, &output, false, cancel);
+    } else {
+        // One ffmpeg goes from place to place by a list of the same file, the last of them once more, as the filter gives each as the next comes.
+        // Said to be hours long, the places lie so far apart that the filter gives exactly one picture for each, whether two keyframes come of it
+        // or none.
+        StrBuilder list = {0}, quoted = {0};
+        for (u64 i = 0; i < path.length; ++i) {
+            if (path.value[i] == '\'') StrBuildStr(scratch.arena, &quoted, S("'\\''"));
+            else StrBuildChar(scratch.arena, &quoted, path.value[i]);
+        }
+        StrBuildStr(scratch.arena, &list, S("ffconcat version 1.0\n"));
+        for (u32 i = 0; i <= tiles->count; ++i) {
+            f64 at = tiles->start + ((f64)tiles->tiles[Min(i, tiles->count - 1)] + 0.5) * share;
+            StrBuildStr(scratch.arena, &list, StrFormat(scratch.arena, "file 'file:%S'\ninpoint %.3f\noutpoint %.3f\nduration 10000\n", quoted.buffer, at, at + 0.001));
+        }
+        String filter = StrFormat(scratch.arena, "fps=1/10000:round=near:start_time=0,%S", scale);
+        String arguments[] = { S("ffmpeg"), S("-hide_banner"), S("-loglevel"), S("error"), S("-threads"), S("1"), S("-skip_frame"), S("nokey"), S("-protocol_whitelist"), S("file,pipe"),
+                               S("-f"), S("concat"), S("-safe"), S("0"), S("-i"), S("pipe:0"), S("-an"), S("-sn"), S("-dn"),
+                               S("-vf"), filter, S("-frames:v"), count, S("-pix_fmt"), S("rgba"), S("-f"), S("rawvideo"), S("-") };
+        P_RunCommandInput(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), list.buffer, 20000, &output, cancel);
+    }
+    tiles->count = (u32)Min((u64)tiles->count, output.length / size);
+    tiles->pixels = ArenaPushArrayNoZero(arena, Max(tiles->count * size / 4, (u64)1), u32);
+    MemCopy(tiles->pixels, output.value, tiles->count * size);
     ReleaseScratch(scratch);
-    return result;
+    return tiles->count > 0;
 }
 
 // Plays the audio file at `path` from `start` milliseconds in, decoded by ffmpeg and played by the system's sound at `volume`, 0 to 100,

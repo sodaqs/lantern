@@ -352,7 +352,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Fonts,
     Prog_JobKind_Play,         // plays the audio file `path` from `offset` milliseconds in
     Prog_JobKind_Video,        // decodes the video `path` into the frames `video` for the inspector
-    Prog_JobKind_VideoPeek,    // the keyframe of the video `path` nearest `video->start` milliseconds in, into `video`'s one frame, while it seeks
+    Prog_JobKind_VideoTiles,   // the small pictures `tiles` along the bar of the video `path`
     Prog_JobKind_Mount,        // connects to the server at `name`, whose folder the panel then shows
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by aria2c's control file `path`, for the inspector showing `name`
@@ -594,6 +594,48 @@ typedef struct Prog_VideoFrames {
     atomic_uint ended;  // ffmpeg is done, and the frames in the ring are the last
 } Prog_VideoFrames;
 
+// The small pictures over a video's bar, which show what is where in it: Prog_StripTiles along it, each from the middle of its share of the video,
+// its longer side Prog_StripSide pixels. Each comes from the keyframe before its time first, many of which ffmpeg reads in a second however long
+// the video is, but which can be ten seconds early; and where that is more than the share is long, from its very time once the pointer comes to it.
+#define Prog_StripTiles 100
+#define Prog_StripColumns 10
+#define Prog_StripSide 240
+#define Prog_StripBatch 16
+// A share this long, in seconds, is as far as keyframes are from one another, and so many seconds of a video are read at the pointer at once.
+#define Prog_StripKeyframeSeconds 10.0
+#define Prog_StripSpanSeconds 4.0
+typedef enum Prog_StripTile {
+    Prog_StripTile_None,
+    Prog_StripTile_Unkeyed,  // no keyframe of it is found, as in a recording without an index, so that only its very time can be read
+    Prog_StripTile_Near,     // from the keyframe before its time
+    Prog_StripTile_Exact,    // as good as it gets
+    Prog_StripTile_Missing,  // ffmpeg gave none
+} Prog_StripTile;
+
+// Some of them read at once: `count` of them, by their places, in the order of the pictures in `pixels`, each `width` by `height` in RGBA; exact ones
+// one after another along the video, `seconds` long from `start`, as its times count. As a result, as many as came.
+typedef struct Prog_VideoTiles {
+    i32 width, height;
+    f64 start, seconds;
+    b32 exact;
+    u32 count;
+    u8 tiles[Prog_StripBatch];
+    u32 *pixels;
+} Prog_VideoTiles;
+
+// Those of the video last pointed at in the inspector, by the hash of its path, in one texture, Prog_StripColumns in a row; let go of once that
+// video is no longer shown. `coarse` and `exact` read on, `exact` the `exactCount` from `exactFrom`, around `at`, where the pointer has been
+// since `atSince`; `frame` is the last that drew its bar.
+typedef struct Prog_VideoStrip {
+    u64 hash, frame;
+    R_TextureHandle texture;
+    i32 width, height;
+    u8 states[Prog_StripTiles];  // Prog_StripTile
+    P_Job *coarse, *exact;
+    u32 exactFrom, exactCount, at;
+    u64 atSince;
+} Prog_VideoStrip;
+
 // How long a frame waits for the next while only the progress of work under way changes, as often as a number can be read.
 #define Prog_ProgressMicroseconds UINT64_C(50000)
 
@@ -608,6 +650,7 @@ typedef struct Prog_JobInput {
     const atomic_uint *volume;    // what audio plays at, 0 to 100, read as it plays
     const atomic_bool *held;      // set while a video's sound waits for its first frame, decoded meanwhile
     Prog_VideoFrames *video;      // Video: what it decodes into, in its own arena
+    const Prog_VideoTiles *tiles; // VideoTiles: which to read
     u64 panel;  // the panel that asked, whose results these are; 0 for work of the whole window
     String path;
     String focusedAtStart;  // a transfer's: the item focused as it started, by its path, which it selects what it made in place of only if still focused
@@ -947,7 +990,7 @@ typedef struct Prog_Preview {
     Prog_ModelShape model;          // a 3D model's mesh, when it has indices
     String media;                   // an audio or video file's details from ffprobe, a "label\tvalue" line each
     f64 seconds;                    // and its length
-    f64 fps;                        // and a video's frames a second
+    f64 fps, start;                 // and a video's frames a second, and where its times start
     Prog_AudioTags tags;            // an audio file's tags
     u32 *coverPixels;               // and its cover's picture
     i32 coverWidth, coverHeight;
@@ -1683,7 +1726,7 @@ typedef struct Prog_PdfView {
 //     textFindArena; textFound: they show in place of the window, kept meanwhile in textSaved and textSavedScroll, and previewNumbers is
 //     their lines' numbers
 #define Prog_PreviewFields(X) \
-    X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(f64, previewFps) X(R_TextureHandle, previewTexture) \
+    X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(f64, previewStart) X(f64, previewFps) X(R_TextureHandle, previewTexture) \
     X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
     X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
     X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewDraft) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
@@ -2338,11 +2381,9 @@ typedef struct Prog_State {
     i32 videoTextureWidth, videoTextureHeight;
     u64 videoHash;
     b32 videoPaused, videoWall, videoHeardMoved;
-    // Waiting for the first frame where it starts or was sought to, with the sound and the clock held for it; and the keyframe asked for
-    // meanwhile, and while the bar is dragged, which shows sooner, the milliseconds in it was asked at.
+    // Waiting for the first frame where it starts or was sought to, with the sound and the clock held for it.
     b32 videoWaiting;
-    P_Job *videoPeekJob;
-    u64 videoPeekAt;
+    Prog_VideoStrip strip;
     u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
     b32 audioMuted;      // the speaker button's, for the session
     b32 videoUnmuted;    // and the video's playing, which starts as video.muted says
@@ -2778,9 +2819,12 @@ function String Prog_OfficeText(Arena *arena, String path, u64 size);
 function b32 Prog_IsAudio(String path);
 function b32 Prog_IsVideo(String path);
 function b32 Prog_IsPlayable(String path);
-function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps);
+function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken *cancel, f64 *seconds, f64 *fps, f64 *start);
 function b32 Prog_PlayVideo(Arena *arena, String path, Prog_VideoFrames *video, const P_CancelToken *cancel);
-function b32 Prog_PeekVideo(Arena *arena, String path, Prog_VideoFrames *frame, const P_CancelToken *cancel);
+function b32 Prog_ReadVideoTiles(Arena *arena, String path, Prog_VideoTiles *tiles, const P_CancelToken *cancel);
+function u32 Prog_StripNear(const u8 *states, u8 *tiles);
+function u32 Prog_StripExact(const u8 *states, u32 at, f64 share, u8 *tiles);
+function u32 Prog_StripShown(const u8 *states, u32 at, f64 share);
 function u64 Prog_VideoClock(Prog_State *state, u64 now);
 function void Prog_VideoWallClock(Prog_State *state);
 function void Prog_AutoplayVideo(Prog_State *state);

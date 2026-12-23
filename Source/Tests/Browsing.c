@@ -5208,6 +5208,88 @@ function void TestAudioRows(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// The small pictures along a video's bar are each of their own place in it, from the keyframe before it and from its very time, in a video whose times
+// start far from 0 too; and while the bar is pointed at and dragged, they come over it and what plays goes on, until letting go seeks.
+function void TestVideoStrip(TestFileFixture *fixture)
+{
+    if (!P_ProgramFound(S("ffmpeg")) || !P_ProgramFound(S("ffprobe"))) return;
+    Arena arena = {0};
+    String created = {0}, said = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Videos"), true, &created).code);
+    // Twenty seconds, each brighter than the last by 10, with a keyframe every ten.
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Videos")), names[] = { S("it's a 100% clip.mp4"), S("later.ts") };
+    for (u32 n = 0; n < CArrayCount(names); ++n) {
+        String make[] = { S("ffmpeg"), S("-v"), S("error"), S("-y"), S("-f"), S("lavfi"), S("-i"), S("nullsrc=s=160x90:r=10:d=20,format=yuv420p,geq=lum='20+10*floor(T)':cb=128:cr=128"),
+                          S("-c:v"), S("mpeg4"), S("-q:v"), S("2"), S("-g"), S("100"), S("-sc_threshold"), S("1000000000"), S("-output_ts_offset"), n ? S("500") : S("0"),
+                          Prog_JoinPath(&arena, folder, names[n]) };
+        Check(P_RunCommand(&arena, folder, make, CArrayCount(make), 30000, &said, true));
+        f64 seconds = 0, fps = 0, start = 0;
+        Prog_MediaDetails(&arena, Prog_JoinPath(&arena, folder, names[n]), NULL, &seconds, &fps, &start);
+        Check(seconds > 19.5 && seconds < 20.5 && fps == 10 && (n ? start > 400 : start < 1));
+        for (b32 exact = false; exact <= true; ++exact) {
+            Prog_VideoTiles tiles = { .width = 32, .height = 18, .start = start, .seconds = seconds, .exact = exact, .count = 4 };
+            // Halfway and more in, past the second keyframe but for the first, and in an order of their own from the keyframes.
+            for (u32 i = 0; i < 4; ++i) tiles.tiles[i] = exact ? (u8)(57 + i) : (u8[]){ 90, 12, 99, 55 }[i];
+            // A recording without an index has no keyframes to go to.
+            b32 read = Prog_ReadVideoTiles(&arena, Prog_JoinPath(&arena, folder, names[n]), &tiles, NULL);
+            Check((read && tiles.count == 4) || (n && !exact));
+            for (u32 i = 0; i < tiles.count; ++i) {
+                f64 at = ((f64)tiles.tiles[i] + 0.5) * seconds / Prog_StripTiles;
+                i32 brightness = (i32)((20 + 10 * floor(exact ? at : at < 10 ? 0 : 10) - 16) * 255.0 / 219.0), is = (i32)(tiles.pixels[(u64)i * 32 * 18 + 9 * 32 + 16] & 0xFF);
+                Check(is > brightness - 6 && is < brightness + 6);
+            }
+        }
+    }
+    Prog_VideoTiles none = { .width = 32, .height = 18, .seconds = 20, .count = 4 };
+    Check(!Prog_ReadVideoTiles(&arena, Prog_JoinPath(&arena, folder, S("nowhere.mp4")), &none, NULL) && !none.count);
+
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 2) {
+        u64 now = 1000000;
+        state.previewShown = true;
+        Prog_SelectRow(&state, 0, 0);
+        UI_Key seekKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("VideoSeek"));
+        for (u64 start = PlatformNowMicroseconds(); (!state.previewImage || state.previewJob || !UI__Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
+            TestWindowFrame(&state, NULL, 0, now += 20000);
+            Prog_TakeCompletions(&state);
+        }
+        TestWindowFrame(&state, NULL, 0, now += 20000);
+        UI_Block *bar = UI__Find(seekKey);
+        Check(bar && bar->rect.x1 - bar->rect.x0 > 50);
+        Check(!state.strip.hash);
+        if (bar) {
+            // Nothing is read until the pointer comes; then all of it is, and the one it rests at from its very time.
+            f32 x = bar->rect.x0 + (bar->rect.x1 - bar->rect.x0) * 0.755f, y = (bar->rect.y0 + bar->rect.y1) * 0.5f;
+            PlatformEvent over = { .kind = PlatformEventKind_MouseMove, .x = x, .y = y }, press = { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = x, .y = y };
+            PlatformEvent release = { .kind = PlatformEventKind_MouseUp, .button = MouseButton_Left, .x = x, .y = y };
+            TestWindowFrame(&state, &over, 1, now += 20000);
+            b32 whole = false;
+            for (u64 start = PlatformNowMicroseconds(); !whole && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+                TestWindowFrame(&state, NULL, 0, now += 20000);
+                Prog_TakeCompletions(&state);
+                whole = state.strip.states[75] == Prog_StripTile_Exact;
+                for (u32 i = 0; i < Prog_StripTiles; ++i) whole &= state.strip.states[i] == Prog_StripTile_Near || state.strip.states[i] == Prog_StripTile_Exact;
+            }
+            Check(whole && state.strip.texture.u64[0] && state.strip.width == 240 && !state.strip.coarse);
+            // Pressing and dragging changes nothing in the picture; letting go seeks there.
+            TestWindowFrame(&state, &press, 1, now += 20000);
+            TestWindowFrame(&state, NULL, 0, now += 20000);
+            Check(state.scrubbing && !state.videoJob && !state.videoTexture.u64[0]);
+            TestWindowFrame(&state, &release, 1, now += 20000);
+            Check(!state.scrubbing && state.videoJob && state.videoWaiting && state.videoClock > 14500 && state.videoClock < 15700 && !state.videoTexture.u64[0]);
+            Prog__StopPlayer(&state);
+            // Another item's strip is another.
+            Prog_SelectRow(&state, 1, 0);
+            TestWindowFrame(&state, NULL, 0, now += 20000);
+            Check(!state.strip.texture.u64[0] && !state.strip.states[75]);
+        }
+    }
+    Prog_Release(&state);
+    TestRemoveTree(&arena, fixture, S("Videos"));
+    ArenaRelease(&arena);
+}
+
 // A progressive JPEG of one color, orange, `width` by `height`, its brightness and its two colors given in passes of their own as mozjpeg does, so
 // that the first alone is gray, and padded to `size` bytes.
 function String TestFlatJpeg(Arena *arena, u32 width, u32 height, u64 size)
@@ -5807,6 +5889,36 @@ function void TestSettings(void)
         // The window wakes as the next frame's time comes, at once for one decoded late, and in a moment for one still on its way.
         Check(Prog_VideoNext(&video, 1, 4, 1005, 7000) == 22000 && Prog_VideoNext(&video, 1, 4, 1030, 7000) == 7000);
         Check(Prog_VideoNext(&video, 4, 4, 1050, 7000) == 37000 && Prog_VideoNext(&video, 4, 4, 2000, 7000) == 11000);
+    }
+    // The small pictures along a video's bar come spread over all of it first, then between, each once.
+    {
+        u8 states[Prog_StripTiles] = {0}, tiles[Prog_StripBatch];
+        Check(Prog_StripShown(states, 50, 2) == Prog_StripTiles);
+        u32 batches = 0, came = 0;
+        for (u32 count; (count = Prog_StripNear(states, tiles)) != 0; ++batches) {
+            if (!batches) Check(count == Prog_StripBatch / 2 && tiles[0] == 0 && tiles[1] == 64 && tiles[2] == 32 && tiles[3] == 96 && tiles[4] == 16);
+            for (u32 i = 0; i < count; ++i) {
+                Check(tiles[i] < Prog_StripTiles && !states[tiles[i]]);
+                states[tiles[i]] = Prog_StripTile_Near;
+            }
+            came += count;
+        }
+        Check(came == Prog_StripTiles && batches == 7);
+        // From their very times, as many as four seconds hold, from the one pointed at on, or up to the nearest before it.
+        Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 50 && tiles[1] == 51);
+        Check(Prog_StripExact(states, 99, 0.01, tiles) == 1 && tiles[0] == 99 && Prog_StripExact(states, 0, 0.01, tiles) == Prog_StripBatch);
+        Check(Prog_StripShown(states, 50, 2) == 50);
+        for (u32 i = 50; i < 56; ++i) states[i] = Prog_StripTile_Exact;
+        Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 48 && tiles[1] == 49 && Prog_StripExact(states, 55, 9, tiles) == 1 && tiles[0] == 56);
+        for (u32 i = 40; i < 60; ++i) states[i] = Prog_StripTile_Exact;
+        Check(!Prog_StripExact(states, 50, 2, tiles));
+        // One read from its very time shows for those beside it that are not, while it is near enough in the video.
+        Check(Prog_StripShown(states, 61, 2) == 59 && Prog_StripShown(states, 62, 2) == 62 && Prog_StripShown(states, 60, 9) == 60);
+        states[70] = Prog_StripTile_Missing;
+        // One far off does not show for it.
+        u8 few[Prog_StripTiles] = { [20] = Prog_StripTile_Exact };
+        Check(Prog_StripShown(few, 28, 9) == 20 && Prog_StripShown(few, 29, 9) == Prog_StripTiles);
+        Check(Prog_StripShown(states, 70, 9) == 69 && Prog_StripExact(states, 70, 9, tiles) == 1 && tiles[0] == 71);
     }
     // How the lists look, read back as the options show them; the defaults are {0}'s.
     {
@@ -6720,6 +6832,7 @@ function void TestBrowsing(void)
         TestUnseen(&fixture);
         TestLongLine(&fixture);
         TestDraft(&fixture);
+        TestVideoStrip(&fixture);
         TestAudioRows(&fixture);
         TestUndo(&fixture);
         TestSettings();

@@ -1512,10 +1512,6 @@ command OpenSettings {
 command OptionSet {
 }
 
-// The inspector's video bar dragged, or pressed: the keyframe nearest `target` milliseconds in shows while it is sought to.
-command InspectorVideoPeek {
-}
-
 // The Settings screen's tabs; carries the Prog_SettingsTab.
 command SettingsTab {
 }
