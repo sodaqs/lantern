@@ -1,0 +1,120 @@
+# Editor setup for clangd (Zed, VS Code and others); the build does not read it.
+# The app is one translation unit, Source/Unity.c, so its files do not include what they use. clangd opens each file alone: the fragments
+# below give it the build's flags and, ahead of it, what Unity.c includes before it. A file added to Unity.c goes in here at the same place.
+
+CompileFlags:
+  # A file's own folder is the working directory, so these are Source for Source/Unity.c and for the files one folder down.
+  Add: [-I., -I.., -Wall, -Wextra, -Wno-unused-parameter, -Wno-unused-function, -D_CRT_SECURE_NO_WARNINGS, -DDEBUG]
+Diagnostics:
+  UnusedIncludes: None # what a file includes may be used by the files after it
+---
+If: { PathMatch: 'Source/.*\.c' }
+CompileFlags: { Add: [-std=c23, -Wpedantic, -Wconversion] }
+---
+If: { PathMatch: 'Source/.*\.h' }
+CompileFlags: { Add: [-xc-header, -std=c23, -Wpedantic, -Wconversion] }
+---
+If: { PathMatch: 'Source/.*\.cpp' }
+CompileFlags: { Add: [-std=c++20, -fno-exceptions, -fno-rtti] }
+
+# Headers, in the order of Unity.c. The roots, Unity.c, Tests/Tests.c and Tools/Codegen.c, include everything themselves.
+---
+If: { PathMatch: 'Source/(Base|Platform|Win|Linux|Renderer|UI|Program|Meta|Tests)/[^/]*\.[ch]', PathExclude: 'Source/(Base/Base\.h|Tests/Tests\.c)' }
+CompileFlags: { Add: [-Wno-undefined-internal, -Wno-unused-const-variable, -Wno-unused-but-set-global, --include=Base/Base.h] }
+---
+If: { PathMatch: 'Source/(Base|Platform|Win|Linux|Renderer|UI|Program|Tests)/[^/]*\.c|Source/(Renderer|UI|Program)/[^/]*\.h', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Platform/Platform.h, --include=Platform/Jobs.h, --include=Platform/Files.h, --include=Platform/Profile.h] }
+---
+If: { PathMatch: 'Source/(Base|Platform|Win|Linux|Renderer|UI|Program|Tests)/[^/]*\.c|Source/(UI|Program)/[^/]*\.h', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Renderer/Renderer.h] }
+---
+If: { PathMatch: 'Source/(Base|Platform|Win|Linux|Renderer|UI|Program|Tests)/[^/]*\.c|Source/Program/[^/]*\.h', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=UI/UI.h] }
+---
+If: { PathMatch: 'Source/(Base|Platform|Win|Linux|Renderer|UI|Program|Tests)/[^/]*\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Program/Program.h] }
+---
+If: { PathMatch: 'Source/(Platform|Win|Linux|Renderer|UI|Program|Tests)/[^/]*\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Base/Base.c] }
+---
+If: { PathMatch: 'Source/(Win|Linux)/[^/]*\.c' }
+CompileFlags: { Add: [--include=Platform/PlatformEvents.c] }
+
+# Win/, each file after the ones before it. Tests/Browsing.c includes Win/WinTestFiles.c, which uses them too.
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/WinPlatform\.c' }
+CompileFlags: { Add: [--include=Win/WinPlatform.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads)\.c' }
+CompileFlags: { Add: [--include=Win/WinThreads.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads|Files)\.c' }
+CompileFlags: { Add: [--include=Win/WinFiles.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads|Files|Icons)\.c' }
+CompileFlags: { Add: [--include=Win/WinIcons.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads|Files|Icons|Shell)\.c' }
+CompileFlags: { Add: [--include=Win/WinShell.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads|Files|Icons|Shell|Launch)\.c' }
+CompileFlags: { Add: [--include=Win/WinLaunch.c] }
+---
+If: { PathMatch: 'Source/(Win/[^/]*|Tests/Browsing)\.c', PathExclude: 'Source/Win/Win(Platform|Threads|Files|Icons|Shell|Launch|Audio)\.c' }
+CompileFlags: { Add: [--include=Win/WinAudio.c] }
+---
+If: { PathMatch: 'Source/Win/WinFont\.c' }
+CompileFlags: { Add: [--include=Win/WinWindow.c] }
+
+# Renderer/, UI/ and Program/. They need no system's files, which only define what the headers declare.
+---
+If: { PathMatch: 'Source/Renderer/(SoftwareFrame|Font)\.c' }
+CompileFlags: { Add: [--include=Renderer/OpenGLRenderer.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/Tests/(Tests|Browsing)\.c' }
+CompileFlags: { Add: [--include=Lib/stb/stb_image.h] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=UI/UI.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/Icons)\.c' }
+CompileFlags: { Add: [--include=Program/Icons.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory))\.c' }
+CompileFlags: { Add: [--include=Program/Directory.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory|Blp))\.c' }
+CompileFlags: { Add: [--include=Program/Blp.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory|Blp|Models))\.c' }
+CompileFlags: { Add: [--include=Program/Models.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory|Blp|Models|Office))\.c' }
+CompileFlags: { Add: [--include=Program/Office.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory|Blp|Models|Office|Usage))\.c' }
+CompileFlags: { Add: [--include=Program/Usage.c] }
+---
+If: { PathMatch: 'Source/(Program|Tests)/[^/]*\.c', PathExclude: 'Source/(Tests/Tests|Program/(Icons|Directory|Blp|Models|Office|Usage|Media))\.c' }
+CompileFlags: { Add: [--include=Program/Media.c] }
+---
+If: { PathMatch: 'Source/(Program/(Program|Mcp)|Tests/[^/]*)\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Program/Commands.c] }
+---
+If: { PathMatch: 'Source/(Program/Mcp|Tests/[^/]*)\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Program/Program.c] }
+
+# Tests/Tests.c defines Check() ahead of the other test files.
+---
+If: { PathMatch: 'Source/Tests/[^/]*\.c', PathExclude: 'Source/Tests/Tests\.c' }
+CompileFlags: { Add: [--include=Program/Mcp.c, '-DCheck(condition)=((void)(condition))'] }
+
+---
+If: { PathMatch: 'Source/Tests/(Browsing|Codegen)\.c' }
+CompileFlags: { Add: [--include=Tests/UI.c] }
+
+# Included in the middle of another file, whose definitions above that line they use, so alone they always have errors.
+---
+If: { PathMatch: 'Source/(Platform/Platform(Archive|Svg)|Win/WinTestFiles|Linux/LinuxTestFiles)\.c' }
+CompileFlags: { Add: [-ferror-limit=0] }
+Diagnostics: { Suppress: '*' }
