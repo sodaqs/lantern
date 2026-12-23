@@ -385,6 +385,10 @@ global const GUID P__WICPixelFormat32bppRGBA = { 0xF5C7AD2D, 0x6A8D, 0x43DD, { 0
 
 // {19E4A5AA-5662-4FC5-A0C0-1758028E1057}
 global const GUID P__WICContainerFormatJpeg = { 0x19E4A5AA, 0x5662, 0x4FC5, { 0xA0, 0xC0, 0x17, 0x58, 0x02, 0x8E, 0x10, 0x57 } };
+// {6FDDC324-4E03-4BFE-B185-3D77768DC90C}
+global const GUID P__WICPixelFormat24bppBGR = { 0x6FDDC324, 0x4E03, 0x4BFE, { 0xB1, 0x85, 0x3D, 0x77, 0x76, 0x8D, 0xC9, 0x0C } };
+// {3B16811B-6A43-4EC9-B713-3D5A0C13B940}
+global const IID P__IID_IWICBitmapSourceTransform = { 0x3B16811B, 0x6A43, 0x4EC9, { 0xB7, 0x13, 0x3D, 0x5A, 0x0C, 0x13, 0xB9, 0x40 } };
 // {DAAC296F-7AA5-4DBF-8D15-225C5976F891}
 global const IID P__IID_IWICProgressiveLevelControl = { 0xDAAC296F, 0x7AA5, 0x4DBF, { 0x8D, 0x15, 0x22, 0x5C, 0x59, 0x76, 0xF8, 0x91 } };
 
@@ -552,8 +556,59 @@ function b32 P__ReadToPass(IWICBitmapFrameDecode *frame, u32 pass)
     return result;
 }
 
-// How much of a file is read to tell what JPEG it is: past what a camera writes ahead of the picture.
+// How much of a file is read to tell what JPEG it is, and to find its first passes: past what a camera writes ahead of the picture, and for a
+// picture of a hundred megapixels.
 #define P__JpegHeadBytes (UINT64_C(256) << 10)
+#define P__JpegDraftBytes (UINT64_C(4) << 20)
+
+function b32 P_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
+{
+    Scratch scratch = GetScratchEx(arena);
+    wchar *wide = P__FilePathWide(scratch.arena, path);
+    b32 result = false, jpeg = false;
+    P__EnsureCom();
+    IWICImagingFactory *factory = NULL;
+    IWICBitmapDecoder *decoder = NULL;
+    IWICBitmapFrameDecode *frame = NULL;
+    IWICBitmapSourceTransform *transform = NULL;
+    IWICBitmap *bitmap = NULL;
+    UINT width = 0, height = 0;
+    b32 large = wide && !P__IsPdf(wide) && SUCCEEDED(CoCreateInstance(&P__CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &P__IID_IWICImagingFactory, (void **)&factory)) &&
+                SUCCEEDED(factory->lpVtbl->CreateDecoderFromFilename(factory, wide, NULL, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+                SUCCEEDED(decoder->lpVtbl->GetFrame(decoder, 0, &frame)) && SUCCEEDED(frame->lpVtbl->GetSize(frame, &width, &height)) &&
+                (u64)width * height >= P_DraftPixels;
+    if (large && P__IsJpeg(decoder)) {
+        // Decoded at an eighth, a quarter or half its size, for which most of the work is left out, and a progressive one only as far as the first
+        // pass that has all of its colors, whose detail is an eighth of it.
+        u32 colored = 0, passes = P__JpegPasses(P__ReadWide(scratch.arena, wide, P__JpegDraftBytes), &colored);
+        UINT part = 8;
+        while (part > 1 && Max(width, height) / part < (UINT)side) part /= 2;
+        UINT shownWidth = (width + part - 1) / part, shownHeight = (height + part - 1) / part;
+        GUID format = P__WICPixelFormat24bppBGR;
+        jpeg = (!passes || (colored != UINT32_MAX && P__ReadToPass(frame, colored))) &&
+               SUCCEEDED(frame->lpVtbl->QueryInterface(frame, &P__IID_IWICBitmapSourceTransform, (void **)&transform)) &&
+               SUCCEEDED(transform->lpVtbl->GetClosestSize(transform, &shownWidth, &shownHeight)) &&
+               SUCCEEDED(transform->lpVtbl->GetClosestPixelFormat(transform, &format));
+        if (jpeg) {
+            // A JPEG's pixels take four bytes at most.
+            UINT stride = shownWidth * 4, size = stride * shownHeight;
+            BYTE *pixels = ArenaPushArrayNoZero(scratch.arena, size, BYTE);
+            result = SUCCEEDED(transform->lpVtbl->CopyPixels(transform, NULL, shownWidth, shownHeight, &format, WICBitmapTransformRotate0, stride, size, pixels)) &&
+                     SUCCEEDED(factory->lpVtbl->CreateBitmapFromMemory(factory, shownWidth, shownHeight, &format, stride, size, pixels, &bitmap)) &&
+                     P__BitmapSourcePixels(arena, factory, (IWICBitmapSource *)bitmap, shownWidth, shownHeight, image);
+        }
+    }
+    if (large && !result) result = P_LoadCachedThumbnail(arena, path, P_FileKind_File, side, image);
+    *sourceWidth = (i32)width;
+    *sourceHeight = (i32)height;
+    if (bitmap) bitmap->lpVtbl->Release(bitmap);
+    if (transform) transform->lpVtbl->Release(transform);
+    if (frame) frame->lpVtbl->Release(frame);
+    if (decoder) decoder->lpVtbl->Release(decoder);
+    if (factory) factory->lpVtbl->Release(factory);
+    ReleaseScratch(scratch);
+    return result;
+}
 
 function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, String bytes, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {

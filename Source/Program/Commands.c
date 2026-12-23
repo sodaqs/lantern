@@ -3032,7 +3032,29 @@ function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths
     return at;
 }
 
+// Whether `path` is named as a picture is that can take a while to read.
+function b32 Prog__IsPhoto(String path)
+{
+    local_persist const String endings[] = {
+        SInit(".jpg"), SInit(".jpeg"), SInit(".jpe"), SInit(".jfif"), SInit(".png"), SInit(".bmp"), SInit(".tif"), SInit(".tiff"), SInit(".webp"), SInit(".heic"), SInit(".heif"),
+        SInit(".avif"), SInit(".jxl"), SInit(".dng"), SInit(".cr2"), SInit(".cr3"), SInit(".nef"), SInit(".arw"), SInit(".orf"), SInit(".raf"), SInit(".rw2"),
+    };
+    for (u32 i = 0; i < CArrayCount(endings); ++i) {
+        if (path.length > endings[i].length && Prog__EqualFolded(StrFrom(path, path.length - endings[i].length), endings[i])) return true;
+    }
+    return false;
+}
+
 function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again)
+{
+    // Until all of a large picture is read, a rough copy of it shows; one that changed keeps showing as it was.
+    String within = {0}, inside = {0};
+    b32 draft = !folder && !archive && !state->inspectorHex && size >= Prog_DraftBytes && (!again || state->previewDropped) && Prog__IsPhoto(path) &&
+                !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
+    Prog__SubmitPreviewJob(state, path, folder, archive, size, again, draft);
+}
+
+function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft)
 {
     P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
@@ -3045,6 +3067,7 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
     input->hex = state->inspectorHex;
     input->size = size;
     input->again = again;
+    input->draft = draft;
     // A file inside an archive is taken out first, which the inspector shows the progress of.
     String within = {0}, inside = {0};
     if (!folder && !archive && Prog_ArchiveSplit(path, &within, &inside) && inside.length) input->progress = ArenaPushStruct(&job->arena, P_Progress);

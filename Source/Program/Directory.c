@@ -3670,6 +3670,20 @@ function void Prog__DirectoryJob(P_Job *job)
         job->result = bulk;
         return;
     }
+    if (input->kind == Prog_JobKind_Preview && input->draft) {
+        Prog_Preview *result = ArenaPushStruct(&job->arena, Prog_Preview);
+        P_Image image = {0};
+        i32 width = 0, height = 0;
+        if (!P_IsCancelled(&job->cancelToken) && P_LoadImageDraft(&job->arena, input->path, Prog_DraftSide, &image, &width, &height)) {
+            // One of another shape, as a thumbnail turned upright of a photo saved on its side, would jump as the picture comes.
+            i64 apart = (i64)image.width * height - (i64)image.height * width;
+            if ((apart < 0 ? -apart : apart) <= Max(width, height)) {
+                *result = (Prog_Preview){ .pixels = image.pixels, .width = image.width, .height = image.height, .sourceWidth = width, .sourceHeight = height, .image = true };
+            }
+        }
+        job->result = result;
+        return;
+    }
     if (input->kind == Prog_JobKind_Preview) {
         // A 3D model's picture, else text where the start of the file reads as text, else the system's picture of it.
         // With the inspector set to hex, every file's bytes.
@@ -8442,11 +8456,36 @@ function void Prog__DropPdf(Prog_State *state)
     state->pdf.sizes = NULL;
 }
 
+// Puts the picture `preview` brought in the inspector's texture.
+function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
+{
+    // The texture is made again for a picture of another size.
+    if (state->previewTexture.u64[0] && (state->previewTextureWidth != preview->width || state->previewTextureHeight != preview->height)) {
+        R_TextureRelease(state->previewTexture);
+        state->previewTexture = (R_TextureHandle){0};
+    }
+    if (!state->previewTexture.u64[0]) state->previewTexture = R_TextureCreateRGBA(preview->width, preview->height, preview->pixels);
+    else R_TextureUpdateRGBA(state->previewTexture, 0, 0, preview->width, preview->height, preview->pixels);
+    if (state->previewTexture.u64[0]) R_TextureSmooth(state->previewTexture);
+    state->previewTextureWidth = preview->width;
+    state->previewTextureHeight = preview->height;
+    state->previewPicture = state->previewTexture.u64[0] != 0;
+    state->previewImage = state->previewPicture && preview->image;
+    // What the picture is, kept with it while the next item's preview is read, which draws it as it was drawn.
+    state->previewWaveform = state->previewImage && state->previewSeconds > 0 && Prog_IsAudio(state->previewPath);
+    state->previewVector = state->previewImage && Prog_IsSvg(state->previewPath);
+    state->previewHeld += (u64)preview->width * (u64)preview->height * 4;
+    state->previewImageWidth = preview->sourceWidth;
+    state->previewImageHeight = preview->sourceHeight;
+}
+
+function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft);
+
 // Whether the inspector's item is still being read for the first time, or again after its picture went: read again as it changed, what is known
 // of it stands until then.
 function b32 Prog_PreviewComing(const Prog_State *state)
 {
-    return state->previewJob && (state->previewDropped || !((const Prog_JobInput *)state->previewJob->input)->again);
+    return state->previewJob && !state->previewDraft && (state->previewDropped || !((const Prog_JobInput *)state->previewJob->input)->again);
 }
 
 // Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
@@ -8469,7 +8508,7 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     state->torrentRead = false;
     state->previewAnchor = state->previewCaret = 0;
     state->previewTextFocus = false;
-    state->previewDropped = false;
+    state->previewDropped = state->previewDraft = false;
     state->previewHex = state->previewArchive = state->previewArchiveCounted = state->previewDocument = false;
     state->hexPages = state->hexSlots = NULL;
     state->hexSlotPage = NULL;
@@ -8831,6 +8870,21 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         if (input->kind == Prog_JobKind_Icons) {
             Prog__TakeIcons(state, job);
             changed = true;
+        } else if (input->kind == Prog_JobKind_Preview && input->draft) {
+            // The picture shows roughly while all of it is read, which is only asked for now, so that going through a folder of photos does not
+            // read each of them whole.
+            if (job == state->previewJob) {
+                const Prog_Preview *draft = job->result;
+                state->previewJob = NULL;
+                if (draft && draft->pixels) {
+                    Prog__DropModel(&state->model);
+                    state->previewHeld = 0;
+                    Prog__KeepPicture(state, draft);
+                    state->previewDraft = state->previewPicture;
+                    changed = true;
+                }
+                Prog__SubmitPreviewJob(state, state->previewPath, false, false, input->size, input->again, false);
+            }
         } else if (input->kind == Prog_JobKind_Preview) {
             // Only the latest one is shown; the texture is made on first use and refilled after, and the last picture, kept up while it
             // was read, goes unless it brought one.
@@ -8858,7 +8912,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             }
             if (job == state->previewJob) {
                 state->previewTook = now - Min(state->previewSubmitted, now);
-                state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = state->previewDropped = false;
+                state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = state->previewDropped = state->previewDraft = false;
                 Prog__DropModel(&state->model);
                 state->previewHeld = 0;
                 // The last picture, kept up until now, takes no memory under what is not one.
@@ -8975,29 +9029,12 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     Prog__RequestTextIndex(state);
                 }
                 if (preview->pixels) {
-                    // The texture is made again for a picture of another size.
-                    if (state->previewTexture.u64[0] && (state->previewTextureWidth != preview->width || state->previewTextureHeight != preview->height)) {
-                        R_TextureRelease(state->previewTexture);
-                        state->previewTexture = (R_TextureHandle){0};
-                    }
-                    if (!state->previewTexture.u64[0]) state->previewTexture = R_TextureCreateRGBA(preview->width, preview->height, preview->pixels);
-                    else R_TextureUpdateRGBA(state->previewTexture, 0, 0, preview->width, preview->height, preview->pixels);
-                    if (state->previewTexture.u64[0]) R_TextureSmooth(state->previewTexture);
-                    state->previewTextureWidth = preview->width;
-                    state->previewTextureHeight = preview->height;
-                    state->previewPicture = state->previewTexture.u64[0] != 0;
-                    state->previewImage = state->previewPicture && preview->image;
-                    // What the picture is, kept with it while the next item's preview is read, which draws it as it was drawn.
-                    state->previewWaveform = state->previewImage && state->previewSeconds > 0 && Prog_IsAudio(state->previewPath);
-                    state->previewVector = state->previewImage && Prog_IsSvg(state->previewPath);
-                    state->previewHeld += (u64)preview->width * (u64)preview->height * 4;
+                    Prog__KeepPicture(state, preview);
                     if (preview->pdfPages && state->previewPicture) {
                         state->pdf.sizes = ArenaPushArray(&state->previewArena, (u64)preview->pdfPages * 2, f32);
                         MemCopy(state->pdf.sizes, preview->pdfSizes, (u64)preview->pdfPages * 2 * sizeof(f32));
                         state->pdf.pageCount = preview->pdfPages;
                     }
-                    state->previewImageWidth = preview->sourceWidth;
-                    state->previewImageHeight = preview->sourceHeight;
                 }
                 changed = true;
             }

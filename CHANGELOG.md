@@ -22,6 +22,9 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector
 
+- A large photo shows several times sooner: a rough copy of it comes first, sharp enough to fill the inspector, and all of it takes its place
+  once it is read, with the zoom kept. On Windows every large JPEG has one; other pictures, and all of them on Linux, where the system keeps
+  a thumbnail of them. Going through a folder of photos no longer reads each of them whole.
 - Progressive JPEGs, as many sites save them, are read in about two thirds of the time on Windows.
 - A file that changes while the inspector shows it, as a log does, shows its new contents, with the scroll and the selection kept.
 - Videos play with animations turned off, and take less of the processor: only their own frames are drawn.

@@ -5208,6 +5208,126 @@ function void TestAudioRows(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// A progressive JPEG of one color, orange, `width` by `height`, its brightness and its two colors given in passes of their own as mozjpeg does, so
+// that the first alone is gray, and padded to `size` bytes.
+function String TestFlatJpeg(Arena *arena, u32 width, u32 height, u64 size)
+{
+    StrBuilder out = {0};
+    local_persist const u8 head[] = { 0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0 };
+    StrBuildStr(arena, &out, StrMake((const char *)head, sizeof(head)));
+    for (u32 i = 0; i < 64; ++i) StrBuildChar(arena, &out, 4);
+    u8 frame[] = { 0xFF, 0xC2, 0, 17, 8, (u8)(height >> 8), (u8)height, (u8)(width >> 8), (u8)width, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0 };
+    StrBuildStr(arena, &out, StrMake((const char *)frame, sizeof(frame)));
+    // For the averages, 0 is the bit 0 and eight bits' worth follow 10; for the detail, the bit 0 ends a square with none.
+    local_persist const u8 codes[] = { 0xFF, 0xC4, 0, 21, 0x00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8,
+                                       0xFF, 0xC4, 0, 20, 0x10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    StrBuildStr(arena, &out, StrMake((const char *)codes, sizeof(codes)));
+    u64 squares = (u64)((width + 7) / 8) * ((height + 7) / 8), bytes = (squares + 9 + 7) / 8;
+    // 128, -128 and 200 in the first square, which the rest go on with.
+    local_persist const u8 first[3][2] = { { 0xA0, 0x00 }, { 0x9F, 0xC0 }, { 0xB2, 0x00 } };
+    for (u32 pass = 0; pass < 6; ++pass) {
+        u32 color = pass % 3;
+        u8 scan[] = { 0xFF, 0xDA, 0, 8, 1, (u8)(color + 1), 0, pass < 3 ? 0 : 1, pass < 3 ? 0 : 63, 0 };
+        StrBuildStr(arena, &out, StrMake((const char *)scan, sizeof(scan)));
+        for (u64 i = 0; i < bytes; ++i) StrBuildChar(arena, &out, pass < 3 && i < 2 ? (char)first[color][i] : 0);
+    }
+    StrBuildStr(arena, &out, S("\xFF\xD9"));
+    while (out.buffer.length < size) StrBuildChar(arena, &out, 0);
+    return out.buffer;
+}
+
+function b32 TestIsOrange(u32 pixel) { return (pixel & 0xFF) > 235 && ((pixel >> 8) & 0xFF) > 125 && ((pixel >> 8) & 0xFF) < 160 && ((pixel >> 16) & 0xFF) < 100 && pixel >> 24 == 255; }
+
+// A large photo shows roughly at first, where it will show, zoomed and moved as it is meanwhile, and whole once it is read; going on to the next
+// before that leaves the first unread.
+function void TestDraft(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Photos"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Photos")), first = Prog_JoinPath(&arena, folder, S("a.jpg")), second = Prog_JoinPath(&arena, folder, S("b.jpg"));
+    i32 width = 2816, height = 2240, shownWidth = 0, shownHeight = 0;
+    String photo = TestFlatJpeg(&arena, (u32)width, (u32)height, 600000), quick = Prog_JoinPath(&arena, folder, S("c.jpg"));
+    Check(!P_WriteFile(&arena, first, photo).code && !P_WriteFile(&arena, second, photo).code && !P_WriteFile(&arena, quick, TestFlatJpeg(&arena, 640, 480, 600000)).code);
+    P_Image image = {0};
+#if defined(_WIN32)
+    u32 colored = 0;
+    Check(P__JpegPasses(photo, &colored) == 6 && colored == 2);
+    Check(P__JpegPasses(StrFromTo(photo, 0, 10000), &colored) == 1 && colored == UINT32_MAX);
+    Check(!P__JpegPasses(S("a text file"), &colored) && !P__JpegPasses((String){0}, &colored));
+#else
+    // Here a rough copy is the thumbnail the system keeps.
+    const char *previous = getenv("XDG_CACHE_HOME");
+    String saved = previous ? StrCopy(&arena, StrFromCStr(previous)) : (String){0};
+    setenv("XDG_CACHE_HOME", P__FilePathCString(&arena, Prog_JoinPath(&arena, fixture->path, S("Thumbnails"))), 1);
+    Check(!P_LoadImageDraft(&arena, first, Prog_DraftSide, &image, &shownWidth, &shownHeight));
+    Check(P_LoadFileThumbnail(&arena, first, P_FileKind_File, 500, true, NULL, &image) && P_LoadFileThumbnail(&arena, second, P_FileKind_File, 200, true, NULL, &image));
+#endif
+    Check(P_LoadImageDraft(&arena, first, Prog_DraftSide, &image, &shownWidth, &shownHeight) && shownWidth == width && shownHeight == height && image.width < width);
+    Check(image.pixels && TestIsOrange(image.pixels[0]) && TestIsOrange(image.pixels[(u64)image.width * (u64)image.height - 1]));
+    Check(!P_LoadImageDraft(&arena, quick, Prog_DraftSide, &image, &shownWidth, &shownHeight));
+    Check(P_LoadImageFile(&arena, first, Prog_PreviewImageSide, &image, &shownWidth, &shownHeight) && image.width == width && image.height == height && TestIsOrange(image.pixels[0]));
+
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+        u64 now = 1;
+        state.previewShown = true;
+        // The first, the second with the first gone through on the way, and that one again after it was let go of out of sight.
+        for (u32 pass = 0; pass < 3; ++pass) {
+            if (pass == 0) Prog_SelectRow(&state, 0, 0);
+            if (pass == 2) {
+                state.previewShown = false;
+                Prog__DropUnseen(&state);
+                Check(state.previewUnseen);
+                state.previewUnseen -= Prog_UnseenMicroseconds;
+                Prog__DropUnseen(&state);
+                Check(state.previewDropped && !state.previewTexture.u64[0]);
+                state.previewShown = true;
+            }
+            for (u64 start = PlatformNowMicroseconds(); !state.previewDraft && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+                TestWindowFrame(&state, NULL, 0, now++);
+                Prog_TakeCompletions(&state);
+            }
+            Check(state.previewDraft && state.previewImage && state.previewTexture.u64[0] && state.previewTextureWidth < width && state.previewImageWidth == width && state.previewImageHeight == height);
+            Check(state.previewJob && !Prog_PreviewComing(&state));
+            if (pass == 0) {
+                Prog_SelectRow(&state, 1, 0);
+                TestWindowFrame(&state, NULL, 0, now++);
+                Check(state.previewJob && !state.previewDraft && state.previewImage && Prog_PreviewComing(&state));
+                continue;
+            }
+            state.imageScaleMode = Prog_ImageScale_Custom;
+            state.imageScale = 2;
+            state.imagePan = (UI_Vec2){ 100, -50 };
+            TestWindowFrame(&state, NULL, 0, now++);
+            for (u64 start = PlatformNowMicroseconds(); state.previewJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+                TestWindowFrame(&state, NULL, 0, now++);
+                Prog_TakeCompletions(&state);
+            }
+            TestWindowFrame(&state, NULL, 0, now++);
+            Check(!state.previewJob && !state.previewDraft && !state.previewDropped && state.previewImage && state.previewTextureWidth == width && state.previewTextureHeight == height);
+            Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 2 && state.imagePan.x == 100 && state.imagePan.y == -50 && TestEndsWith(state.previewPath, S("b.jpg")));
+        }
+        // One read nearly at once shows whole from the start.
+        Prog_SelectRow(&state, 2, 0);
+        for (u64 start = PlatformNowMicroseconds(); (!TestEndsWith(state.previewPath, S("c.jpg")) || state.previewJob) && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+            TestWindowFrame(&state, NULL, 0, now++);
+            Prog_TakeCompletions(&state);
+            Check(!state.previewDraft);
+        }
+        Check(state.previewImage && state.previewTextureWidth == 640);
+    }
+    Prog_Release(&state);
+#if !defined(_WIN32)
+    if (saved.length) setenv("XDG_CACHE_HOME", P__FilePathCString(&arena, saved), 1);
+    else unsetenv("XDG_CACHE_HOME");
+    TestRemoveTree(&arena, fixture, S("Thumbnails"));
+#endif
+    TestRemoveTree(&arena, fixture, S("Photos"));
+    ArenaRelease(&arena);
+}
+
 // A large picture goes a while after its inspector closes, or its tab is left, and is read again in its place as it shows; what is known of it
 // and how it was zoomed and moved stay. A small one stays, and so do thumbnails until none of their size shows.
 function void TestUnseen(TestFileFixture *fixture)
@@ -6599,6 +6719,7 @@ function void TestBrowsing(void)
         TestInspectorAgain(&fixture);
         TestUnseen(&fixture);
         TestLongLine(&fixture);
+        TestDraft(&fixture);
         TestAudioRows(&fixture);
         TestUndo(&fixture);
         TestSettings();

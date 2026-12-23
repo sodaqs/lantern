@@ -13535,10 +13535,11 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
             UI_AddBlock(UI_Flag_Floating | (audio ? 0 : UI_Flag_DrawBorder));
         }
-        // Zoomed in far enough that its pixels show, the one under the pointer is read out beside it: its color, its value and where it is.
+        // Zoomed in far enough that its pixels show, the one under the pointer is read out beside it: its color, its value and where it is. A rough
+        // copy has none of its own.
         f32 overX = UI->mouse.x - (view->rect.x0 + left + x), overY = UI->mouse.y - (view->rect.y0 + top + y);
         b32 over = UI->hotKey == view->key && !drag.active && overX >= 0 && overY >= 0 && overX < shownWidth && overY < shownHeight;
-        if (!audio && over && scale >= 4 && state->previewImage && state->previewTexture.u64[0] && state->previewTextureWidth > 0 && state->previewTextureHeight > 0) {
+        if (!audio && over && scale >= 4 && state->previewImage && !state->previewDraft && state->previewTexture.u64[0] && state->previewTextureWidth > 0 && state->previewTextureHeight > 0) {
             i32 px = Min((i32)(overX / scale), (i32)width - 1), py = Min((i32)(overY / scale), (i32)height - 1);
             i32 tx = Min((i32)((f32)px * (f32)state->previewTextureWidth / width), state->previewTextureWidth - 1);
             i32 ty = Min((i32)((f32)py * (f32)state->previewTextureHeight / height), state->previewTextureHeight - 1);

@@ -566,6 +566,11 @@ function b32 P_LoadCachedThumbnail(Arena *arena, String path, P_FileKind kind, i
 // `sourceWidth` and `sourceHeight` get the size it has. False for files that are not pictures the system can read.
 // Reads the whole file, so run it in a job.
 function b32 P_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight);
+// A rough copy of a large picture, to show until P_LoadImageFile has read all of it, in a fraction of its time: at least `side` on its longer side
+// where the file can be read so, else the thumbnail the system keeps of it, which may be smaller and, for a photo saved on its side, turned.
+// False when there is none, and for a picture of fewer than P_DraftPixels, which is read whole nearly as soon.
+#define P_DraftPixels (UINT64_C(6) << 20)
+function b32 P_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *image, i32 *sourceWidth, i32 *sourceHeight);
 // The same for a picture file's bytes already in memory, as one a 3D model embeds.
 function b32 P_LoadImageBytes(Arena *arena, String data, i32 maxSide, P_Image *image);
 // The pages of the PDF at `path`, at most `most`, with each one's width and height in `sizes`, in the arena; 0 when it cannot be read,

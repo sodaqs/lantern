@@ -660,6 +660,7 @@ typedef struct Prog_JobInput {
     u8 open;
     b32 hex;               // Preview: the file's bytes, whatever it holds
     b32 again;             // Preview: the item shown already, which changed; the view stays where it is
+    b32 draft;             // Preview: only a rough copy of a large picture, all of which is asked for once this is there
     u64 size;              // Preview: the file's size; PdfPage: the width to draw it at
     b32 inTab;             // Reveal: shown in a new tab
     b32 move;
@@ -758,6 +759,9 @@ typedef struct Prog_FoundLines {
 // A picture is the file's own at up to Prog_PreviewImageSide on its longer side when it is an image,
 // else the system's thumbnail of Prog_PreviewSize squared.
 #define Prog_PreviewImageSide 4096
+// Before a file of this many bytes or more, a rough copy of its picture shows, of about this side where it can be chosen, as fills an inspector.
+#define Prog_DraftBytes (UINT64_C(512) << 10)
+#define Prog_DraftSide 900
 // An SVG is drawn this large on its longer side, which fitting the view may enlarge it to, whatever its own size.
 #define Prog_PreviewSvgSide 2048
 // An audio file's cover is drawn at up to this on its longer side, for the inspector's square beside its name.
@@ -1646,7 +1650,8 @@ typedef struct Prog_PdfView {
 // each keep theirs:
 //   previewShown: open; previewPath: the item shown or on its way, loaded by previewJob into previewArena; previewText, previewTexture: what it is
 //   previewPicture: the texture holds previewPath's picture, previewTextureWidth by previewTextureHeight; previewImage: it is an
-//     image file's own, previewImageWidth by previewImageHeight; previewFolder: a folder, which the inspector's panel lists
+//     image file's own, previewImageWidth by previewImageHeight; previewDraft: only a rough copy of it so far, with previewJob reading it whole;
+//     previewFolder: a folder, which the inspector's panel lists
 //   previewHeld: the bytes its picture and model take, which go once it has been out of sight a while, since previewUnseen, and previewDropped
 //     has them read again as it shows (Prog__DropUnseen)
 //   previewHex: the file shows as hex from hexPages, its pages kept, NULL for the rest, hexPageCount of them out of hexSize bytes, each in
@@ -1681,7 +1686,7 @@ typedef struct Prog_PdfView {
     X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(f64, previewFps) X(R_TextureHandle, previewTexture) \
     X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
     X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
-    X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
+    X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewDraft) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
     X(u64, previewHeld) X(u64, previewUnseen) X(b32, previewDropped) \
     X(b32, previewFolder) X(b32, previewHex) X(u64, hexSize) X(u8 **, hexPages) X(u64, hexPageCount) X(P_Job *, hexPageJob) \
     X(u8 **, hexSlots) X(u64 *, hexSlotPage) X(u64, hexBase) X(u64, hexPress) X(P_Job *, hexFindJob) X(b32, hexFindAgain) X(u64, hexJumpTo) \

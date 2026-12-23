@@ -1074,6 +1074,27 @@ function b32 P_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *im
     return result;
 }
 
+// The largest thumbnail kept of it: stb_image reads no part of a picture ahead of the rest.
+function b32 P_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
+{
+    (void)side;
+    Scratch scratch = GetScratchEx(arena);
+    String typeKey = P_FileTypeKey(scratch.arena, path, P_FileKind_File), start = {0}, png = {0};
+    i32 width = 0, height = 0, channels = 0;
+    P__ThumbnailEntry entry;
+    // Its size is in what a camera writes ahead of it, or right after.
+    b32 large = P__IsPicture(typeKey) && P_ReadFileStart(scratch.arena, path, UINT64_C(256) << 10, &start) && start.length &&
+                stbi_info_from_memory((const u8 *)start.value, (i32)start.length, &width, &height, &channels) && (u64)width * (u64)height >= P_DraftPixels;
+    if (large && P__ThumbnailEntryOf(scratch.arena, path, P__thumbnailSizes[0].size, &entry)) {
+        for (u32 s = CArrayCount(P__thumbnailSizes); s-- > 0 && !png.length;) entry.first = s, png = P__CachedThumbnail(scratch.arena, &entry);
+    }
+    b32 result = png.length && P__DecodeThumbnail(arena, png, image);
+    *sourceWidth = width;
+    *sourceHeight = height;
+    ReleaseScratch(scratch);
+    return result;
+}
+
 // ponytail: no PDF pages here; poppler's pdftoppm, run as the thumbnailers are, would draw them.
 function u32 P_PdfPages(Arena *arena, String path, u32 most, f32 **sizes)
 {
