@@ -1569,6 +1569,10 @@ typedef struct Prog_Directory {
     // The folders their entries are in, each once, for what is worked out per folder rather than per entry.
     String *parents;
     u32 parentCount;
+    // Its audio files whose tags can be written, by their places in `entries`, found the first time several items are selected (Prog__AudioRows).
+    u32 *audioRows;
+    u64 audioCount;
+    b32 audioFound;
 } Prog_Directory;
 
 // The rows of an expanded listing found so far: the latest ones its job has handed over and the window not yet taken, in their own arena.

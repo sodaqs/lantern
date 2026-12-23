@@ -3070,6 +3070,26 @@ function b32 Prog__TagFieldLocked(const Prog_State *state, u32 field)
     return field && field <= Prog_AudioTagCount && ((state->previewTags.cut >> (field - 1)) & 1);
 }
 
+// Finds the shown folder's audio files whose tags can be written, once for a listing, as the selection is looked at every frame and may be all of a
+// huge folder.
+function void Prog__AudioRows(Prog_State *state)
+{
+    Prog_Directory *directory = &state->directory;
+    if (directory->audioFound) return;
+    directory->audioFound = true;
+    Scratch scratch = GetScratch();
+    u32 *rows = ArenaPushArrayNoZero(scratch.arena, Max(directory->count, (u64)1), u32);
+    u64 count = 0;
+    for (u64 i = 0; i < directory->count; ++i) {
+        String name = directory->entries[i].file.name;
+        if (Prog_IsAudio(name) && Prog_AudioTagsWritable(name)) rows[count++] = (u32)i;
+    }
+    directory->audioCount = count;
+    directory->audioRows = count ? ArenaPushArrayNoZero(&state->directoryArena, count, u32) : NULL;
+    if (count) MemCopy(directory->audioRows, rows, count * sizeof(u32));
+    ReleaseScratch(scratch);
+}
+
 // Starts reading the tags shared by the audio files the active panel's inspector is on, when they are another set than those read: two or
 // more selected, else those of the folder it shows, when they are most of its files; none without FFmpeg.
 function void Prog__UpdateBulk(Prog_State *state)
@@ -3080,12 +3100,10 @@ function void Prog__UpdateBulk(Prog_State *state)
     String folder = {0};
     b32 shown = state->previewShown && state->hasFfmpeg && !state->loading && !state->directory.archive;
     if (shown && state->selectedCount >= 2) {
-        for (u64 i = 0, seen = 0; i < state->directory.count && seen < state->selectedCount; ++i) {
-            const Prog_Entry *entry = &state->directory.entries[i];
-            if (!entry->selected) continue;
-            ++seen;
-            if (Prog_IsAudio(entry->file.name) && Prog_AudioTagsWritable(entry->file.name)) ArrayPush(scratch.arena, paths, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
-            if (paths.header.count > Prog_MaxBulkFiles) break;
+        Prog__AudioRows(state);
+        for (u64 i = 0; i < state->directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
+            const Prog_Entry *entry = &state->directory.entries[state->directory.audioRows[i]];
+            if (entry->selected) ArrayPush(scratch.arena, paths, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
         }
         if (paths.header.count < 2 || paths.header.count > Prog_MaxBulkFiles) paths = (ArrayStr){0};
     }

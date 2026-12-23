@@ -5122,6 +5122,33 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// Which of a listing's files are audio with tags to write is worked out once for it, and anew for the next.
+function void TestAudioRows(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Audio"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Audio")), names[] = { S("a.mp3"), S("b.txt"), S("c.flac"), S("d.mp3") };
+    for (u32 i = 0; i < 3; ++i) Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[i]), S("x")).code);
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+        Prog__AudioRows(&state);
+        const u32 *rows = state.directory.audioRows;
+        Check(state.directory.audioCount == 2 && rows[0] == 0 && rows[1] == 2);
+        Prog__AudioRows(&state);
+        Check(state.directory.audioRows == rows);
+        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[3]), S("x")).code);
+        Prog_Reload(&state);
+        Check(TestWaitDirectory(&state) && state.directory.count == 4 && !state.directory.audioFound);
+        Prog__AudioRows(&state);
+        Check(state.directory.audioCount == 3 && state.directory.audioRows[2] == 3);
+    }
+    Prog_Release(&state);
+    TestRemoveTree(&arena, fixture, S("Audio"));
+    ArenaRelease(&arena);
+}
+
 // A large picture goes a while after its inspector closes, or its tab is left, and is read again in its place as it shows; what is known of it
 // and how it was zoomed and moved stay. A small one stays, and so do thumbnails until none of their size shows.
 function void TestUnseen(TestFileFixture *fixture)
@@ -6512,6 +6539,7 @@ function void TestBrowsing(void)
         TestInspectorSelection(&fixture);
         TestInspectorAgain(&fixture);
         TestUnseen(&fixture);
+        TestAudioRows(&fixture);
         TestUndo(&fixture);
         TestSettings();
         TestSidebar(&fixture);
