@@ -5122,6 +5122,65 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// A line that goes on and on, as all of a minified script does, is gone through once rather than every frame, and only what fits the view of it is
+// made; it is gone through again as the filter or the text changes, and forgotten once it has been out of sight a while.
+function void TestLongLine(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Long"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Long")), path = Prog_JoinPath(&arena, folder, S("all.js"));
+    StrBuilder script = {0};
+    for (u32 i = 0; i < 4000; ++i) StrBuildStr(&arena, &script, StrFormat(&arena, "if(a%u)return \"x\";", i));
+    Check(!P_WriteFile(&arena, path, script.buffer).code);
+    Prog_State state = {0};
+    Check(Prog_Init(&state, folder, NULL, NULL));
+    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+        Prog_SelectRow(&state, 0, 0);
+        state.previewShown = true;
+        u64 now = 1;
+        for (u64 start = PlatformNowMicroseconds(); !state.previewText.length && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+            TestWindowFrame(&state, NULL, 0, now++);
+            Prog_TakeCompletions(&state);
+        }
+        Check(StrIsEqual(state.previewText, script.buffer) && state.previewLineCount == 1);
+        u8 *tokens = ArenaPushArray(&arena, script.buffer.length + 1, u8);
+        Prog_SyntaxLine(state.previewSyntax, script.buffer, state.previewLineStates[0], tokens);
+        const u8 *kept = NULL;
+        for (u32 pass = 0; pass < 4; ++pass) {
+            // Shown as it is, wrapped, filtered, and as it is again.
+            state.inspectorWrap = pass == 1;
+            if (pass == 2) Prog__EditReplace(&state.inspectorFilter, (const u8 *)"ret", 3);
+            if (pass == 3) {
+                state.inspectorFilter.anchor = 0;
+                Prog__EditReplace(&state.inspectorFilter, NULL, 0);
+            }
+            for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
+            const Prog_LongLine *line = NULL;
+            for (u32 i = 0; i < Prog_LongLines; ++i) if (state.longLines[i].text == state.previewText.value && state.longLines[i].drawn == state.ui.frameIndex) line = &state.longLines[i];
+            Check(line && line->length == script.buffer.length && line->look.tokens && !MemCompare(line->look.tokens, tokens, script.buffer.length));
+            if (!line) break;
+            Check((line->look.tokens != kept) == (pass != 1) && (line->look.matched != NULL) == (pass == 2));
+            Check(pass == 1 ? line->look.rows > 100 && line->look.rows == state.previewRows[1] && line->look.starts[1] > 0 : line->look.rows == 1);
+            if (pass == 2) Check(line->look.matched[StrIndexStr(script.buffer, S("ret"), SSF_None).value]);
+            kept = line->look.tokens;
+            TestWindowFrame(&state, NULL, 0, now++);
+            Check(line->look.tokens == kept && line->drawn == state.ui.frameIndex);
+            // Its row makes blocks for a few hundred of its 60,000 pieces at most.
+            Check(state.ui.frameArena && ArenaPos(&state.frameArena) < (UINT64_C(4) << 20));
+        }
+        // Out of sight, it is forgotten.
+        state.previewShown = false;
+        for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
+        for (u32 i = 0; i < Prog_LongLines; ++i) if (state.longLines[i].unseen) state.longLines[i].unseen -= Prog_UnseenMicroseconds;
+        Prog__DropUnseen(&state);
+        for (u32 i = 0; i < Prog_LongLines; ++i) Check(!state.longLines[i].text && !state.longLines[i].look.tokens);
+    }
+    Prog_Release(&state);
+    TestRemoveTree(&arena, fixture, S("Long"));
+    ArenaRelease(&arena);
+}
+
 // Which of a listing's files are audio with tags to write is worked out once for it, and anew for the next.
 function void TestAudioRows(TestFileFixture *fixture)
 {
@@ -6539,6 +6598,7 @@ function void TestBrowsing(void)
         TestInspectorSelection(&fixture);
         TestInspectorAgain(&fixture);
         TestUnseen(&fixture);
+        TestLongLine(&fixture);
         TestAudioRows(&fixture);
         TestUndo(&fixture);
         TestSettings();

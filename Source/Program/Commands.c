@@ -3246,6 +3246,7 @@ function void Prog__UpdatePreview(Prog_State *state)
     if (!want.length) return;
     // A file only in the cloud is not read, which would download it; opening it does.
     if (online && !folder) {
+        ++state->textVersion;
         state->previewText = StrCopy(&state->previewArena, Tr("This file is only in the cloud. Open it to download it, and preview it after."));
         return;
     }
@@ -3329,6 +3330,20 @@ function void Prog__DropUnseen(Prog_State *state)
             state->gotoFolderLength = state->gotoRowCount = 0;
             state->gotoUnseen = 0;
         }
+    }
+    for (u32 i = 0; i < Prog_LongLines; ++i) {
+        Prog_LongLine *line = &state->longLines[i];
+        if (!line->text || line->drawn + 1 >= state->ui.frameIndex) {
+            line->unseen = 0;
+            continue;
+        }
+        if (!line->unseen) line->unseen = now;
+        if (now - line->unseen < Prog_UnseenMicroseconds) {
+            Prog_WakeAt(state, line->unseen + Prog_UnseenMicroseconds);
+            continue;
+        }
+        ArenaRelease(&line->arena);
+        *line = (Prog_LongLine){0};
     }
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
         Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];

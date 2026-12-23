@@ -453,6 +453,29 @@ typedef struct Prog_Icon {
 
 typedef struct Prog_IconMap { MapHeader header; struct { String key; Prog_Icon value; } *v; } Prog_IconMap;
 
+// What the inspector works out of a line of text by going through all of it: the kind of each byte's token, the bytes its filter marks, and where
+// each of its rows starts once wrapped. NULL for what is not wanted.
+typedef struct Prog_LineLook {
+    u8 *tokens, *matched;
+    u32 *starts;
+    u32 rows;
+} Prog_LineLook;
+
+// A line this long, as all of a minified script is, keeps its look from one frame to the next. Two of them can be partly in sight in an inspector.
+#define Prog_LongLineBytes 8192
+#define Prog_LongLines 4
+typedef struct Prog_LongLine {
+    Arena arena;
+    Prog_LineLook look;
+    // What it was made of.
+    const char *text;
+    u64 length;
+    u32 textVersion, filterVersion, columns;
+    b8 finding, plain;
+    u64 wrapAt;  // where the rows' starts are in the arena, after the rest, as they alone are worked out again for another width
+    u64 drawn, unseen;  // the frame it was last drawn in, and when it was first found not drawn any more, 0 while it is
+} Prog_LongLine;
+
 // The thumbnails of one tier: their atlas's size is the tier, 0 for a slot not in use.
 typedef struct Prog_ThumbnailSlot {
     Arena arena;
@@ -1895,6 +1918,9 @@ typedef struct Prog_State {
     // Each tier in use has a slot of its own, so that panels zoomed apart keep theirs; a new tier takes the slot drawn from longest ago, and until its thumbnails come another slot's are drawn.
     // A full atlas gives a new thumbnail the cell of the one drawn longest ago, and drops its slot's thumbnails only when every one was drawn in the last frame.
     Prog_ThumbnailSlot thumbnailSlots[Prog_ThumbnailSlots];
+    // The long lines of text last drawn. Every text taken by an inspector counts textVersion up, as its memory may be where another's was.
+    Prog_LongLine longLines[Prog_LongLines];
+    u32 textVersion;
     // The picture's pixel last read out under the pointer: of which texture, as which preview filled it, where and what.
     struct { u64 texture, filled; i32 x, y; u32 color; } pixelRead;
     // The tiers whose slots were taken while they showed, which borrow the nearest while every slot is drawn, and the frame each was last asked for in; one not asked for since the frame before is forgotten.

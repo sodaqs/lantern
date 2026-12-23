@@ -4510,6 +4510,7 @@ function void Prog_RequestTextFind(Prog_State *state)
 function void Prog_ShowTextWindow(Prog_State *state)
 {
     if (!state->textFound) return;
+    ++state->textVersion;
     state->previewText = state->textSaved.text;
     state->previewLines = state->textSaved.lines;
     state->previewLineStates = state->textSaved.states;
@@ -8455,6 +8456,7 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     path = StrCopy(&state->frameArena, path);
     ArenaReset(&state->previewArena, Prog_IdleArenaBytes);
     state->previewPath = StrCopy(&state->previewArena, path);
+    ++state->textVersion;
     state->previewText = state->previewMedia = (String){0};
     state->previewLinks = 0;
     state->previewSeconds = 0;
@@ -8879,6 +8881,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 // A big file's window goes in an arena of its own, which the next window's replaces.
                 ArenaClear(&state->textWindowArena);
                 Arena *textArena = preview->windowed ? &state->textWindowArena : &state->previewArena;
+                ++state->textVersion;
                 state->previewText = StrCopy(textArena, preview->text);
                 state->previewMedia = StrCopy(&state->previewArena, preview->media);
                 state->previewSeconds = preview->seconds;
@@ -9159,6 +9162,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 if (state->textJump) state->inspectorResetScroll = true;
                 else state->textKeepTop = true;
                 state->textJump = false;
+                ++state->textVersion;
                 state->previewText = window->text;
                 state->previewLines = window->lines;
                 state->previewLineStates = window->lineStates;
@@ -10359,6 +10363,7 @@ function void Prog_Release(Prog_State *state)
     Prog_IndexRelease(&state->savedIndex);
     ArenaRelease(&state->gotoFoundArena);
     ArenaRelease(&state->gotoRowsArena);
+    for (u32 i = 0; i < Prog_LongLines; ++i) ArenaRelease(&state->longLines[i].arena);
     ArenaRelease(&state->previewArena);
     *state = (Prog_State){0};
 }

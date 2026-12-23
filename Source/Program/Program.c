@@ -11689,6 +11689,18 @@ function u32 Prog__TextCells(String text)
     return cells;
 }
 
+// The same, but no more than about `most`, however long the text goes on.
+function u32 Prog__TextCellsWithin(String text, u32 most)
+{
+    u32 cells = 0;
+    for (u64 i = 0; i < text.length && cells < most;) {
+        u32 width = 0;
+        rune c = StrDecodeCells(text, &i, &width);
+        cells += c == '\t' ? 4 - cells % 4 : width;
+    }
+    return cells;
+}
+
 // The offset in `text`, one row of the inspector, nearest to `cell` cells from its start, between its characters.
 function u64 Prog__OffsetAtCell(String text, f32 cell)
 {
@@ -11754,11 +11766,12 @@ function R_Color Prog__TokenColor(const Prog_Theme *theme, u8 kind)
     }
 }
 
-function void Prog__InspectorRow(Prog_State *state, String text, const u8 *matched, const u8 *tokens, const R_Font *font, f32 cell, f32 height, b32 marks, const Prog_Metrics *m)
+// Nothing is made for what is past `most` cells, the row's right edge, as a line not wrapped may be megabytes long.
+function void Prog__InspectorRow(Prog_State *state, String text, const u8 *matched, const u8 *tokens, const R_Font *font, f32 cell, u32 most, f32 height, b32 marks, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     u32 cells = 0;
-    for (u64 start = 0; start < text.length;) {
+    for (u64 start = 0; start < text.length && cells < most;) {
         u8 c = (u8)text.value[start];
         if (c == '\t') {
             u32 width = 4 - cells % 4;
@@ -11782,9 +11795,14 @@ function void Prog__InspectorRow(Prog_State *state, String text, const u8 *match
         b32 spaces = c == ' ', match = matched && matched[start];
         u8 token = tokens ? tokens[start] : 0;
         u64 end = start;
-        while (end < text.length && text.value[end] != '\t' && (text.value[end] == ' ') == spaces && (matched && matched[end]) == match && (tokens ? tokens[end] : 0) == token) ++end;
+        u32 runCells = 0;
+        while (end < text.length && cells + runCells < most && text.value[end] != '\t' && (text.value[end] == ' ') == spaces && (matched && matched[end]) == match &&
+               (tokens ? tokens[end] : 0) == token) {
+            u32 width = 0;
+            StrDecodeCells(text, &end, &width);
+            runCells += width;
+        }
         String run = StrFromTo(text, start, (i64)end);
-        u32 runCells = Prog__TextCells(run);
         cells += runCells;
         start = end;
         if (spaces && !marks) {
@@ -12074,6 +12092,69 @@ function void Prog__TextScrollBar(Prog_State *state, UI_Block *view, f32 pitch, 
     }
 }
 
+function void Prog__WrapLook(Arena *arena, Prog_LineLook *look, String whole, u32 columns, u32 room)
+{
+    look->starts = ArenaPushArrayNoZero(arena, room, u32);
+    look->starts[0] = 0;
+    look->rows = columns ? Min(Prog__WrapLine(whole, columns, look->starts, room), room) : 1;
+}
+
+// The look of the line `whole`, the text's line `line`, wrapped into `room` rows of `columns` cells unless that is 0, with what `filter` or, when
+// `found` is what it finds, that marks. A long line's is kept while it shows, the others' are made in the frame arena.
+function Prog_LineLook Prog__LookAtLine(Prog_State *state, String whole, u32 line, String filter, String found, u32 columns, u32 room)
+{
+    Arena *arena = &state->frameArena;
+    Prog_LongLine *kept = NULL;
+    if (whole.length >= Prog_LongLineBytes) {
+        Prog_LongLine wanted = { .text = whole.value, .length = whole.length, .textVersion = state->textVersion, .filterVersion = state->inspectorFilter.version,
+                                 .columns = columns, .finding = (b8)(state->inspectorFind != 0), .plain = (b8)(state->noHighlight != 0) };
+        for (u32 i = 0; i < Prog_LongLines; ++i) {
+            Prog_LongLine *slot = &state->longLines[i];
+            if (slot->text == wanted.text && slot->length == wanted.length && slot->textVersion == wanted.textVersion && slot->filterVersion == wanted.filterVersion &&
+                slot->finding == wanted.finding && slot->plain == wanted.plain) {
+                slot->drawn = UI->frameIndex;
+                if (slot->columns != columns) {
+                    slot->columns = columns;
+                    ArenaPopTo(&slot->arena, slot->wrapAt);
+                    Prog__WrapLook(&slot->arena, &slot->look, whole, columns, room);
+                }
+                return slot->look;
+            }
+            if (!kept || slot->drawn < kept->drawn) kept = slot;
+        }
+        ArenaReset(&kept->arena, Prog_IdleArenaBytes);
+        wanted.arena = kept->arena;
+        wanted.drawn = UI->frameIndex;
+        *kept = wanted;
+        arena = &kept->arena;
+    }
+    Prog_LineLook look = {0};
+    if (filter.length || found.length) look.matched = ArenaPushArray(arena, whole.length + 1, u8);
+    if (filter.length) {
+        Prog_FilterMatch(whole, filter, look.matched);
+    } else if (found.length) {
+        // What it finds is lit where it is, each match whole; the first that reaches into the line is looked for by halves.
+        u64 from = state->previewLines[line], to = from + whole.length;
+        u32 low = 0, high = state->findCount;
+        while (low < high) {
+            u32 middle = low + (high - low) / 2;
+            if (state->findMatches[middle] + found.length <= from) low = middle + 1;
+            else high = middle;
+        }
+        for (u32 k = low; k < state->findCount && state->findMatches[k] < to; ++k) {
+            for (u64 b = Max(state->findMatches[k], from); b < Min(state->findMatches[k] + found.length, to); ++b) look.matched[b - from] = 1;
+        }
+    }
+    if (state->previewLineStates && !state->noHighlight) {
+        look.tokens = ArenaPushArrayNoZero(arena, whole.length + 1, u8);
+        Prog_SyntaxLine(state->previewSyntax, whole, state->previewLineStates[line], look.tokens);
+    }
+    if (kept) kept->wrapAt = ArenaPos(arena);
+    Prog__WrapLook(arena, &look, whole, columns, room);
+    if (kept) kept->look = look;
+    return look;
+}
+
 // The inspector's text: its lines in the monospace font, numbered in a gutter unless hidden, wrapped to the width when asked.
 // Only the rows in sight get blocks, with spacers for the rest.
 function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
@@ -12116,6 +12197,7 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
         if (filter.length && !state->textFound && state->textFind.done && state->textFind.version == version) {
             state->textSaved = (Prog_FoundLines){ .text = state->previewText, .lines = state->previewLines, .states = state->previewLineStates, .count = state->previewLineCount };
             state->textSavedScroll = view->scrollOffset.y;
+            ++state->textVersion;
             state->previewText = state->textFind.text;
             state->previewLines = state->textFind.lines;
             state->previewLineStates = state->textFind.states;
@@ -12252,6 +12334,8 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
             }
         }
     }
+    // How many cells there are up to the view's right edge, and one more for the one it cuts.
+    u32 across = (u32)(MaxF32(0, view->rect.x1 - view->rect.x0 - left) / cell) + 2;
     UI_Parent(view) {
         Prog__Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
         // The shown line holding the first row in sight.
@@ -12261,29 +12345,18 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
             String whole = StrFromTo(text, state->previewLines[line], (i64)state->previewLines[line + 1]);
             if (whole.length && whole.value[whole.length - 1] == '\n') --whole.length;
             if (whole.length && whole.value[whole.length - 1] == '\r') --whole.length;
-            u8 *matched = filter.length || (state->inspectorFind && found.length) ? ArenaPushArray(&state->frameArena, whole.length + 1, u8) : NULL;
-            if (matched && filter.length) Prog_FilterMatch(whole, filter, matched);
-            // What it finds is lit where it is, each match whole.
-            if (matched && !filter.length) {
-                u64 lineStart = state->previewLines[line];
-                u32 k = 0;
-                while (k < state->findCount && state->findMatches[k] + found.length <= lineStart) ++k;
-                for (; k < state->findCount && state->findMatches[k] < lineStart + whole.length; ++k) {
-                    for (u64 b = state->findMatches[k]; b < state->findMatches[k] + found.length; ++b) if (b >= lineStart && b - lineStart < whole.length) matched[b - lineStart] = 1;
-                }
-            }
-            u8 *tokens = state->previewLineStates && !state->noHighlight ? ArenaPushArrayNoZero(&state->frameArena, whole.length + 1, u8) : NULL;
-            if (tokens) Prog_SyntaxLine(state->previewSyntax, whole, state->previewLineStates[line], tokens);
             u32 room = columns ? Max(state->previewRows[shown + 1] - state->previewRows[shown], 1u) : 1;
-            u32 *starts = ArenaPushArrayNoZero(&state->frameArena, room, u32);
-            u32 rows = columns ? Min(Prog__WrapLine(whole, columns, starts, room), room) : 1;
-            if (!columns) starts[0] = 0;
+            Prog_LineLook look = Prog__LookAtLine(state, whole, line, filter, state->inspectorFind ? found : (String){0}, columns, room);
+            const u8 *matched = look.matched, *tokens = look.tokens;
+            const u32 *starts = look.starts;
+            u32 rows = look.rows;
             u32 lineRow = columns ? state->previewRows[shown] : shown;
             for (u32 r = row - lineRow; r < rows && row < last; ++r, ++row) {
                 u64 end = r + 1 < rows ? starts[r + 1] : whole.length;
                 u64 lineStart = state->previewLines[line], rowFrom = lineStart + starts[r], rowTo = lineStart + end;
                 if (row == hitRow) {
-                    hit = rowFrom + Prog__OffsetAtCell(StrFromTo(whole, starts[r], (i64)end), pointerCell);
+                    // Below the last row, its end.
+                    hit = pointerCell >= 1e9f ? rowTo : rowFrom + Prog__OffsetAtCell(StrFromTo(whole, starts[r], (i64)end), pointerCell);
                     hitLine = line;
                 }
                 UI_SetNextPrefWidth(UI_Flex());
@@ -12294,8 +12367,8 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
                     // What of the row is selected, behind its text, and a cell more for the line break when the selection goes on past it.
                     if (selectFrom < selectTo && selectTo > rowFrom && selectFrom <= rowTo) {
                         u64 a = Max(selectFrom, rowFrom), b = Min(selectTo, rowTo);
-                        f32 x0 = (f32)Prog__TextCells(StrFromTo(whole, starts[r], (i64)(a - lineStart))) * cell;
-                        f32 x1 = (f32)Prog__TextCells(StrFromTo(whole, starts[r], (i64)(b - lineStart))) * cell + (selectTo > rowTo && r + 1 == rows ? cell : 0);
+                        f32 x0 = (f32)Prog__TextCellsWithin(StrFromTo(whole, starts[r], (i64)(a - lineStart)), across) * cell;
+                        f32 x1 = (f32)Prog__TextCellsWithin(StrFromTo(whole, starts[r], (i64)(b - lineStart)), across) * cell + (selectTo > rowTo && r + 1 == rows ? cell : 0);
                         if (x1 > x0) {
                             UI_SetNextFloatingOffset((UI_Vec2){ left + x0, 0 });
                             UI_SetNextPrefWidth(UI_Pixels(x1 - x0));
@@ -12313,7 +12386,7 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
                     } else {
                         Prog__Spacer(UI_Pixels(left), UI_Pixels(pitch));
                     }
-                    Prog__InspectorRow(state, StrFromTo(whole, starts[r], (i64)end), matched ? matched + starts[r] : NULL, tokens ? tokens + starts[r] : NULL, font, cell, pitch,
+                    Prog__InspectorRow(state, StrFromTo(whole, starts[r], (i64)end), matched ? matched + starts[r] : NULL, tokens ? tokens + starts[r] : NULL, font, cell, across, pitch,
                                        state->inspectorWhitespace, m);
                 }
             }
