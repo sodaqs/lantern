@@ -2,14 +2,10 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-24
 
-### Startup
-
-- "Window Opening" under Settings, Appearance says how the window opens on Windows. Standard, the default, is as before: Windows eases it in, and
-  a see-through one is clear for a moment before its blur comes. Smooth keeps it solid until then, coming back from the taskbar too, and
-  Instant shows it whole at once, without an animation.
-- A see-through window opens so from its first moment without a `transparent` line in the settings file too, rather than turning so.
+Go To opens in a window of its own, from any program too, a video's bar shows small pictures of where it leads, large photos show several
+times sooner, and Lantern takes less memory.
 
 ### Go To
 
@@ -19,13 +15,6 @@ Every release of Lantern is described here, newest first. A release's notes on G
   file opens in its app, and Escape goes back to the program you were in. The key is "Go To From Any Program" under Settings, Shortcuts.
 - `lantern --go-to` opens Go To from a script or a key of the desktop's, on Linux too.
 - Typing the path of a folder with tens of thousands of files, and a name after it, no longer lags.
-
-### Lists
-
-- Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.
-- A big folder with a file written to all the time no longer keeps the processor busy: it is listed again after a pause that grows with its size.
-- The largest thumbnails in a big window are loaded once, rather than over and over while they show.
-- Selecting everything in a huge folder with the inspector open no longer slows the window down.
 
 ### Inspector
 
@@ -41,6 +30,20 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - A file whose text is one very long line, as minified scripts are, shows, scrolls and is selected smoothly. A 2 MB one took half a second
   for every frame.
 - A damaged USD model no longer crashes Lantern.
+
+### Lists
+
+- Scroll bars stay out of sight until a list scrolls, and fade a second after it stops. The pointer at a list's right edge brings its bar back, to drag.
+- A big folder with a file written to all the time no longer keeps the processor busy: it is listed again after a pause that grows with its size.
+- The largest thumbnails in a big window are loaded once, rather than over and over while they show.
+- Selecting everything in a huge folder with the inspector open no longer slows the window down.
+
+### Startup
+
+- "Window Opening" under Settings, Appearance says how the window opens on Windows. Standard, the default, is as before: Windows eases it in, and
+  a see-through one is clear for a moment before its blur comes. Smooth keeps it solid until then, coming back from the taskbar too, and
+  Instant shows it whole at once, without an animation.
+- A see-through window opens so from its first moment without a `transparent` line in the settings file too, rather than turning so.
 
 ### Files and menus
 
@@ -152,4 +155,6 @@ file manager by Constantine Romakhov, renamed and given a new look.
 - The environment variables are named `LANTERN_*`.
 - Update checks, the Setup page's link and crash reports go to this repository.
 
+[0.3.0]: https://github.com/sodaqs/lantern/releases/tag/v0.3.0
+[0.2.0]: https://github.com/sodaqs/lantern/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sodaqs/lantern/releases/tag/v0.1.0
