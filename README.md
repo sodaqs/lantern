@@ -2,7 +2,7 @@
 
 <p align="center">A fast, good-looking file manager for Windows and Linux that you can shape to your taste.</p>
 
-<p align="center"><img src=".github/screenshot.png" alt="Lantern: tabs, the sidebar and the inspector showing a picture, in its see-through glass window"></p>
+<p align="center"><img src=".github/screenshot.png" alt="Lantern: tabs, the sidebar, a folder of pictures and the inspector showing one of them, in its see-through glass window over colorful waves"></p>
 
 Lantern is a native file manager written in C, drawn on the GPU and quick to start. It has tabs and splits, a rich inspector, and a
 clean, flat look: tabs joined to the panel, a see-through glass window, frosted menus and soft spring animations. Almost every part of the window can be shown, hidden or
