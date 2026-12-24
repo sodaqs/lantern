@@ -689,7 +689,7 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
 {
     Scratch scratch = GetScratch();
     String text = {0}, theme = {0}, light = {0}, dark = {0};
-    b32 system = true, transparent = false, own = false, glassOwn = false;
+    b32 system = true, transparent = true, own = false, glassOwn = false;
     u8 backdrop = PlatformBackdrop_Acrylic;
     R_Color glass = {0}, window = {0}, color;
     if (configDirectory.length) P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, configDirectory, S("Settings.conf")), &text);

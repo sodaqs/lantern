@@ -2222,7 +2222,13 @@ function void TestStartupWindowColor(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, settings, S("theme = night\n")).code && TestStartupColor(fixture->path) == 0x0A0B0C);
     Check(!P_WriteFile(&arena, settings, S("color.window = #123456\ntheme = night\n")).code && TestStartupColor(fixture->path) == 0x0A0B0C);
     Check(!P_WriteFile(&arena, settings, S("theme = night\ncolor.window = #123456\n")).code && TestStartupColor(fixture->path) == 0x123456);
+    // See-through without a line that says so, as it is once the settings are read.
     PlatformWindowDesc glass = {0};
+    Prog_StartupWindow(fixture->path, &glass);
+    Check(glass.transparent && glass.backdrop == PlatformBackdrop_Acrylic);
+    Check(!P_WriteFile(&arena, settings, S("transparent = false\n")).code);
+    Prog_StartupWindow(fixture->path, &glass);
+    Check(!glass.transparent);
     Check(!P_WriteFile(&arena, settings, S("theme = night\ntransparent = true\nglass.backdrop = Mica\n")).code);
     Prog_StartupWindow(fixture->path, &glass);
     Check(glass.transparent && glass.backdrop == PlatformBackdrop_Mica);
