@@ -6,8 +6,9 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Startup
 
-- On Windows the see-through window opens whole, with its blur, in one frame. It used to come as an empty pane of clear glass first, and turn
-  blurred a quarter of a second later, once Windows had eased it in. The folder shows as soon as it did.
+- On Windows the see-through window no longer opens as a pane of clear glass that turns blurred all at once. It eases in in its own color, and
+  what is behind it comes through softly, blurred, once Windows draws it.
+- The window can open at once, without Windows easing it in: turn off "Opening Animation" under Settings, Appearance.
 
 ### Go To
 

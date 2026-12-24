@@ -1226,6 +1226,7 @@ typedef enum Prog_Option {
     Prog_Option_PopupBlur,
     Prog_Option_PopupOpacity,
     Prog_Option_Backdrop,
+    Prog_Option_OpeningAnimation,
     Prog_Option_Count,
 } Prog_Option;
 
@@ -2288,6 +2289,7 @@ typedef struct Prog_State {
     f32 sheetCorner;       // the radius of the panels' sheet where it meets the sidebar under the title bar, 0 where it is square
     b32 showRecents, sortRecents;
     b32 noVSync;
+    b32 noOpeningAnimation;  // read as the window opens, by Prog_StartupWindow
     b32 noHighlight;          // inspector.highlight = false: the inspector shows code in one color
     // The families of the UI's text and of the inspector's, by name.
     Prog_FontName font, inspectorFont;

@@ -1701,6 +1701,7 @@ function void PlatformSetVSync(b32 on) { (void)on; }
 function b32 PlatformHasVSync(void) { return false; }
 // Hyprland and the like blur by their own settings.
 function b32 PlatformHasBackdrops(void) { return false; }
+function u64 PlatformBackdropAt(void) { return 0; }
 
 function void PlatformSwapBuffers(void)
 {

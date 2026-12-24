@@ -529,6 +529,12 @@ Backdrop
 What Windows draws behind the transparent window.
 = Что Windows рисует за прозрачным окном.
 
+Opening Animation
+= Анимация открытия
+
+Windows eases the window in as it opens. Off, it is there at once.
+= Windows плавно проявляет окно при открытии. Без неё окно появляется сразу.
+
 Select a system command...
 = Выберите системную команду...
 

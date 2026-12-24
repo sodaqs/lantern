@@ -529,6 +529,12 @@ Backdrop
 What Windows draws behind the transparent window.
 = Lo que Windows dibuja detrás de la ventana transparente.
 
+Opening Animation
+= Animación de apertura
+
+Windows eases the window in as it opens. Off, it is there at once.
+= Windows muestra la ventana poco a poco al abrirla. Desactivada, aparece de golpe.
+
 Select a system command...
 = Seleccione un comando del sistema...
 

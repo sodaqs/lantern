@@ -161,6 +161,7 @@ typedef struct PlatformWindowDesc {
     u32 background;  // 0xRRGGBB shown from the moment the window opens until the first frame
     b32 transparent; // opens see-through over `backdrop`, a PlatformBackdrop, as PlatformWindowSetTransparent makes it, rather than turning so with the first frame
     u8 backdrop;
+    b32 atOnce;      // on Windows, shows with its first frame, whole, rather than in `background` as the system eases it in
 } PlatformWindowDesc;
 
 typedef struct PlatformWindowInfo {
@@ -199,6 +200,9 @@ typedef enum PlatformBackdrop {
 function void               PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop backdrop);
 // Whether `backdrop` above does anything, which an option for it needs.
 function b32                PlatformHasBackdrops(void);
+// When the system draws `backdrop` behind the window that just opened, as PlatformNowMicroseconds counts; until then, as it eases the window in,
+// a see-through one shows what is behind it as it is. 0 when it draws it already.
+function u64                PlatformBackdropAt(void);
 
 // The window has no system title bar; the program draws its own and drives the window from it.
 // Without buttons (tiling compositors) the program draws no minimize, maximize or close buttons.

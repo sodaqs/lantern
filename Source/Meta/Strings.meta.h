@@ -239,6 +239,8 @@ global const char *const Prog_Strings[] = {
     "How much the color of menus and popups covers the blur under them.",
     "Backdrop",
     "What Windows draws behind the transparent window.",
+    "Opening Animation",
+    "Windows eases the window in as it opens. Off, it is there at once.",
     "Quick",
     "View",
     "Sort",

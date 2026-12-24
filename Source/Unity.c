@@ -422,7 +422,14 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             } else {
                 PlatformDragGhost(NULL, 0, 0, 0, 0);
             }
-            R_BeginFrame(window.width, window.height, Prog_CurrentTheme()->window);
+            // While it opens, a see-through window's color is opaque until there is a blur to show through it.
+            u64 backdropAt = PlatformBackdropAt(), now = PlatformNowMicroseconds();
+            f32 glass = Prog_OpeningGlass(backdropAt, now, !state->animationsOff);
+            R_Color clear = Prog_CurrentTheme()->window;
+            clear.a += (1 - clear.a) * (1 - glass);
+            if (now < backdropAt) Prog_WakeAt(state, backdropAt);
+            else if (glass < 1) loop->windowNeeds = true;
+            R_BeginFrame(window.width, window.height, clear);
             UI_Draw();
             R_EndFrame();
             if (loop->shownFrames == 1) loop->windowNeeds = true;

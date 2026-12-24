@@ -47,7 +47,9 @@ typedef struct WinWindowState {
     b32 sizing;
     b32 transparent;    // see-through, whose frame stays active for its backdrop
     PlatformCursor cursor;
-    HBRUSH background;  // paints the window until OpenGL draws the first frame
+    b32 empty;          // the window is painted in `background`, 0xRRGGBB, until its first frame
+    u32 background;
+    u64 backdropAt;     // when the system draws what is behind the see-through window, once it has eased it in
     HICON icons[2];     // the app icon at the window's size and at the small size, for its DPI
     b32 fullscreen;     // over the whole monitor without its frame, to go back to `placement`
     WINDOWPLACEMENT placement;
@@ -756,10 +758,14 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
                 HDC dc = BeginPaint(window, &paint);
                 BitBlt(dc, 0, 0, Win.frameWidth, Win.frameHeight, Win.frameDc, 0, 0, SRCCOPY);
                 EndPaint(window, &paint);
-            } else if (Win.background) {
+            } else if (Win.empty) {
                 PAINTSTRUCT paint;
                 HDC dc = BeginPaint(window, &paint);
-                FillRect(dc, &paint.rcPaint, Win.background);
+                // Opaque on a see-through window too, whose alpha the system's own fills leave at none.
+                BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biWidth = 1, .biHeight = 1, .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB } };
+                u32 pixel = 0xFF000000u | Win.background;
+                RECT all = paint.rcPaint;
+                StretchDIBits(dc, all.left, all.top, all.right - all.left, all.bottom - all.top, 0, 0, 1, 1, &pixel, &info, DIB_RGB_COLORS, SRCCOPY);
                 EndPaint(window, &paint);
             } else {
                 ValidateRect(window, NULL);
@@ -902,6 +908,8 @@ function void Win__Reveal(void)
     if (!Win.cloaked) return;
     Win.cloaked = false;
     Win__Cloak(Win.window, false);
+    // Its blur can come a few refreshes after it.
+    if (Win.transparent) Win.backdropAt = PlatformNowMicroseconds() + 50000;
 }
 
 function b32 PlatformWindowOpen(PlatformWindowDesc desc)
@@ -990,22 +998,23 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     i32 y = centered ? monitor.rcWork.top + (monitor.rcWork.bottom - monitor.rcWork.top - outerHeight) / 2 : 0;
     SetWindowPos(Win.window, NULL, x, y, outerWidth, outerHeight, (centered ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    // An opaque window is shown in the theme's color at once, which the program's first frame then replaces.
+    // The window is shown in its color at once, which the program's first frame then replaces, as the system eases it in; or cloaked until that
+    // frame is in it, and there whole, with its blur, in one.
     b32 dark = true;
     DwmSetWindowAttribute(Win.window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-    // A see-through one waits cloaked for that frame. The system eases a window in as it is shown, for a quarter of a second, and draws no blur
-    // behind it until it is done, when the blur would come at once; uncloaked, a window is there whole, with its blur, in one frame.
-    if (desc.transparent) {
-        PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
-        Win.cloaked = true;
-        Win__Cloak(Win.window, true);
-    }
-    // Black is where its glass shows the backdrop.
-    Win.background = desc.transparent ? CreateSolidBrush(RGB(0, 0, 0)) : CreateSolidBrush(RGB((desc.background >> 16) & 0xFF, (desc.background >> 8) & 0xFF, desc.background & 0xFF));
+    if (desc.transparent) PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
+    Win.empty = true;
+    Win.background = desc.background & 0xFFFFFF;
+    Win.cloaked = desc.atOnce;
+    if (Win.cloaked) Win__Cloak(Win.window, true);
     ProfileScope("ShowWindow") {
         ShowWindow(Win.window, desc.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
         UpdateWindow(Win.window);
     }
+    // The system takes a quarter of a second to ease a window in, where its animations are on, and draws no blur behind it until it is done.
+    ANIMATIONINFO animation = { .cbSize = sizeof(animation) };
+    b32 eased = desc.transparent && !desc.atOnce && SystemParametersInfoW(SPI_GETANIMATION, sizeof(animation), &animation, 0) && animation.iMinAnimate;
+    Win.backdropAt = eased ? PlatformNowMicroseconds() + 300000 : 0;
 
     // Shell context menus, drag and drop and the clipboard need OLE on this thread.
     ProfileScope("OleInitialize") OleInitialize(NULL);
@@ -1139,6 +1148,7 @@ function void P_ReleaseWindowWake(void)
 
 function b32 PlatformHasVSync(void) { return true; }
 function b32 PlatformHasBackdrops(void) { return true; }
+function u64 PlatformBackdropAt(void) { return Win.cloaked ? PlatformNowMicroseconds() + 50000 : Win.backdropAt; }
 
 function void PlatformSetVSync(b32 on)
 {
@@ -1154,10 +1164,7 @@ function void PlatformSwapBuffers(void)
     SwapBuffers(Win.dc);
     Win__Reveal();
     Win__FrameRelease();
-    if (Win.background) {
-        DeleteObject(Win.background);
-        Win.background = NULL;
-    }
+    Win.empty = false;
 }
 
 function PlatformProc *PlatformGLGetProc(const char *name)
