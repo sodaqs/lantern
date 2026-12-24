@@ -529,11 +529,20 @@ Backdrop
 What Windows draws behind the transparent window.
 = Что Windows рисует за прозрачным окном.
 
-Opening Animation
-= Анимация открытия
+Window Opening
+= Открытие окна
 
-Windows eases the window in as it opens. Off, it is there at once.
-= Windows плавно проявляет окно при открытии. Без неё окно появляется сразу.
+Standard shows a transparent window clear for a moment, until Windows blurs it. Smooth keeps it solid until then, and Instant opens it without an animation.
+= «Обычное» на миг показывает прозрачное окно без размытия, пока его не добавит Windows. «Плавное» до этого держит окно сплошным, а «Мгновенное» открывает его без анимации.
+
+Standard
+= Обычное
+
+Smooth
+= Плавное
+
+Instant
+= Мгновенное
 
 Select a system command...
 = Выберите системную команду...

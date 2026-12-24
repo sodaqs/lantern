@@ -529,11 +529,20 @@ Backdrop
 What Windows draws behind the transparent window.
 = Windows 在透明窗口后方绘制的内容。
 
-Opening Animation
-= 打开动画
+Window Opening
+= 窗口打开方式
 
-Windows eases the window in as it opens. Off, it is there at once.
-= 打开窗口时由 Windows 渐显。关闭后窗口立即出现。
+Standard shows a transparent window clear for a moment, until Windows blurs it. Smooth keeps it solid until then, and Instant opens it without an animation.
+= “标准”会让透明窗口先短暂清透，直到 Windows 为其加上模糊。“平滑”在此之前保持不透明，“即时”则不带动画直接打开。
+
+Standard
+= 标准
+
+Smooth
+= 平滑
+
+Instant
+= 即时
 
 Select a system command...
 = 选择系统命令...

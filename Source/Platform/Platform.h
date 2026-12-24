@@ -161,7 +161,9 @@ typedef struct PlatformWindowDesc {
     u32 background;  // 0xRRGGBB shown from the moment the window opens until the first frame
     b32 transparent; // opens see-through over `backdrop`, a PlatformBackdrop, as PlatformWindowSetTransparent makes it, rather than turning so with the first frame
     u8 backdrop;
-    b32 atOnce;      // on Windows, shows with its first frame, whole, rather than in `background` as the system eases it in
+    // On Windows, which eases it in as it opens: a see-through window is opaque in `background` until its first frame rather than clear, or it
+    // shows with that frame, whole and at once, without being eased in.
+    b32 solid, atOnce;
 } PlatformWindowDesc;
 
 typedef struct PlatformWindowInfo {

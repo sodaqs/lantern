@@ -47,7 +47,7 @@ typedef struct WinWindowState {
     b32 sizing;
     b32 transparent;    // see-through, whose frame stays active for its backdrop
     PlatformCursor cursor;
-    b32 empty;          // the window is painted in `background`, 0xRRGGBB, until its first frame
+    b32 empty;          // the window is painted in `background`, 0xAARRGGBB, premultiplied, until its first frame
     u32 background;
     u64 backdropAt;     // when the system draws what is behind the see-through window, once it has eased it in
     b32 minimized;
@@ -773,11 +773,10 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
             } else if (Win.empty) {
                 PAINTSTRUCT paint;
                 HDC dc = BeginPaint(window, &paint);
-                // Opaque on a see-through window too, whose alpha the system's own fills leave at none.
+                // With its alpha, which the system's own fills leave at none.
                 BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biWidth = 1, .biHeight = 1, .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB } };
-                u32 pixel = 0xFF000000u | Win.background;
                 RECT all = paint.rcPaint;
-                StretchDIBits(dc, all.left, all.top, all.right - all.left, all.bottom - all.top, 0, 0, 1, 1, &pixel, &info, DIB_RGB_COLORS, SRCCOPY);
+                StretchDIBits(dc, all.left, all.top, all.right - all.left, all.bottom - all.top, 0, 0, 1, 1, &Win.background, &info, DIB_RGB_COLORS, SRCCOPY);
                 EndPaint(window, &paint);
             } else {
                 ValidateRect(window, NULL);
@@ -1010,13 +1009,13 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     i32 y = centered ? monitor.rcWork.top + (monitor.rcWork.bottom - monitor.rcWork.top - outerHeight) / 2 : 0;
     SetWindowPos(Win.window, NULL, x, y, outerWidth, outerHeight, (centered ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    // The window is shown in its color at once, which the program's first frame then replaces, as the system eases it in; or cloaked until that
-    // frame is in it, and there whole, with its blur, in one.
+    // The window is shown at once, in its color or clear, which the program's first frame then replaces, as the system eases it in; or cloaked
+    // until that frame is in it, and there whole, with its blur, in one.
     b32 dark = true;
     DwmSetWindowAttribute(Win.window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
     if (desc.transparent) PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
     Win.empty = true;
-    Win.background = desc.background & 0xFFFFFF;
+    Win.background = desc.transparent && !desc.solid ? 0 : 0xFF000000u | desc.background;
     Win.cloaked = desc.atOnce;
     if (Win.cloaked) Win__Cloak(Win.window, true);
     ProfileScope("ShowWindow") {

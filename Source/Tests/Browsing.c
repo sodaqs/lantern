@@ -2228,10 +2228,13 @@ function void TestStartupWindowColor(TestFileFixture *fixture)
     Check(glass.transparent && glass.backdrop == PlatformBackdrop_Acrylic);
     Check(!P_WriteFile(&arena, settings, S("transparent = false\n")).code);
     Prog_StartupWindow(fixture->path, &glass);
-    Check(!glass.transparent && !glass.atOnce);
-    Check(!P_WriteFile(&arena, settings, S("window.animation = false\n")).code);
+    Check(!glass.transparent && !glass.solid && !glass.atOnce);
+    Check(!P_WriteFile(&arena, settings, S("window.opening = Smooth\n")).code);
     Prog_StartupWindow(fixture->path, &glass);
-    Check(glass.transparent && glass.atOnce);
+    Check(glass.transparent && glass.solid && !glass.atOnce);
+    Check(!P_WriteFile(&arena, settings, S("window.opening = instant\n")).code);
+    Prog_StartupWindow(fixture->path, &glass);
+    Check(glass.transparent && !glass.solid && glass.atOnce);
     // Opaque until the system draws what is behind it, and turning to glass from then; glass from the start where it was drawn from the start.
     Check(Prog_OpeningGlass(1000000, 999999, true) == 0 && Prog_OpeningGlass(1000000, 1000000, true) == 0);
     f32 half = Prog_OpeningGlass(1000000, 1100000, true);

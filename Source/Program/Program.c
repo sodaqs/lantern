@@ -676,6 +676,7 @@ function String Prog_SchemeText(Arena *arena, const u32 *groups)
 
 // What Windows draws behind a see-through window, by its names in the settings, in PlatformBackdrop's order.
 global const String Prog_OptionBackdrops[PlatformBackdrop_Count] = { SInit("acrylic"), SInit("mica"), SInit("tabbed"), SInit("none") };
+global const String Prog_OptionOpenings[Prog_WindowOpening_Count] = { SInit("standard"), SInit("smooth"), SInit("instant") };
 
 // A switch setting's words: on, true or 1, and off, false or 0.
 function b32 Prog__SettingOn(String value) { return Prog__EqualFolded(value, S("on")) || Prog__EqualFolded(value, S("true")) || StrIsEqual(value, S("1")); }
@@ -689,8 +690,8 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
 {
     Scratch scratch = GetScratch();
     String text = {0}, theme = {0}, light = {0}, dark = {0};
-    b32 system = true, transparent = true, own = false, glassOwn = false, atOnce = false;
-    u8 backdrop = PlatformBackdrop_Acrylic;
+    b32 system = true, transparent = true, own = false, glassOwn = false;
+    u8 backdrop = PlatformBackdrop_Acrylic, opening = Prog_WindowOpening_Standard;
     R_Color glass = {0}, window = {0}, color;
     if (configDirectory.length) P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, configDirectory, S("Settings.conf")), &text);
     ArrayStr lines = StrSplit(scratch.arena, text, '\n');
@@ -708,7 +709,9 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
         else if (StrIsEqual(name, S("theme.light"))) light = value;
         else if (StrIsEqual(name, S("theme.dark"))) dark = value;
         else if (StrIsEqual(name, S("transparent"))) transparent = Prog__SettingOn(value);
-        else if (StrIsEqual(name, S("window.animation"))) atOnce = Prog__SettingOff(value);
+        else if (StrIsEqual(name, S("window.opening"))) {
+            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionOpenings[i])) opening = (u8)i;
+        }
         else if (StrIsEqual(name, S("glass.window")) && Prog__ParseColor(value, &color)) glass = color, glassOwn = true;
         else if (StrIsEqual(name, S("glass.backdrop"))) {
             for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionBackdrops[i])) backdrop = (u8)i;
@@ -735,7 +738,8 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
     desc->background = result;
     desc->transparent = transparent;
     desc->backdrop = backdrop;
-    desc->atOnce = atOnce;
+    desc->solid = opening == Prog_WindowOpening_Smooth;
+    desc->atOnce = opening == Prog_WindowOpening_Instant;
     ReleaseScratch(scratch);
 }
 
@@ -867,7 +871,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     state->noticeLevel = Prog_NoticeKind_Info;
     state->noticesInSidebar = true;
     state->checkUpdates = Prog_HasRepository;
-    state->showRecents = state->sortRecents = state->noVSync = state->noOpeningAnimation = state->noHighlight = false;
+    state->showRecents = state->sortRecents = state->noVSync = state->noHighlight = false;
+    state->windowOpening = Prog_WindowOpening_Standard;
     state->font.length = state->inspectorFont.length = 0;
     String system = Prog_SystemLanguage();
     state->language.length = (u32)system.length;
@@ -1034,8 +1039,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             MemCopy(font->text, value.value, font->length);
         } else if (StrIsEqual(name, S("vsync"))) {
             state->noVSync = Prog__SettingOff(value);
-        } else if (StrIsEqual(name, S("window.animation"))) {
-            state->noOpeningAnimation = Prog__SettingOff(value);
+        } else if (StrIsEqual(name, S("window.opening"))) {
+            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionOpenings[i])) state->windowOpening = (u8)i;
         } else if (StrIsEqual(name, S("inspector.highlight"))) {
             state->noHighlight = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("checkboxes"))) {
@@ -1213,7 +1218,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# How long recently visited folders are kept: persistent, session or never; whether lists mark them and sort them first.\n"
                                 "# recents.store = persistent\n# recents.highlight = false\n# recents.sort = false\n\n"
                                 "# Frames wait for the display's refresh, which saves power at the cost of slight input lag.\n# vsync = true\n\n"
-                                "# Windows easing the window in as it opens; without it, the window is there at once, whole (Windows).\n# window.animation = true\n\n"
+                                "# How the window opens (Windows): standard, as Windows has it, a see-through one clear for a moment before its blur comes; smooth, solid until then; or instant, without an animation.\n# window.opening = standard\n\n"
                                 "# Thumbnails in the icon views: never, local (not on network drives) or always.\n# thumbnails = local\n\n"
                                 "# Subfolder sizes, measured by walking them, and on which drives: solid-state, spinning and network.\n"
                                 "# folders.size = true\n# folders.size.ssd = true\n# folders.size.hdd = false\n# folders.size.network = false\n\n"
@@ -1463,14 +1468,14 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                    Prog_OptionControl_Slider, 0, 100, NULL, 0, SInit("glass.popupOpacity") },
     [Prog_Option_Backdrop] = { TrInit("Backdrop"), TrInit("What Windows draws behind the transparent window."), Prog_OptionControl_Choice, 0, 0,
                                Prog_OptionBackdrops, CArrayCount(Prog_OptionBackdrops), SInit("glass.backdrop") },
-    [Prog_Option_OpeningAnimation] = { TrInit("Opening Animation"), TrInit("Windows eases the window in as it opens. Off, it is there at once."),
-                                       Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("window.animation") },
+    [Prog_Option_WindowOpening] = { TrInit("Window Opening"), TrInit("Standard shows a transparent window clear for a moment, until Windows blurs it. Smooth keeps it solid until then, and Instant opens it without an animation."),
+                                    Prog_OptionControl_Choice, 0, 0, Prog_OptionOpenings, CArrayCount(Prog_OptionOpenings), SInit("window.opening") },
 };
 
-// Whether `option` sets anything on this system: the backdrop, the opening animation, VSync and system files are Windows' alone.
+// Whether `option` sets anything on this system: the backdrop, how the window opens, VSync and system files are Windows' alone.
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
 {
-    if (option == Prog_Option_Backdrop || option == Prog_Option_OpeningAnimation) return PlatformHasBackdrops();
+    if (option == Prog_Option_Backdrop || option == Prog_Option_WindowOpening) return PlatformHasBackdrops();
     if (option == Prog_Option_GoToWindow) return PlatformHasPanel();
     if (option == Prog_Option_VSync) return PlatformHasVSync();
     if (option == Prog_Option_ShowSystemFiles) return P_HasSystemFiles();
@@ -1551,7 +1556,7 @@ global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
     { Prog_SettingsGroup_Theme, Prog_Option_DarkScheme }, { Prog_SettingsGroup_Theme, Prog_Option_ColorGroups },
     { Prog_SettingsGroup_Window, Prog_Option_Transparency }, { Prog_SettingsGroup_Window, Prog_Option_WindowOpacity },
     { Prog_SettingsGroup_Window, Prog_Option_PopupOpacity }, { Prog_SettingsGroup_Window, Prog_Option_PopupBlur }, { Prog_SettingsGroup_Window, Prog_Option_Backdrop },
-    { Prog_SettingsGroup_Window, Prog_Option_OpeningAnimation },
+    { Prog_SettingsGroup_Window, Prog_Option_WindowOpening },
     { Prog_SettingsGroup_Interface, Prog_Option_Font }, { Prog_SettingsGroup_Interface, Prog_Option_FontSize }, { Prog_SettingsGroup_Interface, Prog_Option_Borders },
     { Prog_SettingsGroup_Interface, Prog_Option_Spacing }, { Prog_SettingsGroup_Interface, Prog_Option_RoundCorners },
     { Prog_SettingsGroup_Interface, Prog_Option_Animations }, { Prog_SettingsGroup_Interface, Prog_Option_Tooltips },
@@ -1803,7 +1808,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_GoToWindow: return !state->gotoInside;
         case Prog_Option_Mcp: return state->mcp;
         case Prog_Option_VSync: return !state->noVSync;
-        case Prog_Option_OpeningAnimation: return !state->noOpeningAnimation;
+        case Prog_Option_WindowOpening: return state->windowOpening;
         case Prog_Option_HighlightCode: return !state->noHighlight;
         case Prog_Option_LoadThumbnails: return state->thumbnailMode == Prog_Thumbnails_Never ? 0 : state->thumbnailMode == Prog_Thumbnails_Always ? 2 : 1;
         case Prog_Option_CalcFolderSizes: return !state->noFolderSizes;
@@ -2406,8 +2411,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_ShortenedPaths: case Prog_Option_Breadcrumbs: case Prog_Option_ConfirmEmptyTrash: case Prog_Option_SingleWindow: case Prog_Option_GoToWindow:
         case Prog_Option_VSync: case Prog_Option_HighlightCode: case Prog_Option_CalcFolderSizes: case Prog_Option_CalcFolderSizesSSD:
         case Prog_Option_ActOnPress: case Prog_Option_UnderlineOnHover: case Prog_Option_ClickToRename: case Prog_Option_Overscroll: case Prog_Option_Tooltips:
-        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoMuted:
-        case Prog_Option_OpeningAnimation: return 1;
+        case Prog_Option_Transparency: case Prog_Option_ShowHiddenFiles: case Prog_Option_VideoMuted: return 1;
         default: return 0;
     }
 }
@@ -8777,7 +8781,7 @@ function String Prog__OptionName(Arena *arena, Prog_Option option, String name)
     // The names below come of the settings' words with a capital first letter; listed here, they are translated as the rest are.
     local_persist const String words[] = { TrInit("Square"), TrInit("Round"), TrInit("Auto"), TrInit("Never"), TrInit("Always"), TrInit("Default"), TrInit("Acrylic"),
                                            TrInit("Mica"), TrInit("Tabbed"), TrInit("None"), TrInit("Persistent"), TrInit("Session"), TrInit("Root"), TrInit("Home"),
-                                           TrInit("Current"), TrInit("All") };
+                                           TrInit("Current"), TrInit("All"), TrInit("Standard"), TrInit("Smooth"), TrInit("Instant") };
     (void)words;
     if (option == Prog_Option_LoadThumbnails && StrIsEqual(name, S("local"))) return Tr("Local Disks");
     if (option == Prog_Option_AudioFormat) {

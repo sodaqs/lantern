@@ -530,11 +530,20 @@ Backdrop
 What Windows draws behind the transparent window.
 = O que o Windows desenha atrás da janela transparente.
 
-Opening Animation
-= Animação de abertura
+Window Opening
+= Abertura da janela
 
-Windows eases the window in as it opens. Off, it is there at once.
-= O Windows mostra a janela suavemente ao abrir. Desativada, ela aparece de imediato.
+Standard shows a transparent window clear for a moment, until Windows blurs it. Smooth keeps it solid until then, and Instant opens it without an animation.
+= Padrão mostra uma janela transparente nítida por um instante, até o Windows desfocá-la. Suave a mantém opaca até lá, e Instantânea a abre sem animação.
+
+Standard
+= Padrão
+
+Smooth
+= Suave
+
+Instant
+= Instantânea
 
 Select a system command...
 = Selecione um comando do sistema...

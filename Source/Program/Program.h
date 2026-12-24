@@ -1226,7 +1226,7 @@ typedef enum Prog_Option {
     Prog_Option_PopupBlur,
     Prog_Option_PopupOpacity,
     Prog_Option_Backdrop,
-    Prog_Option_OpeningAnimation,
+    Prog_Option_WindowOpening,
     Prog_Option_Count,
 } Prog_Option;
 
@@ -1323,6 +1323,15 @@ typedef struct Prog_RecentRank {
     b8 file;      // a file opened from a list, which only the listings mark
     b8 hidden;    // as the list marks it when it was last opened, which dims it as the list does
 } Prog_RecentRank;
+
+// How the window comes as it opens on Windows, which eases it in and draws no blur behind it until it is done: as Windows has it, so that a
+// see-through one is clear until then; opaque until then, turning to glass from there, as it is restored too; or at once, without being eased in.
+typedef enum Prog_WindowOpening {
+    Prog_WindowOpening_Standard,
+    Prog_WindowOpening_Smooth,
+    Prog_WindowOpening_Instant,
+    Prog_WindowOpening_Count,
+} Prog_WindowOpening;
 
 // How long the recents are kept: across runs, until the app closes, or not at all.
 // How tabs are drawn: rounded rectangles apart from one another, as Brave's, or the shown one joined to the toolbar under it, its
@@ -2289,7 +2298,7 @@ typedef struct Prog_State {
     f32 sheetCorner;       // the radius of the panels' sheet where it meets the sidebar under the title bar, 0 where it is square
     b32 showRecents, sortRecents;
     b32 noVSync;
-    b32 noOpeningAnimation;  // read as the window opens, by Prog_StartupWindow
+    enum8(Prog_WindowOpening) windowOpening;  // read as the window opens too, by Prog_StartupWindow
     b32 noHighlight;          // inspector.highlight = false: the inspector shows code in one color
     // The families of the UI's text and of the inspector's, by name.
     Prog_FontName font, inspectorFont;

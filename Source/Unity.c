@@ -422,8 +422,10 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             } else {
                 PlatformDragGhost(NULL, 0, 0, 0, 0);
             }
-            // While it opens or comes back from the taskbar, a see-through window's color is opaque until there is a blur to show through it.
+            // While it opens or comes back from the taskbar, a see-through window's color is opaque until there is a blur to show through it, where
+            // the settings have it so.
             u64 backdropAt = PlatformBackdropAt(), now = PlatformNowMicroseconds();
+            if (state->windowOpening == Prog_WindowOpening_Standard) backdropAt = 0;
             f32 glass = Prog_OpeningGlass(backdropAt, now, !state->animationsOff);
             R_Color clear = Prog_CurrentTheme()->window;
             clear.a += (1 - clear.a) * (1 - glass);

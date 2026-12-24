@@ -529,11 +529,20 @@ Backdrop
 What Windows draws behind the transparent window.
 = Was Windows hinter das transparente Fenster zeichnet.
 
-Opening Animation
-= Öffnungsanimation
+Window Opening
+= Öffnen des Fensters
 
-Windows eases the window in as it opens. Off, it is there at once.
-= Windows blendet das Fenster beim Öffnen sanft ein. Ausgeschaltet ist es sofort da.
+Standard shows a transparent window clear for a moment, until Windows blurs it. Smooth keeps it solid until then, and Instant opens it without an animation.
+= Standard zeigt ein transparentes Fenster einen Moment lang klar, bis Windows es weichzeichnet. Sanft hält es bis dahin deckend, und Sofort öffnet es ohne Animation.
+
+Standard
+= Standard
+
+Smooth
+= Sanft
+
+Instant
+= Sofort
 
 Select a system command...
 = Systembefehl auswählen...
