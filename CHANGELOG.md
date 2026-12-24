@@ -4,6 +4,11 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Startup
+
+- On Windows the see-through window opens whole, with its blur, in one frame. It used to come as an empty pane of clear glass first, and turn
+  blurred a quarter of a second later, once Windows had eased it in. The folder shows as soon as it did.
+
 ### Go To
 
 - On Windows Go To (Ctrl+P) opens in a window of its own, in the middle of the screen, rather than over Lantern's. Turn it off under

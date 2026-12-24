@@ -29,6 +29,7 @@ typedef struct WinWindowState {
     u32 *framePixels;
     i32 frameWidth, frameHeight;
     b32 frameShown;
+    b32 cloaked;        // the window is kept off the screen until its first frame is in it
     HMODULE openGL;
     WglSwapIntervalFn *swapInterval;
 
@@ -888,6 +889,21 @@ function DWORD WINAPI WinWarmIconsThread(void *unused)
     return 0;
 }
 
+// Keeps `window` off the screen, though it is open, drawn into and has the keyboard, or lets it be seen.
+function void Win__Cloak(HWND window, b32 on)
+{
+    BOOL cloak = on;
+    DwmSetWindowAttribute(window, DWMWA_CLOAK, &cloak, sizeof(cloak));
+}
+
+// Shows the window opened cloaked, now that its first frame is in it.
+function void Win__Reveal(void)
+{
+    if (!Win.cloaked) return;
+    Win.cloaked = false;
+    Win__Cloak(Win.window, false);
+}
+
 function b32 PlatformWindowOpen(PlatformWindowDesc desc)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -974,12 +990,17 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
     i32 y = centered ? monitor.rcWork.top + (monitor.rcWork.bottom - monitor.rcWork.top - outerHeight) / 2 : 0;
     SetWindowPos(Win.window, NULL, x, y, outerWidth, outerHeight, (centered ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    // Loading the OpenGL driver takes over 100 ms, so the window is shown in the theme's colors first.
-    // DWM composes it while this thread waits on the driver; the program's first frame then replaces it.
+    // An opaque window is shown in the theme's color at once, which the program's first frame then replaces.
     b32 dark = true;
     DwmSetWindowAttribute(Win.window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-    // A see-through window is glass already, where black shows the backdrop.
-    if (desc.transparent) PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
+    // A see-through one waits cloaked for that frame. The system eases a window in as it is shown, for a quarter of a second, and draws no blur
+    // behind it until it is done, when the blur would come at once; uncloaked, a window is there whole, with its blur, in one frame.
+    if (desc.transparent) {
+        PlatformWindowSetTransparent(true, (PlatformBackdrop)desc.backdrop);
+        Win.cloaked = true;
+        Win__Cloak(Win.window, true);
+    }
+    // Black is where its glass shows the backdrop.
     Win.background = desc.transparent ? CreateSolidBrush(RGB(0, 0, 0)) : CreateSolidBrush(RGB((desc.background >> 16) & 0xFF, (desc.background >> 8) & 0xFF, desc.background & 0xFF));
     ProfileScope("ShowWindow") {
         ShowWindow(Win.window, desc.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
@@ -1044,6 +1065,7 @@ function void PlatformFrameShow(void)
         ReleaseDC(Win.window, dc);
     }
     GdiFlush();
+    Win__Reveal();
     // The frames after the first are paced by the compositor, as a swap would be.
     if (Win.frameShown) DwmFlush();
     Win.frameShown = true;
@@ -1130,6 +1152,7 @@ function void PlatformSwapBuffers(void)
         return;
     }
     SwapBuffers(Win.dc);
+    Win__Reveal();
     Win__FrameRelease();
     if (Win.background) {
         DeleteObject(Win.background);
@@ -1355,12 +1378,6 @@ function void PlatformPanelRoom(i32 *width, i32 *height)
     *height = known ? monitor.rcWork.bottom - monitor.rcWork.top : Win.height;
 }
 
-function void Win__PanelCloak(b32 on)
-{
-    BOOL cloak = on;
-    DwmSetWindowAttribute(Win.panel, DWMWA_CLOAK, &cloak, sizeof(cloak));
-}
-
 function b32 PlatformPanelOpen(PlatformPanelDesc desc, b32 show)
 {
     b32 made = false;
@@ -1403,7 +1420,7 @@ function b32 PlatformPanelOpen(PlatformPanelDesc desc, b32 show)
     // On the screen but cloaked, so that its first frame is drawn into it as it is shown rather than after an empty one; the keys typed
     // meanwhile are its own already.
     Win.panelBack = GetForegroundWindow();
-    Win__PanelCloak(true);
+    Win__Cloak(Win.panel, true);
     SetWindowPos(Win.panel, HWND_TOPMOST, x, y, desc.width, desc.height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     Win.panelShown = true;
     if (!Win.postedPointer) SetForegroundWindow(Win.panel);
@@ -1413,7 +1430,7 @@ function b32 PlatformPanelOpen(PlatformPanelDesc desc, b32 show)
 function void PlatformPanelReveal(void)
 {
     // Driven by posted messages, it stays off the screen, which is someone else's.
-    if (!Win.postedPointer) Win__PanelCloak(false);
+    if (!Win.postedPointer) Win__Cloak(Win.panel, false);
 }
 
 function void PlatformPanelHide(void)
