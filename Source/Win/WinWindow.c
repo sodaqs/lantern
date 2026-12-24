@@ -50,6 +50,7 @@ typedef struct WinWindowState {
     b32 empty;          // the window is painted in `background`, 0xRRGGBB, until its first frame
     u32 background;
     u64 backdropAt;     // when the system draws what is behind the see-through window, once it has eased it in
+    b32 minimized;
     HICON icons[2];     // the app icon at the window's size and at the small size, for its DPI
     b32 fullscreen;     // over the whole monitor without its frame, to go back to `placement`
     WINDOWPLACEMENT placement;
@@ -522,6 +523,14 @@ function void PlatformSetCursor(PlatformCursor cursor)
     }
 }
 
+// The system is easing the see-through window in, where its animations are on, and draws no blur behind it until it is done, in `microseconds`.
+function void Win__EasedFor(u64 microseconds)
+{
+    ANIMATIONINFO animation = { .cbSize = sizeof(animation) };
+    b32 eased = Win.transparent && SystemParametersInfoW(SPI_GETANIMATION, sizeof(animation), &animation, 0) && animation.iMinAnimate;
+    Win.backdropAt = eased ? PlatformNowMicroseconds() + microseconds : 0;
+}
+
 function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
     switch (message) {
@@ -592,6 +601,9 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         case WM_SIZE: {
             Win.width = LOWORD(lParam);
             Win.height = HIWORD(lParam);
+            // Out of the taskbar it is eased in as when it opened, though sooner done.
+            if (Win.minimized && wParam != SIZE_MINIMIZED) Win__EasedFor(200000);
+            Win.minimized = wParam == SIZE_MINIMIZED;
             if (wParam == SIZE_RESTORED && !Win.fullscreen) Win.restoredWidth = Win.width, Win.restoredHeight = Win.height;
             PlatformEvent *event = PlatformPushEvent(PlatformEventKind_Resized);
             event->width = Win.width;
@@ -1011,10 +1023,7 @@ function b32 PlatformWindowOpen(PlatformWindowDesc desc)
         ShowWindow(Win.window, desc.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
         UpdateWindow(Win.window);
     }
-    // The system takes a quarter of a second to ease a window in, where its animations are on, and draws no blur behind it until it is done.
-    ANIMATIONINFO animation = { .cbSize = sizeof(animation) };
-    b32 eased = desc.transparent && !desc.atOnce && SystemParametersInfoW(SPI_GETANIMATION, sizeof(animation), &animation, 0) && animation.iMinAnimate;
-    Win.backdropAt = eased ? PlatformNowMicroseconds() + 300000 : 0;
+    if (!desc.atOnce) Win__EasedFor(300000);
 
     // Shell context menus, drag and drop and the clipboard need OLE on this thread.
     ProfileScope("OleInitialize") OleInitialize(NULL);

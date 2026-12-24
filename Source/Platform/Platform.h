@@ -200,7 +200,7 @@ typedef enum PlatformBackdrop {
 function void               PlatformWindowSetTransparent(b32 transparent, PlatformBackdrop backdrop);
 // Whether `backdrop` above does anything, which an option for it needs.
 function b32                PlatformHasBackdrops(void);
-// When the system draws `backdrop` behind the window that just opened, as PlatformNowMicroseconds counts; until then, as it eases the window in,
+// When the system draws `backdrop` behind the window just opened or restored, as PlatformNowMicroseconds counts; until then, as it eases it in,
 // a see-through one shows what is behind it as it is. 0 when it draws it already.
 function u64                PlatformBackdropAt(void);
 

@@ -7,7 +7,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 ### Startup
 
 - On Windows the see-through window no longer opens as a pane of clear glass that turns blurred all at once. It eases in in its own color, and
-  what is behind it comes through softly, blurred, once Windows draws it.
+  what is behind it comes through softly, blurred, once Windows draws it. So it does coming back from the taskbar.
 - The window can open at once, without Windows easing it in: turn off "Opening Animation" under Settings, Appearance.
 
 ### Go To
