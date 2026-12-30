@@ -2,6 +2,15 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
+## [Unreleased]
+
+### Inspector and thumbnails
+
+- An SVG with a dashed line far longer than the drawing no longer keeps Lantern busy for good once its folder is shown. Only the dashes in the
+  drawing are made, so that dashed drawings show sooner, and their dashes lie more exactly.
+- A damaged compressed .blend file no longer has Lantern read past its data.
+- On Linux, PPM and PGM pictures written as plain text show too.
+
 ## [0.3.0] - 2026-12-24
 
 Go To opens in a window of its own, from any program too, a video's bar shows small pictures of where it leads, large photos show several
