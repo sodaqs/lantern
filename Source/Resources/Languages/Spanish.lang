@@ -2595,6 +2595,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one and for the rest, separated by " | ".
 
+%u files are not on their servers yet
+= %u archivo aún no está en su servidor | %u archivos aún no están en sus servidores
+
 Lost the connection to %S. Trying again in %u seconds
 = Se perdió la conexión con %S. Nuevo intento en %u segundo | Se perdió la conexión con %S. Nuevo intento en %u segundos
 
@@ -3814,6 +3817,72 @@ Connected
 
 Not connected
 = Sin conexión
+
+"%S" is not on %S yet
+= «%S» aún no está en %S
+
+It is being uploaded. Lantern quits once it is there.
+= Se está subiendo. Lantern se cerrará cuando termine.
+
+It is uploaded once the connection to it is back.
+= Se subirá cuando vuelva la conexión.
+
+What was saved in it last is only on this computer.
+= Lo último que guardó está solo en este equipo.
+
+Quitting now loses what was saved.
+= Si sale ahora, se pierde lo guardado.
+
+Quit Anyway
+= Salir de todos modos
+
+On %S: %S
+= En %S: %S
+
+Yours: %S
+= El suyo: %S
+
+"%S" changed on the server
+= «%S» cambió en el servidor
+
+Someone saved it after you opened it.
+= Alguien lo guardó después de que usted lo abriera.
+
+Save Beside
+= Guardar al lado
+
+Downloading %S to open it
+= Descargando %S para abrirlo
+
+Download and Show
+= Descargar y mostrar
+
+Downloading it to preview, %u%%
+= Descargando para la vista previa, %u%%
+
+There is no place for a copy of it.
+= No hay dónde guardar una copia.
+
+Opened "%S"
+= Abierto «%S»
+
+What is saved in it goes back to %S.
+= Lo que guarde en él vuelve a %S.
+
+Uploaded "%S"
+= Subido «%S»
+
+It is on %S now.
+= Ya está en %S.
+
+"%S" is not uploaded yet
+= «%S» aún no se ha subido
+
+It goes to %S once the connection is back.
+= Irá a %S cuando vuelva la conexión.
+
+Couldn't upload "%S"
+= No se pudo subir «%S»
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Conectar a un servidor por su dirección, como nombre@servidor, y dejarlo en la barra lateral.

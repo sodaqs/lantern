@@ -378,7 +378,16 @@ function P_FileError P_OpenPath(Arena *arena, String path, P_FileOrder order)
     String absolute = P_AbsolutePath(scratch.arena, path);
     wchar *wide = absolute.length ? P__FilePathWide(scratch.arena, absolute) : NULL;
     u32 error = wide ? 0 : GetLastError();
-    if (wide) {
+    // LANTERN_OPEN names a program to open every file with, without a window of its own unless it makes one, as tests do.
+    wchar opener[MAX_PATH] = {0};
+    u32 length = GetEnvironmentVariableW(L"LANTERN_OPEN", opener, CArrayCount(opener));
+    if (wide && length && length < CArrayCount(opener)) {
+        String line = StrFormat(scratch.arena, "\"%S\" \"%S\"", P__FileStringWide(scratch.arena, opener, (i32)length), absolute);
+        STARTUPINFOW startup = { .cb = sizeof(startup) };
+        PROCESS_INFORMATION process = {0};
+        if (!CreateProcessW(opener, P__FilePathWide(scratch.arena, line), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &startup, &process)) error = GetLastError();
+        else CloseHandle(process.hThread), CloseHandle(process.hProcess);
+    } else if (wide) {
         HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         wchar appId[256] = {0};
         b32 packaged = P__PackagedHandler(wide, appId, CArrayCount(appId));

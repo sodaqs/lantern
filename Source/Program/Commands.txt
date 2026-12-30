@@ -1578,6 +1578,18 @@ command ServerRemember {
 command ServerPickKey {
 }
 
+// What to do with a file opened from a server that changed there too: 1 goes over the server's, 2 saves it beside, and 0 does neither.
+command OpenedAnswer {
+}
+
+// Whether to quit, 1, while something saved in a server's file is not there yet.
+command QuitAnswer {
+}
+
+// Brings the server's file the inspector is on down to show it, one too large to be without asking.
+command InspectorDownload {
+}
+
 // Go To with the shown folder's path in its box, selected, over what is in the folder, none of it highlighted.
 command EditPath {
     label   = "Edit Path^location,address,path,type"

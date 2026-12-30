@@ -2923,6 +2923,27 @@ function b32 P_PathExists(String path)
     return result;
 }
 
+function P_FileError P_FileStampOf(Arena *arena, String path, P_FileStamp *stamp)
+{
+    *stamp = (P_FileStamp){0};
+    Scratch scratch = GetScratchEx(arena);
+    char *native = P__FilePathCString(scratch.arena, path);
+    struct stat info;
+    i32 error = !native ? EINVAL : stat(native, &info) != 0 ? errno : S_ISDIR(info.st_mode) ? EISDIR : 0;
+    ReleaseScratch(scratch);
+    if (error) return P__FileError(arena, (u32)error);
+    *stamp = (P_FileStamp){ (u64)info.st_size, (i64)info.st_mtime, (u32)(info.st_mtim.tv_nsec / 100) };
+    return (P_FileError){0};
+}
+
+// GVFS shows servers' files as any others, which programs open and save where they are.
+function P_FileError P_ServerSend(Arena *arena, String source, String *target, b32 beside, b32 *begun)
+{
+    (void)source, (void)target, (void)beside;
+    *begun = false;
+    return P__FileError(arena, ENOTSUP);
+}
+
 function b32 P_FileSize(String path, u64 *size)
 {
     Scratch scratch = GetScratch();

@@ -2596,6 +2596,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for zero and one, and for the rest, separated by " | ".
 
+%u files are not on their servers yet
+= %u fichier n'est pas encore sur son serveur | %u fichiers ne sont pas encore sur leur serveur
+
 Lost the connection to %S. Trying again in %u seconds
 = Connexion à %S perdue. Nouvel essai dans %u seconde | Connexion à %S perdue. Nouvel essai dans %u secondes
 
@@ -3815,6 +3818,72 @@ Connected
 
 Not connected
 = Non connecté
+
+"%S" is not on %S yet
+= « %S » n'est pas encore sur %S
+
+It is being uploaded. Lantern quits once it is there.
+= Envoi en cours. Lantern se fermera une fois le fichier arrivé.
+
+It is uploaded once the connection to it is back.
+= Il sera envoyé dès que la connexion sera rétablie.
+
+What was saved in it last is only on this computer.
+= Les derniers changements ne sont que sur cet ordinateur.
+
+Quitting now loses what was saved.
+= Quitter maintenant fait perdre ces changements.
+
+Quit Anyway
+= Quitter quand même
+
+On %S: %S
+= Sur %S : %S
+
+Yours: %S
+= Le vôtre : %S
+
+"%S" changed on the server
+= « %S » a changé sur le serveur
+
+Someone saved it after you opened it.
+= Quelqu'un l'a enregistré après que vous l'avez ouvert.
+
+Save Beside
+= Enregistrer à côté
+
+Downloading %S to open it
+= Téléchargement de %S pour l'ouvrir
+
+Download and Show
+= Télécharger et afficher
+
+Downloading it to preview, %u%%
+= Téléchargement pour l'aperçu, %u%%
+
+There is no place for a copy of it.
+= Il n'y a pas d'emplacement pour sa copie.
+
+Opened "%S"
+= « %S » ouvert
+
+What is saved in it goes back to %S.
+= Ce qui y est enregistré repart vers %S.
+
+Uploaded "%S"
+= « %S » envoyé
+
+It is on %S now.
+= Il est maintenant sur %S.
+
+"%S" is not uploaded yet
+= « %S » n'est pas encore envoyé
+
+It goes to %S once the connection is back.
+= Il partira vers %S dès que la connexion sera rétablie.
+
+Couldn't upload "%S"
+= Impossible d'envoyer « %S »
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Se connecter à un serveur par son adresse, comme nom@serveur, et le garder dans la barre latérale.

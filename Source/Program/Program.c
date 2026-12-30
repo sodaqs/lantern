@@ -4969,6 +4969,30 @@ function b32 Prog__EntryFaded(const Prog_Entry *entry)
     return entry->file.hidden || (entry->file.name.length && entry->file.name.value[0] == '.') || Prog_EntryBrokenLink(entry);
 }
 
+// How much room the pencil of a file opened from its server takes after its name; 0 for one that is not.
+function f32 Prog__PencilRoom(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m)
+{
+    return Prog_OpenedMark(state, entry) ? floorf(24.0f * m->scale + 0.5f) : 0;
+}
+
+// That pencil, `at` from the left inside the padding of the name's block, the last one made: dim, and amber while something saved is not on
+// the server.
+function void Prog__Pencil(Prog_State *state, const Prog_Entry *entry, f32 at, f32 height, const Prog_Metrics *m)
+{
+    u32 mark = Prog_OpenedMark(state, entry);
+    if (!mark) return;
+    UI_Parent(UI->parent->last) {
+        UI_SetNextFloatingOffset((UI_Vec2){ at, 0 });
+        UI_SetNextPrefWidth(UI_Pixels(Prog__PencilRoom(state, entry, m)));
+        UI_SetNextPrefHeight(UI_Pixels(height));
+        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+        UI_SetNextFont(m->iconsSmall);
+        UI_SetNextColors((UI_Colors){ .text = mark == 2 ? Prog__GitInk(Prog_GitMark_Modified) : Prog_CurrentTheme()->textDim });
+        UI_SetNextText(Icon_Pencil);
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+    }
+}
+
 // The item's system icon drawn at `size` in a `width` x `height` slot, or a glyph while it loads or when it has none.
 // Above the list icon size it is the item's thumbnail, with its type's icon at that size while the thumbnail loads, since a stretched list icon would blur.
 // Where the lists' icons start in their slot.
@@ -5403,8 +5427,10 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 u8 *marks = state->filter.length ? ArenaPushArrayNoZero(&state->frameArena, Max(entry->file.name.length, (u64)1), u8) : NULL;
                 if (marks) Prog_EntryScore(entry->file.name, Prog_ShownFilter(state, &state->frameArena), marks);
                 // A tree shows where an item is by its depth instead.
+                f32 after = R_TextWidth(m->font, leaf) + (!tree && prefix > 1 ? floorf(24.0f * m->scale + 0.5f) + R_TextWidth(m->detail, StrFromTo(entry->file.name, 0, (i64)prefix - 1)) : 0);
                 if (tree) Prog__NameLabel(leaf, 0, marks ? marks + prefix : NULL, width, height, color, theme->textDim, Prog__ItemMatch(entry, hot), m);
                 else Prog__NameLabel(entry->file.name, prefix, marks, width, height, color, theme->textDim, Prog__ItemMatch(entry, hot), m);
+                Prog__Pencil(state, entry, after, height, m);
                 continue;
             }
             // Values too wide for a fixed column end in an ellipsis.
@@ -5416,7 +5442,8 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
             b32 date = i == Prog_ColumnId_Modified || i == Prog_ColumnId_Created || i == Prog_ColumnId_Accessed;
             Index space = StrIndexChar(value, ' ', SSF_None);
             if (date && column->width > 0 && space.exists && R_TextWidth(m->detail, value) > columnWidth - left - right) value = StrFromTo(value, 0, (i64)space.value);
-            if (column->width > 0 && !nameOnly) value = Prog__Ellipsize(&state->frameArena, i == Prog_ColumnId_Name ? m->font : m->detail, value, columnWidth - left - right);
+            f32 pencil = i == Prog_ColumnId_Name ? Prog__PencilRoom(state, entry, m) : 0;
+            if (column->width > 0 && !nameOnly) value = Prog__Ellipsize(&state->frameArena, i == Prog_ColumnId_Name ? m->font : m->detail, value, MaxF32(0, columnWidth - left - right - pencil));
             if (i != Prog_ColumnId_Name) UI_SetNextFont(m->detail);
             // A usage is a bar filled to its share, before the percent; a drive's fullness is a tall bar with the percent in it.
             if (i == Prog_ColumnId_FolderUsage || i == Prog_ColumnId_VolumeUsage) {
@@ -5434,6 +5461,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 continue;
             }
             Prog__LabelPadded(value, width, height, left, right, color, column->alignX);
+            if (pencil > 0) Prog__Pencil(state, entry, R_TextWidth(m->font, value), height, m);
             // In single-click mode names are links: underlined under the pointer, or all of them when asked.
             if (i == Prog_ColumnId_Name && state->singleClick && (hot || state->underlineAlways) &&
                 (!state->singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
@@ -5493,6 +5521,7 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
         if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
         if (renaming) Prog__RenameBox(state, UI_Flex(), false, m);
         else Prog__Label(Prog_EntryName(state, entry), UI_Flex(), height, m->gap, Prog__ItemInk(state, entry, hot, true), 0);
+        if (!renaming) Prog__Pencil(state, entry, R_TextWidth(m->font, Prog_EntryName(state, entry)), height, m);
     }
     return result;
 }
@@ -5548,6 +5577,14 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
         UI_SetNextPrefWidth(UI_Pixels(box));
         UI_SetNextPrefHeight(UI_Pixels(box));
         UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__ItemCheckbox(state, index, box, box, m);
+        // A pencil in the other corner, on a server's file opened in another program.
+        if (Prog_OpenedMark(state, entry)) {
+            UI_SetNextFloatingOffset((UI_Vec2){ width - corner - Prog__PencilRoom(state, entry, m), corner });
+            UI_SetNextPrefWidth(UI_Pixels(Prog__PencilRoom(state, entry, m)));
+            UI_SetNextPrefHeight(UI_Pixels(box));
+            UI_AddBlock(UI_Flag_Floating);
+            Prog__Pencil(state, entry, 0, box, m);
+        }
         if (renaming) {
             Prog__RenameBox(state, UI_Pixels(width), true, m);
         } else if (entry->drive) {
@@ -10603,12 +10640,12 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
 }
 
 // How a question was answered this frame: `answered` when it was, `confirmed` for the answer that goes ahead rather than Cancel or a press
-// outside it, and `order`, the click's order among this frame's.
-typedef struct Prog__Answer { b32 answered, confirmed; u64 order; } Prog__Answer;
+// outside it, `other` for the one between them, and `order`, the click's order among this frame's.
+typedef struct Prog__Answer { b32 answered, confirmed, other; u64 order; } Prog__Answer;
 
 // A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then `refusal`, or Cancel when empty, and
-// `answer`, both in `tint`, as the danger color for what cannot be undone. It grows and fades in as the menus do, over a shadow.
-function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String answer, R_Color tint,
+// `answer`, both in `tint`, as the danger color for what cannot be undone, with `other` between them where there is a third. It grows and fades in as the menus do, over a shadow.
+function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
                                       const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -10628,7 +10665,9 @@ function Prog__Answer Prog__Question(String identity, String icon, String title,
     textWidth = MaxF32(textWidth, R_TextWidth(m->font, note));
     if (!refusal.length) refusal = Tr("Cancel");
     u32 lines = 1 + detailCount + (note.length ? 1 : 0);
-    f32 width = floorf(MinF32(MaxF32(badge + textWidth + 3 * m->inset, m->line * 22), view.x1 - view.x0 - 2 * m->inset));
+    f32 least = m->line * 22;
+    if (other.length) least = MaxF32(least, R_TextWidth(m->font, refusal) + R_TextWidth(m->font, other) + R_TextWidth(m->font, answer) + 11 * m->inset + 2 * m->gap);
+    f32 width = floorf(MinF32(MaxF32(badge + textWidth + 3 * m->inset, least), view.x1 - view.x0 - 2 * m->inset));
     f32 header = MaxF32(badge, m->row * (f32)lines), height = floorf(header + m->bar + m->inset * 3);
     f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow);
     UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf((view.y1 - view.y0 - shownHeight) * 0.4f) };
@@ -10676,9 +10715,15 @@ function Prog__Answer Prog__Question(String identity, String icon, String title,
             Prog__Spacer(UI_Flex(), UI_Pixels(m->bar));
             UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), refusal, theme->text, Prog__Fade(theme->text, 0.08f), m);
             Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->bar));
+            UI_Interaction between = {0};
+            if (other.length) {
+                between = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Other")), other, theme->text, Prog__Fade(theme->text, 0.08f), m);
+                Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->bar));
+            }
             UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), answer, tint, Prog__Fade(tint, 0.16f), m);
             // The first of a frame's answers counts, as a later one finds the question gone.
             if (cancel.clicked && (!result.answered || cancel.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .order = cancel.clickOrder };
+            if (between.clicked && (!result.answered || between.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .other = true, .order = between.clickOrder };
             if (confirm.clicked && (!result.answered || confirm.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .confirmed = true, .order = confirm.clickOrder };
         }
     }
@@ -10697,7 +10742,7 @@ function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
                  : deleting ? StrFormat(&state->frameArena, TrF("Delete the layout \"%S\"?"), name) : StrFormat(&state->frameArena, TrF("Overwrite the existing layout \"%S\"?"), name);
     // Deleting cannot be undone; overwriting and switching only warn.
     R_Color tint = deleting ? Prog_CurrentTheme()->danger : Prog__GitInk(Prog_GitMark_Modified);
-    Prog__Answer answer = Prog__Question(S("LayoutAsk"), switching ? Icon_GitBranch : Icon_TriangleAlert, title, NULL, 0, (String){0}, (String){0},
+    Prog__Answer answer = Prog__Question(S("LayoutAsk"), switching ? Icon_GitBranch : Icon_TriangleAlert, title, NULL, 0, (String){0}, (String){0}, (String){0},
                                            switching ? Tr("Switch") : deleting ? Tr("Delete") : Tr("Overwrite"), tint, m);
     if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, answer.confirmed ? 1 : 0, 0, answer.order);
 }
@@ -10731,6 +10776,39 @@ function void Prog__ServerField(Prog_State *state, u32 index, String placeholder
     }
 }
 
+// What a file's version is told apart by: its time and its size.
+function String Prog__StampText(Arena *arena, P_FileStamp stamp)
+{
+    String size = Prog_FormatSize(arena, stamp.size);
+    return stamp.modified ? StrFormat(arena, "%S, %S", P_FormatFileTime(arena, stamp.modified), size) : size;
+}
+
+// The questions about files opened from servers: whose version stays, where both changed, and whether to quit before what was saved is sent.
+function void Prog__OpenedQuestion(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    if (Prog_QuitShows(state)) {
+        const Prog_OpenedFile *first = NULL;
+        u32 count = Prog_OpenedUnsent(state, &first);
+        if (!first) return;
+        String name = Prog__EllipsizeMiddle(frame, m->font, Prog__FolderName(first->path), m->line * 14), server = Prog_ServerName(state, first->path);
+        String title = count == 1 ? StrFormat(frame, TrF("\"%S\" is not on %S yet"), name, server) : StrFormat(frame, TrN(count, "%u file is not on its server yet", "%u files are not on their servers yet"), count);
+        String detail = first->job ? Tr("It is being uploaded. Lantern quits once it is there.") : first->waits ? Tr("It is uploaded once the connection to it is back.") : Tr("What was saved in it last is only on this computer.");
+        Prog__Answer answer = Prog__Question(S("QuitAsk"), Icon_TriangleAlert, title, &detail, count == 1, Tr("Quitting now loses what was saved."), (String){0}, (String){0}, Tr("Quit Anyway"), theme->danger, m);
+        if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_QuitAnswer, answer.confirmed ? 1 : 0, 0, answer.order);
+        return;
+    }
+    const Prog_OpenedFile *file = Prog_OpenedAsked(state);
+    if (!file) return;
+    String name = Prog__EllipsizeMiddle(frame, m->font, Prog__FolderName(file->path), m->line * 14);
+    String details[] = { StrFormat(frame, TrF("On %S: %S"), Prog_ServerName(state, file->path), Prog__StampText(frame, file->theirs)),
+                         StrFormat(frame, TrF("Yours: %S"), Prog__StampText(frame, file->seen)) };
+    Prog__Answer answer = Prog__Question(S("OpenedAsk"), Icon_TriangleAlert, StrFormat(frame, TrF("\"%S\" changed on the server"), name), details, CArrayCount(details),
+                                         Tr("Someone saved it after you opened it."), (String){0}, Tr("Save Beside"), Tr("Replace"), Prog__GitInk(Prog_GitMark_Modified), m);
+    if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_OpenedAnswer, answer.confirmed ? 1 : answer.other ? 2 : 0, 0, answer.order);
+}
+
 // The dialog about a server: whether to trust one seen for the first time or whose key changed, its password, that it takes only a key, and
 // what the list keeps of it.
 function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
@@ -10761,7 +10839,7 @@ function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
         }
         R_Color tint = ask == Prog_ServerAsk_NewKey ? theme->danger : theme->accent;
         Prog__Answer answer = Prog__Question(S("ServerAsk"), ask == Prog_ServerAsk_NewKey ? Icon_TriangleAlert : ask == Prog_ServerAsk_Key ? Icon_LockKeyhole : Icon_Server, title, details, count, note,
-                                             ask == Prog_ServerAsk_NewKey ? Tr("Don't Connect") : (String){0},
+                                             ask == Prog_ServerAsk_NewKey ? Tr("Don't Connect") : (String){0}, (String){0},
                                              ask == Prog_ServerAsk_Trust ? Tr("Trust") : ask == Prog_ServerAsk_NewKey ? Tr("Trust the New Key") : Tr("Choose Key File..."), tint, m);
         if (!answer.answered) return;
         if (answer.confirmed && ask == Prog_ServerAsk_Key) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, answer.order);
@@ -11498,6 +11576,7 @@ function Prog__CardStack Prog__Transfers(Prog_State *state, f32 sidebar, const P
                              : transfer->op == Prog_TransferOp_ConvertAudio ? StrFormat(&state->frameArena, TrF("Converting into %S"), target)
                              : transfer->op == Prog_TransferOp_AudioTags ? Tr("Saving the tags")
                              : transfer->op == Prog_TransferOp_ExtractCover ? Tr("Saving the album cover")
+                             : transfer->opening && transfer->server ? StrFormat(&state->frameArena, TrF("Downloading %S to open it"), target)
                              : transfer->opening ? StrFormat(&state->frameArena, TrF("Extracting %S to open it"), target)
                              : transfer->op == Prog_TransferOp_Pack ? StrFormat(&state->frameArena, TrN(items, "Compressing %u item into %S", "Compressing %u items into %S"), (u32)items, target)
                              : transfer->op == Prog_TransferOp_ExtractHere || transfer->op == Prog_TransferOp_ExtractToFolder ? StrFormat(&state->frameArena, TrF("Extracting into %S"), target)
@@ -11689,7 +11768,7 @@ function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
         details[detailCount++] = line;
     }
     Prog__Answer answer = Prog__Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
-                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so they cannot be brought back.") : Tr("This cannot be undone."), (String){0},
+                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so they cannot be brought back.") : Tr("This cannot be undone."), (String){0}, (String){0},
                                          Tr("Delete"), Prog_CurrentTheme()->danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }
@@ -12465,6 +12544,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
                         input->kind = Prog_JobKind_HexPage;
                         input->panel = Prog__PanelId(state);
                         input->path = StrCopy(&job->arena, state->previewPath);
+                        input->copy = StrCopy(&job->arena, state->previewCopy);
                         input->offset = offset / Prog_HexPageBytes * Prog_HexPageBytes;
                         job->input = input;
                         state->hexPageJob = job;
@@ -13654,6 +13734,7 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
         input->kind = Prog_JobKind_PdfPage;
         input->panel = Prog__PanelId(state);
         input->path = StrCopy(&job->arena, state->previewPath);
+        input->copy = StrCopy(&job->arena, state->previewCopy);
         input->offset = wanted;
         input->size = (u64)width;
         job->input = input;
@@ -15040,13 +15121,20 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
                         Prog__Spacer(UI_Flex(), UI_Pixels(m->inset));
                     }
                     Prog__InspectorFacts(state, entry, m);
+                    // One on a server that is too large to bring down unasked waits for its button.
+                    if (state->previewOffered && !state->previewJob) {
+                        Prog__Spacer(UI_Flex(), UI_Pixels(m->inset));
+                        UI_Interaction download = Prog__ActionButton(S("InspectorDownload"), Tr("Download and Show"), true, m);
+                        if (download.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorDownload, 0, 0, download.clickOrder);
+                    }
                     // A file inside an archive is taken out before it shows, which a large one takes a while for.
                     P_Progress *taking = state->previewJob ? ((Prog_JobInput *)state->previewJob->input)->progress : NULL;
                     u64 total = taking ? atomic_load(&taking->totalBytes) : 0, done = total ? Min(atomic_load(&taking->doneBytes), total) : 0;
                     if (total && UI->nowMicroseconds - Min(state->previewSubmitted, UI->nowMicroseconds) >= 400000) {
                         f32 part = (f32)((f64)done / (f64)total), barWidth = floorf(MinF32(room, m->line * 16)), barHeight = MaxF32(3, floorf(4 * m->scale));
                         Prog__Spacer(UI_Flex(), UI_Pixels(m->inset));
-                        Prog__Label(StrFormat(&state->frameArena, TrF("Extracting it from the archive to preview, %u%%"), (u32)(part * 100)), UI_Flex(), m->row, 0, theme->text, 0);
+                        const char *doing = P_IsServerPath(state->previewPath) ? TrF("Downloading it to preview, %u%%") : TrF("Extracting it from the archive to preview, %u%%");
+                        Prog__Label(StrFormat(&state->frameArena, doing, (u32)(part * 100)), UI_Flex(), m->row, 0, theme->text, 0);
                         UI_SetNextPrefWidth(UI_Pixels(barWidth));
                         UI_SetNextPrefHeight(UI_Pixels(barHeight));
                         UI_SetNextCornerRadius(barHeight * 0.5f);
@@ -17091,6 +17179,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     Prog__PasswordBox(state, m);
     Prog__ServerDialog(state, m);
     Prog__LayoutQuestion(state, m);
+    Prog__OpenedQuestion(state, m);
 #if defined(DEBUG)
     Prog__IconSheet(state, m);
 #endif

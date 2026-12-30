@@ -488,10 +488,10 @@ function void Prog_OpenServer(Prog_State *state, String address, String keyFile,
     if (state->sidebarHidden) Prog_Notify(state, Prog_NoticeKind_Info, S("server.connecting"), StrFormat(&state->frameArena, TrF("Connecting to %S"), server->name), (String){0});
 }
 
-// Whether a panel shows a folder on `server`.
+// Whether a panel shows a folder on `server`, or something saved in one of its files waits to be sent there.
 function b32 Prog__ServerShows(Prog_State *state, const Prog_Server *server)
 {
-    b32 result = false;
+    b32 result = Prog__OpenedWaits(state, server->root);
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount && !result; ++p) {
         Prog__UsePanel(state, p);

@@ -2596,6 +2596,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one, a few and many, separated by " | ", as Polish counts them.
 
+%u files are not on their servers yet
+= %u plik nie dotarł jeszcze na serwer | %u pliki nie dotarły jeszcze na serwery | %u plików nie dotarło jeszcze na serwery
+
 Lost the connection to %S. Trying again in %u seconds
 = Utracono połączenie z %S. Kolejna próba za %u sekundę | Utracono połączenie z %S. Kolejna próba za %u sekundy | Utracono połączenie z %S. Kolejna próba za %u sekund
 
@@ -3815,6 +3818,72 @@ Connected
 
 Not connected
 = Brak połączenia
+
+"%S" is not on %S yet
+= „%S” nie ma jeszcze na %S
+
+It is being uploaded. Lantern quits once it is there.
+= Trwa wysyłanie. Lantern zamknie się, gdy plik dotrze.
+
+It is uploaded once the connection to it is back.
+= Zostanie wysłany, gdy wróci połączenie.
+
+What was saved in it last is only on this computer.
+= Ostatnio zapisane zmiany są tylko na tym komputerze.
+
+Quitting now loses what was saved.
+= Zamknięcie teraz oznacza utratę tych zmian.
+
+Quit Anyway
+= Zamknij mimo to
+
+On %S: %S
+= Na %S: %S
+
+Yours: %S
+= Twój: %S
+
+"%S" changed on the server
+= „%S” zmienił się na serwerze
+
+Someone saved it after you opened it.
+= Ktoś zapisał go po tym, jak go otworzono.
+
+Save Beside
+= Zapisz obok
+
+Downloading %S to open it
+= Pobieranie %S, aby otworzyć
+
+Download and Show
+= Pobierz i pokaż
+
+Downloading it to preview, %u%%
+= Pobieranie do podglądu, %u%%
+
+There is no place for a copy of it.
+= Nie ma gdzie zapisać jego kopii.
+
+Opened "%S"
+= Otwarto „%S”
+
+What is saved in it goes back to %S.
+= To, co w nim zapiszesz, wróci na %S.
+
+Uploaded "%S"
+= Wysłano „%S”
+
+It is on %S now.
+= Jest już na %S.
+
+"%S" is not uploaded yet
+= „%S” nie został jeszcze wysłany
+
+It goes to %S once the connection is back.
+= Trafi na %S, gdy wróci połączenie.
+
+Couldn't upload "%S"
+= Nie udało się wysłać „%S”
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Połącz z serwerem według adresu, na przykład nazwa@serwer, i zachowaj go na pasku bocznym.

@@ -3190,6 +3190,14 @@ function void Prog__DirectoryJob(P_Job *job)
         Prog__SshHostsJob(job);
         return;
     }
+    if (input->kind == Prog_JobKind_ServerOpen) {
+        Prog__ServerOpenJob(job);
+        return;
+    }
+    if (input->kind == Prog_JobKind_ServerSave) {
+        Prog__ServerSaveJob(job);
+        return;
+    }
     if (input->kind == Prog_JobKind_PickKey) {
         String *picked = ArenaPushStruct(&job->arena, String);
         *picked = P_PickFile(&job->arena, input->name, input->path, S("*"));
@@ -3500,7 +3508,7 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_HexFind) {
         u64 *found = ArenaPushStruct(&job->arena, u64);
         *found = UINT64_MAX;
-        String copy = Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken), path = copy.length ? copy : input->path, pattern = input->name;
+        String copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken), path = copy.length ? copy : input->path, pattern = input->name;
         Scratch scratch = GetScratchEx(&job->arena);
         for (u32 pass = 0; pattern.length && pass < 2 && *found == UINT64_MAX && !P_IsCancelled(&job->cancelToken); ++pass) {
             u64 at = pass ? 0 : input->offset, end = pass ? Min(input->offset + pattern.length - 1, input->size) : input->size;
@@ -3519,14 +3527,14 @@ function void Prog__DirectoryJob(P_Job *job)
         return;
     }
     if (input->kind == Prog_JobKind_HexPage) {
-        String *bytes = ArenaPushStruct(&job->arena, String), copy = Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
+        String *bytes = ArenaPushStruct(&job->arena, String), copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
         if (!P_ReadFileAt(&job->arena, copy.length ? copy : input->path, input->offset, Prog_HexPageBytes, bytes)) *bytes = (String){0};
         job->result = bytes;
         return;
     }
     if (input->kind == Prog_JobKind_PdfPage) {
         P_Image *image = ArenaPushStruct(&job->arena, P_Image);
-        String copy = Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
+        String copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
         if (!P_LoadPdfPage(&job->arena, copy.length ? copy : input->path, (u32)input->offset, (i32)input->size, image)) *image = (P_Image){0};
         job->result = image;
         return;
@@ -3703,8 +3711,28 @@ function void Prog__DirectoryJob(P_Job *job)
         // A 3D model's picture, else text where the start of the file reads as text, else the system's picture of it.
         // With the inspector set to hex, every file's bytes.
         Prog_Preview *result = ArenaPushStruct(&job->arena, Prog_Preview);
-        // A file inside an archive is read from its copy taken out, but for one too large to be worth it.
-        String copy = !input->folder && input->size <= Prog_ArchivePreviewBytes ? Prog_ArchiveCopy(&job->arena, input->path, input->progress, &job->cancelToken) : (String){0};
+        // A file inside an archive is read from its copy taken out, but for one too large to be worth it, and one on a server from its copy
+        // brought down, but for one too large to be without asking, unless it is there already.
+        String copy = {0};
+        if (!input->folder && P_IsServerPath(input->path)) {
+            b32 fetch = input->whole || input->size <= Prog_ServerPreviewBytes;
+            result->copy = copy = Prog_ServerCopy(&job->arena, input->path, fetch, input->progress, &job->cancelToken);
+            result->offered = !copy.length && !fetch;
+            // One that is not here shows as its type's icon beside its details, rather than what reading it would find.
+            if (!copy.length) {
+                P_Image icon = {0};
+                Scratch scratch = GetScratchEx(&job->arena);
+                if (P_LoadFileThumbnail(scratch.arena, input->path, P_FileKind_File, Prog_PreviewSize, false, &job->cancelToken, &icon)) {
+                    result->pixels = Prog_ResizeIcon(&job->arena, icon, Prog_PreviewSize);
+                    result->width = result->height = Prog_PreviewSize;
+                }
+                ReleaseScratch(scratch);
+                job->result = result;
+                return;
+            }
+        } else if (!input->folder && input->size <= Prog_ArchivePreviewBytes) {
+            copy = Prog_ArchiveCopy(&job->arena, input->path, input->progress, &job->cancelToken);
+        }
         String path = copy.length ? copy : input->path;
         // A folder's count is its subfolders' on Linux, not names it has.
         if (!input->folder && !input->archive && !copy.length) result->links = P_FileLinkCount(path);
@@ -4506,6 +4534,7 @@ function void Prog_FindHex(Prog_State *state)
     input->kind = Prog_JobKind_HexFind;
     input->panel = Prog__PanelId(state);
     input->path = StrCopy(&job->arena, state->previewPath);
+    input->copy = StrCopy(&job->arena, state->previewCopy);
     input->newName = StrCopy(&job->arena, query);
     input->name = StrCopy(&job->arena, Prog_HexQuery(&job->arena, query));
     input->size = state->hexSize;
@@ -5792,6 +5821,7 @@ function void Prog__FollowMoved(Prog_State *state, const String *from, const Str
             Prog__SaveList(state, Prog_BookmarksFile, state->bookmarks);
         }
     }
+    Prog__OpenedMoved(state, from, to, count);
     // The folders of the groups of the user's too.
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
     b32 regrouped = false;
@@ -8531,7 +8561,7 @@ function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
     state->previewImageHeight = preview->sourceHeight;
 }
 
-function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft);
+function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
 
 // Whether the inspector's item is still being read for the first time, or again after its picture went: read again as it changed, what is known
 // of it stands until then.
@@ -8550,6 +8580,8 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     ++state->textVersion;
     state->previewText = state->previewMedia = (String){0};
     state->previewLinks = 0;
+    state->previewOffered = false;
+    state->previewCopy = (String){0};
     state->previewSeconds = 0;
     state->previewTags = (Prog_AudioTags){0};
     R_TextureRelease(state->previewCover);
@@ -8735,6 +8767,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     if (state->updateReady) {
         b32 busy = false;
         for (u32 i = 0; i < Prog_TransferSlots; ++i) busy |= state->transfers[i].job != NULL;
+        busy |= Prog_OpenedUnsent(state, NULL) != 0;
         if (!busy) {
             state->updateReady = false;
             P_FileError error = P_Restart(&state->frameArena, state->updateExecutable);
@@ -8839,6 +8872,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     }
     Prog__RestIndex(state, now);
     changed |= Prog_ServersTick(state, now);
+    changed |= Prog_OpenedTick(state, now);
     u64 fetched = 0, pulled = 0;
     String fetchedRoot = {0}, pulledRoot = {0};
     for (P_Job *job; (job = P_JobTakeCompleted(&state->jobs)) != NULL || (job = P_JobTakeCompleted(&state->thumbnailJobs)) != NULL ||
@@ -8891,7 +8925,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->previewDraft = state->previewPicture;
                     changed = true;
                 }
-                Prog__SubmitPreviewJob(state, state->previewPath, false, false, input->size, input->again, false);
+                Prog__SubmitPreviewJob(state, state->previewPath, false, false, input->size, input->again, false, false);
             }
         } else if (input->kind == Prog_JobKind_Preview) {
             // Only the latest one is shown; the texture is made on first use and refilled after, and the last picture, kept up while it
@@ -8900,8 +8934,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             // The item shown, read again as it changed, takes its own place: the bytes in sight, the model's turn and what is selected, while
             // that is still the same, stay.
             b32 again = job == state->previewJob && preview && input->again;
-            // One that could not be read, as while another program holds or replaces it, leaves what is shown.
-            if (again && input->size && !preview->text.length && !preview->pixels && !preview->model.indexCount && !preview->torrent.fileCount) {
+            // One that could not be read, as while another program holds or replaces it, leaves what is shown, and so does one on a server that
+            // did not come down, as when it grew too large to unasked.
+            b32 unread = again && input->size && !preview->text.length && !preview->pixels && !preview->model.indexCount && !preview->torrent.fileCount;
+            if (unread || (again && !input->folder && P_IsServerPath(input->path) && !preview->copy.length)) {
                 state->previewJob = NULL;
                 state->previewTook = now - Min(state->previewSubmitted, now);
                 again = false;
@@ -8929,6 +8965,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     R_TextureRelease(state->previewTexture);
                     state->previewTexture = (R_TextureHandle){0};
                 }
+            }
+            if (job == state->previewJob && preview) {
+                state->previewOffered = preview->offered;
+                state->previewCopy = StrCopy(&state->previewArena, preview->copy);
             }
             if (job == state->previewJob && preview && preview->hex) {
                 // Its first page, and room for the rest as they are read.
@@ -9586,6 +9626,12 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->sshHosts = *(Prog_SshHosts *)job->result;
                 changed = true;
             }
+        } else if (input->kind == Prog_JobKind_ServerOpen) {
+            Prog__ServerFileOpened(state, job);
+            changed = true;
+        } else if (input->kind == Prog_JobKind_ServerSave) {
+            Prog__ServerFileSaved(state, job);
+            changed = true;
         } else if (input->kind == Prog_JobKind_PickKey) {
             if (state->serverKeyJob == job) state->serverKeyJob = NULL;
             const String *picked = job->result;
@@ -10286,6 +10332,10 @@ function void Prog_ResumeTorrents(Prog_State *state)
 
 function void Prog_OpenFile(Prog_State *state, String path)
 {
+    if (P_IsServerPath(path)) {
+        Prog_OpenServerFile(state, path);
+        return;
+    }
     // A torrent without a program of its own downloads beside itself.
     String archive = {0}, inner = {0};
     if (Prog_IsTorrent(path) && !Prog_ArchiveSplit(path, &archive, &inner) && !P_OpensInApp(path)) {
@@ -10346,6 +10396,8 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->menuArena);
     P_DirectoryWatchStop(&state->configWatch);
     ArenaRelease(&state->configWatch.arena);
+    P_DirectoryWatchStop(&state->openedWatch);
+    ArenaRelease(&state->openedWatch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
     if (state->usageJob) P_RequestCancel(&state->usageJob->cancelToken);
     P_JobsShutdown(&state->longJobs);
@@ -10390,6 +10442,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->placesHiddenArena);
     ArenaRelease(&state->placesOrderArena);
     Prog_ReleaseServers(state);
+    ArenaRelease(&state->openedArena);
     ArenaRelease(&state->userGroupsArena);
     ArenaRelease(&state->settingsArena);
     ArenaRelease(&state->runSettingsArena);

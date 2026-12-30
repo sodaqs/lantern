@@ -2595,6 +2595,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: one form for every count.
 
+%u files are not on their servers yet
+= %u 个文件尚未上传到服务器
+
 Lost the connection to %S. Trying again in %u seconds
 = 与 %S 的连接已断开。%u 秒后重试
 
@@ -3814,6 +3817,72 @@ Connected
 
 Not connected
 = 未连接
+
+"%S" is not on %S yet
+= “%S”尚未上传到 %S
+
+It is being uploaded. Lantern quits once it is there.
+= 正在上传。上传完成后 Lantern 会退出。
+
+It is uploaded once the connection to it is back.
+= 恢复连接后会上传。
+
+What was saved in it last is only on this computer.
+= 最近保存的内容只在这台电脑上。
+
+Quitting now loses what was saved.
+= 现在退出会丢失已保存的内容。
+
+Quit Anyway
+= 仍然退出
+
+On %S: %S
+= %S 上：%S
+
+Yours: %S
+= 您的：%S
+
+"%S" changed on the server
+= “%S”在服务器上已更改
+
+Someone saved it after you opened it.
+= 您打开之后有人保存过它。
+
+Save Beside
+= 另存在旁边
+
+Downloading %S to open it
+= 正在下载 %S 以打开
+
+Download and Show
+= 下载并显示
+
+Downloading it to preview, %u%%
+= 正在下载以便预览，%u%%
+
+There is no place for a copy of it.
+= 没有地方存放它的副本。
+
+Opened "%S"
+= 已打开“%S”
+
+What is saved in it goes back to %S.
+= 其中保存的内容会传回 %S。
+
+Uploaded "%S"
+= 已上传“%S”
+
+It is on %S now.
+= 它现在已在 %S 上。
+
+"%S" is not uploaded yet
+= “%S”尚未上传
+
+It goes to %S once the connection is back.
+= 恢复连接后会传到 %S。
+
+Couldn't upload "%S"
+= 无法上传“%S”
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = 通过地址（如 name@server）连接到服务器，并保留在侧边栏中。

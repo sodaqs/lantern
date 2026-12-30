@@ -42,7 +42,8 @@ restyled, so it can be as busy or as minimal as you like.
 - Every hotkey can be changed
 - Git status in the list, branch switching and a safe pull
 - Servers over SFTP, kept in Storage beside the drives: type `name@server`, or pick one from `~/.ssh/config`, and its folders open as
-  any other. On Windows nothing needs to be installed: the connection is made by Windows' own OpenSSH
+  any other. Their files show in the inspector and open in your programs, and what you save goes back to the server. On Windows nothing
+  needs to be installed: the connection is made by Windows' own OpenSSH
 - OneDrive, Google Drive, iCloud Drive and MEGA in Places, network shares, phones and cameras, and on Linux `smb://`, `ftp://` and WebDAV
 - Linux desktop integration: Show in Folder, Templates, Open With, Nemo actions, Open as Root
 - English, Chinese, French, German, Polish, Portuguese, Russian and Spanish, or your own translation

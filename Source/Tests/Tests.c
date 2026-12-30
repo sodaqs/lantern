@@ -41,6 +41,7 @@
 #include "Program/Media.c"
 #include "Program/Commands.c"
 #include "Program/Servers.c"
+#include "Program/ServerFiles.c"
 #include "Program/Program.c"
 #include "Program/Mcp.c"
 

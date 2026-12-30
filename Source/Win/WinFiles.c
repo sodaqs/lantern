@@ -2226,6 +2226,29 @@ function b32 P_PathExists(String path)
     return result;
 }
 
+function P_FileError P_FileStampOf(Arena *arena, String path, P_FileStamp *stamp)
+{
+    *stamp = (P_FileStamp){0};
+    if (P_IsServerPath(path)) {
+        P_File item = {0};
+        u32 error = P__ServerItem(path, &item, NULL);
+        if (!error && item.kind == P_FileKind_Directory) error = ERROR_DIRECTORY;
+        if (error) return P__ServerError(arena, error);
+        *stamp = (P_FileStamp){ item.size, item.modifiedTimeUnix, 0 };
+        return (P_FileError){0};
+    }
+    Scratch scratch = GetScratchEx(arena);
+    wchar *wide = P__FileExtendedPath(scratch.arena, path);
+    WIN32_FILE_ATTRIBUTE_DATA data = {0};
+    u32 error = !wide ? ERROR_INVALID_NAME : !GetFileAttributesExW(wide, GetFileExInfoStandard, &data) ? GetLastError()
+              : data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? ERROR_DIRECTORY : 0;
+    ReleaseScratch(scratch);
+    if (error) return P__FileError(arena, error);
+    u64 time = ((u64)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
+    *stamp = (P_FileStamp){ ((u64)data.nFileSizeHigh << 32) | data.nFileSizeLow, (i64)(time / UINT64_C(10000000)) - INT64_C(11644473600), (u32)(time % UINT64_C(10000000)) };
+    return (P_FileError){0};
+}
+
 function b32 P_FileSize(String path, u64 *size)
 {
     if (P_IsServerPath(path)) {

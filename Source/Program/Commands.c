@@ -3195,11 +3195,11 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
     // Until all of a large picture is read, a rough copy of it shows; one that changed keeps showing as it was.
     String within = {0}, inside = {0};
     b32 draft = !folder && !archive && !state->inspectorHex && size >= Prog_DraftBytes && (!again || state->previewDropped) && Prog__IsPhoto(path) &&
-                !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
-    Prog__SubmitPreviewJob(state, path, folder, archive, size, again, draft);
+                !P_IsServerPath(path) && !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
+    Prog__SubmitPreviewJob(state, path, folder, archive, size, again, draft, false);
 }
 
-function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft)
+function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole)
 {
     P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
@@ -3213,9 +3213,10 @@ function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder,
     input->size = size;
     input->again = again;
     input->draft = draft;
-    // A file inside an archive is taken out first, which the inspector shows the progress of.
+    input->whole = (b8)whole;
+    // A file inside an archive is taken out first, and one on a server brought down, which the inspector shows the progress of.
     String within = {0}, inside = {0};
-    if (!folder && !archive && Prog_ArchiveSplit(path, &within, &inside) && inside.length) input->progress = ArenaPushStruct(&job->arena, P_Progress);
+    if (!folder && !archive && (P_IsServerPath(path) || (Prog_ArchiveSplit(path, &within, &inside) && inside.length))) input->progress = ArenaPushStruct(&job->arena, P_Progress);
     // Of the item shown, its bytes stay as they are until the new ones come.
     if (!again) state->hexSize = size;
     state->previewSubmitted = PlatformNowMicroseconds();
@@ -5213,6 +5214,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_ServerRemember: state->serverRemember = !state->serverRemember; break;
             case Prog_CommandKind_ServerPickKey: Prog_PickServerKey(state); break;
+            case Prog_CommandKind_OpenedAnswer: Prog_AnswerOpened(state, (u32)command->row); break;
+            case Prog_CommandKind_QuitAnswer: Prog_AnswerQuit(state, command->row != 0); break;
+            case Prog_CommandKind_InspectorDownload:
+                if (!state->previewOffered || state->previewJob) break;
+                Prog__SubmitPreviewJob(state, state->previewPath, false, false, state->hexSize, false, false, true);
+                break;
             case Prog_CommandKind_SetupOpen: Prog__OpenSetup(state); break;
             case Prog_CommandKind_SetupToggle: {
                 if (command->row == 0) state->setupDesktop = !state->setupDesktop;
@@ -7107,6 +7114,13 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             }
             if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerCancel, 0, 0, order);
             if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerClose, 0, 0, order);
+            continue;
+        }
+        // The questions about files opened from servers take it too, and only their buttons go ahead.
+        if ((Prog_QuitShows(state) || Prog_OpenedAsked(state)) && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+            if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape && !event->isRepeat) {
+                Prog_QueueCommand(state, Prog_QuitShows(state) ? Prog_CommandKind_QuitAnswer : Prog_CommandKind_OpenedAnswer, 0, 0, order);
+            }
             continue;
         }
         // What the layouts ask takes the keyboard, Enter going ahead and Escape not; the Save Layout box takes typing, with Enter saving and

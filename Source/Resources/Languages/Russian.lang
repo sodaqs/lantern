@@ -2594,6 +2594,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one, a few and many, separated by " | ".
 
+%u files are not on their servers yet
+= %u файл ещё не на сервере | %u файла ещё не на серверах | %u файлов ещё не на серверах
+
 Lost the connection to %S. Trying again in %u seconds
 = Связь с %S пропала. Новая попытка через %u секунду | Связь с %S пропала. Новая попытка через %u секунды | Связь с %S пропала. Новая попытка через %u секунд
 
@@ -3837,6 +3840,72 @@ Connected
 
 Not connected
 = Нет подключения
+
+"%S" is not on %S yet
+= «%S» ещё не на %S
+
+It is being uploaded. Lantern quits once it is there.
+= Файл загружается. Lantern закроется, когда он дойдёт.
+
+It is uploaded once the connection to it is back.
+= Он загрузится, когда связь восстановится.
+
+What was saved in it last is only on this computer.
+= Последние изменения есть только на этом компьютере.
+
+Quitting now loses what was saved.
+= Если выйти сейчас, эти изменения пропадут.
+
+Quit Anyway
+= Всё равно выйти
+
+On %S: %S
+= На %S: %S
+
+Yours: %S
+= У вас: %S
+
+"%S" changed on the server
+= «%S» изменился на сервере
+
+Someone saved it after you opened it.
+= Кто-то сохранил его после того, как вы его открыли.
+
+Save Beside
+= Сохранить рядом
+
+Downloading %S to open it
+= Скачивание %S, чтобы открыть
+
+Download and Show
+= Скачать и показать
+
+Downloading it to preview, %u%%
+= Скачивание для просмотра, %u%%
+
+There is no place for a copy of it.
+= Негде сохранить его копию.
+
+Opened "%S"
+= Открыт «%S»
+
+What is saved in it goes back to %S.
+= После сохранения он загрузится обратно на %S.
+
+Uploaded "%S"
+= Загружен «%S»
+
+It is on %S now.
+= Теперь он на %S.
+
+"%S" is not uploaded yet
+= «%S» ещё не загружен
+
+It goes to %S once the connection is back.
+= Он уйдёт на %S, когда связь восстановится.
+
+Couldn't upload "%S"
+= Не удалось загрузить «%S»
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Подключиться к серверу по адресу, например имя@сервер, и оставить его на боковой панели.

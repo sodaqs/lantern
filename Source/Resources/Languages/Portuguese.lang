@@ -2596,6 +2596,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for zero and one, and for the rest, separated by " | ".
 
+%u files are not on their servers yet
+= %u arquivo ainda não está no servidor | %u arquivos ainda não estão nos servidores
+
 Lost the connection to %S. Trying again in %u seconds
 = Conexão com %S perdida. Nova tentativa em %u segundo | Conexão com %S perdida. Nova tentativa em %u segundos
 
@@ -3815,6 +3818,72 @@ Connected
 
 Not connected
 = Desconectado
+
+"%S" is not on %S yet
+= "%S" ainda não está em %S
+
+It is being uploaded. Lantern quits once it is there.
+= Está sendo enviado. O Lantern fecha assim que terminar.
+
+It is uploaded once the connection to it is back.
+= Será enviado quando a conexão voltar.
+
+What was saved in it last is only on this computer.
+= O que foi salvo por último está só neste computador.
+
+Quitting now loses what was saved.
+= Sair agora perde o que foi salvo.
+
+Quit Anyway
+= Sair mesmo assim
+
+On %S: %S
+= Em %S: %S
+
+Yours: %S
+= O seu: %S
+
+"%S" changed on the server
+= "%S" mudou no servidor
+
+Someone saved it after you opened it.
+= Alguém o salvou depois que você o abriu.
+
+Save Beside
+= Salvar ao lado
+
+Downloading %S to open it
+= Baixando %S para abrir
+
+Download and Show
+= Baixar e mostrar
+
+Downloading it to preview, %u%%
+= Baixando para visualizar, %u%%
+
+There is no place for a copy of it.
+= Não há onde guardar uma cópia dele.
+
+Opened "%S"
+= "%S" aberto
+
+What is saved in it goes back to %S.
+= O que for salvo nele volta para %S.
+
+Uploaded "%S"
+= "%S" enviado
+
+It is on %S now.
+= Agora está em %S.
+
+"%S" is not uploaded yet
+= "%S" ainda não foi enviado
+
+It goes to %S once the connection is back.
+= Vai para %S quando a conexão voltar.
+
+Couldn't upload "%S"
+= Não foi possível enviar "%S"
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Conectar a um servidor pelo endereço, como nome@servidor, e mantê-lo na barra lateral.

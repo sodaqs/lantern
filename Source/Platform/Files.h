@@ -553,6 +553,14 @@ function void P_Sleep(u32 milliseconds);
 function b32 P_WaitGone(const String *paths, u64 count, u32 milliseconds);
 // The size in bytes of the file at `path`; false when there is none.
 function b32 P_FileSize(String path, u64 *size);
+// What tells whether a file changed: its size and its time, `ticks` its part within the second, in 100 ns, where the file system has one, as
+// servers do not. Those of the file at `path`, on a server too.
+typedef struct P_FileStamp { u64 size; i64 modified; u32 ticks; } P_FileStamp;
+function P_FileError P_FileStampOf(Arena *arena, String path, P_FileStamp *stamp);
+// Writes the file at `source`, on disk, over the one at `*target`, on a server, which keeps its owner and permissions, or `beside` it, under a
+// name with a number that `*target` becomes. It waits a moment for a program still writing `source`. It takes no cancel, as one part-way
+// would leave the server with half a file; `begun` says that a failed one may have.
+function P_FileError P_ServerSend(Arena *arena, String source, String *target, b32 beside, b32 *begun);
 // Up to `limit` bytes of `path` from `offset` on; fewer past its end.
 function b32 P_ReadFileAt(Arena *arena, String path, u64 offset, u64 limit, String *contents);
 // Replaces the file with `contents` in one step, so that a crash leaves the old or the new file and never half of one.

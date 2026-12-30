@@ -13,6 +13,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - Files are copied to and from a server, between servers, and dragged and pasted, as between folders, with the usual progress.
 - A server seen for the first time shows its key's fingerprint before anything is sent to it, and one whose key has changed is not connected
   to without a clear yes. Passwords are asked for only when no key is accepted, and kept only if you say so, in Windows' own store.
+- The inspector shows a server's files as any other. One over 10 MB is brought down only once you ask for it with Download and Show.
+- A server's file opens in your usual program, and each save goes back to the server at once. A pencil marks it in the list, in amber while
+  what was saved is still on its way. If someone else changed the file meanwhile, Lantern asks whether to replace theirs, to save yours
+  beside it, or neither. What is saved without a connection goes once it is back, and Lantern does not quit before it is there without asking.
 - A connection that is lost comes back by itself, and the folder stays in sight until then.
 - On Linux, connecting to a server for the first time works, with the same questions, where it used to fail.
 

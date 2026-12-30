@@ -51,6 +51,7 @@
 #include "Program/Media.c"
 #include "Program/Commands.c"
 #include "Program/Servers.c"
+#include "Program/ServerFiles.c"
 #include "Program/Program.c"
 #include "Program/Mcp.c"
 
@@ -462,7 +463,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
         LogEvent(event);
 #endif
         next = event->next;
-        if (event->kind == PlatformEventKind_CloseRequested) loop->running = false;
+        if (event->kind == PlatformEventKind_CloseRequested && Prog_MayClose(&loop->state)) loop->running = false;
         if (event->kind == PlatformEventKind_GlobalHotkey) {
             hotkey = event;
             continue;

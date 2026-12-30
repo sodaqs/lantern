@@ -439,7 +439,6 @@ function void TestSftpTransfers(Arena *arena, String local, String remote)
     do { \
         for (u64 start = PlatformNowMicroseconds(); !(done) && PlatformNowMicroseconds() - start < Millions(8); P__TestPause()) { \
             Prog_TakeCompletions(state); \
-            Prog_ServersTick(state, PlatformNowMicroseconds()); \
         } \
         Check(done); \
     } while (0)
@@ -499,6 +498,115 @@ function void TestSftpProgram(String local, String remote, String known)
     state.configDirectory = (String){0};
     Prog_Release(&state);
     P_ServerDisconnect(remote);
+    ArenaRelease(&arena);
+}
+
+// The server's file `path`, as it is.
+function String TestSftpText(Arena *arena, String path)
+{
+    String result = {0};
+    P_ReadFile(arena, path, &result);
+    return result;
+}
+
+// Opening a server's file, and what is saved in its copy going back: at once, once the connection is back, and only as the user says where the
+// server's changed meanwhile; and the window that stays open until it is there. `folder` is the server's on disk.
+function void TestSftpEditing(String local, String remote, String folder)
+{
+    Arena arena = {0};
+    Prog_State state = {0};
+    Check(Prog_Init(&state, remote, NULL, NULL));
+    if (!state.jobs.initialized) return;
+    TestSftpUntil(&state, !state.directoryJob && state.directory.count);
+    wchar opener[MAX_PATH] = {0};
+    u32 length = GetSystemDirectoryW(opener, CArrayCount(opener) - 12);
+    MemCopy(opener + length, L"\\where.exe", sizeof(L"\\where.exe"));
+    SetEnvironmentVariableW(L"LANTERN_OPEN", opener);
+    String path = StrFormat(&arena, "%S/site.conf", remote), there = StrFormat(&arena, "%S/site.conf", folder), beside = StrFormat(&arena, "%S/site (2).conf", folder);
+    P_WriteFile(&arena, there, S("one"));
+    // One that is not there is told of, and forgotten.
+    Prog_OpenFile(&state, StrFormat(&arena, "%S/none.conf", remote));
+    Check(state.opened.header.count == 1 && state.opened.v[0].job);
+    TestSftpUntil(&state, !state.opened.header.count && state.noticeCount);
+    Prog_OpenFile(&state, path);
+    Prog_OpenFile(&state, path);
+    Check(state.opened.header.count == 1);
+    TestSftpUntil(&state, state.opened.header.count && !state.opened.v[0].job);
+    Prog_OpenedFile *file = &state.opened.v[0];
+    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("one")) && StrIsEqual(Prog__FolderName(file->copy), S("site.conf")) && !file->unsent);
+    // Brought down to preview, it is one file until the server's changes, and not brought down unasked.
+    String shown = Prog_ServerCopy(&arena, path, false, NULL, NULL);
+    Check(!shown.length);
+    shown = Prog_ServerCopy(&arena, path, true, NULL, NULL);
+    Check(shown.length && !StrIsEqual(shown, file->copy) && StrIsEqual(Prog_ServerCopy(&arena, path, false, NULL, NULL), shown));
+    // A save goes back, in place, and is the version known from then on.
+    P_WriteFile(&arena, file->copy, S("one and two"));
+    TestSftpUntil(&state, file->unsent);
+    Check(!Prog_MayClose(&state));
+    u32 closed = TestWindowCalls[2];
+    TestSftpUntil(&state, !file->unsent && !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("one and two")) && !file->asks);
+    // The window asked to close meanwhile does, now that it is there.
+    TestSftpUntil(&state, TestWindowCalls[2] == closed + 1);
+    Check(Prog_MayClose(&state) && !state.quitAsked);
+    Check(!Prog_ServerCopy(&arena, path, false, NULL, NULL).length);
+    // Changed on the server too, it asks; neither, then its own version beside, which later saves go to.
+    P_WriteFile(&arena, there, S("another's"));
+    P_WriteFile(&arena, file->copy, S("mine"));
+    TestSftpUntil(&state, file->asks);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && file->theirs.size == 9 && Prog_OpenedAsked(&state) == file);
+    Prog_AnswerOpened(&state, 0);
+    for (u32 i = 0; i < 60; ++i, P__TestPause()) Prog_TakeCompletions(&state);
+    Check(!file->asks && !file->job && file->unsent && StrIsEqual(TestSftpText(&arena, there), S("another's")) && !Prog_MayClose(&state));
+    Prog_AnswerQuit(&state, false);
+    Check(!state.quitAsked && !state.quitAnyway);
+    P_WriteFile(&arena, file->copy, S("mine again"));
+    TestSftpUntil(&state, file->asks);
+    Prog_AnswerOpened(&state, 2);
+    TestSftpUntil(&state, !file->unsent && !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && StrIsEqual(TestSftpText(&arena, beside), S("mine again")) && StrIsEqual(Prog__FolderName(file->path), S("site (2).conf")));
+    P_WriteFile(&arena, file->copy, S("mine once more"));
+    TestSftpUntil(&state, file->unsent);
+    TestSftpUntil(&state, !file->unsent && !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && StrIsEqual(TestSftpText(&arena, beside), S("mine once more")));
+    // The first one opened anew is a copy of its own, whose version goes over the server's when so asked.
+    Prog_OpenFile(&state, path);
+    Check(state.opened.header.count == 2);
+    file = &state.opened.v[1];
+    TestSftpUntil(&state, !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("another's")) && StrIsEqual(TestSftpText(&arena, state.opened.v[0].copy), S("mine once more")));
+    P_WriteFile(&arena, there, S("changed there"));
+    P_WriteFile(&arena, file->copy, S("changed here"));
+    TestSftpUntil(&state, file->asks);
+    Prog_AnswerOpened(&state, 1);
+    TestSftpUntil(&state, !file->unsent && !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("changed here")));
+    // Opened again as it is, the copy serves; changed on the server and not here, it is brought down anew.
+    String before = file->copy;
+    Prog_OpenFile(&state, path);
+    TestSftpUntil(&state, !file->job);
+    Check(StrIsEqual(file->copy, before) && state.opened.header.count == 2);
+    P_WriteFile(&arena, there, S("newer there"));
+    Prog_OpenFile(&state, path);
+    TestSftpUntil(&state, !file->job);
+    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("newer there")) && !file->unsent);
+    // Saved without a connection, it goes once that is back, with no folder of the server shown.
+    Prog_RequestDirectory(&state, local, true, 0);
+    TestSftpUntil(&state, !state.directoryJob && StrIsEqual(state.directory.path, local));
+    P__SftpServer *connection = P__SftpFind(remote, false);
+    TerminateJobObject(connection->group, 1);
+    for (u32 i = 0; i < 200 && P_ServerStateOf(remote) == P_ServerState_On; ++i) P_Sleep(10);
+    P_WriteFile(&arena, file->copy, S("saved on the train"));
+    TestSftpUntil(&state, StrIsEqual(TestSftpText(&arena, there), S("saved on the train")) && !file->unsent && !file->job);
+    // Quit all the same, it closes at once.
+    P_ServerDisconnect(remote);
+    P_WriteFile(&arena, file->copy, S("lost"));
+    Check(!Prog_MayClose(&state) && Prog_OpenedUnsent(&state, NULL) == 1);
+    Prog_AnswerQuit(&state, true);
+    Check(Prog_MayClose(&state));
+    SetEnvironmentVariableW(L"LANTERN_OPEN", NULL);
+    Prog_Release(&state);
+    Check(StrIsEqual(TestSftpText(&arena, there), S("saved on the train")));
     ArenaRelease(&arena);
 }
 
@@ -563,6 +671,12 @@ function void TestSftp(void)
     }
 
     TestSftpProgram(local, remote, known);
+
+    TestSftpScript(StrFormat(&arena, "trust=%S;password=open sesame", known));
+    P_ServerAnswer given = { S("me@fake's password: "), S("open sesame") };
+    Check(!P_ServerConnect(&arena, &(P_ServerLogin){ .address = remote, .answers = &given, .answerCount = 1 }, NULL).error.code && P_ServerStateOf(remote) == P_ServerState_On);
+    TestSftpEditing(local, remote, folder);
+    P_ServerDisconnect(remote);
 
     // A key that is not the known one, a server that takes only keys, one that greets, one that refuses and one that says nothing.
     String keys = StrFormat(&arena, "%S/known_hosts", local);

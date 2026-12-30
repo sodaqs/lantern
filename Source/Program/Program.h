@@ -357,6 +357,8 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Mount,        // connects to the server `name` as `login` says
     Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty
     Prog_JobKind_PickKey,      // asks for a key's file with the system's dialog, titled `name` for files it calls `path`
+    Prog_JobKind_ServerOpen,   // opens the file `path` of a server from its copy `name`, brought down into the folder `newName` when it is not as at `stamp`
+    Prog_JobKind_ServerSave,   // sends the copy `name` back to the server's file `path`, as `saving` says where that is not as at `stamp`
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by what Aria2 Next keeps of its download, the file `path`, for the inspector showing `name`
     Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
@@ -656,8 +658,14 @@ typedef struct Prog_JobInput {
     const Prog_VideoTiles *tiles; // VideoTiles: which to read
     u64 panel;  // the panel that asked, whose results these are; 0 for work of the whole window
     String path;
+    String copy;  // HexFind, HexPage, PdfPage: where `path`, a server's file, is on disk
     String focusedAtStart;  // a transfer's: the item focused as it started, by its path, which it selects what it made in place of only if still focused
     const P_ServerLogin *login;  // Mount: how to connect
+    P_FileStamp stamp;           // ServerOpen, ServerSave: the server's file as it was when the copy was last the same
+    enum8(Prog_ServerSave) saving;
+    b8 unsent;                   // ServerOpen: the copy holds what is not on the server yet
+    b8 begun;                    // ServerSave: an upload that failed may have left half a file there
+    b8 whole;                    // Preview: a server's file is brought down whatever its size
     u64 generation;
     enum8(Prog_Sort) sort;
     b32 descending;
@@ -742,6 +750,7 @@ typedef struct Prog_Transfer {
     P_Progress progress;
     b32 move;
     b32 opening;         // a file taken out of an archive to open it, rather than a copy
+    b32 server;          // `opening` one from a server
     b32 answerAll;       // the next answer about a taken name answers the rest too
     u64 started;         // quick ones finish before they would show
     u8 target[256];      // the target folder's name
@@ -791,6 +800,8 @@ typedef struct Prog_FoundLines {
 } Prog_FoundLines;
 // The largest file inside an archive that is taken out to be previewed.
 #define Prog_ArchivePreviewBytes (UINT64_C(256) << 20)
+// And the largest file on a server the inspector brings down by itself; a larger one shows its size and a button that does.
+#define Prog_ServerPreviewBytes (UINT64_C(10) << 20)
 // A file shown as hex is read a page at a time as its rows come into sight, into Prog_HexSlots pages kept at once. The view holds up to
 // Prog_HexRows rows of it at a time, which is as far as the precision of its float scroll offset goes, and moves them along as it scrolls.
 // Up to Prog_HexCopyBytes of it are copied as hex.
@@ -999,6 +1010,8 @@ typedef struct Prog_Preview {
     u32 *coverPixels;               // and its cover's picture
     i32 coverWidth, coverHeight;
     Prog_TorrentInfo torrent;       // a .torrent's files; none for any other file
+    b32 offered;                    // a server's file too large to bring down unasked, which the inspector has a button for
+    String copy;                    // where a server's file is on disk
     u32 links;                      // the file's names in its file system, more than 1 for a hard link; 0 for a folder or unknown
     // The text's lines, where each starts and one past its end, and with its syntax what each starts inside of; `windowed` when the text
     // is the start of a file too big to hold, read from `readPath`, its copy taken out when it is inside an archive.
@@ -1172,6 +1185,35 @@ typedef struct Prog_Server {
     Arena replyArena;
     P_ServerReply reply;
 } Prog_Server;
+
+// What saving a server's file does where it is not as it was when it was opened: asks, goes over it, or makes another beside it.
+typedef enum Prog_ServerSave { Prog_ServerSave_Check, Prog_ServerSave_Replace, Prog_ServerSave_Beside, Prog_ServerSave_Count } Prog_ServerSave;
+
+// What opening a server's file, or saving one, came to: the copy and the server's file, and the two as they were when they were last the same;
+// `changed` when the server's, `base` then, is another than was opened, and nothing was done.
+typedef struct Prog_ServerFile {
+    P_FileError error;
+    String path, copy;
+    P_FileStamp base, local;
+    b8 fetched, changed, begun;
+} Prog_ServerFile;
+
+// A server's file opened in another program, from a copy on disk, which is watched: what is saved in it goes back to the server.
+typedef struct Prog_OpenedFile {
+    String path, folder, copy;
+    P_FileStamp base, local;  // the server's and the copy as they were when they were last the same
+    P_FileStamp seen, tried;  // the copy as it is, and as it was when `declined`
+    P_FileStamp theirs;       // the server's, that `asks` is about
+    P_Job *job;               // the opening or the upload under way
+    b8 unsent;    // the copy holds what is not on the server yet
+    b8 waits;     // for the connection, which `told` says the user knows
+    b8 told;
+    b8 asks;      // the user is asked what to do, as the server's changed too
+    b8 declined;  // the server would not take it, or the user would not, until it is saved again
+    b8 begun;     // an upload that failed may have left half a file there
+} Prog_OpenedFile;
+
+typedef struct Prog_OpenedFiles { ArrayHeader header; Prog_OpenedFile *v; } Prog_OpenedFiles;
 
 // The buttons the quick actions' row of the selection's menu can show, by their names in menus.quick.order.
 typedef enum Prog_QuickAction {
@@ -1802,6 +1844,7 @@ typedef struct Prog_PdfView {
 //     starts inside of; previewRows: the first wrapped row of each line, and the total, at previewRowColumns characters across
 //   previewAnchor to previewCaret: the text selected, as offsets into previewText, previewClicks those of the press that made it, previewTextFocus
 //     pressed on last, so that Select All selects it; inspectorTextRect: the text view's last layout, a press outside which drops the selection
+//   previewOffered: a server's file too large to bring down unasked, which a button does; previewCopy: where one brought down is
 //   inspectorResetScroll: a new file starts at its top
 //   torrent, torrentSkip: a .torrent's files, in previewArena, and those unticked, which its download leaves out; torrentDone: each file's bytes
 //     downloaded, NULL until known, torrentRead: asked for once already
@@ -1821,6 +1864,7 @@ typedef struct Prog_PdfView {
     X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
     X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
     X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewDraft) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
+    X(b32, previewOffered) X(String, previewCopy) \
     X(u64, previewHeld) X(u64, previewUnseen) X(b32, previewDropped) \
     X(b32, previewFolder) X(b32, previewHex) X(u64, hexSize) X(u8 **, hexPages) X(u64, hexPageCount) X(P_Job *, hexPageJob) \
     X(u8 **, hexSlots) X(u64 *, hexSlotPage) X(u64, hexBase) X(u64, hexPress) X(P_Job *, hexFindJob) X(b32, hexFindAgain) X(u64, hexJumpTo) \
@@ -2736,6 +2780,14 @@ typedef struct Prog_State {
     Arena sshArena;
     Prog_SshHosts sshHosts;
     P_Job *sshJob;
+    // The files of servers opened in other programs, from copies in this run's folder, whose changes are looked at at openedLook, 0 for none
+    // seen; and when the window was asked to close while something saved in them was not on its server, which it waits for.
+    Arena openedArena;
+    Prog_OpenedFiles opened;
+    P_DirectoryWatch openedWatch;
+    u64 openedLook, quitAsked;
+    u32 openedOrdinal;
+    b8 quitAnyway;
     // The places hidden from the sidebar and the order they were put in, by path, saved as PlacesHidden.conf and PlacesOrder.conf;
     // placesShowHidden shows the hidden ones too, faded, to show them again. sidebarDrag is one more than the row a drag moves among the places
     // or a group of the user's, sidebarDragGroup one more than that group, and sidebarGap one more than the row it would go before, one past
@@ -3163,6 +3215,22 @@ function b32 Prog_ServersTick(Prog_State *state, u64 now);
 function void Prog__ServerWanted(Prog_State *state, String path);
 function void Prog__ServerReplied(Prog_State *state, P_Job *job);
 function void Prog__SshHostsJob(P_Job *job);
+function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress *progress, const P_CancelToken *cancel);
+function void Prog__ServerOpenJob(P_Job *job);
+function void Prog__ServerSaveJob(P_Job *job);
+function void Prog__ServerFileOpened(Prog_State *state, P_Job *job);
+function void Prog__ServerFileSaved(Prog_State *state, P_Job *job);
+function void Prog_OpenServerFile(Prog_State *state, String path);
+function void Prog_AnswerOpened(Prog_State *state, u32 answer);
+function void Prog_AnswerQuit(Prog_State *state, b32 quits);
+function u32 Prog_OpenedMark(Prog_State *state, const Prog_Entry *entry);
+function Prog_OpenedFile *Prog_OpenedAsked(Prog_State *state);
+function b32 Prog_QuitShows(const Prog_State *state);
+function b32 Prog_MayClose(Prog_State *state);
+function u32 Prog_OpenedUnsent(const Prog_State *state, const Prog_OpenedFile **first);
+function b32 Prog__OpenedWaits(const Prog_State *state, String root);
+function b32 Prog_OpenedTick(Prog_State *state, u64 now);
+function void Prog__OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count);
 function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server);
 function Prog_Server *Prog__ServerMake(Prog_State *state, String address);
 function b32 Prog_ShowsThumbnails(const Prog_State *state);

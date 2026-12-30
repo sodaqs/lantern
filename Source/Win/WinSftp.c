@@ -1602,7 +1602,7 @@ function u32 P__SftpReadInto(P__SftpServer *server, String path, u64 size, HANDL
 // Writes `file` whole into the server's file `path`, with `modified` as its time unless 0. `over` writes into the one that is there, which so
 // keeps its owner and permissions; without it there must be none.
 // ponytail: a connection lost partway leaves the one written into cut short until it is sent again.
-function u32 P__SftpWriteFrom(P__SftpServer *server, HANDLE file, String path, b32 over, i64 modified, P_Progress *progress, const P_CancelToken *cancel)
+function u32 P__SftpWriteFrom(P__SftpServer *server, HANDLE file, String path, b32 over, i64 modified, P_Progress *progress, const P_CancelToken *cancel, b32 *begun)
 {
     Scratch scratch = GetScratch();
     String handle = {0};
@@ -1610,6 +1610,8 @@ function u32 P__SftpWriteFrom(P__SftpServer *server, HANDLE file, String path, b
     if (slot) P__SftpPutText(slot, path), P__SftpPut32(slot, P__SftpOpen_Write | P__SftpOpen_Create | (over ? P__SftpOpen_Truncate : P__SftpOpen_Exclusive)), P__SftpPut32(slot, 0);
     u32 error = P__SftpOpenHandle(server, scratch.arena, slot, &handle, cancel);
     b32 open = !error, ended = false;
+    // Lost before the server said so, it may have opened it, which empties it, all the same.
+    if (begun) *begun = open || error == P__SftpLost;
     P__SftpPart parts[P__SftpInFlight];
     u32 first = 0, count = 0;
     u64 next = 0;
@@ -1793,12 +1795,12 @@ function u32 P__ServerPut(Arena *arena, String source, i64 modified, String *tar
     if (file == INVALID_HANDLE_VALUE) return GetLastError();
     P__SftpServer *server = P__SftpTake(*target, &inside, &error);
     if (server && !number) {
-        error = P__SftpWriteFrom(server, file, inside, true, modified, progress, cancel);
+        error = P__SftpWriteFrom(server, file, inside, true, modified, progress, cancel, NULL);
     } else if (server) {
         Scratch scratch = GetScratchEx(arena);
         String leaf = P__LeafName(inside), folder = StrFromTo(inside, 0, (i64)(inside.length - leaf.length));
         String part = StrFormat(scratch.arena, "%S.lantern-%u-%llx-%u.part", folder, (u32)GetCurrentProcessId(), (unsigned long long)GetTickCount64(), atomic_fetch_add(&count, 1));
-        error = P__SftpWriteFrom(server, file, part, false, modified, progress, cancel);
+        error = P__SftpWriteFrom(server, file, part, false, modified, progress, cancel, NULL);
         b32 placed = false, made = error != ERROR_ACCESS_DENIED && error != ERROR_FILE_NOT_FOUND;
         for (u32 n = 1; !error && !placed && n < 10000; ++n) {
             String name = StrFormat(scratch.arena, "%S%S", folder, P__NumberedLeaf(scratch.arena, leaf, false, n));
@@ -1813,6 +1815,29 @@ function u32 P__ServerPut(Arena *arena, String source, i64 modified, String *tar
     P__SftpRelease(server);
     CloseHandle(file);
     return error;
+}
+
+function P_FileError P_ServerSend(Arena *arena, String source, String *target, b32 beside, b32 *begun)
+{
+    *begun = false;
+    HANDLE file = P__OpenLocal(source, false);
+    for (u32 tries = 0; file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION && tries < 30; ++tries) {
+        Sleep(100);
+        file = P__OpenLocal(source, false);
+    }
+    if (file == INVALID_HANDLE_VALUE) return P__FileError(arena, GetLastError());
+    u32 error = 0;
+    P_Progress progress = {0};
+    if (beside) {
+        error = P__ServerPut(arena, source, 0, target, true, &progress, NULL);
+    } else {
+        String inside = {0};
+        P__SftpServer *server = P__SftpTake(*target, &inside, &error);
+        if (server) error = P__SftpWriteFrom(server, file, inside, true, 0, &progress, NULL, begun);
+        P__SftpRelease(server);
+    }
+    CloseHandle(file);
+    return error ? P__ServerError(arena, error) : (P_FileError){0};
 }
 
 function u32 P__CopyFile(P__Copy *copy, P__CopyItem *item)

@@ -2595,6 +2595,9 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one and for the rest, separated by " | ".
 
+%u files are not on their servers yet
+= %u Datei ist noch nicht auf ihrem Server | %u Dateien sind noch nicht auf ihren Servern
+
 Lost the connection to %S. Trying again in %u seconds
 = Verbindung zu %S verloren. Neuer Versuch in %u Sekunde | Verbindung zu %S verloren. Neuer Versuch in %u Sekunden
 
@@ -3814,6 +3817,72 @@ Connected
 
 Not connected
 = Nicht verbunden
+
+"%S" is not on %S yet
+= „%S“ ist noch nicht auf %S
+
+It is being uploaded. Lantern quits once it is there.
+= Sie wird hochgeladen. Danach beendet sich Lantern.
+
+It is uploaded once the connection to it is back.
+= Sie wird hochgeladen, sobald die Verbindung wieder steht.
+
+What was saved in it last is only on this computer.
+= Was zuletzt gespeichert wurde, liegt nur auf diesem Computer.
+
+Quitting now loses what was saved.
+= Beim Beenden geht das Gespeicherte verloren.
+
+Quit Anyway
+= Trotzdem beenden
+
+On %S: %S
+= Auf %S: %S
+
+Yours: %S
+= Ihre: %S
+
+"%S" changed on the server
+= „%S“ wurde auf dem Server geändert
+
+Someone saved it after you opened it.
+= Jemand hat sie gespeichert, nachdem Sie sie geöffnet haben.
+
+Save Beside
+= Daneben speichern
+
+Downloading %S to open it
+= %S wird zum Öffnen heruntergeladen
+
+Download and Show
+= Herunterladen und anzeigen
+
+Downloading it to preview, %u%%
+= Wird für die Vorschau heruntergeladen, %u%%
+
+There is no place for a copy of it.
+= Es gibt keinen Platz für eine Kopie davon.
+
+Opened "%S"
+= „%S“ geöffnet
+
+What is saved in it goes back to %S.
+= Was darin gespeichert wird, geht zurück an %S.
+
+Uploaded "%S"
+= „%S“ hochgeladen
+
+It is on %S now.
+= Sie ist jetzt auf %S.
+
+"%S" is not uploaded yet
+= „%S“ ist noch nicht hochgeladen
+
+It goes to %S once the connection is back.
+= Sie geht an %S, sobald die Verbindung wieder steht.
+
+Couldn't upload "%S"
+= „%S“ konnte nicht hochgeladen werden
 
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Mit einem Server über seine Adresse verbinden, etwa name@server, und ihn in der Seitenleiste behalten.
