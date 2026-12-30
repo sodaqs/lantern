@@ -117,8 +117,10 @@ RECENT REVISION HISTORY:
     Julian Raschke          Gregory Mullen     Christian Floisand   github:darealshinji
     Baldur Karlsson         Kevin Schmidt      JR Smith             github:Michaelangel007
                             Brad Weinberger    Matvey Cherevko      github:mosra
-    Luca Sas                Alexander Veselov  Zack Middleton       [reserved]
+    Luca Sas                Alexander Veselov  Zack Middleton       github:toxieainc
     Ryan C. Gordon          [reserved]                              [reserved]
+    [reserved]                                 
+                            [reserved]
                      DO NOT ADD YOUR NAME HERE
 
                      Jacko Dirks
@@ -823,7 +825,14 @@ static int stbi__sse2_available(void)
    // If we're even attempting to compile this on GCC/Clang, that means
    // -msse2 is on, which means the compiler is allowed to use SSE2
    // instructions at will, and so are we.
+
+   // However, we let the fuzzers control whether they want to allow the SSE2
+   // paths so we can test coverage of both paths from a single binary.
+#ifdef STBI__FUZZER_CONTROLLED_SSE2
+   return STBI__FUZZER_CONTROLLED_SSE2;
+#else
    return 1;
+#endif
 }
 #endif
 
@@ -1167,7 +1176,7 @@ STBIDEF void stbi_image_free(void *retval_from_stbi_load)
 }
 
 #ifndef STBI_NO_LINEAR
-static float   *stbi__ldr_to_hdr(stbi_uc *data, int x, int y, int comp);
+static float   *stbi__ldr_to_hdr(stbi_us *data, int x, int y, int comp);
 #endif
 
 #ifndef STBI_NO_HDR
@@ -1222,6 +1231,12 @@ static void *stbi__load_main(stbi__context *s, int *x, int *y, int *comp, int re
    #else
    STBI_NOTUSED(bpc);
    #endif
+   #ifndef STBI_NO_HDR
+   if (stbi__hdr_test(s)) {
+      float *hdr = stbi__hdr_load(s, x,y,comp,req_comp, ri);
+      return stbi__hdr_to_ldr(hdr, *x, *y, req_comp ? req_comp : *comp);
+   }
+   #endif
 
    // then the formats that can end up attempting to load with just 1 or 2
    // bytes matching expectations; these are prone to false positives, so
@@ -1231,13 +1246,6 @@ static void *stbi__load_main(stbi__context *s, int *x, int *y, int *comp, int re
    #endif
    #ifndef STBI_NO_PNM
    if (stbi__pnm_test(s))  return stbi__pnm_load(s,x,y,comp,req_comp, ri);
-   #endif
-
-   #ifndef STBI_NO_HDR
-   if (stbi__hdr_test(s)) {
-      float *hdr = stbi__hdr_load(s, x,y,comp,req_comp, ri);
-      return stbi__hdr_to_ldr(hdr, *x, *y, req_comp ? req_comp : *comp);
-   }
    #endif
 
    #ifndef STBI_NO_TGA
@@ -1333,7 +1341,7 @@ static unsigned char *stbi__load_and_postprocess_8bit(stbi__context *s, int *x, 
 
    // @TODO: move stbi__convert_format to here
 
-   if (stbi__vertically_flip_on_load) {
+   if (stbi__vertically_flip_on_load && result) {
       int channels = req_comp ? req_comp : *comp;
       stbi__vertical_flip(result, *x, *y, channels * sizeof(stbi_uc));
    }
@@ -1360,7 +1368,7 @@ static stbi__uint16 *stbi__load_and_postprocess_16bit(stbi__context *s, int *x, 
    // @TODO: move stbi__convert_format16 to here
    // @TODO: special case RGB-to-Y (and RGBA-to-YA) for 8-bit-to-16-bit case to keep more precision
 
-   if (stbi__vertically_flip_on_load) {
+   if (stbi__vertically_flip_on_load && result) {
       int channels = req_comp ? req_comp : *comp;
       stbi__vertical_flip(result, *x, *y, channels * sizeof(stbi__uint16));
    }
@@ -1371,7 +1379,7 @@ static stbi__uint16 *stbi__load_and_postprocess_16bit(stbi__context *s, int *x, 
 #if !defined(STBI_NO_HDR) && !defined(STBI_NO_LINEAR)
 static void stbi__float_postprocess(float *result, int *x, int *y, int *comp, int req_comp)
 {
-   if (stbi__vertically_flip_on_load && result != NULL) {
+   if (stbi__vertically_flip_on_load && result) {
       int channels = req_comp ? req_comp : *comp;
       stbi__vertical_flip(result, *x, *y, channels * sizeof(float));
    }
@@ -1514,7 +1522,7 @@ STBIDEF stbi_uc *stbi_load_gif_from_memory(stbi_uc const *buffer, int len, int *
 #ifndef STBI_NO_LINEAR
 static float *stbi__loadf_main(stbi__context *s, int *x, int *y, int *comp, int req_comp)
 {
-   unsigned char *data;
+   stbi_us *data;
    #ifndef STBI_NO_HDR
    if (stbi__hdr_test(s)) {
       stbi__result_info ri;
@@ -1524,10 +1532,9 @@ static float *stbi__loadf_main(stbi__context *s, int *x, int *y, int *comp, int 
       return hdr_data;
    }
    #endif
-   data = stbi__load_and_postprocess_8bit(s, x, y, comp, req_comp);
-   if (data)
-      return stbi__ldr_to_hdr(data, *x, *y, req_comp ? req_comp : *comp);
-   return stbi__errpf("unknown image type", "Image not of any known type, or corrupt");
+   data = stbi__load_and_postprocess_16bit(s, x, y, comp, req_comp);
+   if (!data) return NULL; // error already set
+   return stbi__ldr_to_hdr(data, *x, *y, req_comp ? req_comp : *comp);
 }
 
 STBIDEF float *stbi_loadf_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp, int req_comp)
@@ -1653,7 +1660,6 @@ STBIDEF void   stbi_hdr_to_ldr_scale(float scale) { stbi__h2l_scale_i = 1/scale;
 enum
 {
    STBI__SCAN_load=0,
-   STBI__SCAN_type,
    STBI__SCAN_header
 };
 
@@ -1919,29 +1925,30 @@ static stbi__uint16 *stbi__convert_format16(stbi__uint16 *data, int img_n, int r
 #endif
 
 #ifndef STBI_NO_LINEAR
-static float   *stbi__ldr_to_hdr(stbi_uc *data, int x, int y, int comp)
+static float   *stbi__ldr_to_hdr(stbi_us *data, int x, int y, int comp)
 {
    int i,k,n;
    float *output;
-   float gamma_lut[256];
+   float gamma_lut[513];
    if (!data) return NULL;
    output = (float *) stbi__malloc_mad4(x, y, comp, sizeof(float), 0);
    if (output == NULL) { STBI_FREE(data); return stbi__errpf("outofmem", "Out of memory"); }
-   // use a LUT for gamma since there's only 256 possible inputs
-   for (i=0; i < 256; ++i) {
-      gamma_lut[i] = (float) (pow(i/255.0f, stbi__l2h_gamma) * stbi__l2h_scale);
+   // use a piecewise linear approximation for gamma. 512 segments is plenty
+   for (i=0; i < 513; ++i) {
+      gamma_lut[i] = (float) (pow(i*128.0f/65535.0f, stbi__l2h_gamma) * stbi__l2h_scale);
    }
    // compute number of non-alpha components
    if (comp & 1) n = comp; else n = comp-1;
    for (i=0; i < x*y; ++i) {
       for (k=0; k < n; ++k) {
-         output[i*comp + k] = gamma_lut[data[i*comp+k]];
+         int v = data[i*comp+k];
+         int ind = v >> 7;
+         float frac = (v & 0x7f) * (1.0f/128.f);
+         // make sure 0xffff is exact 1.0f
+         output[i*comp + k] = (v == 65535) ? 1.0f : gamma_lut[ind] + (gamma_lut[ind+1] - gamma_lut[ind])*frac;
       }
-   }
-   if (n < comp) {
-      for (i=0; i < x*y; ++i) {
-         output[i*comp + n] = data[i*comp + n]/255.0f;
-      }
+      if (n < comp)
+         output[i*comp + n] = data[i*comp + n]/65535.0f;
    }
    STBI_FREE(data);
    return output;
@@ -2013,6 +2020,7 @@ typedef struct
    stbi_uc  size[257];
    unsigned int maxcode[18];
    int    delta[17];   // old 'firstsymbol' - old 'firstcode'
+   int    first_slow; // first code length to check on slow path
 } stbi__huffman;
 
 typedef struct
@@ -2049,6 +2057,7 @@ typedef struct
    int            code_bits;   // number of valid bits
    unsigned char  marker;      // marker seen while filling entropy buffer
    int            nomore;      // flag if we saw a marker so must stop
+   int            pad_bits;    // zero bits appended to code_buffer after the marker (not real data)
 
    int            progressive;
    int            spec_start;
@@ -2111,6 +2120,17 @@ static int stbi__build_huffman(stbi__huffman *h, int *count)
          }
       }
    }
+
+   // by default, table entry 255 means "not accelerated" and the slow path assumes
+   // that all codes it ever handles are >FAST_BITS long
+   h->first_slow = FAST_BITS + 1;
+
+   // but if our table has all 256 entries occupied, we need to make sure that our slow
+   // path checks the code length for the real 255th symbol so we decode it correctly when
+   // it occurs.
+   if (k == 256 && h->size[255] < h->first_slow)
+       h->first_slow = h->size[255];
+
    return 1;
 }
 
@@ -2145,6 +2165,7 @@ static void stbi__grow_buffer_unsafe(stbi__jpeg *j)
 {
    do {
       unsigned int b = j->nomore ? 0 : stbi__get8(j->s);
+      if (j->nomore) j->pad_bits += 8;
       if (b == 0xff) {
          int c = stbi__get8(j->s);
          while (c == 0xff) c = stbi__get8(j->s); // consume fill bytes
@@ -2190,7 +2211,7 @@ stbi_inline static int stbi__jpeg_huff_decode(stbi__jpeg *j, stbi__huffman *h)
    // wants to be compared against something shifted to have 16;
    // that way we don't need to shift inside the loop.
    temp = j->code_buffer >> 16;
-   for (k=FAST_BITS+1 ; ; ++k)
+   for (k=h->first_slow; ; ++k)
       if (temp < h->maxcode[k])
          break;
    if (k == 17) {
@@ -2554,14 +2575,17 @@ static void stbi__idct_block(stbi_uc *out, int out_stride, short data[64])
          // constants scaled things up by 1<<12; let's bring them back
          // down, but keep 2 extra bits of precision
          x0 += 512; x1 += 512; x2 += 512; x3 += 512;
-         v[ 0] = (x0+t3) >> 10;
-         v[56] = (x0-t3) >> 10;
-         v[ 8] = (x1+t2) >> 10;
-         v[48] = (x1-t2) >> 10;
-         v[16] = (x2+t1) >> 10;
-         v[40] = (x2-t1) >> 10;
-         v[24] = (x3+t0) >> 10;
-         v[32] = (x3-t0) >> 10;
+         // DCT coeffs from in-range values always comfortably fit into 16 bits here,
+         // but invalid values can be out of range; cast to short to range-limit malformed values
+         // to prevent arithmetic overflow in second pass
+         v[ 0] = (short) ((x0+t3) >> 10);
+         v[56] = (short) ((x0-t3) >> 10);
+         v[ 8] = (short) ((x1+t2) >> 10);
+         v[48] = (short) ((x1-t2) >> 10);
+         v[16] = (short) ((x2+t1) >> 10);
+         v[40] = (short) ((x2-t1) >> 10);
+         v[24] = (short) ((x3+t0) >> 10);
+         v[32] = (short) ((x3-t0) >> 10);
       }
    }
 
@@ -3006,16 +3030,18 @@ static void stbi__jpeg_reset(stbi__jpeg *j)
    j->code_bits = 0;
    j->code_buffer = 0;
    j->nomore = 0;
+   j->pad_bits = 0;
    j->img_comp[0].dc_pred = j->img_comp[1].dc_pred = j->img_comp[2].dc_pred = j->img_comp[3].dc_pred = 0;
    j->marker = STBI__MARKER_none;
    j->todo = j->restart_interval ? j->restart_interval : 0x7fffffff;
    j->eob_run = 0;
-   // no more than 1<<31 MCUs if no restart_interal? that's plenty safe,
+   // no more than 1<<31 MCUs if no restart_interval? that's plenty safe,
    // since we don't even allow 1<<30 pixels
 }
 
 static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
 {
+   int corrupted = 0;
    stbi__jpeg_reset(z);
    if (!z->progressive) {
       if (z->scan_n == 1) {
@@ -3031,15 +3057,21 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
          for (j=0; j < h; ++j) {
             for (i=0; i < w; ++i) {
                int ha = z->img_comp[n].ha;
-               if (!stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
+               if (!corrupted && !stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
                z->idct_block_kernel(z->img_comp[n].data+z->img_comp[n].w2*j*8+i*8, z->img_comp[n].w2, data);
                // every data block is an MCU, so countdown the restart interval
                if (--z->todo <= 0) {
                   if (z->code_bits < 24) stbi__grow_buffer_unsafe(z);
-                  // if it's NOT a restart, then just bail, so we get corrupt data
-                  // rather than no data
-                  if (!STBI__RESTART(z->marker)) return 1;
-                  stbi__jpeg_reset(z);
+                  // require a restart here; if we don't get one, the stream is
+                  // corrupted. keep going to initialize full image, but stop
+                  // reading bitstream, use all-0 coeffs instead.
+                  if (STBI__RESTART(z->marker)) {
+                     stbi__jpeg_reset(z);
+                  } else {
+                     corrupted = 1;
+                     z->todo = 0x7fffffff;
+                     memset(data, 0, sizeof(data));
+                  }
                }
             }
          }
@@ -3068,8 +3100,13 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
                // so now count down the restart interval
                if (--z->todo <= 0) {
                   if (z->code_bits < 24) stbi__grow_buffer_unsafe(z);
-                  if (!STBI__RESTART(z->marker)) return 1;
-                  stbi__jpeg_reset(z);
+                  if (STBI__RESTART(z->marker)) {
+                     stbi__jpeg_reset(z);
+                  } else {
+                     corrupted = 1;
+                     z->todo = 0x7fffffff;
+                     memset(data, 0, sizeof(data));
+                  }
                }
             }
          }
@@ -3089,8 +3126,10 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
             for (i=0; i < w; ++i) {
                short *data = z->img_comp[n].coeff + 64 * (i + j * z->img_comp[n].coeff_w);
                // if we're out of data, just skip decoding this MCU
-               // progressive coeffs got initialized at setup so this is fine
-               if (!z->nomore) {
+               // progressive coeffs got initialized at setup so this is fine.
+               // seeing the marker is not enough: the bit buffer reads ahead, so it may
+               // still hold the real bits of the last blocks of the scan
+               if (!z->nomore || z->code_bits > z->pad_bits) {
                   if (z->spec_start == 0) {
                      if (!stbi__jpeg_decode_block_prog_dc(z, data, &z->huff_dc[z->img_comp[n].hd], n))
                         return 0;
@@ -3444,7 +3483,6 @@ static int stbi__decode_jpeg_header(stbi__jpeg *z, int scan)
    z->marker = STBI__MARKER_none; // initialize cached marker to empty
    m = stbi__get_marker(z);
    if (!stbi__SOI(m)) return stbi__err("no SOI","Corrupt JPEG");
-   if (scan == STBI__SCAN_type) return 1;
    m = stbi__get_marker(z);
    while (!stbi__SOF(m)) {
       if (!stbi__process_marker(z,m)) return 0;
@@ -3744,15 +3782,9 @@ static void stbi__YCbCr_to_RGB_row(stbi_uc *out, const stbi_uc *y, const stbi_uc
       r = y_fixed +  cr* stbi__float2fixed(1.40200f);
       g = y_fixed + (cr*-stbi__float2fixed(0.71414f)) + ((cb*-stbi__float2fixed(0.34414f)) & 0xffff0000);
       b = y_fixed                                     +   cb* stbi__float2fixed(1.77200f);
-      r >>= 20;
-      g >>= 20;
-      b >>= 20;
-      if ((unsigned) r > 255) { if (r < 0) r = 0; else r = 255; }
-      if ((unsigned) g > 255) { if (g < 0) g = 0; else g = 255; }
-      if ((unsigned) b > 255) { if (b < 0) b = 0; else b = 255; }
-      out[0] = (stbi_uc)r;
-      out[1] = (stbi_uc)g;
-      out[2] = (stbi_uc)b;
+      out[0] = stbi__clamp(r >> 20);
+      out[1] = stbi__clamp(g >> 20);
+      out[2] = stbi__clamp(b >> 20);
       out[3] = 255;
       out += step;
    }
@@ -3878,15 +3910,9 @@ static void stbi__YCbCr_to_RGB_simd(stbi_uc *out, stbi_uc const *y, stbi_uc cons
       r = y_fixed + cr* stbi__float2fixed(1.40200f);
       g = y_fixed + cr*-stbi__float2fixed(0.71414f) + ((cb*-stbi__float2fixed(0.34414f)) & 0xffff0000);
       b = y_fixed                                   +   cb* stbi__float2fixed(1.77200f);
-      r >>= 20;
-      g >>= 20;
-      b >>= 20;
-      if ((unsigned) r > 255) { if (r < 0) r = 0; else r = 255; }
-      if ((unsigned) g > 255) { if (g < 0) g = 0; else g = 255; }
-      if ((unsigned) b > 255) { if (b < 0) b = 0; else b = 255; }
-      out[0] = (stbi_uc)r;
-      out[1] = (stbi_uc)g;
-      out[2] = (stbi_uc)b;
+      out[0] = stbi__clamp(r >> 20);
+      out[1] = stbi__clamp(g >> 20);
+      out[2] = stbi__clamp(b >> 20);
       out[3] = 255;
       out += step;
    }
@@ -4117,15 +4143,11 @@ static void *stbi__jpeg_load(stbi__context *s, int *x, int *y, int *comp, int re
 
 static int stbi__jpeg_test(stbi__context *s)
 {
-   int r;
-   stbi__jpeg* j = (stbi__jpeg*)stbi__malloc(sizeof(stbi__jpeg));
-   if (!j) return stbi__err("outofmem", "Out of memory");
-   memset(j, 0, sizeof(stbi__jpeg));
-   j->s = s;
-   stbi__setup_jpeg(j);
-   r = stbi__decode_jpeg_header(j, STBI__SCAN_type);
+   static const stbi_uc jpeg_sig[3] = { 0xff, 0xd8, 0xff }; // SOI marker followed by another marker
+   int i, r=1;
+   for (i=0; i < 3; ++i)
+      r &= stbi__get8(s) == jpeg_sig[i];
    stbi__rewind(s);
-   STBI_FREE(j);
    return r;
 }
 
@@ -5172,8 +5194,6 @@ static int stbi__parse_png_file(stbi__png *z, int scan, int req_comp)
 
    if (!stbi__check_png_header(s)) return 0;
 
-   if (scan == STBI__SCAN_type) return 1;
-
    for (;;) {
       stbi__pngchunk c = stbi__get_chunk_header(s);
       switch (c.type) {
@@ -5603,8 +5623,9 @@ static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req
    if (stbi__bmp_parse_header(s, &info) == NULL)
       return NULL; // error code already set
 
-   if (s->img_y > STBI_MAX_DIMENSIONS || (int)s->img_y < -STBI_MAX_DIMENSIONS || !s->img_y ||
-       s->img_x > STBI_MAX_DIMENSIONS || s->img_x <= 0) {
+   // s->img_[xy] are unsigned
+   if ((int)s->img_y > STBI_MAX_DIMENSIONS || (int)s->img_y < -STBI_MAX_DIMENSIONS || !s->img_y ||
+       s->img_x > STBI_MAX_DIMENSIONS || !s->img_x) {
       return stbi__errpuc("bad size","Invalid image dimensions (corrupt?)");
    }
 
@@ -7205,21 +7226,20 @@ static int stbi__psd_info(stbi__context *s, stbi_info_res *res)
 
 #ifndef STBI_NO_PNM
 
-static int      stbi__pnm_test(stbi__context *s)
-{
-   char p, t;
-   p = (char) stbi__get8(s);
-   t = (char) stbi__get8(s);
-   if (p != 'P' || (t != '2' && t != '3' && t != '5' && t != '6')) {
-       stbi__rewind( s );
-       return 0;
-   }
-   return 1;
-}
-
 static int stbi__pnm_isspace(char c)
 {
-   return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static int stbi__pnm_test(stbi__context *s)
+{
+   char p, t, w, n;
+   p = (char) stbi__get8(s); // P
+   t = (char) stbi__get8(s); // [2356]
+   w = (char) stbi__get8(s); // must be whitespace
+   n = (char) stbi__get8(s); // whitespace or [0-9]
+   stbi__rewind(s);
+   return p == 'P' && stbi__pnm_isspace(w) && (t == '2' || t == '3' || t == '5' || t == '6') && (stbi__pnm_isspace(n) || (n >= '0' && n <= '9'));
 }
 
 static void stbi__pnm_skip_whitespace(stbi__context *s, char *c)
