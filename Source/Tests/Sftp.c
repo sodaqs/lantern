@@ -510,6 +510,10 @@ function void TestSftp(void)
     String local = StrFormat(&arena, "%S/sftp", P_RunFolder(&arena)), made = {0};
     P_DeleteItems(&arena, &local, 1, false, NULL);
     Check(!P_CreateItem(&arena, P_RunFolder(&arena), S("sftp"), true, &made).code && !P_CreateItem(&arena, local, S("server"), true, &made).code);
+    // The server gives paths in full, which TEMP does not always, as "C:/Users/RUNNER~1".
+    wchar full[1024] = {0};
+    DWORD length = GetLongPathNameW(P__FilePathWide(&arena, local), full, CArrayCount(full));
+    if (length && length < CArrayCount(full)) local = P_AbsolutePath(&arena, P__FileStringWide(&arena, full, (i32)length));
     SetEnvironmentVariableW(L"LANTERN_SSH", P__FilePathWide(&arena, P_ExecutablePath(&arena)));
     String folder = StrFormat(&arena, "%S/server", local), remote = StrFormat(&arena, "sftp://me@fake%S", TestSftpPath(&arena, folder)), known = StrFormat(&arena, "%S/known", local);
 
