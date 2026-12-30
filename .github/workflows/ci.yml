@@ -24,9 +24,15 @@ jobs:
         run: choco upgrade llvm -y --no-progress
       - name: Build and test
         shell: cmd
+        # What failed also goes into the run's annotations, which show without signing in, unlike its log.
         run: |
           set "PATH=C:\Program Files\LLVM\bin;%PATH%"
-          call Build.bat test
+          call Build.bat test > build.log 2>&1
+          set "code=%errorlevel%"
+          type build.log
+          if "%code%"=="0" exit /b 0
+          for /f "delims=" %%l in ('findstr /c:"error:" /c:"failed" /c:"sftp:" build.log') do echo ::error::%%l
+          exit /b %code%
 
   linux:
     runs-on: ubuntu-24.04
