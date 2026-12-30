@@ -2,7 +2,10 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-30
+
+Folders on servers open over SFTP on Windows as on Linux, and their files are edited in your own programs. SVGs look as they do in a browser
+far more often, and torrents download with Aria2 Next, which takes the place of aria2c.
 
 ### Servers
 
@@ -14,12 +17,15 @@ Every release of Lantern is described here, newest first. A release's notes on G
   Its menu renames it, copies its address, disconnects it or takes it off the list.
 - Files are copied to and from a server, between servers, and dragged and pasted, as between folders, with the usual progress.
 - A server seen for the first time shows its key's fingerprint before anything is sent to it, and one whose key has changed is not connected
-  to without a clear yes. Passwords are asked for only when no key is accepted, and kept only if you say so, in Windows' own store.
+  to without a clear yes. A password goes only to a server you trust, when it accepts none of your keys, and is kept only if you say so, in
+  Windows' own store.
 - The inspector shows a server's files as any other. One over 10 MB is brought down only once you ask for it with Download and Show.
 - A server's file opens in your usual program, and each save goes back to the server at once. A pencil marks it in the list, in amber while
   what was saved is still on its way. If someone else changed the file meanwhile, Lantern asks whether to replace theirs, to save yours
   beside it, or neither. What is saved without a connection goes once it is back, and Lantern does not quit before it is there without asking.
 - A connection that is lost comes back by itself, and the folder stays in sight until then.
+- A server has no bin, so what is deleted there is gone for good, and Lantern asks first. Files dragged off a server land only in folders
+  Lantern shows: to give one to another program, copy it to a folder on the computer first.
 - On Linux, connecting to a server for the first time works, with the same questions, where it used to fail.
 
 ### Inspector and thumbnails
@@ -192,6 +198,7 @@ file manager by Constantine Romakhov, renamed and given a new look.
 - The environment variables are named `LANTERN_*`.
 - Update checks, the Setup page's link and crash reports go to this repository.
 
+[0.4.0]: https://github.com/sodaqs/lantern/releases/tag/v0.4.0
 [0.3.0]: https://github.com/sodaqs/lantern/releases/tag/v0.3.0
 [0.2.0]: https://github.com/sodaqs/lantern/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sodaqs/lantern/releases/tag/v0.1.0
