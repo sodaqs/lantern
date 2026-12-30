@@ -11,6 +11,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - An SVG made to take forever, as one with a dashed line far longer than the drawing, no longer keeps Lantern busy for good once its folder
   is shown.
 - Compressed .blend files show sooner, and a damaged one no longer has Lantern read past its data.
+- On Linux, JPEGs show several times sooner where `libturbojpeg` is installed, and a large photo comes roughly at first there too.
 - On Linux, PPM and PGM pictures written as plain text show too.
 
 ## [0.3.0] - 2026-12-24

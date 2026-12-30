@@ -93,7 +93,8 @@ user, with shortcuts, the `PATH` entry and the option to make it your default fi
 ### Linux
 
 This installs the latest release for your user (`~/.local/bin`, with a desktop entry and icons) and makes it the file manager other
-programs use for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`, and `libarchive` for archives.
+programs use for Show in Folder. It needs Wayland, `freetype2` and `fontconfig`. `libarchive` opens archives, and with
+`libturbojpeg` JPEGs show faster.
 
 ```sh
 curl -sSL https://raw.githubusercontent.com/sodaqs/lantern/main/install.sh | bash -s install

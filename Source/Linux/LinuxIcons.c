@@ -949,6 +949,87 @@ function b32 P__LoadThumbnailerPicture(Arena *arena, String path, String exec, i
     return result;
 }
 
+// libjpeg-turbo, loaded at run time where the system has it: it reads a JPEG several times faster than stb_image does, and one that is shown
+// small at a half, a quarter or an eighth of its size, in less time yet. By its older interface, which every version since 2.0 has.
+global struct {
+    void *(*open)(void);
+    i32 (*readHeader)(void *reader, const u8 *data, unsigned long size, i32 *width, i32 *height, i32 *subsampling, i32 *colorSpace);
+    i32 (*read)(void *reader, const u8 *data, unsigned long size, u8 *pixels, i32 width, i32 pitch, i32 height, i32 pixelFormat, i32 flags);
+    i32 (*errorCode)(void *reader);
+    i32 (*close)(void *reader);
+} P__turbo;
+global pthread_once_t P__turboOnce = PTHREAD_ONCE_INIT;
+
+function void P__LoadTurbo(void)
+{
+    void *library = dlopen("libturbojpeg.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!library) return;
+    void **symbols[] = { (void **)&P__turbo.open, (void **)&P__turbo.readHeader, (void **)&P__turbo.read, (void **)&P__turbo.errorCode, (void **)&P__turbo.close };
+    const char *names[] = { "tjInitDecompress", "tjDecompressHeader3", "tjDecompress2", "tjGetErrorCode", "tjDestroy" };
+    b32 complete = true;
+    for (u32 i = 0; i < CArrayCount(names); ++i) complete &= (*symbols[i] = dlsym(library, names[i])) != NULL;
+    if (!complete) P__turbo.open = NULL;
+}
+
+function b32 P__TurboLoaded(void)
+{
+    pthread_once(&P__turboOnce, P__LoadTurbo);
+    return P__turbo.open != NULL;
+}
+
+// Pictures of more than this many pixels are not decoded, nor are files past this many bytes read into memory.
+#define P__MostImagePixels (UINT64_C(256) << 20)
+#define P__MostImageBytes (UINT64_C(256) << 20)
+
+function b32 P__IsJpeg(String data) { return data.length > 3 && MemCompare(data.value, "\xFF\xD8\xFF", 3) == 0; }
+
+// A JPEG as straight RGBA, at its own size or at the smallest of those sizes that is still `side` on the longer side; to be let go of with
+// free. NULL without libjpeg-turbo and for what it cannot read so, as one in the inks of a printer, which are stb_image's.
+function u32 *P__ReadJpeg(String data, i32 side, i32 *width, i32 *height, i32 *sourceWidth, i32 *sourceHeight)
+{
+    enum { ColorSpace_Gray = 2, PixelFormat_Rgba = 7, Error_Warning = 0, Flag_LimitScans = 32768 };
+    if (!P__IsJpeg(data)) return NULL;
+    void *reader = P__TurboLoaded() ? P__turbo.open() : NULL;
+    if (!reader) return NULL;
+    const u8 *bytes = (const u8 *)data.value;
+    i32 w = 0, h = 0, subsampling = 0, colorSpace = 0;
+    u32 *result = NULL;
+    if (P__turbo.readHeader(reader, bytes, data.length, &w, &h, &subsampling, &colorSpace) == 0 && w > 0 && h > 0 && colorSpace <= ColorSpace_Gray &&
+        (u64)w * (u64)h <= P__MostImagePixels) {
+        i32 divisor = 8;
+        while (divisor > 1 && (Max(w, h) + divisor - 1) / divisor < side) divisor /= 2;
+        *sourceWidth = w;
+        *sourceHeight = h;
+        *width = (w + divisor - 1) / divisor;
+        *height = (h + divisor - 1) / divisor;
+        result = calloc((u64)*width * (u64)*height, sizeof(u32));
+        // One cut short or damaged further on is shown as far as it goes, which is only warned of.
+        if (result && P__turbo.read(reader, bytes, data.length, (u8 *)result, *width, 0, *height, PixelFormat_Rgba, Flag_LimitScans) != 0 &&
+            P__turbo.errorCode(reader) != Error_Warning) {
+            free(result);
+            result = NULL;
+        }
+    }
+    P__turbo.close(reader);
+    return result;
+}
+
+// A picture as straight RGBA, to be let go of with stbi_image_free, NULL when it cannot be read; one to be shown at `side` may come smaller
+// than its own size, but not smaller than that.
+function u32 *P__ReadPicture(String data, i32 side, i32 *width, i32 *height, i32 *sourceWidth, i32 *sourceHeight)
+{
+    i32 channels = 0;
+    if (!data.length || data.length > INT32_MAX) return NULL;
+    u32 *result = P__ReadJpeg(data, side, width, height, sourceWidth, sourceHeight);
+    if (result) return result;
+    const u8 *bytes = (const u8 *)data.value;
+    if (!stbi_info_from_memory(bytes, (i32)data.length, width, height, &channels) || (u64)*width * (u64)*height > P__MostImagePixels) return NULL;
+    result = (u32 *)stbi_load_from_memory(bytes, (i32)data.length, width, height, &channels, 4);
+    *sourceWidth = *width;
+    *sourceHeight = *height;
+    return result;
+}
+
 // A picture's thumbnail of at least `size` pixels: from the cache when it holds one made since the file last changed, else decoded,
 // shrunk and put there, so that a folder of large photos is quick the next time. Pictures no larger than the cache's size are their own.
 function b32 P__LoadPictureThumbnail(Arena *arena, String path, i32 size, P_Image *image)
@@ -965,14 +1046,14 @@ function b32 P__LoadPictureThumbnail(Arena *arena, String path, i32 size, P_Imag
         struct stat info;
         char *cpath = P__FilePathCString(scratch.arena, path);
         String data = cpath && stat(cpath, &info) == 0 && (u64)info.st_size <= limit ? P__ReadFile(scratch.arena, path) : (String){0};
-        i32 width = 0, height = 0, channels = 0, side = P__thumbnailSizes[entry.first].size;
-        u8 *pixels = data.length ? stbi_load_from_memory((const u8 *)data.value, (i32)data.length, &width, &height, &channels, 4) : NULL;
-        if (pixels && (!cached || Max(width, height) <= side)) {
+        i32 width = 0, height = 0, wholeWidth = 0, wholeHeight = 0, side = P__thumbnailSizes[entry.first].size;
+        u32 *pixels = P__ReadPicture(data, cached ? side : INT32_MAX, &width, &height, &wholeWidth, &wholeHeight);
+        if (pixels && (!cached || Max(wholeWidth, wholeHeight) <= side)) {
             *image = (P_Image){ ArenaPushArrayNoZero(arena, (u64)width * (u64)height, u32), width, height };
             MemCopy(image->pixels, pixels, (u64)width * (u64)height * 4);
             result = true;
         } else if (pixels) {
-            *image = P__ShrinkImage(arena, (const u32 *)pixels, width, height, side);
+            *image = P__ShrinkImage(arena, pixels, width, height, side);
             P__StoreThumbnail(scratch.arena, &entry, P__EncodePng(scratch.arena, image->pixels, image->width, image->height));
             result = true;
         }
@@ -982,15 +1063,10 @@ function b32 P__LoadPictureThumbnail(Arena *arena, String path, i32 size, P_Imag
     return result;
 }
 
-// Pictures of more than this many pixels are not decoded.
-#define P__MostImagePixels (UINT64_C(256) << 20)
-
 function b32 P__DecodeImage(Arena *arena, String data, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
-    i32 width = 0, height = 0, channels = 0;
-    if (!data.length || data.length > INT32_MAX || !stbi_info_from_memory((const u8 *)data.value, (i32)data.length, &width, &height, &channels) ||
-        (u64)width * (u64)height > P__MostImagePixels) return false;
-    u8 *pixels = stbi_load_from_memory((const u8 *)data.value, (i32)data.length, &width, &height, &channels, 4);
+    i32 width = 0, height = 0;
+    u32 *pixels = P__ReadPicture(data, maxSide, &width, &height, sourceWidth, sourceHeight);
     if (!pixels) return false;
     // ponytail: a picture larger than the square is shrunk by picking pixels; average them if big photos look rough when fitted.
     i32 shownWidth = width, shownHeight = height;
@@ -1000,15 +1076,12 @@ function b32 P__DecodeImage(Arena *arena, String data, i32 maxSide, P_Image *ima
         shownHeight = Max(1, (i32)((f64)height * shrink));
     }
     u32 *out = ArenaPushArrayNoZero(arena, (u64)shownWidth * (u64)shownHeight, u32);
-    const u32 *in = (const u32 *)pixels;
     for (i32 y = 0; y < shownHeight; ++y) {
-        const u32 *line = in + (u64)((i64)y * height / shownHeight) * (u64)width;
+        const u32 *line = pixels + (u64)((i64)y * height / shownHeight) * (u64)width;
         for (i32 x = 0; x < shownWidth; ++x) out[(u64)y * (u64)shownWidth + (u64)x] = line[(i64)x * width / shownWidth];
     }
     stbi_image_free(pixels);
     *image = (P_Image){ out, shownWidth, shownHeight };
-    *sourceWidth = width;
-    *sourceHeight = height;
     return true;
 }
 
@@ -1022,13 +1095,11 @@ function b32 P_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *im
 {
     Scratch scratch = GetScratchEx(arena);
     b32 result = false;
-    // Files past this are not read into memory.
-    const u64 limit = UINT64_C(256) << 20;
     struct stat info;
     char *cpath = P__FilePathCString(scratch.arena, path);
     String typeKey = P_FileTypeKey(scratch.arena, path, P_FileKind_File);
     b32 svg = StrIsEqual(typeKey, S(".svg"));
-    if ((svg || P__IsPicture(typeKey)) && cpath && stat(cpath, &info) == 0 && (u64)info.st_size < (svg ? P__MostSvgBytes : limit)) {
+    if ((svg || P__IsPicture(typeKey)) && cpath && stat(cpath, &info) == 0 && (u64)info.st_size < (svg ? P__MostSvgBytes : P__MostImageBytes)) {
         String data = P__ReadFile(scratch.arena, path);
         result = svg ? P__DecodeSvg(arena, data, maxSide, P__RsvgDecode, image, sourceWidth, sourceHeight) : P__DecodeImage(arena, data, maxSide, image, sourceWidth, sourceHeight);
     }
@@ -1036,10 +1107,10 @@ function b32 P_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *im
     return result;
 }
 
-// The largest thumbnail kept of it: stb_image reads no part of a picture ahead of the rest.
+// The largest thumbnail kept of it, or a JPEG read at a part of its size when that thumbnail is smaller than `side`; what stb_image reads,
+// it reads whole.
 function b32 P_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
-    (void)side;
     Scratch scratch = GetScratchEx(arena);
     String typeKey = P_FileTypeKey(scratch.arena, path, P_FileKind_File), start = {0}, png = {0};
     i32 width = 0, height = 0, channels = 0;
@@ -1050,7 +1121,21 @@ function b32 P_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *imag
     if (large && P__ThumbnailEntryOf(scratch.arena, path, P__thumbnailSizes[0].size, &entry)) {
         for (u32 s = CArrayCount(P__thumbnailSizes); s-- > 0 && !png.length;) entry.first = s, png = P__CachedThumbnail(scratch.arena, &entry);
     }
-    b32 result = png.length && P__DecodeThumbnail(arena, png, image);
+    b32 result = false;
+    struct stat info;
+    char *cpath = P__FilePathCString(scratch.arena, path);
+    if (large && P__IsJpeg(start) && Max(width, height) / 2 >= side && (!png.length || P__thumbnailSizes[entry.first].size < side) && cpath &&
+        stat(cpath, &info) == 0 && (u64)info.st_size < P__MostImageBytes) {
+        i32 readWidth = 0, readHeight = 0, wholeWidth = 0, wholeHeight = 0;
+        u32 *pixels = P__ReadJpeg(P__ReadFile(scratch.arena, path), side, &readWidth, &readHeight, &wholeWidth, &wholeHeight);
+        if (pixels) {
+            *image = (P_Image){ ArenaPushArrayNoZero(arena, (u64)readWidth * (u64)readHeight, u32), readWidth, readHeight };
+            MemCopy(image->pixels, pixels, (u64)readWidth * (u64)readHeight * sizeof(u32));
+            free(pixels);
+            result = true;
+        }
+    }
+    if (!result) result = png.length && P__DecodeThumbnail(arena, png, image);
     *sourceWidth = width;
     *sourceHeight = height;
     ReleaseScratch(scratch);

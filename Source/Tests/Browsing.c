@@ -5406,11 +5406,29 @@ function void TestDraft(TestFileFixture *fixture)
     Check(P__JpegPasses(StrFromTo(photo, 0, 10000), &colored) == 1 && colored == UINT32_MAX);
     Check(!P__JpegPasses(S("a text file"), &colored) && !P__JpegPasses((String){0}, &colored));
 #else
-    // Here a rough copy is the thumbnail the system keeps.
+    // Here a rough copy is the thumbnail the system keeps, or one that libjpeg-turbo reads small.
     const char *previous = getenv("XDG_CACHE_HOME");
     String saved = previous ? StrCopy(&arena, StrFromCStr(previous)) : (String){0};
     setenv("XDG_CACHE_HOME", P__FilePathCString(&arena, Prog_JoinPath(&arena, fixture->path, S("Thumbnails"))), 1);
-    Check(!P_LoadImageDraft(&arena, first, Prog_DraftSide, &image, &shownWidth, &shownHeight));
+    Check(P_LoadImageDraft(&arena, first, Prog_DraftSide, &image, &shownWidth, &shownHeight) == P__TurboLoaded() && (!P__TurboLoaded() || image.width == width / 2));
+    if (P__TurboLoaded()) {
+        // One cut short shows as far as it goes, one that is no picture past its start does not, and at every size it is the same picture.
+        i32 readWidth = 0, readHeight = 0;
+        u32 *pixels = P__ReadJpeg(StrFromTo(photo, 0, 60000), 100, &readWidth, &readHeight, &shownWidth, &shownHeight);
+        Check(pixels && readWidth == width / 8 && readHeight == height / 8 && shownWidth == width);
+        free(pixels);
+        Check(!P__ReadJpeg(S("\xFF\xD8\xFFno picture"), 100, &readWidth, &readHeight, &shownWidth, &shownHeight));
+        for (i32 side = width; side > 200; side /= 2) {
+            pixels = P__ReadJpeg(photo, side, &readWidth, &readHeight, &shownWidth, &shownHeight);
+            Check(pixels && readWidth >= side && readWidth < side * 2 + 8 && TestIsOrange(pixels[0]) && TestIsOrange(pixels[(u64)readWidth * (u64)readHeight - 1]));
+            free(pixels);
+        }
+        // Without the library stb_image reads it.
+        void *(*open)(void) = P__turbo.open;
+        P__turbo.open = NULL;
+        Check(P_LoadImageFile(&arena, first, Prog_PreviewImageSide, &image, &shownWidth, &shownHeight) && image.width == width && TestIsOrange(image.pixels[0]));
+        P__turbo.open = open;
+    }
     Check(P_LoadFileThumbnail(&arena, first, P_FileKind_File, 500, true, NULL, &image) && P_LoadFileThumbnail(&arena, second, P_FileKind_File, 200, true, NULL, &image));
 #endif
     Check(P_LoadImageDraft(&arena, first, Prog_DraftSide, &image, &shownWidth, &shownHeight) && shownWidth == width && shownHeight == height && image.width < width);
