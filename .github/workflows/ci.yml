@@ -40,4 +40,10 @@ jobs:
           sudo bash llvm.sh 20
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libegl-dev libfreetype-dev libfontconfig-dev libarchive13t64 git
       - name: Build and test
-        run: CC=clang-20 ./Build.sh test
+        # What failed also goes into the run's annotations, which show without signing in, unlike its log.
+        run: |
+          set -o pipefail
+          CC=clang-20 ./Build.sh test 2>&1 | tee build.log || {
+            { grep -E 'error:|check failed' build.log || tail -n 5 build.log; } | head -n 10 | sed 's/^/::error::/'
+            exit 1
+          }
