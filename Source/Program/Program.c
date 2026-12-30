@@ -6441,9 +6441,19 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
         }
         // Under the pointer the drives' title has a button that connects to a server.
         if (group == Prog_Group_Storage && hot) {
-            UI_Interaction connect = Prog__TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(height), height, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
-            if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
-            Prog__NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
+            // Lit as a circle, as a tab's close button is, an odd number of pixels wide, as the plus is, which so is in its middle.
+            f32 ring = 2 * floorf(10.0f * m->scale) + 1;
+            UI_SetNextPrefWidth(UI_Pixels(ring));
+            UI_SetNextPrefHeight(UI_Pixels(height));
+            UI_SetNextChildrenLayout(UI_Layout_Vertical);
+            UI_SetNextChildrenPadding((UI_Padding){ 0, ceilf((height - ring) * 0.5f), 0, 0 });
+            UI_Block *slot = UI_AddBlock(0);
+            UI_Parent(slot) {
+                UI_Interaction connect = Prog__TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(ring), ring, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
+                slot->last->props.cornerRadius = ring * 0.5f;
+                if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
+                Prog__NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
+            }
         }
         UI_SetNextFont(m->iconsSmall);
         Prog__Label(Prog__FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
@@ -6748,6 +6758,11 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         } else if (state->layoutSaving && state->nameFor == 2 && state->nameGroup == (u32)group && state->nameIndex == index) {
             Prog__SidebarNameBox(state, m->row, m);
         } else {
+            // A server's address can be long, and ends in dots before its own dot.
+            if (server && !marks && row->rect.x1 > row->rect.x0) {
+                f32 taken = Prog__SidebarIndent(m) + slot + floorf(m->line * 1.3f) + floorf(m->gap * 0.5f);
+                name = Prog__Ellipsize(&state->frameArena, m->font, name, row->rect.x1 - row->rect.x0 - taken);
+            }
             Prog__MarkedText(name, marks, m->font, m->row, color);
         }
         if (server) Prog__ServerDot(state, server, connection, m);
