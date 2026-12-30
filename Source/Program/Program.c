@@ -5715,7 +5715,7 @@ function void Prog__ServerBanner(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextPrefHeight(UI_Pixels(tall));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextColors((UI_Colors){ .background = Prog__Fade(tint, 0.08f), .border = Prog__Fade(tint, 0.3f) });
-        UI_Block *banner = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
+        UI_Block *banner = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "ServerBanner/%" PRIu64, Prog__PanelId(state))), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
         UI_Parent(banner) {
             const Prog_Icon *spinner = connecting ? Prog_SpinnerIcon(state, now) : NULL;
             f32 lead = (f32)state->iconSize + floorf(7.2f * m->scale + 0.5f);
@@ -5732,6 +5732,10 @@ function void Prog__ServerBanner(Prog_State *state, const Prog_Metrics *m)
             // Why it failed goes after what is shown for as long as it fits.
             String why = server && !connecting && !server->waiting && server->retryAt && !lost ? Prog_Tr(server->reply.error.message) : (String){0};
             if (why.length) text = StrFormat(frame, "%S. %S", text, why);
+            // Cut to what its button leaves.
+            f32 taken = floorf(m->inset * 0.75f + 0.5f) + floorf(m->gap * 0.75f + 0.5f) + lead;
+            if (!connecting) taken += m->gap + MaxF32(R_TextWidth(m->font, button) + 2 * floorf(m->inset * 1.5f), m->line * 5);
+            if (banner->rect.x1 > banner->rect.x0) text = Prog__Ellipsize(frame, m->font, text, MaxF32(0, banner->rect.x1 - banner->rect.x0 - taken));
             Prog__Label(text, UI_Flex(), tall, 0, theme->text, 0);
             if (!connecting) {
                 Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(tall));
@@ -8145,7 +8149,9 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     // A drive's tip is its room, which is known, rather than what it holds, which would walk all of it.
     const P_Place *drive = NULL;
     for (u64 i = 0; i < state->drives.header.count && !drive; ++i) if (Prog__PathsEqual(state->drives.v[i].path, path)) drive = &state->drives.v[i];
-    if (!drive) Prog_InspectFolder(state, path);
+    // A folder on a server is not walked either, over its connection, for a tip: it says whose it is and whether that is connected.
+    b32 server = !drive && P_IsServerPath(path);
+    if (!drive && !server) Prog_InspectFolder(state, path);
     f32 s = m->scale, pad = floorf(12.0f * s + 0.5f), side = floorf(8.8f * s + 0.5f), row = floorf(21.6f * s + 0.5f), margin = floorf(6.4f * s + 0.5f);
     Arena *frame = &state->frameArena;
     b32 known = state->tipKnown;
@@ -8167,15 +8173,24 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
         values[3] = drive->totalBytes ? Prog_FormatSize(frame, drive->freeBytes) : S("--");
         values[4] = drive->totalBytes ? Prog_FormatSize(frame, drive->totalBytes) : S("--");
     }
+    // The first line is its name, the last what a click does; those between are as many as are known.
+    u32 shown = CArrayCount(labels);
+    if (server) {
+        shown = 3;
+        labels[1] = Tr("Connection:");
+        values[0] = path;
+        values[1] = P_ServerStateOf(path) == P_ServerState_On ? Tr("Connected") : Tr("Not connected");
+        labels[2] = labels[CArrayCount(labels) - 1], values[2] = values[CArrayCount(values) - 1];
+    }
     String chips[] = { Tr("Ctrl+Click"), Tr("Middle Click") };
     f32 column = 0, valueWidth = 0, chipGap = floorf(4.8f * s + 0.5f), chipPad = floorf(4.8f * s + 0.5f);
-    for (u32 i = 0; i < CArrayCount(labels); ++i) column = MaxF32(column, R_TextWidth(m->font, labels[i]));
+    for (u32 i = 0; i < shown; ++i) column = MaxF32(column, R_TextWidth(m->font, labels[i]));
     column += floorf(13.6f * s + 0.5f);
-    for (u32 i = 0; i < CArrayCount(values); ++i) valueWidth = MaxF32(valueWidth, R_TextWidth(m->detail, values[i]));
-    f32 commandWidth = R_TextWidth(m->detail, values[CArrayCount(values) - 1]);
+    for (u32 i = 0; i < shown; ++i) valueWidth = MaxF32(valueWidth, R_TextWidth(m->detail, values[i]));
+    f32 commandWidth = R_TextWidth(m->detail, values[shown - 1]);
     for (u32 i = 0; i < CArrayCount(chips); ++i) commandWidth += chipGap + R_TextWidth(m->detail, chips[i]) + 2 * chipPad;
     f32 width = 2 * side + column + MaxF32(valueWidth, commandWidth);
-    f32 height = 2 * pad + (f32)CArrayCount(labels) * row;
+    f32 height = 2 * pad + (f32)shown * row;
     R_Rect view = UI->root->rect, item = state->tooltipRect;
     // Right of the row and level with it.
     f32 x = item.x1, y = floorf((item.y0 + item.y1 - height) * 0.5f);
@@ -8192,13 +8207,13 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     UI_SetNextBlur(Prog__FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *tip = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
-    UI_Parent(tip) for (u32 i = 0; i < CArrayCount(labels); ++i) {
+    UI_Parent(tip) for (u32 i = 0; i < shown; ++i) {
         UI_Block *line = Prog__Box(UI_Fill(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(line) {
             Prog__Label(labels[i], UI_Pixels(column), row, 0, theme->text, 0);
             UI_SetNextFont(m->detail);
             Prog__Label(values[i], UI_TextContent(), row, 0, theme->textDim, 0);
-            for (u32 c = 0; i + 1 == CArrayCount(labels) && c < CArrayCount(chips); ++c) {
+            for (u32 c = 0; i + 1 == shown && c < CArrayCount(chips); ++c) {
                 Prog__Spacer(UI_Pixels(chipGap), UI_Pixels(row));
                 Prog__Chip(chips[c], row, false, false, m);
             }

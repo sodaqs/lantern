@@ -3806,6 +3806,15 @@ Couldn't connect to %S
 Connect to Server
 = Conectar a servidor
 
+Connection:
+= Conexión:
+
+Connected
+= Conectado
+
+Not connected
+= Sin conexión
+
 Connect to a server by its address, as name@server, and keep it in the sidebar.
 = Conectar a un servidor por su dirección, como nombre@servidor, y dejarlo en la barra lateral.
 
