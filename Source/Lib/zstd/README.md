@@ -1,3 +1,7 @@
-The Zstandard educational decoder from https://github.com/facebook/zstd/tree/9943ea1f2693dc150750b9b90ab728544431091d/doc/educational_decoder (after v1.6.0; BSD, see `LICENSE`), which decompresses the zstd frames of compressed .blend files for the inspector's model previews.
+The decoder of Zstandard 1.6.0 from https://github.com/facebook/zstd (`916e8e7`, BSD, see `LICENSE`) as one file, which decompresses the zstd frames of compressed .blend files for the inspector's model previews.
 
-One change: errors jump back through `zstd_error_jump`, which the caller sets with `setjmp`, instead of calling `exit(1)`.
+It is made by zstd's own script and unchanged. To update it, run in `build/single_file_libs` of a release's source:
+
+```text
+python combine.py -r ../../lib -x legacy/zstd_legacy.h -o zstddeclib.c zstddeclib-in.c
+```

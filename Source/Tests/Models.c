@@ -634,14 +634,13 @@ function void TestModels(void)
         Check(StrIsEqual(Prog__BlendInflate(&arena, packed), S("BLENDER-v300 zstd round trip, zstd round trip.")));
         Check(!Prog__BlendInflate(&arena, StrFromTo(packed, 0, 30)).length);
         Check(!Prog__BlendInflate(&arena, S("\x28\xB5\x2F\xFD\xFF\xFF\xFF\xFF\xFF\xFF")).length);
-        // Any byte of it broken gives another text or none, as the block's last one does at 0, without the 1 its bits end at; a checksum of
-        // 4 bytes, which is not read, follows it.
+        // Any byte of it broken gives none, for the checksum its last 4 bytes are; without its first 4 it is no zstd frame.
         char *broken = ArenaPushArray(&arena, packed.length, char);
-        for (u64 i = 0; i < packed.length * 2; ++i) {
+        for (u64 i = 4 * 2; i < packed.length * 2; ++i) {
             MemCopy(broken, packed.value, packed.length);
             broken[i / 2] = i & 1 ? (char)0xFF : 0;
             String text = Prog__BlendInflate(&arena, StrMake(broken, packed.length));
-            if (i == (packed.length - 5) * 2) Check(!text.length);
+            Check(!text.length || broken[i / 2] == packed.value[i / 2]);
         }
     }
     // A .blend's modifiers on its polygons: a cube's Catmull-Clark level makes a quad of each corner, its points pulled in toward a sphere,

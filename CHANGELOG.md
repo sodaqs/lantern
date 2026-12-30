@@ -8,7 +8,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - An SVG with a dashed line far longer than the drawing no longer keeps Lantern busy for good once its folder is shown. Only the dashes in the
   drawing are made, so that dashed drawings show sooner, and their dashes lie more exactly.
-- A damaged compressed .blend file no longer has Lantern read past its data.
+- Compressed .blend files show sooner, and a damaged one no longer has Lantern read past its data.
 - On Linux, PPM and PGM pictures written as plain text show too.
 
 ## [0.3.0] - 2026-12-24

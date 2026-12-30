@@ -18,11 +18,18 @@
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #endif
-#define ZDEC_NO_MESSAGE
-#include "Lib/zstd/zstd_decompress.c"
+// Hidden, so that a system library loaded at run time, as libarchive's zstd on Linux, does not take these for its own functions.
+#define ZSTDLIB_VISIBLE __attribute__((visibility("hidden")))
+#define ZSTDERRORLIB_VISIBLE __attribute__((visibility("hidden")))
+#include "Lib/zstd/zstddeclib.c"
 #undef ERROR
 #undef MIN
 #undef MAX
+#undef KB
+#undef MB
+#undef GB
+#undef LIKELY
+#undef UNLIKELY
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #else
@@ -30,7 +37,6 @@
 #endif
 #pragma pop_macro("global")
 #pragma pop_macro("function")
-#include <setjmp.h>
 
 // ponytail: a file is read whole, so larger ones get no preview; reading the formats in pieces lifts it if that ever matters.
 #define Prog_ModelMaxBytes Megabytes(256)
@@ -2122,38 +2128,15 @@ function void Prog__BlendFrameLane(void *user, u32 lane)
 {
     (void)lane;
     Prog__BlendFrames *frames = user;
-    // A corrupt frame jumps out past ZSTD_decompress's own free of its dictionary, so the lane keeps one.
-    // Making it may jump out too, when memory runs out, so the jump is set first.
-    dictionary_t *volatile dict = NULL;
-    jmp_buf failed;
-    zstd_error_jump = &failed;
-    if (setjmp(failed)) {
-        atomic_store(&frames->failed, true);
-        if (dict) free_dictionary(dict);
-        zstd_error_jump = NULL;
-        return;
-    }
-    dict = create_dictionary();
+    // What the decoder needs for a frame, made once for all of the lane's.
+    ZSTD_DCtx *decoder = ZSTD_createDCtx();
+    if (!decoder) atomic_store(&frames->failed, true);
     for (u64 i; !atomic_load(&frames->failed) && (i = atomic_fetch_add(&frames->next, 1)) < frames->count;) {
         u64 unpacked = frames->to[i + 1] - frames->to[i];
-        if (ZSTD_decompress_with_dict(frames->out + frames->to[i], unpacked, frames->in + frames->from[i], frames->from[i + 1] - frames->from[i], dict) != unpacked) atomic_store(&frames->failed, true);
+        // An error is a size no frame has.
+        if (ZSTD_decompressDCtx(decoder, frames->out + frames->to[i], unpacked, frames->in + frames->from[i], frames->from[i + 1] - frames->from[i]) != unpacked) atomic_store(&frames->failed, true);
     }
-    free_dictionary(dict);
-    zstd_error_jump = NULL;
-}
-
-// A zstd frame's size from its header, 0 for a header too broken to read.
-function u64 Prog__ZstdFrameSize(String data)
-{
-    jmp_buf failed;
-    zstd_error_jump = &failed;
-    if (setjmp(failed)) {
-        zstd_error_jump = NULL;
-        return 0;
-    }
-    u64 size = ZSTD_get_decompressed_size(data.value, data.length);
-    zstd_error_jump = NULL;
-    return size;
+    ZSTD_freeDCtx(decoder);
 }
 
 // The decompressed file: zstd frames laid out by the seek table at their end, as Blender writes them, or one frame; gzip; or as it is.
@@ -2171,8 +2154,9 @@ function String Prog__BlendInflate(Arena *arena, String data)
         }
         u64 total = 0;
         for (u64 i = 0; i < frames; ++i) total += Prog__Read32(d + table + i * entry + 4);
-        if (!frames) total = Prog__ZstdFrameSize(data);
-        if (!total || total == (u64)-1 || total > Prog_ModelMaxBytes * 4) return (String){0};
+        // From the frame's header; one that is broken or does not say it is a size past every limit.
+        if (!frames) total = ZSTD_getFrameContentSize(data.value, data.length);
+        if (!total || total > Prog_ModelMaxBytes * 4) return (String){0};
         u8 *out = ArenaPushArrayNoZero(arena, total, u8);
         Scratch scratch = GetScratchEx(arena);
         // One frame without a seek table is the whole file.
