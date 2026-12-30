@@ -610,6 +610,47 @@ function void TestSftpEditing(String local, String remote, String folder)
     ArenaRelease(&arena);
 }
 
+// A server tells of no changes: what is done from here shows in every panel at once, and what others do once the folder is looked at again,
+// from the moment it was listed on. `folder` is the server's on disk.
+function void TestSftpLists(String remote, String folder)
+{
+    Arena arena = {0};
+    Prog_State state = {0};
+    DWORD pause = P__serverPause;
+    P__serverPause = 60000;
+    String mine = StrFormat(&arena, "%S/mine.txt", remote);
+    P_WriteFile(&arena, StrFormat(&arena, "%S/mine.txt", folder), S("mine"));
+    Check(Prog_Init(&state, remote, NULL, NULL));
+    if (!state.jobs.initialized) return;
+    TestSftpUntil(&state, !state.directoryJob && state.directory.count);
+    TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
+    Check(state.panelCount == 2 && state.activePanel == 1);
+    P__serverPause = 50;
+    Prog_RequestDirectory(&state, remote, true, 0);
+    TestSftpUntil(&state, !state.directoryJob && StrIsEqual(state.directory.path, remote));
+    u64 count = state.directory.count;
+    Prog__UsePanel(&state, 0);
+    Check(state.directory.count == count);
+    Prog__UsePanel(&state, 1);
+    // The other panel's own look at it is a minute away.
+    Prog__FileJobOp(&state, Prog_JobKind_Delete, &mine, 1, remote, false, (String){0}, Prog_TransferOp_None);
+    TestSftpUntil(&state, state.directory.count == count - 1);
+    Prog__UsePanel(&state, 0);
+    TestSftpUntil(&state, state.directory.count == count - 1);
+    Prog__UsePanel(&state, 1);
+    // Listed anew, and changed before the first look at it.
+    String inner = StrFormat(&arena, "%S/inner", folder), made = {0};
+    P_CreateItem(&arena, folder, S("inner"), true, &made);
+    Prog_RequestDirectory(&state, StrFormat(&arena, "%S/inner", remote), true, 0);
+    TestSftpUntil(&state, !state.directoryJob && StrIsEqual(Prog__FolderName(state.directory.path), S("inner")) && !state.directory.count);
+    P_WriteFile(&arena, StrFormat(&arena, "%S/late.txt", inner), S("late"));
+    TestSftpUntil(&state, state.directory.count == 1);
+    Prog_Release(&state);
+    P__serverPause = pause;
+    P_DeleteItems(&arena, &inner, 1, false, NULL);
+    ArenaRelease(&arena);
+}
+
 function void TestSftp(void)
 {
     TestSftpParsing();
@@ -676,6 +717,9 @@ function void TestSftp(void)
     P_ServerAnswer given = { S("me@fake's password: "), S("open sesame") };
     Check(!P_ServerConnect(&arena, &(P_ServerLogin){ .address = remote, .answers = &given, .answerCount = 1 }, NULL).error.code && P_ServerStateOf(remote) == P_ServerState_On);
     TestSftpEditing(local, remote, folder);
+    TestSftpScript(StrFormat(&arena, "trust=%S;password=open sesame", known));
+    Check(!P_ServerConnect(&arena, &(P_ServerLogin){ .address = remote, .answers = &given, .answerCount = 1 }, NULL).error.code);
+    TestSftpLists(remote, folder);
     P_ServerDisconnect(remote);
 
     // A key that is not the known one, a server that takes only keys, one that greets, one that refuses and one that says nothing.

@@ -1278,6 +1278,33 @@ function void P__SftpRelease(P__SftpServer *server)
 
 // Folders and single items.
 
+// What a listing holds, in any order: the sum of its items' hashes.
+function u64 P__ListingHash(const P_FileArray *files)
+{
+    u64 result = 0;
+    for (u64 i = 0; i < files->header.count; ++i) {
+        const P_File *file = &files->v[i];
+        u64 parts[3] = { MapHashBytes(file->name.value, file->name.length), file->size, (u64)file->modifiedTimeUnix };
+        result += MapHashBytes(parts, sizeof(parts));
+    }
+    return result;
+}
+
+// The last listings of servers' folders, by a hash of their paths, so that a watch started after one knows what it is to differ from.
+typedef struct P__ServerListing { u64 path, seen; } P__ServerListing;
+global P__ServerListing P__serverListings[64];
+
+// The hash of the last listing of `path`; false where it is not known.
+function b32 P__ServerListingOf(String path, u64 *seen)
+{
+    u64 hash = MapHashBytes(path.value, path.length);
+    P_MutexLock(&P__sftpMutex);
+    P__ServerListing last = P__serverListings[hash % CArrayCount(P__serverListings)];
+    P_MutexUnlock(&P__sftpMutex);
+    *seen = last.seen;
+    return last.path == hash;
+}
+
 function P_DirectoryResult P__EnumerateServer(Arena *arena, String path, const P_CancelToken *cancel)
 {
     P_DirectoryResult result = {0};
@@ -1295,6 +1322,11 @@ function P_DirectoryResult P__EnumerateServer(Arena *arena, String path, const P
         P_FileError why = P__ServerError(arena, error);
         result.errorCode = why.code;
         result.errorString = why.message;
+    } else {
+        u64 hash = MapHashBytes(path.value, path.length), seen = P__ListingHash(&result.files);
+        P_MutexLock(&P__sftpMutex);
+        P__serverListings[hash % CArrayCount(P__serverListings)] = (P__ServerListing){ hash, seen };
+        P_MutexUnlock(&P__sftpMutex);
     }
     return result;
 }

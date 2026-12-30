@@ -37,6 +37,8 @@ function String P__ServerRootOf(String path, String *inside);
 function String P__ServerAbsolute(Arena *arena, String path);
 function P_FileError P__ServerError(Arena *arena, u32 code);
 function P_DirectoryResult P__EnumerateServer(Arena *arena, String path, const P_CancelToken *cancel);
+function u64 P__ListingHash(const P_FileArray *files);
+function b32 P__ServerListingOf(String path, u64 *seen);
 function u32 P__ServerItem(String path, P_File *item, const P_CancelToken *cancel);
 function b32 P__SftpNameSafe(String name);
 function u32 P__ServerMake(String path, b32 folder);
@@ -762,13 +764,15 @@ function b32 P__ListDevice(Arena *arena, String path, const P_CancelToken *cance
 // A device sends no notices of its changes, so its folder is listed again in turn, and a change in what it holds, or its going, wakes the program.
 // The next listing waits four times as long as the last one took, and at least two seconds, so that a large folder on a slow phone is not listed without end.
 // A server's folder is asked for less often, at least five seconds apart and twenty times what it took, and not at all while it is not connected.
+global DWORD P__serverPause = 5000;
 function DWORD WINAPI P__DeviceWatchThread(void *user)
 {
     P__Watch *watch = user;
-    b32 known = false, was = false;
     u64 before = 0;
     b32 server = P_IsServerPath(watch->device);
-    DWORD pause = server ? 5000 : 2000;
+    // What changed since the program listed a server's folder counts too.
+    b32 known = server && P__ServerListingOf(watch->device, &before), was = known;
+    DWORD least = server ? P__serverPause : 2000, pause = least;
     while (WaitForSingleObject(watch->stop, pause) == WAIT_TIMEOUT) {
         if (server && P_ServerStateOf(watch->device) != P_ServerState_On) continue;
         Arena arena = {0};
@@ -781,17 +785,12 @@ function DWORD WINAPI P__DeviceWatchThread(void *user)
             ArenaRelease(&arena);
             break;
         }
-        // In any order: the sum of each item's hash.
-        for (u64 i = 0; i < files.header.count; ++i) {
-            const P_File *file = &files.v[i];
-            u64 parts[3] = { MapHashBytes(file->name.value, file->name.length), file->size, (u64)file->modifiedTimeUnix };
-            seen += MapHashBytes(parts, sizeof(parts));
-        }
+        seen = P__ListingHash(&files);
         ArenaRelease(&arena);
         if (server && !listed && P_ServerStateOf(watch->device) != P_ServerState_On) continue;
         if (known && (listed != was || seen != before) && !atomic_exchange(&watch->changed, true) && watch->wake) watch->wake(watch->user);
         known = true, was = listed, before = seen;
-        pause = (DWORD)Max((u64)(server ? 5000 : 2000), (PlatformNowMicroseconds() - start) * (server ? 20 : 4) / 1000);
+        pause = (DWORD)Max((u64)least, (PlatformNowMicroseconds() - start) * (server ? 20 : 4) / 1000);
     }
     return 0;
 }

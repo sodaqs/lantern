@@ -280,16 +280,7 @@ function void Prog__ServerFileSaved(Prog_State *state, P_Job *job)
         file->local = result->local;
         file->unsent = file->declined = file->begun = file->told = false;
         Prog_Notify(state, Prog_NoticeKind_Info, S("server.saved"), StrFormat(frame, TrF("Uploaded \"%S\""), name), StrFormat(frame, TrF("It is on %S now."), server));
-        // The lists that show it, whose servers are only looked at now and then.
-        u32 panel = state->currentPanel;
-        for (u32 p = 0; p < state->panelCount; ++p) {
-            Prog__UsePanel(state, p);
-            if (StrIsEqual(state->directory.path, Prog_ParentPath(file->path)) || (state->directory.expanded && Prog__IsUnder(file->path, state->directory.path))) {
-                if (state->loading) state->watchDirty = true;
-                else Prog_Reload(state);
-            }
-        }
-        Prog__UsePanel(state, panel);
+        Prog__ServerListsChanged(state, Prog_ParentPath(file->path), true);
         return;
     }
     file->begun = file->begun || result->begun;

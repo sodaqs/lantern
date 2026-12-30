@@ -6090,6 +6090,22 @@ function void Prog_TreeChanged(Prog_State *state, String path)
     if (node != UINT32_MAX && (state->treeNodes.v[node].open || state->treeNodes.v[node].listed)) Prog__TreeList(state, node);
 }
 
+// A server says nothing of its changes, so the lists that show its folder `path`, in which something was changed from here, are told: those of
+// the other panels, and `here` the current one's, which reloads on its own after most operations.
+function void Prog__ServerListsChanged(Prog_State *state, String path, b32 here)
+{
+    if (!P_IsServerPath(path)) return;
+    u32 current = state->currentPanel;
+    for (u32 panel = 0; panel < state->panelCount; ++panel) {
+        if (panel == current && !here) continue;
+        Prog__UsePanel(state, panel);
+        if (!StrIsEqual(state->directory.path, path) && !(state->directory.expanded && Prog__IsUnder(path, state->directory.path))) continue;
+        state->watchDirty = true;
+        Prog_WakeAt(state, PlatformNowMicroseconds());
+    }
+    Prog__UsePanel(state, current);
+}
+
 // The folder shown, listed, brings its subfolders as they are now to the tree, so that one without any loses its arrow, and one first shown has its node from then on; an expanded listing's nested items are no subfolders.
 function void Prog__TreeListed(Prog_State *state)
 {
@@ -9350,6 +9366,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 Prog__FollowMoved(state, &from, &to, 1);
                 Prog_IndexRefresh(state, input->path);
                 Prog_TreeChanged(state, input->path);
+                Prog__ServerListsChanged(state, input->path, false);
                 state->placesTime = 0;
                 // The folder shown, renamed from the sidebar, goes on showing under its new name.
                 if (Prog__IsUnder(state->directory.path, from)) {
@@ -9379,6 +9396,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             // The drive index learns of the folders it changed: where the items went, and for a move or a delete where they were.
             Prog_IndexRefresh(state, input->path);
             Prog_TreeChanged(state, input->path);
+            Prog__ServerListsChanged(state, input->path, false);
             if (input->move || input->kind == Prog_JobKind_Trash || input->kind == Prog_JobKind_Delete) {
                 String last = input->path;
                 for (u64 i = 0; i < input->pathCount; ++i) {
@@ -9386,6 +9404,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     if (!StrIsEqual(parent, last)) {
                         Prog_IndexRefresh(state, parent);
                         Prog_TreeChanged(state, parent);
+                        Prog__ServerListsChanged(state, parent, false);
                     }
                     last = parent;
                 }
@@ -9548,6 +9567,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 const Prog_Undo *done = &input->undo;
                 Prog__FollowMoved(state, done->to, done->from, done->count);
                 Prog__PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, done->to, done->from, done->count);
+            }
+            for (u64 i = 0; i < input->undo.count; ++i) {
+                if (input->undo.from) Prog__ServerListsChanged(state, Prog_ParentPath(input->undo.from[i]), false);
+                if (input->undo.to) Prog__ServerListsChanged(state, Prog_ParentPath(input->undo.to[i]), false);
             }
             Prog_Reload(state);
             // The presses that came while it ran go on, a step each, unless this one failed.
