@@ -106,6 +106,7 @@ global b32 TestKeysTaken;     // another program has them all
 function b32 PlatformHasPanel(void) { return TestHasPanel; }
 function b32 PlatformPanelNeedsBorder(void) { return false; }
 function void PlatformWindowRaise(void) { ++TestRaises; }
+function void PlatformWindowFlash(void) {}
 function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods)
 {
     (void)key, (void)mods;

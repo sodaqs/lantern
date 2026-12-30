@@ -4,6 +4,18 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Servers
+
+- Lantern opens folders on servers over SFTP on Windows too, with nothing to install: Connect to Server, or the + of Storage, takes
+  `name@server` and offers the servers of `~/.ssh/config`. An address typed into Go To connects as well.
+- A server connected to stays in Storage beside the drives, with a dot that says whether it is connected, and is one click away the next time.
+  Its menu renames it, copies its address, disconnects it or takes it off the list.
+- Files are copied to and from a server, between servers, and dragged and pasted, as between folders, with the usual progress.
+- A server seen for the first time shows its key's fingerprint before anything is sent to it, and one whose key has changed is not connected
+  to without a clear yes. Passwords are asked for only when no key is accepted, and kept only if you say so, in Windows' own store.
+- A connection that is lost comes back by itself, and the folder stays in sight until then.
+- On Linux, connecting to a server for the first time works, with the same questions, where it used to fail.
+
 ### Inspector and thumbnails
 
 - SVGs look as they do in a browser far more often, and are drawn more than twice as fast: shapes cut by a clip path, styles by class,

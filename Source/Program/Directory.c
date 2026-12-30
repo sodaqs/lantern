@@ -1099,6 +1099,8 @@ function String Prog_ParentPath(String path)
                 break;
             }
         }
+    } else if (P_IsServerPath(path)) {
+        root = Min(Prog_ServerRoot(path).length + 1, path.length);
     }
     u64 end = path.length;
     while (end > root && path.value[end - 1] == '/') --end;
@@ -1584,6 +1586,8 @@ function b32 Prog_IsArchiveName(String name)
 // other. Only the names are read, so a folder merely named like an archive is told apart by Prog_InArchive, which looks at the disk.
 function b32 Prog_ArchiveSplit(String path, String *archive, String *inner)
 {
+    // One on a server opens as any other file there, from a copy.
+    if (P_IsServerPath(path)) return false;
     for (u64 at = 0; at < path.length;) {
         u64 end = at + StrIndexChar(StrFrom(path, at), '/', SSF_CountOnFail).value;
         if (end > at && Prog_IsArchiveName(StrFromTo(path, at, (i64)end))) {
@@ -3177,9 +3181,19 @@ function void Prog__DirectoryJob(P_Job *job)
         return;
     }
     if (input->kind == Prog_JobKind_Mount) {
-        Prog_Created *result = ArenaPushStruct(&job->arena, Prog_Created);
-        result->error = P_MountRemote(&job->arena, input->name, input->password, &result->name);
+        P_ServerReply *result = ArenaPushStruct(&job->arena, P_ServerReply);
+        *result = P_ServerConnect(&job->arena, input->login, &job->cancelToken);
         job->result = result;
+        return;
+    }
+    if (input->kind == Prog_JobKind_SshHosts) {
+        Prog__SshHostsJob(job);
+        return;
+    }
+    if (input->kind == Prog_JobKind_PickKey) {
+        String *picked = ArenaPushStruct(&job->arena, String);
+        *picked = P_PickFile(&job->arena, input->name, input->path, S("*"));
+        job->result = picked;
         return;
     }
     if (input->kind == Prog_JobKind_Reveal) {
@@ -3425,7 +3439,8 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_RecentsCheck) {
         u64 gone = 0;
         for (u64 i = 0; i < input->rowCount && !P_IsCancelled(&job->cancelToken); ++i) {
-            if (!P_PathExists(input->names[i])) input->names[gone] = input->names[i], input->rows[gone++] = input->rows[i];
+            // One on a server is not looked for, which would have to connect to it.
+            if (!P_IsServerPath(input->names[i]) && !P_PathExists(input->names[i])) input->names[gone] = input->names[i], input->rows[gone++] = input->rows[i];
         }
         input->rowCount = gone;
         job->result = input;
@@ -4031,7 +4046,8 @@ function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input
     result->locked = listing.locked;
     // A folder that is gone, deleted or moved away, lists the nearest folder above it that is still there instead: a tab's, one listed again
     // or one gone back or forward to. One newly gone to shows that it is not there, and the panel stays where it was.
-    if (result->error.code && !result->cancelled && !result->archive && !input->expanded && !input->addHistory && !P_PathExists(input->path)) {
+    if (result->error.code && !result->cancelled && !result->archive && !input->expanded && !input->addHistory &&
+        result->error.code != P_ServerOffline && !P_PathExists(input->path)) {
         // Not out of the drive it was on, which is gone with it when it was taken away, until the drives are listed again and its tabs go
         // where a new tab would.
         for (String up = Prog_UpPath(input->path); up.length && !StrIsEqual(up, Prog_ThisPC) && !P_IsCancelled(cancel); up = Prog_UpPath(up)) {
@@ -4300,7 +4316,7 @@ function void Prog__WarmUp(Prog_State *state)
     if (state->opening) return;
     // The first PDF listed in the run has a page of it drawn and dropped: the system's renderer takes seconds to start, which the first PDF
     // shown in the inspector would otherwise wait for.
-    for (u64 i = 0; state->warmPdf && !state->directory.archive && i < state->directory.count; ++i) {
+    for (u64 i = 0; state->warmPdf && !Prog_Distant(state) && i < state->directory.count; ++i) {
         String name = state->directory.entries[i].file.name;
         if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog__EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
         state->warmPdf = false;
@@ -4366,7 +4382,7 @@ function void Prog_Opened(Prog_State *state)
 function void Prog_IndexRefresh(Prog_State *state, String path)
 {
     String archive = {0}, inner = {0};
-    if (!state->indexKnown || !path.length || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) || P_IsTrashFolder(path)) return;
+    if (!state->indexKnown || !path.length || P_IsServerPath(path) || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) || P_IsTrashFolder(path)) return;
     // Noted for the index read again from its file, the newest last.
     b32 noted = false;
     for (u64 i = 0; i < state->indexTouched.header.count && !noted; ++i) noted = StrIsEqual(state->indexTouched.v[i], path);
@@ -4654,7 +4670,7 @@ function void Prog_RequestRepos(Prog_State *state)
     state->reposPath = StrCopy(&state->repoArena, state->directory.path);
     state->reposNext = state->reposFetchNext = 0;
     state->reposTime = PlatformNowMicroseconds();
-    if (!Prog_ShowsGit(state) || StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || state->directory.archive || state->directory.expanded) return;
+    if (!Prog_ShowsGit(state) || StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || Prog_Distant(state) || state->directory.expanded) return;
     Scratch scratch = GetScratch();
     String *names = ArenaPushArray(scratch.arena, Max(state->directory.count, (u64)1), String);
     u64 count = 0;
@@ -4668,7 +4684,7 @@ function void Prog_RequestRepos(Prog_State *state)
 // Starts on the next repository whose changes are not known yet.
 function void Prog__NextRepoStatus(Prog_State *state)
 {
-    if (state->reposJob || state->directory.driveKind == P_DriveKind_Network) return;
+    if (state->reposJob || P_IsServerPath(state->directory.path) || state->directory.driveKind == P_DriveKind_Network) return;
     for (; state->reposNext < state->repos.header.count; ++state->reposNext) {
         if (state->repos.v[state->reposNext].value.changes >= 0 && !state->repos.v[state->reposNext].value.again) continue;
         // Asked from now, so that a fetch done while it runs asks again.
@@ -5178,16 +5194,21 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     b32 device = false;
     for (u64 i = 0; i < state->drives.header.count && !device; ++i) device = StrIsEqual(state->drives.v[i].path, path);
     b32 inDev = StrIsEqual(StrFromTo(path, 0, 5), S("/dev/"));
-    if (P_MountsRemote() && inDev && (device || (P_PathExists(path) && !P_IsDirectory(path)))) {
-        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_Mount;
-        input->panel = Prog__PanelId(state);
-        input->generation = state->generation;
-        input->name = StrCopy(&job->arena, path);
-        job->input = input;
-        P_JobSubmit(job);
+    if (inDev && (device || (P_PathExists(path) && !P_IsDirectory(path)))) {
+        Prog_OpenServer(state, path, (String){0}, false);
         return;
+    }
+    if (Prog_IsServerAddress(path)) {
+        // A server is connected to first, and its folder opens once it is; the folders a run starts with show meanwhile, as they come back on
+        // their own. An address without a folder opens the one the server starts in, which only connecting tells.
+        b32 bare = path.length == Prog_ServerRoot(path).length, first = !state->directory.path.length;
+        if (!P_IsServerPath(path) || bare || (addHistory && !first && P_ServerStateOf(path) != P_ServerState_On)) {
+            // The path may be the server's own text, which connecting makes anew.
+            path = StrCopy(&state->frameArena, path);
+            if (first) Prog_RequestDirectory(state, Prog_ThisPC, addHistory, historyAt);
+            Prog_OpenServer(state, path, (String){0}, false);
+            return;
+        }
     }
     Prog__FollowTrail(state, path);
     // Going to a folder that holds the shown one, by Up, Back or the path, selects the folder it came from; This PC
@@ -5296,6 +5317,7 @@ function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option);
 #define Prog_PlacesHiddenFile S("PlacesHidden.conf")
 #define Prog_PlacesOrderFile S("PlacesOrder.conf")
 #define Prog_UserGroupsFile S("Groups.conf")
+#define Prog_ServersFile S("Servers.conf")
 #define Prog_TorrentsFile S("Torrents.conf")
 #define Prog_MaxRecents    300
 #define Prog_RecentScoreMax 10
@@ -5308,7 +5330,7 @@ function u32 Prog__SaveSlot(String file)
 {
     return StrIsEqual(file, Prog_RecentsFile) ? 1 : StrIsEqual(file, Prog_FolderViewsFile) ? 2 : StrIsEqual(file, Prog_MenuPinsFile) ? 3 : StrIsEqual(file, Prog_QuickCommandsFile) ? 4
          : StrIsEqual(file, Prog_MutedNoticesFile) ? 5 : StrIsEqual(file, Prog_MenuHiddenFile) ? 6 : StrIsEqual(file, Prog_MenuOrderFile) ? 7 : StrIsEqual(file, Prog_TorrentsFile) ? 8
-         : StrIsEqual(file, Prog_PlacesHiddenFile) ? 9 : StrIsEqual(file, Prog_PlacesOrderFile) ? 10 : StrIsEqual(file, Prog_UserGroupsFile) ? 11 : 0;
+         : StrIsEqual(file, Prog_PlacesHiddenFile) ? 9 : StrIsEqual(file, Prog_PlacesOrderFile) ? 10 : StrIsEqual(file, Prog_UserGroupsFile) ? 11 : StrIsEqual(file, Prog_ServersFile) ? 12 : 0;
 }
 
 // Replaces `list` with copies of the `count` strings at `items`, in a fresh arena.
@@ -5614,6 +5636,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog__LoadList(state, Prog_PlacesHiddenFile, &state->placesHiddenArena, &state->placesHidden, &found);
     Prog__LoadList(state, Prog_PlacesOrderFile, &state->placesOrderArena, &state->placesOrder, &found);
     Prog__LoadUserGroups(state);
+    Prog__LoadServers(state);
     Prog__LoadList(state, Prog_MutedNoticesFile, &state->mutedArena, &state->mutedNotices, &found);
     Prog__LoadList(state, Prog_TorrentsFile, &state->torrentArena, &state->torrents, &found);
     Prog__LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
@@ -8043,6 +8066,14 @@ function const P_Place *Prog_PathDrive(const Prog_State *state, String path)
     return NULL;
 }
 
+// The name of the server `path` is on, as the list has it, else its address.
+function String Prog_ServerName(const Prog_State *state, String path)
+{
+    String root = Prog_ServerRoot(path);
+    for (u32 i = 0; i < state->serverCount; ++i) if (StrIsEqual(state->servers[i].root, root)) return state->servers[i].name;
+    return Prog_ServerShown(root);
+}
+
 // What a tab calls `path`: a drive's root by the drive's name, as "DVD RW Drive (E:)", and other folders by their own.
 function String Prog_PathName(const Prog_State *state, String path)
 {
@@ -8051,6 +8082,8 @@ function String Prog_PathName(const Prog_State *state, String path)
     for (u64 i = 0; P_IsTrashFolder(path) && i < state->places.header.count; ++i) {
         if (P_IsTrashFolder(state->places.v[i].path)) return state->places.v[i].name;
     }
+    // A server's root goes by the name the server has in the list.
+    if (P_IsServerPath(path) && path.length <= Prog_ServerRoot(path).length + 1) return Prog_ServerName(state, path);
     const P_Place *drive = Prog_PathDrive(state, path);
     return drive && drive->name.length && StrIsEqual(drive->path, path) ? drive->name : Prog__FolderName(path);
 }
@@ -8115,6 +8148,11 @@ function b32 Prog_RoomForTab(Prog_State *state)
 function b32 Prog_OpenTab(Prog_State *state, String path, u32 at, b32 activate)
 {
     if (!path.length || !Prog_RoomForTab(state)) return false;
+    // What only connecting to its server tells the folder of opens once that is done.
+    if (Prog_IsServerAddress(path) && (!P_IsServerPath(path) || path.length == Prog_ServerRoot(path).length)) {
+        Prog_OpenServer(state, StrCopy(&state->frameArena, path), (String){0}, true);
+        return true;
+    }
     at = Min(at, state->tabCount);
     MemMove(&state->tabs[at + 1], &state->tabs[at], (state->tabCount - at) * sizeof(Prog_Tab));
     ++state->tabCount;
@@ -8219,7 +8257,7 @@ function void Prog_OpenPaths(Prog_State *state, String text)
         String path = split.exists ? StrFromTo(line, 0, (i64)split.value) : line;
         if (!path.length) continue;
         u32 count = state->tabCount;
-        b32 file = !split.exists && P_PathExists(path) && (select || !P_IsDirectory(path));
+        b32 file = !split.exists && !P_IsServerPath(path) && P_PathExists(path) && (select || !P_IsDirectory(path));
         if (splitKind != Prog_SplitKind_None || replace) {
             String folder = file ? Prog_ParentPath(path) : path;
             if (splitKind != Prog_SplitKind_None) Prog_SplitPanel(state, state->activePanel, (Prog_SplitKind)splitKind, false, folder);
@@ -8800,6 +8838,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         }
     }
     Prog__RestIndex(state, now);
+    changed |= Prog_ServersTick(state, now);
     u64 fetched = 0, pulled = 0;
     String fetchedRoot = {0}, pulledRoot = {0};
     for (P_Job *job; (job = P_JobTakeCompleted(&state->jobs)) != NULL || (job = P_JobTakeCompleted(&state->thumbnailJobs)) != NULL ||
@@ -9536,29 +9575,21 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_Mount) {
-            const Prog_Created *mounted = job->result;
-            b32 asked = state->passwordServer && StrIsEqual(state->passwordArchive, input->name);
-            if (asked) state->passwordTrying = false;
-            // A server that wants a password asks for it in the archives' box, and says so when the one given was wrong.
-            if (mounted && mounted->error.code == P_MountNeedsPassword) {
-                if (asked) {
-                    state->passwordWrong = true;
-                    state->password.anchor = 0, state->password.cursor = state->password.length;
-                } else if (!state->passwordArchive.length) {
-                    ArenaClear(&state->passwordArena);
-                    state->passwordArchive = StrCopy(&state->passwordArena, input->name);
-                    state->password = (Prog_TextEdit){0};
-                    state->passwordWrong = false;
-                    state->passwordServer = true;
-                }
-            } else if (mounted && mounted->error.code) {
-                if (asked) Prog_ClosePassword(state);
-                Prog_Notify(state, Prog_NoticeKind_Error, S("mount.failed"), StrFormat(&state->frameArena, StrIsEqual(StrFromTo(input->name, 0, 5), S("/dev/")) ? TrF("Couldn't mount %S") : TrF("Couldn't connect to %S"), input->name), mounted->error.message);
-            } else if (mounted) {
-                if (asked) Prog_ClosePassword(state);
-                Prog_RequestDirectory(state, mounted->name, true, 0);
-                state->drivesChanged = true;
+            Prog__ServerReplied(state, job);
+            changed = true;
+        } else if (input->kind == Prog_JobKind_SshHosts) {
+            if (state->sshJob == job) state->sshJob = NULL;
+            if (job->result) {
+                ArenaRelease(&state->sshArena);
+                state->sshArena = job->arena;
+                job->arena = (Arena){0};
+                state->sshHosts = *(Prog_SshHosts *)job->result;
+                changed = true;
             }
+        } else if (input->kind == Prog_JobKind_PickKey) {
+            if (state->serverKeyJob == job) state->serverKeyJob = NULL;
+            const String *picked = job->result;
+            if (picked && picked->length) Prog__ServerKeyPicked(state, *picked);
             changed = true;
         } else if (input->kind == Prog_JobKind_Reveal) {
             if (job->result && input->generation == state->generation) Prog_ShowInFolder(state, *(String *)job->result, input->inTab);
@@ -9738,7 +9769,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             state->saving[slot] = false;
             if (state->saveAgain[slot]) {
                 state->saveAgain[slot] = false;
-                Prog__SaveList(state, files[slot], slot == 1 ? state->recents : slot == 2 ? state->folderViews : slot == 3 ? state->menuPins : slot == 4 ? state->quickCommands : slot == 5 ? state->mutedNotices
+                if (slot == 12) Prog_SaveServers(state);
+                else Prog__SaveList(state, files[slot], slot == 1 ? state->recents : slot == 2 ? state->folderViews : slot == 3 ? state->menuPins : slot == 4 ? state->quickCommands : slot == 5 ? state->mutedNotices
                                                  : slot == 6 ? state->menuHidden : slot == 7 ? state->menuOrder : slot == 8 ? state->torrents : state->bookmarks);
             }
         } else if (input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf) {
@@ -9866,6 +9898,22 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     ArenaClear(&state->errorArena);
                     state->error = (String){0};
                     state->errorListing = false;
+                }
+                // A folder whose server is not connected keeps what it showed, or shows empty in its place, until it is, which is seen to.
+                if (result->error.code == P_ServerOffline) {
+                    b32 kept = StrIsEqual(state->directory.path, result->path) && !Prog_ServerParted(state, result->path);
+                    result->error = (P_FileError){0};
+                    result->offline = true;
+                    Prog__ServerWanted(state, result->path);
+                    if (kept) {
+                        state->directory.offline = true;
+                        state->sort = state->directory.sort;
+                        state->descending = state->directory.descending;
+                        state->folderSort = state->directory.folderSort;
+                        state->showHidden = state->directory.showHidden;
+                        Prog__ReleaseJob(job);
+                        continue;
+                    }
                 }
                 if (result->error.code && result->gone && !input->addHistory) {
                     // Nothing above it to show, the tab goes where a new one opens, This PC in place of the folder it showed.
@@ -10271,7 +10319,7 @@ function void Prog_OpenRow(Prog_State *state, u64 row)
     Prog_Entry *entry = &state->directory.entries[row];
     String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
     // An archive opens as a folder when no program of its own is set to open it, one inside another too.
-    if (entry->file.kind == P_FileKind_Directory || (Prog_IsArchiveName(entry->file.name) && !P_OpensInApp(path))) {
+    if (entry->file.kind == P_FileKind_Directory || (Prog_IsArchiveName(entry->file.name) && !P_IsServerPath(path) && !P_OpensInApp(path))) {
         Prog_RequestDirectory(state, path, true, 0);
     } else {
         Prog__AddRecent(state, path, true, entry->file.hidden);
@@ -10341,6 +10389,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->sharesArena);
     ArenaRelease(&state->placesHiddenArena);
     ArenaRelease(&state->placesOrderArena);
+    Prog_ReleaseServers(state);
     ArenaRelease(&state->userGroupsArena);
     ArenaRelease(&state->settingsArena);
     ArenaRelease(&state->runSettingsArena);

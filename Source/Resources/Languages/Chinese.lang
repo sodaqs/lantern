@@ -2595,6 +2595,12 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: one form for every count.
 
+Lost the connection to %S. Trying again in %u seconds
+= 与 %S 的连接已断开。%u 秒后重试
+
+Couldn't connect to %S. Trying again in %u seconds
+= 无法连接到 %S。%u 秒后重试
+
 Filter %u items...
 = 筛选 %u 个项目...
 
@@ -3800,8 +3806,194 @@ Couldn't connect to %S
 Connect to Server
 = 连接到服务器
 
-Connect to a server by its address, as sftp://host or smb://server/share, and open it.
-= 按地址连接到服务器（如 sftp://host 或 smb://server/share）并打开它。
+Connect to a server by its address, as name@server, and keep it in the sidebar.
+= 通过地址（如 name@server）连接到服务器，并保留在侧边栏中。
+
+Connect
+= 连接
+
+Connect Now
+= 立即连接
+
+Connect to %S
+= 连接到 %S
+
+Connecting to %S
+= 正在连接到 %S
+
+Connecting to %S...
+= 正在连接到 %S...
+
+Connecting to %S again...
+= 正在重新连接到 %S...
+
+Connecting...
+= 正在连接...
+
+Connected to %S again
+= 已重新连接到 %S
+
+Not connected to %S.
+= 未连接到 %S。
+
+%S is new here. Connect to check its key.
+= %S 是新服务器。请连接以核对其密钥。
+
+The key of %S has changed.
+= %S 的密钥已更改。
+
+%S asks you to log in.
+= %S 要求您登录。
+
+name@server
+= 用户名@服务器
+
+This is not a server's address.
+= 这不是服务器地址。
+
+Saved
+= 已保存
+
+From ~/.ssh/config
+= 来自 ~/.ssh/config
+
+With a port and a folder too, if you like:
+= 也可以带上端口和文件夹：
+
+Trust the server %S?
+= 信任服务器 %S 吗？
+
+This is the first connection to it. Compare its key with the one its owner gave you:
+= 这是首次连接到该服务器。请将其密钥与服务器所有者提供的密钥进行比对：
+
+The key of %S has changed
+= %S 的密钥已更改
+
+The server may have been set up anew, or another computer may be answering in its place.
+= 该服务器可能被重新安装过，也可能是另一台计算机在冒充它应答。
+
+Before: %S
+= 之前：%S
+
+Now: %S
+= 现在：%S
+
+Connect only if you know why.
+= 请仅在了解原因时连接。
+
+%S lets in only with a key
+= %S 仅允许使用密钥登录
+
+None of the keys on this computer was accepted. Choose the file of the one the server knows.
+= 此计算机上的密钥均未被接受。请选择服务器认可的密钥文件。
+
+Don't Connect
+= 不连接
+
+Trust
+= 信任
+
+Trust the New Key
+= 信任新密钥
+
+Choose Key File...
+= 选择密钥文件...
+
+Choose the private key
+= 选择私钥
+
+Keys
+= 密钥
+
+This is not a server's address, or it is in the list already.
+= 这不是服务器地址，或者它已在列表中。
+
+Edit Server
+= 编辑服务器
+
+Address
+= 地址
+
+Key File
+= 密钥文件
+
+found by itself
+= 自动查找
+
+Remember in Windows
+= 在 Windows 中记住
+
+The server has no bin, so they cannot be brought back.
+= 服务器没有回收站，因此无法恢复它们。
+
+Copy Address
+= 复制地址
+
+Edit...
+= 编辑...
+
+Remove from List
+= 从列表中移除
+
+No room for another server
+= 无法再添加服务器
+
+Remove a server from the list to connect to one more.
+= 请从列表中移除一个服务器，再连接新的服务器。
+
+port %u
+= 端口 %u
+
+Lantern is not connected to this server.
+= Lantern 未连接到此服务器。
+
+The connection to the server was lost.
+= 与服务器的连接已断开。
+
+The server could not do it, and did not say why.
+= 服务器无法执行此操作，且未说明原因。
+
+The server answered with something other than SFTP, as when its shell prints text at each login.
+= 服务器返回的内容不是 SFTP，例如其 shell 在每次登录时输出文本。
+
+The server does not offer this.
+= 服务器不提供此功能。
+
+ssh does not use this key, as other users of the computer may read its file.
+= ssh 不使用此密钥，因为此计算机的其他用户可以读取其文件。
+
+There is no server by this name.
+= 没有此名称的服务器。
+
+The server refuses connections: SSH may not run there, or it runs on another port.
+= 服务器拒绝连接：可能未运行 SSH，或使用其他端口。
+
+The server did not answer.
+= 服务器没有应答。
+
+There is no network to reach the server over.
+= 没有可用于连接服务器的网络。
+
+The server lets in, but offers no SFTP.
+= 服务器允许登录，但不提供 SFTP。
+
+The server and ssh have no way to encrypt in common: one of them is too old.
+= 服务器与 ssh 没有共同的加密方式：其中之一版本过旧。
+
+The server closed the connection.
+= 服务器关闭了连接。
+
+The server lets in only with a key it knows.
+= 服务器仅允许使用其认可的密钥登录。
+
+Lantern connects to servers over SFTP, by an address such as sftp://name/folder.
+= Lantern 通过 SFTP 连接服务器，地址形如 sftp://name/folder。
+
+Windows' OpenSSH client is not installed. Settings, System, Optional features has it.
+= 未安装 Windows 的 OpenSSH 客户端。可在“设置”、“系统”、“可选功能”中安装。
+
+Links and special files in it were not copied, so it was left where it was too.
+= 其中的链接和特殊文件未被复制，因此原处的内容也予以保留。
 
 Folder name
 = 文件夹名称

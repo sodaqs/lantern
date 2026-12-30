@@ -1533,9 +1533,49 @@ command ZoomSet {
 }
 
 command ConnectToServer {
-    label   = "Connect to Server^sftp,ssh,smb,samba,ftp,webdav,network,remote,share,mount"
-    tooltip = "Connect to a server by its address, as sftp://host or smb://server/share, and open it."
+    label   = "Connect to Server^sftp,ssh,scp,smb,samba,ftp,webdav,network,remote,share,mount"
+    tooltip = "Connect to a server by its address, as name@server, and keep it in the sidebar."
     repeat  = "false"
+}
+
+// A server of the sidebar's: its menu, and what is in it. Each carries the server's place in the list.
+command ServerMenu {
+}
+
+command ServerOpen {
+}
+
+command ServerOpenInTab {
+}
+
+command ServerCopyAddress {
+}
+
+command ServerEdit {
+}
+
+command ServerDisconnect {
+}
+
+command ServerRemove {
+}
+
+// Connects again to the server the shown folder is on, asking what it wants to know.
+command ServerConnectNow {
+}
+
+// The dialog about a server: 1 goes ahead and 0 does not.
+command ServerAnswer {
+}
+
+// A press in one of the dialog's boxes; carries which.
+command ServerField {
+}
+
+command ServerRemember {
+}
+
+command ServerPickKey {
 }
 
 // Go To with the shown folder's path in its box, selected, over what is in the folder, none of it highlighted.

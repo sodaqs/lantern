@@ -27,7 +27,6 @@ function String Prog_CommandTooltip(Prog_CommandKind kind) { return Prog__Comman
 function b32 Prog_CommandApplies(Prog_CommandKind kind)
 {
     if (kind == Prog_CommandKind_SetupOpen) return P_CanInstall();
-    if (kind == Prog_CommandKind_ConnectToServer) return P_MountsRemote();
     if (kind == Prog_CommandKind_GoToAnywhere) return PlatformHasPanel();
     return kind != Prog_CommandKind_ToggleSystemFiles || P_HasSystemFiles();
 }
@@ -988,13 +987,13 @@ function b32 Prog_CommandAvailable(const Prog_State *state, Prog_CommandKind kin
             return item;
         // What is in the bin is put back or deleted, not copied beside itself or renamed there.
         case Prog_CommandKind_Duplicate: return item && !P_IsTrashFolder(state->directory.path);
-        case Prog_CommandKind_CompressZip: case Prog_CommandKind_Compress7z: return item && !P_IsTrashFolder(state->directory.path) && !state->directory.archive;
-        case Prog_CommandKind_CompressVideo: return item && !P_IsTrashFolder(state->directory.path) && !state->directory.archive;
-        case Prog_CommandKind_ConvertAudio: return item && state->hasFfmpeg && !P_IsTrashFolder(state->directory.path) && !state->directory.archive;
+        case Prog_CommandKind_CompressZip: case Prog_CommandKind_Compress7z: return item && !P_IsTrashFolder(state->directory.path) && !Prog_Distant(state);
+        case Prog_CommandKind_CompressVideo: return item && !P_IsTrashFolder(state->directory.path) && !Prog_Distant(state);
+        case Prog_CommandKind_ConvertAudio: return item && state->hasFfmpeg && !P_IsTrashFolder(state->directory.path) && !Prog_Distant(state);
         case Prog_CommandKind_GitPull: return Prog_CanPull(state);
-        case Prog_CommandKind_DownloadTorrent: return item && !P_IsTrashFolder(state->directory.path) && !state->directory.archive;
+        case Prog_CommandKind_DownloadTorrent: return item && !P_IsTrashFolder(state->directory.path) && !Prog_Distant(state);
         case Prog_CommandKind_ExtractHere: case Prog_CommandKind_ExtractToFolder:
-            return focused && !state->directory.archive && Prog_IsArchiveName(state->directory.entries[state->focusedRow].file.name);
+            return focused && !Prog_Distant(state) && Prog_IsArchiveName(state->directory.entries[state->focusedRow].file.name);
         case Prog_CommandKind_Rename: return focused && !P_IsTrashFolder(state->directory.path);
         case Prog_CommandKind_SelectionRestore: return item && P_IsTrashFolder(state->directory.path);
         case Prog_CommandKind_GroupByDateDeleted: case Prog_CommandKind_GroupByOriginalLocation: case Prog_CommandKind_GroupByFreeSpace:
@@ -1218,6 +1217,13 @@ function String Prog__GoToPath(Prog_State *state, String typed)
 {
     String shell = Prog__ShellLocation(state, typed);
     if (shell.length) return shell;
+    if (P_IsServerPath(typed)) {
+        // Without the slash typed last, except at the server's root.
+        String result = P_AbsolutePath(&state->frameArena, typed);
+        u64 root = Prog_ServerRoot(result).length + 1;
+        while (result.length > root && result.value[result.length - 1] == '/') --result.length;
+        return result;
+    }
     typed = P_ExpandVariables(&state->frameArena, typed, true);
     if (!typed.length) return typed;
     u8 separator = (u8)P_NativePath(&state->frameArena, S("/")).value[0];
@@ -1370,6 +1376,24 @@ function b32 Prog_GoToFolded(const Prog_State *state, u32 section)
     return section >= Prog_GoToSection_Count && ((state->gotoGroupsFolded >> (section - Prog_GoToSection_Count)) & 1);
 }
 
+// Whether what is typed in Go To is the address of a server to connect to, which `address` takes: one with a scheme, an ssh command, or a name
+// before an "@". One on a server connected to already is a folder as any other, whose items Go To lists.
+function b32 Prog__GoToServer(Prog_State *state, String text, Prog_ServerAddress *address)
+{
+    text = Prog__TrimSpaces(text);
+    Index at = StrIndexChar(text, '@', SSF_None), slash = StrIndexChar(text, '/', SSF_None);
+    b32 schemed = Prog_IsServerAddress(text), named = at.exists && (!slash.exists || at.value < slash.value) && !StrIndexChar(text, '\\', SSF_None).exists;
+    if (!schemed && !named && !Prog__StartsFolded(text, S("ssh ")) && !Prog__StartsFolded(text, S("sftp "))) return false;
+    if (Prog_ParseServer(&state->frameArena, text, address)) {
+        String root = StrFormat(&state->frameArena, "%S/", address->root);
+        return !(schemed && slash.exists && P_IsServerPath(root) && text.length > Prog_ServerRoot(text).length && P_ServerStateOf(root) == P_ServerState_On);
+    }
+    // Where the system mounts servers, as on Linux, whatever else it knows is one too, as "smb://server/share".
+    if (!schemed || P_IsServerPath(S("sftp://server/")) || Prog__StartsFolded(text, S("sftp:")) || Prog__StartsFolded(text, S("ssh:"))) return false;
+    *address = (Prog_ServerAddress){ .root = text, .host = text };
+    return true;
+}
+
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder)
 {
     Arena *frame = &state->frameArena;
@@ -1386,6 +1410,14 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         *count = 1;
         return one;
     }
+    Prog_ServerAddress address = {0};
+    if (Prog__GoToServer(state, text, &address)) {
+        Prog_GoToItem *one = ArenaPushStruct(frame, Prog_GoToItem);
+        *one = (Prog_GoToItem){ .path = StrFormat(frame, "%S%S", address.root, address.folder), .section = Prog_GoToSection_Storage, .server = true, .connects = true,
+                                .name = StrFormat(frame, TrF("Connect to %S"), address.host), .keyFile = address.keyFile };
+        *count = 1;
+        return one;
+    }
     // Something typed searches a short list, as one list ranked by score, as the reference's Go To does: the drives, the places, the
     // folders the system names (Prog_SearchPlaces), the recents, files among them, the bookmarks, the folders of the user's own groups, and
     // Lantern's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
@@ -1395,17 +1427,18 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     if (cut < 0 && text.length) {
         u64 recents = state->recents.header.count, bookmarks = state->bookmarks.header.count, places = state->places.header.count;
         u64 searched = state->searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->drives.header.count;
+        u64 servers = state->serverCount, known = drives + servers + state->sshHosts.count;
         Arena *arena = &state->gotoFoundArena;
         // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
         const Prog_Index *index = !state->gotoDrives ? NULL : state->indexDone || !state->savedIndex.count ? &state->index : &state->savedIndex;
         String last = StrMake((const char *)state->gotoFoundText, state->gotoFoundTextLength);
-        if (!state->gotoPool || !StrIsEqual(last, text) || state->gotoNearby != nearby + drives || state->gotoShowHidden != state->showHidden || state->gotoIndex != index) {
+        if (!state->gotoPool || !StrIsEqual(last, text) || state->gotoNearby != nearby + known || state->gotoShowHidden != state->showHidden || state->gotoIndex != index) {
             ArenaClear(arena);
             state->gotoPool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
             state->gotoRanks = ArenaPushArray(arena, Prog_GoToPool, u16);
             state->gotoPooled = 0;
             state->gotoFloor = Prog_GoToRanks;
-            state->gotoNearby = nearby + drives;
+            state->gotoNearby = nearby + known;
             state->gotoShowHidden = state->showHidden;
             state->gotoIndex = index;
             state->gotoScanAt = 0;
@@ -1416,12 +1449,26 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
             // The drives first, by the names they are shown by, as "Samsung SSD 990 PRO 4TB", which the recents know only their folders' names for.
             for (u64 i = 0; i < drives; ++i) {
                 const P_Place *drive = &state->drives.v[i];
+                if (Prog_DriveIsServer(state, i)) continue;
                 // Or by its UUID, pasted from a disk tool, which names it wholly: scored as its name and its path, so that files named after it, as "uuid-<UUID>.log", do not outrank it.
                 i32 score = Max(Prog__GoToScore(state, drive->name, drive->path, text, other), drive->id.length ? Prog_FuzzyScore(drive->id, drive->id, text, NULL, NULL) : 0);
                 if (score <= 0 || MapsGetPtrNull(state->gotoSeen, drive->path)) continue;
                 String path = StrCopy(arena, drive->path);
                 MapsPut(arena, state->gotoSeen, path, true);
-                Prog__GoToPool(state, frame, (Prog_GoToItem){ path, Prog_GoToSection_Found, false, false, StrCopy(arena, drive->name), NULL }, Prog__GoToRank(score));
+                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .name = StrCopy(arena, drive->name) }, Prog__GoToRank(score));
+            }
+            // The servers of the list, by the names they have there and their addresses, then those ~/.ssh/config names.
+            for (u64 i = 0; i < servers + state->sshHosts.count; ++i) {
+                const Prog_Server *server = i < servers ? &state->servers[i] : NULL;
+                const Prog_SshHost *host = server ? NULL : &state->sshHosts.v[i - servers];
+                if (server && !server->saved) continue;
+                String root = server ? server->root : StrFormat(frame, "sftp://%S", host->name), name = server ? server->name : host->name;
+                String path = StrFormat(arena, "%S%S", root, server ? server->folder : (String){0}), shown = server ? Prog_ServerShown(path) : host->host.length ? host->host : name;
+                i32 score = Prog_FuzzyScore(name, shown, text, NULL, NULL);
+                if (other.length) score = Max(score, Prog_FuzzyScore(name, shown, other, NULL, NULL) / 2);
+                if (score <= 0 || MapsGetPtrNull(state->gotoSeen, path)) continue;
+                MapsPut(arena, state->gotoSeen, path, true);
+                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .server = true, .name = StrCopy(arena, name) }, Prog__GoToRank(score));
             }
             // Lantern's own settings files, as the reference offers its own.
             String settingsFiles[] = { S("Settings.conf"), S("Session.conf") };
@@ -1459,7 +1506,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 i32 score = Prog__GoToScore(state, name, path, text, other);
                 if (score <= 0 || MapsGetPtrNull(state->gotoSeen, path)) continue;
                 MapsPut(arena, state->gotoSeen, path, true);
-                Prog__GoToPool(state, frame, (Prog_GoToItem){ path, Prog_GoToSection_Found, (b8)file, (b8)(name.length && name.value[0] == '.'), {0}, NULL }, Prog__GoToRank(score));
+                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .file = (b8)file, .hidden = (b8)(name.length && name.value[0] == '.') }, Prog__GoToRank(score));
             }
         }
         // Once a frame, so that every look in a frame sees the same rows; the walk's new entries are reached in turn. Each frame looks for
@@ -1492,7 +1539,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                     u8 flags = index->flags[found.entry];
                     String name = Prog_IndexName(index, found.entry);
                     b32 hidden = (flags & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.');
-                    Prog__GoToPool(state, frame, (Prog_GoToItem){ StrCopy(arena, path), Prog_GoToSection_Found, (b8)((flags & Prog_IndexFlag_File) != 0), (b8)hidden, {0}, NULL }, rank);
+                    Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = StrCopy(arena, path), .section = Prog_GoToSection_Found, .file = (b8)((flags & Prog_IndexFlag_File) != 0), .hidden = (b8)hidden }, rank);
                 }
             }
         }
@@ -1519,7 +1566,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         // The recents the sidebar shows.
         u64 shownRecents[Prog_ShownRecentCount];
         u64 recents = Prog_ShownRecents(state, shownRecents);
-        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->bookmarks.header.count + state->drives.header.count + state->places.header.count + grouped + 1, Prog_GoToItem);
+        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->bookmarks.header.count + state->drives.header.count + state->places.header.count + grouped + state->serverCount + 1, Prog_GoToItem);
         for (u32 n = 0; n < Prog_SidebarGroupCount(state); ++n) {
             u32 section = Prog_GoToSectionAt(state, n);
             if (Prog_GoToFolded(state, section)) continue;
@@ -1529,11 +1576,16 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 b32 bookmarksShown = !Prog_GoToFolded(state, Prog_GoToSection_Bookmarks);
                 for (u64 i = 0; i < places->header.count; ++i) {
                     const P_Place *place = &places->v[i];
+                    if (section == Prog_GoToSection_Storage && Prog_DriveIsServer(state, i)) continue;
                     b32 bookmarked = false;
                     for (u64 b = 0; section == Prog_GoToSection_Places && bookmarksShown && b < state->bookmarks.header.count && !bookmarked; ++b) {
                         bookmarked = Prog__PathsEqual(state->bookmarks.v[b], place->path);
                     }
-                    if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ place->path, (u8)section, false, false, place->name, section == Prog_GoToSection_Storage ? place : NULL };
+                    if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ .path = place->path, .section = (u8)section, .name = place->name, .drive = section == Prog_GoToSection_Storage ? place : NULL };
+                }
+                for (u32 i = 0; section == Prog_GoToSection_Storage && i < state->serverCount; ++i) {
+                    const Prog_Server *server = &state->servers[i];
+                    if (server->saved) result[(*count)++] = (Prog_GoToItem){ .path = Prog_ServerPath(state, server), .section = (u8)section, .server = true, .name = server->name };
                 }
                 continue;
             }
@@ -1548,7 +1600,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                     if ((tier == 0 && named) || (tier == 1 && !named && Prog__ContainsFolded(path, text))) {
                         String name = Prog__FolderName(path);
                         b8 hidden = section == Prog_GoToSection_Recents ? (b8)Prog_RecentFaded(state, at) : (b8)(name.length && name.value[0] == '.');
-                        result[(*count)++] = (Prog_GoToItem){ path, (u8)section, false, hidden, {0}, NULL };
+                        result[(*count)++] = (Prog_GoToItem){ .path = path, .section = (u8)section, .hidden = hidden };
                     }
                 }
             }
@@ -1589,14 +1641,14 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
             String name = StrFrom(file->path, file->name);
             if (!Prog__ContainsFolded(name, leaf) && !(leafOther.length && Prog__ContainsFolded(name, leafOther))) continue;
             if (Prog__StartsFolded(name, leaf) || (leafOther.length && Prog__StartsFolded(name, leafOther))) {
-                state->gotoRows[starting++] = (Prog_GoToItem){ file->path, Prog_GoToSection_Folder, file->file, file->hidden, {0}, NULL };
+                state->gotoRows[starting++] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
             } else {
                 held[holding++] = (u32)i;
             }
         }
         for (u64 i = 0; i < holding; ++i) {
             const Prog_GoToFile *file = &state->gotoListing.files[held[i]];
-            state->gotoRows[starting + i] = (Prog_GoToItem){ file->path, Prog_GoToSection_Folder, file->file, file->hidden, {0}, NULL };
+            state->gotoRows[starting + i] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
         }
         state->gotoRowCount = (u32)(starting + holding);
     }
@@ -1609,6 +1661,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
 function u32 Prog__GoToFirstRow(const Prog_State *state)
 {
     String text = Prog_EditText(&state->palette);
+    if (Prog_IsServerAddress(text) && !(P_IsServerPath(text) && P_ServerStateOf(text) == P_ServerState_On)) return 0;
     return text.length && (text.value[text.length - 1] == '/' || text.value[text.length - 1] == '\\') ? UINT32_MAX : 0;
 }
 
@@ -1651,6 +1704,10 @@ function void Prog__GoToExpand(Prog_State *state, String path)
 // Opens Go To's row: a folder in the panel, a file in its app.
 function void Prog__GoToOpen(Prog_State *state, Prog_GoToItem item)
 {
+    if (item.connects) {
+        Prog_OpenServer(state, item.path, item.keyFile, false);
+        return;
+    }
     if (!item.file) {
         if (item.path.length && !StrIsEqual(item.path, state->directory.path)) Prog_RequestDirectory(state, item.path, true, 0);
         return;
@@ -1743,6 +1800,7 @@ function String Prog__CrumbTarget(Prog_State *state, u64 row)
     if (row == Prog_NetworkCrumb) return P_NetworkFolder();
     if (row > path.length) return (String){0};
     // A drive prefix needs its slash: "C:" is the drive's current directory, "C:/" its root.
+    if (P_IsServerPath(path) && row == Prog_ServerRoot(path).length) return StrFromTo(path, 0, (i64)Min(row + 1, path.length));
     return StrFromTo(path, 0, (i64)(path.value[row - 1] == ':' ? row + 1 : row));
 }
 
@@ -1869,6 +1927,21 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true, .radio = true,
                        .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!folder);
         } break;
+        // A server's in the sidebar.
+        case Prog_CommandKind_ServerMenu: {
+            const Prog_Server *server = Prog_SavedServer(state, command->row);
+            if (!server) break;
+            u64 at = command->row;
+            b32 off = Prog_ServerStateOf(state, server) == P_ServerState_Off;
+            Prog__Item(.kind = Prog_CommandKind_ServerOpen, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled);
+            Prog__Item(.kind = Prog_CommandKind_ServerOpenInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .mouse = Tr("Middle Click"));
+            Prog__Item(.kind = Prog_CommandKind_ServerCopyAddress, .row = at, .label = Tr("Copy Address"), .icon = Icon_Copy);
+            Prog__Item(.kind = Prog_CommandKind_None);
+            Prog__Item(.kind = Prog_CommandKind_ServerEdit, .row = at, .label = Tr("Edit..."), .icon = Icon_Pencil);
+            Prog__Item(.kind = Prog_CommandKind_ServerDisconnect, .row = at, .label = Tr("Disconnect"), .icon = Icon_CircleMinus, .disabled = (b8)off);
+            Prog__Item(.kind = Prog_CommandKind_None);
+            Prog__Item(.kind = Prog_CommandKind_ServerRemove, .row = at, .label = Tr("Remove from List"), .icon = Icon_X, .danger = true);
+        } break;
         // The sidebar's empty space's: a new group, and putting the places and the groups back as they were.
         case Prog_CommandKind_SidebarBackgroundMenu: {
             Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->userGroupCount >= Prog_MaxUserGroups));
@@ -1891,7 +1964,8 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             }
             if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->bookmarks.header.count);
             if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->recents.header.count);
-            if (group != Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_None);
+            if (group == Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_ConnectToServer, .icon = Icon_Server);
+            Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->userGroupCount >= Prog_MaxUserGroups));
             Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->groupsOrdered);
         } break;
@@ -2035,7 +2109,7 @@ function String Prog__NameStem(String name);
 // taking it out here or into a folder named after it.
 function void Prog__MenuAddArchive(Prog_State *state)
 {
-    if (!state->menuRowCount || state->directory.archive || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
+    if (!state->menuRowCount || Prog_Distant(state) || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
     Arena *arena = &state->menuArena;
     const Prog_Entry *first = &state->directory.entries[state->menuRows[0]];
     String stem = state->menuRowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog__NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
@@ -2209,7 +2283,7 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
 // keyboard is in.
 function void Prog_AutoplayVideo(Prog_State *state)
 {
-    if (!state->videoAutoplay || !state->previewShown || state->currentPanel != state->activePanel || state->directory.archive || !state->hasFfmpeg) return;
+    if (!state->videoAutoplay || !state->previewShown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
     String path = state->previewPath;
     if (!path.length || !Prog_IsVideo(path) || state->previewJob || state->previewImageWidth <= 0 || state->previewImageHeight <= 0) return;
     u64 hash = MapHashBytes(path.value, path.length);
@@ -2332,7 +2406,7 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
 // Compress Video after the Archive submenu, when a video is among the items, Convert Audio when an audio file is, and Download Torrent for a .torrent.
 function void Prog__MenuAddVideo(Prog_State *state)
 {
-    if (state->directory.archive || P_IsTrashFolder(state->directory.path)) return;
+    if (Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) return;
     b32 video = false, torrent = false;
     for (u32 i = 0; i < state->menuRowCount; ++i) video |= Prog_IsVideo(state->directory.entries[state->menuRows[i]].file.name);
     for (u32 i = 0; i < state->menuRowCount; ++i) torrent |= Prog_IsTorrent(state->directory.entries[state->menuRows[i]].file.name);
@@ -2472,7 +2546,7 @@ function void Prog_PrepareMenu(Prog_State *state)
         if (Prog__PathMenuArgs(state->hoverMenuPath, &folder, &name)) P_ContextMenuPrepare(folder, &name, 1);
         return;
     }
-    if (state->loading || state->directory.archive || !state->directory.path.length) return;
+    if (state->loading || Prog_Distant(state) || !state->directory.path.length) return;
     enum { most = 64 };
     u64 rows[most], count = 0;
     b32 hovered = state->hasHoverRow && state->hoverPanel == state->panels[state->activePanel].id && state->hoverRow < state->directory.count;
@@ -2506,7 +2580,7 @@ function void Prog_ClosePassword(Prog_State *state)
     ArenaClear(&state->passwordArena);
     state->passwordArchive = (String){0};
     state->password = state->passwordShown = (Prog_TextEdit){0};
-    state->passwordWrong = state->passwordTrying = state->passwordServer = false;
+    state->passwordWrong = state->passwordTrying = false;
 }
 
 function void Prog__OpenMenu(Prog_State *state, Prog_Command *command)
@@ -2550,7 +2624,7 @@ function void Prog__OpenMenu(Prog_State *state, Prog_Command *command)
     }
     Prog__MenuAddArchive(state);
     Prog__MenuAddVideo(state);
-    b32 folders = state->menuRowCount != 0 && !state->directory.archive && !P_IsTrashFolder(state->directory.path);
+    b32 folders = state->menuRowCount != 0 && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path);
     for (u32 i = 0; i < state->menuRowCount; ++i) folders &= state->directory.entries[state->menuRows[i]].file.kind == P_FileKind_Directory;
     Prog__MenuAddGroups(state, folders);
     if (state->menuOpen) Prog__MenuAddViews(state);
@@ -2561,7 +2635,7 @@ function void Prog__OpenMenu(Prog_State *state, Prog_Command *command)
     }
     // With the quick actions on, the selection's menu leaves their items to the row of buttons at its edge.
     // Not in an archive, the bin or This PC, whose items are not cut, copied, renamed and deleted as files are.
-    state->menuQuick = state->menuQuickActions && state->menuRowCount && !state->directory.archive && !P_IsTrashFolder(state->directory.path) &&
+    state->menuQuick = state->menuQuickActions && state->menuRowCount && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
                        !StrIsEqual(state->directory.path, Prog_ThisPC) && !P_IsVirtualFolder(state->directory.path);
     Prog__ApplyMenuPins(state);
     b32 atRow = !mouse && state->menuRowCount;
@@ -3192,7 +3266,7 @@ function void Prog__UpdateBulk(Prog_State *state)
     Scratch scratch = GetScratch();
     ArrayStr paths = {0};
     String folder = {0};
-    b32 shown = state->previewShown && state->hasFfmpeg && !state->loading && !state->directory.archive;
+    b32 shown = state->previewShown && state->hasFfmpeg && !state->loading && !Prog_Distant(state);
     if (shown && state->selectedCount >= 2) {
         Prog__AudioRows(state);
         for (u64 i = 0; i < state->directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
@@ -3512,7 +3586,7 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
     input->focusedAtStart = Prog__FocusedPath(state, &job->arena);
     // A copy or move takes a free slot for its progress and questions; without one, taken names get numbers.
     if (transfer) {
-        String target = Prog_EntryLeaf(directory);
+        String target = P_IsServerPath(directory) ? Prog_PathName(state, directory) : Prog_EntryLeaf(directory);
         *transfer = (Prog_Transfer){ .job = job, .move = input->move, .op = (u8)op, .started = PlatformNowMicroseconds(),
                                      .targetLength = (u32)Min(target.length, sizeof(transfer->target)), .targetHash = MapHashBytes(directory.value, directory.length) };
         MemCopy(transfer->target, target.value, transfer->targetLength);
@@ -3682,6 +3756,7 @@ function void Prog__LoadLogo(Prog_State *state)
 function void Prog__KeepHighlight(Prog_State *state)
 {
     state->paletteHighlight = state->paletteMode == Prog_PaletteMode_GoTo ? Prog__GoToFirstRow(state) : 0;
+    if (state->paletteMode == Prog_PaletteMode_Servers) state->paletteScroll = 0;
 }
 
 // The commands that work over the Settings screen, from their hotkeys and the palette: the window's own, rather than the panels' it hides.
@@ -3903,11 +3978,11 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             // A web address pasted without files is downloaded into the folder.
             String url = Prog__TrimSpaces(PlatformClipboardGetText(frame)), into = Prog__PasteFolder(state, frame);
             if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog__FileJob(state, Prog_JobKind_Transfer, files.v, files.header.count, into, cut, (String){0});
-            else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !state->directory.archive && !P_IsTrashFolder(state->directory.path) &&
+            else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
                      !StrIsEqual(state->directory.path, Prog_ThisPC)) {
                 // A magnet link or a .torrent's web address, whose .torrent Aria2 Next fetches for its files to be chosen in the inspector.
                 Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_TorrentFetch);
-            } else if (Prog_IsWebUrl(url) && !state->directory.archive && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
+            } else if (Prog_IsWebUrl(url) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
                 Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_Download);
             }
             // Cut files pasted are no longer dimmed where they were.
@@ -3923,7 +3998,8 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_Trash:
             // In the bin, as in Explorer's, the key that trashes deletes for good, after asking.
-            if (!P_IsTrashFolder(folder)) {
+            // So does the one on a server, which has no bin.
+            if (!P_IsTrashFolder(folder) && !P_IsServerPath(folder)) {
                 Prog__FileJob(state, Prog_JobKind_Trash, paths, count, folder, false, (String){0});
                 break;
             }
@@ -3932,7 +4008,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             // Where the system asks itself, the delete starts at once and its own confirmation comes first; elsewhere nothing is deleted
             // until the confirmation here is accepted.
             if (!count) break;
-            if (P_DeleteAsks()) {
+            if (P_DeleteAsks(folder)) {
                 Prog__FileJob(state, Prog_JobKind_Delete, paths, count, folder, true, (String){0});
                 break;
             }
@@ -3958,7 +4034,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_CompressZip:
         case Prog_CommandKind_Compress7z: {
             // Named after the one item packed, or after the folder they are in, beside them.
-            if (!count || state->directory.archive || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             String folder = Prog_ParentPath(paths[0]);
             String stem = count == 1 ? (P_IsDirectory(paths[0]) ? Prog_EntryLeaf(paths[0]) : Prog__NameStem(Prog_EntryLeaf(paths[0]))) : Prog_EntryLeaf(folder);
             String name = Prog__FreeName(frame, folder, stem.length ? stem : NoTr("Archive"), kind == Prog_CommandKind_CompressZip ? S(".zip") : S(".7z"));
@@ -3966,7 +4042,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_ExtractHere:
         case Prog_CommandKind_ExtractToFolder: {
-            if (count != 1 || state->directory.archive || !Prog_IsArchiveName(paths[0])) break;
+            if (count != 1 || Prog_Distant(state) || !Prog_IsArchiveName(paths[0])) break;
             String folder = Prog_ParentPath(paths[0]);
             b32 here = kind == Prog_CommandKind_ExtractHere;
             String name = here ? (String){0} : Prog__FreeName(frame, folder, Prog__NameStem(Prog_EntryLeaf(paths[0])), (String){0});
@@ -3974,7 +4050,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_CompressVideo: {
             // The videos among the items, each compressed beside itself.
-            if (!count || state->directory.archive || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             u64 videos = 0;
             for (u64 i = 0; i < count; ++i) if (Prog_IsVideo(paths[i])) paths[videos++] = paths[i];
             if (videos) Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, videos, Prog_ParentPath(paths[0]), false, (String){0}, Prog_TransferOp_CompressVideo);
@@ -3983,7 +4059,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             // The audio files among the items, and those of the folders among them, which the job tells apart off this thread, each into the
             // format's folder beside it, or the one named for it; the job picks the format from the files it finds.
             // The card shows the folder the inspector's row shows for them.
-            if (!count || state->directory.archive || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             String named = StrMake((const char *)state->audioFolder, state->audioFolderLength);
             u32 format = state->bulk.count ? Prog__InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
@@ -3995,7 +4071,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_DownloadTorrent: {
             // With Aria2 Next, whatever program the system opens torrents with.
-            if (state->directory.archive || P_IsTrashFolder(state->directory.path)) break;
+            if (Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             for (u64 i = 0; i < count; ++i) if (Prog_IsTorrent(paths[i])) Prog_DownloadTorrentFile(state, paths[i]);
         } break;
         case Prog_CommandKind_CopyAsPath: {
@@ -4093,10 +4169,12 @@ function String Prog__SidebarPath(const Prog_State *state, Prog_Group group, u64
             return pinned ? pinned->path : (String){0};
         }
         case Prog_Group_Storage: {
-            // The drives, then the servers' shares.
+            // The drives, then the shares on the network, then the servers connected to by their addresses.
             if (index < state->drives.header.count) return state->drives.v[index].path;
             index -= state->drives.header.count;
-            return index < state->shares.header.count ? state->shares.v[index].path : (String){0};
+            if (index < state->shares.header.count) return state->shares.v[index].path;
+            const Prog_Server *server = Prog_SavedServer((Prog_State *)state, index - state->shares.header.count);
+            return server ? Prog_ServerPath((Prog_State *)state, server) : (String){0};
         }
         case Prog_Group_Places: return index < state->places.header.count ? state->places.v[index].path : (String){0};
         default: {
@@ -4281,6 +4359,8 @@ function void Prog__CloseFilesPopup(Prog_State *state)
 function String Prog__CrumbFolder(String path, u64 end)
 {
     String folder = StrFromTo(path, 0, (i64)end);
+    // A server's root ends with a slash, as a drive's does.
+    if (P_IsServerPath(path) && end == Prog_ServerRoot(path).length) return StrFromTo(path, 0, (i64)Min(end + 1, path.length));
     return folder.length == 2 && folder.value[1] == ':' ? StrFromTo(path, 0, 3) : folder;
 }
 
@@ -4756,6 +4836,14 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_MillerMenu: {
                 // A Miller column's item, or a sidebar place: the menu of the item itself, acting on it rather than on the list's selection.
                 b32 miller = command->kind == Prog_CommandKind_MillerMenu;
+                u64 places = state->drives.header.count + state->shares.header.count;
+                if (!miller && command->row == Prog_Group_Storage && command->target >= places) {
+                    command->kind = Prog_CommandKind_ServerMenu;
+                    command->row = command->target - places;
+                    if (command->at.x == 0 && command->at.y == 0) command->at = state->ui.mouse;
+                    Prog__OpenProgramMenu(state, command);
+                    break;
+                }
                 const Prog_MillerColumn *column = miller && state->millerColumns && command->target < Prog_MillerSlots ? &state->millerColumns->v[command->target] : NULL;
                 String path = !miller ? Prog__SidebarPath(state, (Prog_Group)command->row, command->target)
                             : column && command->row < column->count ? Prog_JoinPath(&state->frameArena, column->path, column->items[command->row].file.name) : (String){0};
@@ -5075,6 +5163,56 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->paletteWheeled = false;
                 state->paletteWheelRows = 0;
             } break;
+            case Prog_CommandKind_ConnectToServer: {
+                Prog_CloseMenu(state);
+                Prog_RefreshSshHosts(state);
+                state->paletteOpen = !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_Servers);
+                state->gotoApart = false;
+                state->paletteMode = Prog_PaletteMode_Servers;
+                state->palette = (Prog_TextEdit){0};
+                state->paletteHighlight = state->paletteScroll = 0;
+                state->paletteWheeled = false;
+                state->paletteWheelRows = 0;
+            } break;
+            case Prog_CommandKind_ServerOpen:
+            case Prog_CommandKind_ServerOpenInTab:
+            case Prog_CommandKind_ServerCopyAddress:
+            case Prog_CommandKind_ServerEdit:
+            case Prog_CommandKind_ServerDisconnect:
+            case Prog_CommandKind_ServerRemove: {
+                Prog_Server *server = Prog_SavedServer(state, command->row);
+                if (!server) break;
+                String path = StrCopy(&state->frameArena, Prog_ServerPath(state, server));
+                if (command->kind == Prog_CommandKind_ServerOpen) Prog_RequestDirectory(state, path, true, 0);
+                else if (command->kind == Prog_CommandKind_ServerOpenInTab) Prog_OpenTab(state, path, state->activeTab + 1, true);
+                else if (command->kind == Prog_CommandKind_ServerEdit) Prog_EditServer(state, server);
+                else if (command->kind == Prog_CommandKind_ServerDisconnect) Prog_DisconnectServer(state, server);
+                else if (command->kind == Prog_CommandKind_ServerRemove) Prog_RemoveServer(state, server);
+                else PlatformClipboardSetText(Prog_PercentEncoded(&state->frameArena, StrFormat(&state->frameArena, "%S%S", server->root, server->folder)));
+            } break;
+            case Prog_CommandKind_ServerConnectNow: {
+                Prog_Server *server = Prog_ServerOf(state, state->directory.path);
+                if (!server) break;
+                // What it wants to know is asked now, rather than first found out again.
+                server->asks = true;
+                if (server->waiting && server->reply.need != P_ServerNeed_None) Prog__ServerAskUser(state, server);
+                else Prog__ServerConnect(state, server, true);
+            } break;
+            case Prog_CommandKind_ServerAnswer: Prog__ServerAnswer(state, (u32)command->row); break;
+            case Prog_CommandKind_ServerField: {
+                if (!command->target || command->target > CArrayCount(state->serverFields)) break;
+                state->serverField = (u32)command->target - 1;
+                Prog_TextEdit *field = &state->serverFields[state->serverField];
+                u32 at = (u32)command->row;
+                // The dots of a password stand three bytes each for a character of it.
+                if (state->serverAsk == Prog_ServerAsk_Password) {
+                    u32 characters = at / 3;
+                    for (at = 0; at < field->length && (characters || (field->text[at] & 0xC0) == 0x80); ++at) if ((field->text[at] & 0xC0) != 0x80) --characters;
+                }
+                Prog__EditClick(field, at, command->mods, state->serverAsk == Prog_ServerAsk_Password && command->pressCount == 2 ? 3 : command->pressCount);
+            } break;
+            case Prog_CommandKind_ServerRemember: state->serverRemember = !state->serverRemember; break;
+            case Prog_CommandKind_ServerPickKey: Prog_PickServerKey(state); break;
             case Prog_CommandKind_SetupOpen: Prog__OpenSetup(state); break;
             case Prog_CommandKind_SetupToggle: {
                 if (command->row == 0) state->setupDesktop = !state->setupDesktop;
@@ -5126,19 +5264,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->passwordTrying || !state->password.length) break;
                 P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                // A server's is tried by connecting with it.
-                if (state->passwordServer) {
-                    input->kind = Prog_JobKind_Mount;
-                    input->panel = Prog__PanelId(state);
-                    input->generation = state->generation;
-                    input->name = StrCopy(&job->arena, state->passwordArchive);
-                    input->password = StrCopy(&job->arena, Prog_EditText(&state->password));
-                    job->input = input;
-                    P_JobSubmit(job);
-                    state->passwordTrying = true;
-                    state->passwordWrong = false;
-                    break;
-                }
                 input->kind = Prog_JobKind_ArchivePassword;
                 input->path = StrCopy(&job->arena, state->passwordArchive);
                 input->name = StrCopy(&job->arena, Prog_EditText(&state->password));
@@ -5720,11 +5845,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_GoTo:
             case Prog_CommandKind_GoToAnywhere:
-            case Prog_CommandKind_ConnectToServer:
             case Prog_CommandKind_EditPath: {
                 Prog_CloseMenu(state);
-                b32 edit = command->kind == Prog_CommandKind_EditPath || command->kind == Prog_CommandKind_ConnectToServer;
+                b32 edit = command->kind == Prog_CommandKind_EditPath;
                 if (!edit) Prog_CheckRecents(state);
+                Prog_RefreshSshHosts(state);
                 state->gotoDrives = false;
                 // A window of its own is Go To's alone: the shown folder's path is edited where it shows.
                 b32 open = edit || !(state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo));
@@ -5743,11 +5868,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 ArenaClear(&state->gotoHistoryArena);
                 state->gotoHistory = (ArrayStr){0};
                 state->gotoHistoryAt = 0;
-                // A server's address to finish, which Go To connects to.
-                if (command->kind == Prog_CommandKind_ConnectToServer) {
-                    Prog__GoToSetText(state, NoTr("sftp://"), false);
-                    state->paletteHighlight = UINT32_MAX;
-                } else if (edit && state->directory.path.length) {
+                if (edit && state->directory.path.length) {
                     Prog__GoToSetText(state, P_NativePath(&state->frameArena, Prog_JoinPath(&state->frameArena, state->directory.path, S(""))), false);
                     state->palette.anchor = 0;
                     state->paletteHighlight = UINT32_MAX;
@@ -5792,25 +5913,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->paletteMode == Prog_PaletteMode_GoTo) {
                     u32 count;
                     String folder;
-                    // A server's address, as "sftp://host", is connected to first.
-                    String typed = Prog_EditText(&state->palette);
-                    Index scheme = StrIndexStr(typed, S("://"), SSF_None);
-                    if (P_MountsRemote() && scheme.exists && scheme.value > 1 && !StrIsEqual(StrFromTo(typed, 0, (i64)scheme.value), S("file"))) {
-                        state->paletteOpen = state->gotoApart = false;
-                        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-                        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                        input->kind = Prog_JobKind_Mount;
-                        input->panel = Prog__PanelId(state);
-                        input->generation = state->generation;
-                        input->name = StrCopy(&job->arena, typed);
-                        job->input = input;
-                        P_JobSubmit(job);
-                        break;
-                    }
                     Prog_GoToItem *found = Prog_GoToMatches(state, &count, &folder);
                     u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
                     // With nothing found, the text itself is the place to go.
-                    Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ Prog__GoToPath(state, Prog_EditText(&state->palette)), Prog_GoToSection_Folder, false, false, {0}, NULL };
+                    Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ .path = Prog__GoToPath(state, Prog_EditText(&state->palette)), .section = Prog_GoToSection_Folder };
                     item.path = Prog__GoToResolved(state, item.path);
                     b32 outside = state->gotoApart && state->gotoOutside;
                     state->paletteOpen = state->gotoApart = false;
@@ -5850,6 +5956,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     String name = state->fontNames[found[chosen]];
                     Prog_SetOptionText(state, option, Prog__EqualFolded(name, Prog__FontDefault(state, option)) ? (String){0} : name);
                     Prog__CloseFontPicker(state);
+                    break;
+                }
+                if (state->paletteMode == Prog_PaletteMode_Servers) {
+                    Prog_ServerRow *rows = ArenaPushArray(&state->frameArena, Prog_ServerRows, Prog_ServerRow);
+                    u32 count = Prog_ServerMatches(state, rows, Prog_ServerRows);
+                    u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
+                    // Text that is no server's address leaves the window open, which says so.
+                    if (chosen >= count) break;
+                    state->paletteOpen = state->settingsOpen = false;
+                    Prog_OpenServer(state, rows[chosen].address, rows[chosen].keyFile, (command->mods & KeyMod_Control) != 0);
                     break;
                 }
                 if (state->paletteMode == Prog_PaletteMode_Layouts) {
@@ -5898,6 +6014,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_PathMenu:
             case Prog_CommandKind_GroupMenu:
             case Prog_CommandKind_SidebarBackgroundMenu:
+            case Prog_CommandKind_ServerMenu:
             case Prog_CommandKind_TabMenu: {
                 // From a hotkey they open where their button or tab would open them, the path's for the shown folder.
                 if (command->at.x == 0 && command->at.y == 0 && command->kind != Prog_CommandKind_PanelMenu) {
@@ -6169,12 +6286,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_InspectorSaveCover: {
                 // With 1, the covers of the folder's or the selection's audio files, a picture for each that differs.
                 if (command->row == 1) {
-                    if (state->bulk.count && !state->directory.archive) {
+                    if (state->bulk.count && !Prog_Distant(state)) {
                         Prog__FileJobOp(state, Prog_JobKind_Transfer, state->bulk.paths, state->bulk.count, Prog_ParentPath(state->bulk.paths[0]), false, (String){0}, Prog_TransferOp_ExtractCover);
                     }
                     break;
                 }
-                if (state->focusedRow >= state->directory.count || !state->previewTags.cover.length || state->directory.archive) break;
+                if (state->focusedRow >= state->directory.count || !state->previewTags.cover.length || Prog_Distant(state)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
                 if (StrIsEqual(path, state->previewPath)) Prog__FileJobOp(state, Prog_JobKind_Transfer, &path, 1, state->directory.path, false, (String){0}, Prog_TransferOp_ExtractCover);
             } break;
@@ -6208,7 +6325,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 Prog_Notify(state, Prog_NoticeKind_Info, S("detail.copied"), Tr("Copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), shown));
             } break;
             case Prog_CommandKind_InspectorPickCover: {
-                if (state->directory.archive || state->pickingCover) break;
+                if (Prog_Distant(state) || state->pickingCover) break;
                 if (command->row) Prog_PickCover(state, state->bulk.paths, state->bulk.count);
                 else if (state->previewPath.length && Prog_AudioHoldsCover(state->previewPath)) Prog_PickCover(state, &state->previewPath, 1);
             } break;
@@ -6319,7 +6436,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     if (!state->loading && state->hasHoverRow && state->hoverRow < state->directory.count) {
         const Prog_Entry *entry = &state->directory.entries[state->hoverRow];
         // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
-        b32 runs = Prog__RunsDropped(entry) && !state->directory.archive;
+        b32 runs = Prog__RunsDropped(entry) && !Prog_Distant(state);
         String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
         if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog__Dragged(state, path)) {
             drop = path;
@@ -6677,6 +6794,7 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
         Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
         u32 layouts[Prog_MaxLayouts];
         if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
+        else if (!goTo && state->paletteMode == Prog_PaletteMode_Servers) count = Prog_ServerMatches(state, ArenaPushArray(&state->frameArena, Prog_ServerRows, Prog_ServerRow), Prog_ServerRows);
         else if (!goTo && state->paletteMode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
         else if (!goTo) count = state->paletteMode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
         u32 version = state->palette.version;
@@ -6996,6 +7114,28 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (state->layoutAsk && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, 1, 0, order);
             else if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, 0, 0, order);
+            continue;
+        }
+        // The dialog about a server takes the keyboard: typing goes into its box, Tab to the next one, Enter goes ahead and Escape does not. A
+        // server whose key changed is only trusted with its button.
+        if (state->serverAsk && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+            b32 typed = state->serverAsk == Prog_ServerAsk_Password || state->serverAsk == Prog_ServerAsk_Edit, secret = state->serverAsk == Prog_ServerAsk_Password;
+            b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
+            Prog_TextEdit *field = &state->serverFields[Min(state->serverField, (u32)CArrayCount(state->serverFields) - 1)];
+            if (event->kind == PlatformEventKind_Text) {
+                if (typed && event->codepoint != '\t') Prog__EditInsert(field, event->codepoint), state->serverWrong = false;
+            } else if (event->key == Key_Escape) {
+                Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, order);
+            } else if (event->key == Key_Enter) {
+                if (!event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, state->serverAsk != Prog_ServerAsk_NewKey, 0, order);
+            } else if (event->key == Key_Tab && state->serverAsk == Prog_ServerAsk_Edit) {
+                u32 count = P_ServerTakesKeys() ? 3 : 2;
+                state->serverField = (state->serverField + ((event->mods & KeyMod_Shift) ? count - 1 : 1)) % count;
+                state->serverFields[state->serverField].anchor = 0;
+                state->serverFields[state->serverField].cursor = state->serverFields[state->serverField].length;
+            } else if (typed && event->key != Key_Tab && !(secret && copies)) {
+                Prog__EditKey(state, field, event);
+            }
             continue;
         }
         // The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.

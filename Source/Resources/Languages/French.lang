@@ -2596,6 +2596,12 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for zero and one, and for the rest, separated by " | ".
 
+Lost the connection to %S. Trying again in %u seconds
+= Connexion à %S perdue. Nouvel essai dans %u seconde | Connexion à %S perdue. Nouvel essai dans %u secondes
+
+Couldn't connect to %S. Trying again in %u seconds
+= Impossible de se connecter à %S. Nouvel essai dans %u seconde | Impossible de se connecter à %S. Nouvel essai dans %u secondes
+
 Filter %u items...
 = Filtrer %u élément... | Filtrer %u éléments...
 
@@ -3801,8 +3807,194 @@ Couldn't connect to %S
 Connect to Server
 = Se connecter à un serveur
 
-Connect to a server by its address, as sftp://host or smb://server/share, and open it.
-= Se connecter à un serveur par son adresse, comme sftp://hôte ou smb://serveur/partage, et l'ouvrir.
+Connect to a server by its address, as name@server, and keep it in the sidebar.
+= Se connecter à un serveur par son adresse, comme nom@serveur, et le garder dans la barre latérale.
+
+Connect
+= Se connecter
+
+Connect Now
+= Se connecter maintenant
+
+Connect to %S
+= Se connecter à %S
+
+Connecting to %S
+= Connexion à %S
+
+Connecting to %S...
+= Connexion à %S...
+
+Connecting to %S again...
+= Reconnexion à %S...
+
+Connecting...
+= Connexion...
+
+Connected to %S again
+= De nouveau connecté à %S
+
+Not connected to %S.
+= Non connecté à %S.
+
+%S is new here. Connect to check its key.
+= %S est nouveau ici. Connectez-vous pour vérifier sa clé.
+
+The key of %S has changed.
+= La clé de %S a changé.
+
+%S asks you to log in.
+= %S vous demande de vous identifier.
+
+name@server
+= nom@serveur
+
+This is not a server's address.
+= Ce n'est pas l'adresse d'un serveur.
+
+Saved
+= Enregistrés
+
+From ~/.ssh/config
+= De ~/.ssh/config
+
+With a port and a folder too, if you like:
+= Avec un port et un dossier aussi, si vous voulez :
+
+Trust the server %S?
+= Faire confiance au serveur %S ?
+
+This is the first connection to it. Compare its key with the one its owner gave you:
+= C'est la première connexion à ce serveur. Comparez sa clé avec celle que son propriétaire vous a donnée :
+
+The key of %S has changed
+= La clé de %S a changé
+
+The server may have been set up anew, or another computer may be answering in its place.
+= Le serveur a peut-être été réinstallé, ou un autre ordinateur répond à sa place.
+
+Before: %S
+= Avant : %S
+
+Now: %S
+= Maintenant : %S
+
+Connect only if you know why.
+= Ne vous connectez que si vous savez pourquoi.
+
+%S lets in only with a key
+= %S n'accepte que les clés
+
+None of the keys on this computer was accepted. Choose the file of the one the server knows.
+= Aucune des clés de cet ordinateur n'a été acceptée. Choisissez le fichier de celle que le serveur connaît.
+
+Don't Connect
+= Ne pas se connecter
+
+Trust
+= Faire confiance
+
+Trust the New Key
+= Faire confiance à la nouvelle clé
+
+Choose Key File...
+= Choisir le fichier de clé...
+
+Choose the private key
+= Choisir la clé privée
+
+Keys
+= Clés
+
+This is not a server's address, or it is in the list already.
+= Ce n'est pas l'adresse d'un serveur, ou elle est déjà dans la liste.
+
+Edit Server
+= Modifier le serveur
+
+Address
+= Adresse
+
+Key File
+= Fichier de clé
+
+found by itself
+= trouvé automatiquement
+
+Remember in Windows
+= Mémoriser dans Windows
+
+The server has no bin, so they cannot be brought back.
+= Le serveur n'a pas de corbeille, ils ne pourront pas être récupérés.
+
+Copy Address
+= Copier l'adresse
+
+Edit...
+= Modifier...
+
+Remove from List
+= Retirer de la liste
+
+No room for another server
+= Plus de place pour un autre serveur
+
+Remove a server from the list to connect to one more.
+= Retirez un serveur de la liste pour vous connecter à un autre.
+
+port %u
+= port %u
+
+Lantern is not connected to this server.
+= Lantern n'est pas connecté à ce serveur.
+
+The connection to the server was lost.
+= La connexion au serveur a été perdue.
+
+The server could not do it, and did not say why.
+= Le serveur n'a pas pu le faire et n'a pas dit pourquoi.
+
+The server answered with something other than SFTP, as when its shell prints text at each login.
+= Le serveur a répondu autre chose que du SFTP, comme lorsque son shell affiche du texte à chaque connexion.
+
+The server does not offer this.
+= Le serveur ne propose pas cela.
+
+ssh does not use this key, as other users of the computer may read its file.
+= ssh n'utilise pas cette clé, car d'autres utilisateurs de l'ordinateur peuvent lire son fichier.
+
+There is no server by this name.
+= Aucun serveur ne porte ce nom.
+
+The server refuses connections: SSH may not run there, or it runs on another port.
+= Le serveur refuse les connexions : SSH n'y tourne peut-être pas, ou sur un autre port.
+
+The server did not answer.
+= Le serveur n'a pas répondu.
+
+There is no network to reach the server over.
+= Aucun réseau ne permet de joindre le serveur.
+
+The server lets in, but offers no SFTP.
+= Le serveur laisse entrer, mais ne propose pas SFTP.
+
+The server and ssh have no way to encrypt in common: one of them is too old.
+= Le serveur et ssh n'ont aucun chiffrement en commun : l'un des deux est trop ancien.
+
+The server closed the connection.
+= Le serveur a fermé la connexion.
+
+The server lets in only with a key it knows.
+= Le serveur n'accepte que les clés qu'il connaît.
+
+Lantern connects to servers over SFTP, by an address such as sftp://name/folder.
+= Lantern se connecte aux serveurs par SFTP, avec une adresse comme sftp://nom/dossier.
+
+Windows' OpenSSH client is not installed. Settings, System, Optional features has it.
+= Le client OpenSSH de Windows n'est pas installé. Il se trouve dans Paramètres, Système, Fonctionnalités facultatives.
+
+Links and special files in it were not copied, so it was left where it was too.
+= Les liens et les fichiers spéciaux qu'il contient n'ont pas été copiés, il est donc aussi resté à sa place.
 
 Folder name
 = Nom du dossier

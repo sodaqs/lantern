@@ -333,7 +333,7 @@ enum { Prog_WarmSize = 256, Prog_MaxWarmed = 50000 };
 
 function void Prog_WarmThumbnail(Prog_State *state, String directory, const Prog_Entry *entry)
 {
-    if (state->iconSize <= 0 || entry->drive || entry->file.kind != P_FileKind_File || entry->file.online || !Prog_ShowsThumbnails(state)) return;
+    if (state->iconSize <= 0 || entry->drive || entry->file.kind != P_FileKind_File || entry->file.online || P_IsServerPath(directory) || !Prog_ShowsThumbnails(state)) return;
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     // Models are drawn by Lantern, not by the system's cache.
     if (Prog_IsModel(path) || Prog_IsBlp(path)) return;

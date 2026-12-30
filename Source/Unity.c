@@ -16,6 +16,7 @@
 #include "Win/WinPlatform.c"
 #include "Win/WinThreads.c"
 #include "Win/WinFiles.c"
+#include "Win/WinSftp.c"
 #include "Win/WinIcons.c"
 #include "Win/WinShell.c"
 #include "Win/WinLaunch.c"
@@ -49,6 +50,7 @@
 #include "Program/Usage.c"
 #include "Program/Media.c"
 #include "Program/Commands.c"
+#include "Program/Servers.c"
 #include "Program/Program.c"
 #include "Program/Mcp.c"
 
@@ -553,6 +555,9 @@ function void Prog__WriteProfile(void)
 
 int main(void)
 {
+    // ssh starts this program for the password it wants, which has nothing else to do then.
+    i32 answered = 0;
+    if (P_AnswerAsk(&answered)) return answered;
     Prog_Loop loop = { .running = true, .needsFrame = true, .startTime = PlatformNowMicroseconds() };
     loop.launchTime = loop.startTime;
 #if defined(PROFILE)

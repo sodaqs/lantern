@@ -2596,6 +2596,12 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for zero and one, and for the rest, separated by " | ".
 
+Lost the connection to %S. Trying again in %u seconds
+= Conexão com %S perdida. Nova tentativa em %u segundo | Conexão com %S perdida. Nova tentativa em %u segundos
+
+Couldn't connect to %S. Trying again in %u seconds
+= Não foi possível conectar a %S. Nova tentativa em %u segundo | Não foi possível conectar a %S. Nova tentativa em %u segundos
+
 Filter %u items...
 = Filtrar %u item... | Filtrar %u itens...
 
@@ -3801,8 +3807,194 @@ Couldn't connect to %S
 Connect to Server
 = Conectar ao servidor
 
-Connect to a server by its address, as sftp://host or smb://server/share, and open it.
-= Conectar a um servidor pelo endereço, como sftp://host ou smb://servidor/compartilhamento, e abri-lo.
+Connect to a server by its address, as name@server, and keep it in the sidebar.
+= Conectar a um servidor pelo endereço, como nome@servidor, e mantê-lo na barra lateral.
+
+Connect
+= Conectar
+
+Connect Now
+= Conectar agora
+
+Connect to %S
+= Conectar a %S
+
+Connecting to %S
+= Conectando a %S
+
+Connecting to %S...
+= Conectando a %S...
+
+Connecting to %S again...
+= Reconectando a %S...
+
+Connecting...
+= Conectando...
+
+Connected to %S again
+= Conectado novamente a %S
+
+Not connected to %S.
+= Sem conexão com %S.
+
+%S is new here. Connect to check its key.
+= %S é novo aqui. Conecte-se para verificar a chave dele.
+
+The key of %S has changed.
+= A chave de %S mudou.
+
+%S asks you to log in.
+= %S pede que você faça login.
+
+name@server
+= nome@servidor
+
+This is not a server's address.
+= Isto não é o endereço de um servidor.
+
+Saved
+= Salvos
+
+From ~/.ssh/config
+= De ~/.ssh/config
+
+With a port and a folder too, if you like:
+= Também com porta e pasta, se quiser:
+
+Trust the server %S?
+= Confiar no servidor %S?
+
+This is the first connection to it. Compare its key with the one its owner gave you:
+= Esta é a primeira conexão com ele. Compare a chave dele com a que o dono lhe deu:
+
+The key of %S has changed
+= A chave de %S mudou
+
+The server may have been set up anew, or another computer may be answering in its place.
+= O servidor pode ter sido reinstalado, ou outro computador pode estar respondendo no lugar dele.
+
+Before: %S
+= Antes: %S
+
+Now: %S
+= Agora: %S
+
+Connect only if you know why.
+= Conecte-se apenas se souber o motivo.
+
+%S lets in only with a key
+= %S só permite entrar com uma chave
+
+None of the keys on this computer was accepted. Choose the file of the one the server knows.
+= Nenhuma das chaves deste computador foi aceita. Escolha o arquivo da que o servidor conhece.
+
+Don't Connect
+= Não conectar
+
+Trust
+= Confiar
+
+Trust the New Key
+= Confiar na nova chave
+
+Choose Key File...
+= Escolher arquivo da chave...
+
+Choose the private key
+= Escolher a chave privada
+
+Keys
+= Chaves
+
+This is not a server's address, or it is in the list already.
+= Isto não é o endereço de um servidor, ou ele já está na lista.
+
+Edit Server
+= Editar servidor
+
+Address
+= Endereço
+
+Key File
+= Arquivo da chave
+
+found by itself
+= encontrado automaticamente
+
+Remember in Windows
+= Lembrar no Windows
+
+The server has no bin, so they cannot be brought back.
+= O servidor não tem lixeira, então não será possível recuperá-los.
+
+Copy Address
+= Copiar endereço
+
+Edit...
+= Editar...
+
+Remove from List
+= Remover da lista
+
+No room for another server
+= Não há espaço para outro servidor
+
+Remove a server from the list to connect to one more.
+= Remova um servidor da lista para conectar a mais um.
+
+port %u
+= porta %u
+
+Lantern is not connected to this server.
+= O Lantern não está conectado a este servidor.
+
+The connection to the server was lost.
+= A conexão com o servidor foi perdida.
+
+The server could not do it, and did not say why.
+= O servidor não conseguiu fazer isso e não disse por quê.
+
+The server answered with something other than SFTP, as when its shell prints text at each login.
+= O servidor respondeu com algo diferente de SFTP, como quando o shell dele mostra texto a cada login.
+
+The server does not offer this.
+= O servidor não oferece isso.
+
+ssh does not use this key, as other users of the computer may read its file.
+= O ssh não usa esta chave, pois outros usuários do computador podem ler o arquivo dela.
+
+There is no server by this name.
+= Não há servidor com este nome.
+
+The server refuses connections: SSH may not run there, or it runs on another port.
+= O servidor recusa conexões: o SSH pode não estar em execução lá ou usa outra porta.
+
+The server did not answer.
+= O servidor não respondeu.
+
+There is no network to reach the server over.
+= Não há rede para alcançar o servidor.
+
+The server lets in, but offers no SFTP.
+= O servidor permite entrar, mas não oferece SFTP.
+
+The server and ssh have no way to encrypt in common: one of them is too old.
+= O servidor e o ssh não têm criptografia em comum: um deles é antigo demais.
+
+The server closed the connection.
+= O servidor fechou a conexão.
+
+The server lets in only with a key it knows.
+= O servidor só permite entrar com uma chave que ele conhece.
+
+Lantern connects to servers over SFTP, by an address such as sftp://name/folder.
+= O Lantern se conecta a servidores por SFTP, com um endereço como sftp://nome/pasta.
+
+Windows' OpenSSH client is not installed. Settings, System, Optional features has it.
+= O cliente OpenSSH do Windows não está instalado. Ele fica em Configurações, Sistema, Recursos opcionais.
+
+Links and special files in it were not copied, so it was left where it was too.
+= Os links e arquivos especiais nele não foram copiados, por isso ele também ficou onde estava.
 
 Folder name
 = Nome da pasta

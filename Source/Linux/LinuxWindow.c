@@ -1755,6 +1755,7 @@ function void PlatformWindowHide(void)
 
 // A program brings its window forward only with a token of the launcher's, which LinuxInstance's lines bring.
 function void PlatformWindowRaise(void) {}
+function void PlatformWindowFlash(void) {}
 
 // Wayland has no keys for a program without the keyboard, which the desktop's own settings bind to `lantern --go-to`, and places windows itself.
 function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods) { (void)slot, (void)key, (void)mods; return false; }

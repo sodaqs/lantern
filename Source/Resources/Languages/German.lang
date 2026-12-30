@@ -2595,6 +2595,12 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one and for the rest, separated by " | ".
 
+Lost the connection to %S. Trying again in %u seconds
+= Verbindung zu %S verloren. Neuer Versuch in %u Sekunde | Verbindung zu %S verloren. Neuer Versuch in %u Sekunden
+
+Couldn't connect to %S. Trying again in %u seconds
+= Verbindung zu %S fehlgeschlagen. Neuer Versuch in %u Sekunde | Verbindung zu %S fehlgeschlagen. Neuer Versuch in %u Sekunden
+
 Filter %u items...
 = %u Element filtern... | %u Elemente filtern...
 
@@ -3800,8 +3806,194 @@ Couldn't connect to %S
 Connect to Server
 = Mit Server verbinden
 
-Connect to a server by its address, as sftp://host or smb://server/share, and open it.
-= Mit einem Server über seine Adresse verbinden, etwa sftp://host oder smb://server/freigabe, und ihn öffnen.
+Connect to a server by its address, as name@server, and keep it in the sidebar.
+= Mit einem Server über seine Adresse verbinden, etwa name@server, und ihn in der Seitenleiste behalten.
+
+Connect
+= Verbinden
+
+Connect Now
+= Jetzt verbinden
+
+Connect to %S
+= Mit %S verbinden
+
+Connecting to %S
+= Verbindung zu %S wird hergestellt
+
+Connecting to %S...
+= Verbindung zu %S wird hergestellt...
+
+Connecting to %S again...
+= Verbindung zu %S wird wiederhergestellt...
+
+Connecting...
+= Wird verbunden...
+
+Connected to %S again
+= Wieder mit %S verbunden
+
+Not connected to %S.
+= Nicht mit %S verbunden.
+
+%S is new here. Connect to check its key.
+= %S ist hier neu. Verbinden Sie sich, um seinen Schlüssel zu prüfen.
+
+The key of %S has changed.
+= Der Schlüssel von %S hat sich geändert.
+
+%S asks you to log in.
+= %S verlangt eine Anmeldung.
+
+name@server
+= name@server
+
+This is not a server's address.
+= Das ist keine Serveradresse.
+
+Saved
+= Gespeichert
+
+From ~/.ssh/config
+= Aus ~/.ssh/config
+
+With a port and a folder too, if you like:
+= Auf Wunsch auch mit Port und Ordner:
+
+Trust the server %S?
+= Dem Server %S vertrauen?
+
+This is the first connection to it. Compare its key with the one its owner gave you:
+= Dies ist die erste Verbindung zu ihm. Vergleichen Sie seinen Schlüssel mit dem, den Sie von seinem Besitzer haben:
+
+The key of %S has changed
+= Der Schlüssel von %S hat sich geändert
+
+The server may have been set up anew, or another computer may be answering in its place.
+= Der Server wurde vielleicht neu eingerichtet, oder ein anderer Computer antwortet an seiner Stelle.
+
+Before: %S
+= Vorher: %S
+
+Now: %S
+= Jetzt: %S
+
+Connect only if you know why.
+= Verbinden Sie sich nur, wenn Sie den Grund kennen.
+
+%S lets in only with a key
+= %S lässt nur mit einem Schlüssel hinein
+
+None of the keys on this computer was accepted. Choose the file of the one the server knows.
+= Keiner der Schlüssel auf diesem Computer wurde angenommen. Wählen Sie die Datei dessen, den der Server kennt.
+
+Don't Connect
+= Nicht verbinden
+
+Trust
+= Vertrauen
+
+Trust the New Key
+= Neuem Schlüssel vertrauen
+
+Choose Key File...
+= Schlüsseldatei wählen...
+
+Choose the private key
+= Privaten Schlüssel wählen
+
+Keys
+= Schlüssel
+
+This is not a server's address, or it is in the list already.
+= Das ist keine Serveradresse, oder sie ist bereits in der Liste.
+
+Edit Server
+= Server bearbeiten
+
+Address
+= Adresse
+
+Key File
+= Schlüsseldatei
+
+found by itself
+= wird selbst gefunden
+
+Remember in Windows
+= In Windows speichern
+
+The server has no bin, so they cannot be brought back.
+= Der Server hat keinen Papierkorb, sie lassen sich nicht zurückholen.
+
+Copy Address
+= Adresse kopieren
+
+Edit...
+= Bearbeiten...
+
+Remove from List
+= Aus der Liste entfernen
+
+No room for another server
+= Kein Platz für einen weiteren Server
+
+Remove a server from the list to connect to one more.
+= Entfernen Sie einen Server aus der Liste, um sich mit einem weiteren zu verbinden.
+
+port %u
+= Port %u
+
+Lantern is not connected to this server.
+= Lantern ist nicht mit diesem Server verbunden.
+
+The connection to the server was lost.
+= Die Verbindung zum Server ist abgebrochen.
+
+The server could not do it, and did not say why.
+= Der Server konnte es nicht ausführen und nannte keinen Grund.
+
+The server answered with something other than SFTP, as when its shell prints text at each login.
+= Der Server hat mit etwas anderem als SFTP geantwortet, etwa weil seine Shell bei jeder Anmeldung Text ausgibt.
+
+The server does not offer this.
+= Der Server bietet das nicht an.
+
+ssh does not use this key, as other users of the computer may read its file.
+= ssh verwendet diesen Schlüssel nicht, da andere Benutzer des Computers seine Datei lesen können.
+
+There is no server by this name.
+= Es gibt keinen Server mit diesem Namen.
+
+The server refuses connections: SSH may not run there, or it runs on another port.
+= Der Server lehnt Verbindungen ab: SSH läuft dort vielleicht nicht oder auf einem anderen Port.
+
+The server did not answer.
+= Der Server hat nicht geantwortet.
+
+There is no network to reach the server over.
+= Es gibt kein Netzwerk, über das der Server erreichbar ist.
+
+The server lets in, but offers no SFTP.
+= Der Server lässt die Anmeldung zu, bietet aber kein SFTP an.
+
+The server and ssh have no way to encrypt in common: one of them is too old.
+= Der Server und ssh haben kein gemeinsames Verschlüsselungsverfahren: Eines von beiden ist zu alt.
+
+The server closed the connection.
+= Der Server hat die Verbindung geschlossen.
+
+The server lets in only with a key it knows.
+= Der Server lässt nur mit einem ihm bekannten Schlüssel hinein.
+
+Lantern connects to servers over SFTP, by an address such as sftp://name/folder.
+= Lantern verbindet sich mit Servern über SFTP, mit einer Adresse wie sftp://name/ordner.
+
+Windows' OpenSSH client is not installed. Settings, System, Optional features has it.
+= Der OpenSSH-Client von Windows ist nicht installiert. Er steht unter Einstellungen, System, Optionale Features.
+
+Links and special files in it were not copied, so it was left where it was too.
+= Verknüpfungen und Spezialdateien darin wurden nicht kopiert, daher blieb es auch am alten Ort.
 
 Folder name
 = Ordnername

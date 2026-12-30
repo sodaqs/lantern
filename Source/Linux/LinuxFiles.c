@@ -1250,22 +1250,6 @@ function u64 P__SizeAt(i32 directory, const char *name, const P_CancelToken *can
     return result;
 }
 
-// What to do with `name`, already taken in the target folder: the policy, or else the program's answer, which the job waits for.
-function P_Conflict P__AskConflict(P_Progress *progress, String name, b32 folder, const P_CancelToken *cancel)
-{
-    P_Conflict policy = (P_Conflict)atomic_load(&progress->policy);
-    if (policy != P_Conflict_Ask) return policy;
-    u64 length = Min(name.length, (u64)sizeof(progress->conflictName) - 1);
-    MemCopy(progress->conflictName, name.value, length);
-    progress->conflictName[length] = 0;
-    progress->conflictFolder = folder;
-    atomic_store(&progress->asking, true);
-    struct timespec pause = { 0, 10 * 1000 * 1000 };
-    while (atomic_load(&progress->asking) && !P_IsCancelled(cancel)) nanosleep(&pause, NULL);
-    atomic_store(&progress->asking, false);
-    return P_IsCancelled(cancel) ? P_Conflict_Skip : (P_Conflict)atomic_load(&progress->answer);
-}
-
 // Removes `name` in `directory` with everything in it; links are removed, never followed.
 function u32 P__RemoveAt(i32 directory, const char *name)
 {
@@ -1598,7 +1582,7 @@ function P_FileError P_EmptyTrash(Arena *arena, b32 confirm)
 }
 
 function b32 P_EmptyTrashAsks(void) { return false; }
-function b32 P_DeleteAsks(void) { return false; }
+function b32 P_DeleteAsks(String folder) { (void)folder; return false; }
 function b32 P_HasSystemFiles(void) { return false; }
 function b32 P_HasPinnedFolders(void) { return false; }
 function P_ArrayPlace P_PinnedFolders(Arena *arena) { (void)arena; return (P_ArrayPlace){0}; }
@@ -2342,62 +2326,207 @@ function String P__UsbModel(Arena *arena, String serial)
     return result;
 }
 
-// GVFS mounts the server, and `gio info` tells the folder it is reached at. Without a password its questions are answered empty, so that it
-// gives up rather than waits; with one they are answered in the order it asks them: the user, the address's or else the login's, unless
-// the address names one, the domain for a Windows share, left as it offers, and the password.
-function b32 P_MountsRemote(void) { return true; }
-
-function P_FileError P_MountRemote(Arena *arena, String address, String password, String *folder)
+// Mounts the partition of the device `device`, which udisks puts under /run/media, asking through the desktop's polkit agent where it must.
+function P_ServerReply P__MountDevice(Arena *arena, String device, const P_CancelToken *cancel)
 {
-    *folder = (String){0};
+    P_ServerReply reply = {0};
     Scratch scratch = GetScratchEx(arena);
-    // A partition by its device, which udisks mounts under /run/media, asking through the desktop's polkit agent where it must.
-    if (StrIsEqual(StrFromTo(address, 0, 5), S("/dev/"))) {
-        String device[] = { S("gio"), S("mount"), S("-d"), address }, output = {0}, mounts = {0};
-        P_RunCommand(scratch.arena, S("/"), device, CArrayCount(device), 120000, &output, true);
-        P_ReadFile(scratch.arena, S("/proc/self/mounts"), &mounts);
-        ArrayStr lines = StrSplit(scratch.arena, mounts, '\n');
-        for (u64 i = 0; i < lines.header.count && !folder->length; ++i) {
-            ArrayStr fields = StrSplit(scratch.arena, lines.v[i], ' ');
-            if (fields.header.count >= 2 && StrIsEqual(fields.v[0], address)) *folder = P__MountPoint(arena, fields.v[1]);
+    String mount[] = { S("gio"), S("mount"), S("-d"), device }, output = {0}, mounts = {0};
+    P_RunCommandInput(scratch.arena, S("/"), mount, CArrayCount(mount), (String){0}, 120000, &output, cancel);
+    P_ReadFile(scratch.arena, S("/proc/self/mounts"), &mounts);
+    ArrayStr lines = StrSplit(scratch.arena, mounts, '\n');
+    for (u64 i = 0; i < lines.header.count && !reply.folder.length; ++i) {
+        ArrayStr fields = StrSplit(scratch.arena, lines.v[i], ' ');
+        if (fields.header.count >= 2 && StrIsEqual(fields.v[0], device)) reply.folder = P__MountPoint(arena, fields.v[1]);
+    }
+    while (output.length && (output.value[output.length - 1] == '\n' || output.value[output.length - 1] == ' ')) --output.length;
+    if (!reply.folder.length) reply.error = (P_FileError){ .code = EIO, .message = StrCopy(arena, output.length ? output : P_Message("The drive could not be mounted")) };
+    ReleaseScratch(scratch);
+    return reply;
+}
+
+// The part of an address before its folder, "sftp://me@host:22" of "sftp://me@host:22/srv".
+function String P__AddressRoot(String address)
+{
+    Index scheme = StrIndexStr(address, S("://"), SSF_None);
+    u64 at = scheme.exists ? scheme.value + 3 : 0;
+    while (at < address.length && address.value[at] != '/') ++at;
+    return StrFromTo(address, 0, (i64)at);
+}
+
+// The fingerprint in GVFS's question about a new server's key, which its words around it say in the session's language.
+function String P__KeyFingerprint(String text)
+{
+    Index at = StrIndexStr(text, S("SHA256:"), SSF_None);
+    if (!at.exists) return (String){0};
+    u64 end = at.value + 7;
+    while (end < text.length && ((text.value[end] >= 'a' && text.value[end] <= 'z') || (text.value[end] >= 'A' && text.value[end] <= 'Z') ||
+                                 (text.value[end] >= '0' && text.value[end] <= '9') || text.value[end] == '+' || text.value[end] == '/')) ++end;
+    return end > at.value + 7 ? StrFromTo(text, at.value, (i64)end) : (String){0};
+}
+
+// Why `gio mount`, which said `output`, did not mount the server of `login`: a new key to trust, a password to give, or an error of its own.
+function void P__MountExplain(Arena *arena, const P_ServerLogin *login, String output, P_ServerReply *reply)
+{
+    String fingerprint = P__KeyFingerprint(output), root = P__AddressRoot(login->address);
+    if (fingerprint.length && !StrIsEqual(fingerprint, login->trusted)) {
+        reply->error.code = P_ServerOffline;
+        reply->need = P_ServerNeed_Trust;
+        reply->fingerprint = StrCopy(arena, fingerprint);
+        return;
+    }
+    // gio's own question, in English as it is run so.
+    if (StrIndexStr(output, S("Password: "), SSF_None).exists) {
+        reply->error.code = P_ServerOffline;
+        reply->need = P_ServerNeed_Answer;
+        reply->question = StrFormat(arena, "%S's password: ", StrFrom(root, StrIndexStr(root, S("://"), SSF_None).value + 3));
+        reply->refused = login->answerCount != 0;
+        return;
+    }
+    // "gio: sftp://host/: Connection refused", past the address, which the notice names.
+    String said = output;
+    Index line = StrIndexStr(output, S("gio: "), SSF_IndexPlusOne);
+    if (line.exists) {
+        said = StrFrom(output, line.value);
+        said = StrFromTo(said, 0, (i64)StrIndexChar(said, '\n', SSF_CountOnFail).value);
+        Index after = StrIndexStr(said, root, SSF_None).exists ? StrIndexStr(said, S(": "), SSF_None) : (Index){0};
+        if (after.exists) said = StrFrom(said, after.value + 2);
+    }
+    while (said.length && (said.value[said.length - 1] == '\n' || said.value[said.length - 1] == ' ')) --said.length;
+    reply->error = (P_FileError){ .code = EIO, .message = StrCopy(arena, said.length ? said : P_Message("The server could not be reached")) };
+}
+
+// Whether ssh knows the key of the server at `root`, "sftp://me@host:22", so that GVFS does not ask about it.
+function b32 P__ServerKnown(String root, const P_CancelToken *cancel)
+{
+    Scratch scratch = GetScratch();
+    String host = StrFrom(root, StrIndexStr(root, S("://"), SSF_None).value + 3), port = {0};
+    Index user = StrIndexChar(host, '@', SSF_SearchBackwards);
+    if (user.exists) host = StrFrom(host, user.value + 1);
+    Index colon = StrIndexChar(host, ':', SSF_SearchBackwards);
+    if (colon.exists && host.value[host.length - 1] != ']') port = StrFrom(host, colon.value + 1), host = StrFromTo(host, 0, (i64)colon.value);
+    b32 result = false;
+    // What the user's configuration makes of the name, for the name its key is kept by.
+    String ask[] = { S("ssh"), S("-G"), S("-p"), port, S("--"), host }, bare[] = { S("ssh"), S("-G"), S("--"), host }, said = {0}, name = host;
+    if (P_RunCommandInput(scratch.arena, S("/"), port.length ? ask : bare, port.length ? CArrayCount(ask) : CArrayCount(bare), (String){0}, 5000, &said, cancel)) {
+        String alias = {0}, files[8];
+        u32 fileCount = 0;
+        ArrayStr lines = StrSplit(scratch.arena, said, '\n');
+        for (u64 i = 0; i < lines.header.count; ++i) {
+            String line = lines.v[i];
+            Index space = StrIndexChar(line, ' ', SSF_None);
+            if (!space.exists) continue;
+            String key = StrFromTo(line, 0, (i64)space.value), value = StrFrom(line, space.value + 1);
+            if (StrIsEqual(key, S("hostname"))) name = value;
+            else if (StrIsEqual(key, S("port"))) port = value;
+            else if (StrIsEqual(key, S("hostkeyalias"))) alias = value;
+            else if (StrIsEqual(key, S("userknownhostsfile")) || StrIsEqual(key, S("globalknownhostsfile"))) {
+                ArrayStr parts = StrSplit(scratch.arena, value, ' ');
+                for (u64 p = 0; p < parts.header.count && fileCount < CArrayCount(files); ++p) if (parts.v[p].length) files[fileCount++] = parts.v[p];
+            }
         }
-        while (output.length && (output.value[output.length - 1] == '\n' || output.value[output.length - 1] == ' ')) --output.length;
-        P_FileError result = folder->length ? (P_FileError){0} : (P_FileError){ .code = EIO, .message = StrCopy(arena, output.length ? output : P_Message("The drive could not be mounted")) };
-        ReleaseScratch(scratch);
-        return result;
-    }
-    String mount[] = { S("gio"), S("mount"), address }, info[] = { S("gio"), S("info"), address }, output = {0}, details = {0};
-    String answers = S("\n\n\n\n");
-    if (password.length) {
-        Index scheme = StrIndexStr(address, S("://"), SSF_None);
-        String rest = scheme.exists ? StrFrom(address, scheme.value + 3) : address;
-        String authority = StrFromTo(rest, 0, (i64)StrIndexChar(rest, '/', SSF_CountOnFail).value);
-        b32 named = StrIndexChar(authority, '@', SSF_None).exists, windows = StrIsEqual(StrFromTo(address, 0, 6), S("smb://"));
-        const char *login = getenv("USER");
-        StrBuilder lines = {0};
-        if (!named) StrBuildStr(scratch.arena, &lines, StrFormat(scratch.arena, "%s\n", login ? login : ""));
-        if (windows) StrBuildChar(scratch.arena, &lines, '\n');
-        StrBuildStr(scratch.arena, &lines, StrFormat(scratch.arena, "%S\n", password));
-        answers = lines.buffer;
-    }
-    // One already mounted fails here and is found below.
-    P_RunCommandInput(scratch.arena, S("/"), mount, CArrayCount(mount), answers, 60000, &output, NULL);
-    P_FileError result = {0};
-    if (P_RunCommand(scratch.arena, S("/"), info, CArrayCount(info), 10000, &details, false)) {
-        Index at = StrIndexStr(details, S("local path: "), SSF_IndexPlusOne);
-        if (at.exists) {
-            String rest = StrFrom(details, at.value);
-            *folder = StrCopy(arena, StrFromTo(rest, 0, (i64)StrIndexChar(rest, '\n', SSF_CountOnFail).value));
+        if (alias.length) name = alias;
+        else if (port.length && !StrIsEqual(port, S("22"))) name = StrFormat(scratch.arena, "[%S]:%S", name, port);
+        const char *home = getenv("HOME");
+        for (u32 i = 0; i < fileCount && !result; ++i) {
+            String file = files[i].length > 2 && files[i].value[0] == '~' && files[i].value[1] == '/' ? StrFormat(scratch.arena, "%s%S", home ? home : "", StrFrom(files[i], 1)) : files[i];
+            String find[] = { S("ssh-keygen"), S("-F"), name, S("-f"), file };
+            result = P_PathExists(file) && P_RunCommandInput(scratch.arena, S("/"), find, CArrayCount(find), (String){0}, 5000, &said, cancel) && said.length;
         }
-    }
-    if (!folder->length) {
-        while (output.length && (output.value[output.length - 1] == '\n' || output.value[output.length - 1] == ' ')) --output.length;
-        b32 asked = StrIndexStr(output, S("Password"), SSF_None).exists || StrIndexStr(output, S("Authentication"), SSF_None).exists;
-        result = (P_FileError){ .code = asked ? P_MountNeedsPassword : EIO, .message = StrCopy(arena, output.length ? output : P_Message("The server could not be reached")) };
     }
     ReleaseScratch(scratch);
     return result;
 }
+
+// The folder on disk GVFS has the address at; empty while it is not mounted.
+function String P__MountedAt(Arena *arena, String address, const P_CancelToken *cancel)
+{
+    Scratch scratch = GetScratchEx(arena);
+    String info[] = { S("env"), S("LC_ALL=C.UTF-8"), S("gio"), S("info"), address }, details = {0}, result = {0};
+    if (P_RunCommandInput(scratch.arena, S("/"), info, CArrayCount(info), (String){0}, 10000, &details, cancel)) {
+        Index at = StrIndexStr(details, S("local path: "), SSF_IndexPlusOne);
+        if (at.exists) {
+            String rest = StrFrom(details, at.value);
+            result = StrCopy(arena, StrFromTo(rest, 0, (i64)StrIndexChar(rest, '\n', SSF_CountOnFail).value));
+        }
+    }
+    ReleaseScratch(scratch);
+    return result;
+}
+
+// GVFS mounts the server, through ssh for SFTP, and `gio info` tells the folder it is reached at. gio asks on its standard input: whether to
+// trust a new server's key, which without a yes is answered by giving up, as gio waits for one for ever; then the user, the address's or else
+// the login's, unless the address names one, the domain for a Windows share, left as it offers, and the password. Without a password the
+// questions are answered empty, so that it gives up rather than waits.
+function P_ServerReply P_ServerConnect(Arena *arena, const P_ServerLogin *login, const P_CancelToken *cancel)
+{
+    String address = login->address;
+    if (StrIsEqual(StrFromTo(address, 0, 5), S("/dev/"))) return P__MountDevice(arena, address, cancel);
+    P_ServerReply reply = {0};
+    Scratch scratch = GetScratchEx(arena);
+    String root = P__AddressRoot(address), rooted = StrFormat(scratch.arena, "%S/", root);
+    b32 sftp = StrIsEqual(StrFromTo(address, 0, 7), S("sftp://")), windows = StrIsEqual(StrFromTo(address, 0, 6), S("smb://"));
+    b32 bare = address.length == root.length;
+    reply.folder = P__MountedAt(arena, bare ? rooted : address, cancel);
+    if (!reply.folder.length) {
+        StrBuilder lines = {0};
+        if (sftp && !P__ServerKnown(root, cancel)) StrBuildStr(scratch.arena, &lines, login->trusted.length ? S("1\n") : S("2\n"));
+        if (login->answerCount) {
+            const char *user = getenv("USER");
+            if (!StrIndexChar(root, '@', SSF_None).exists) StrBuildStr(scratch.arena, &lines, StrFormat(scratch.arena, "%s\n", user ? user : ""));
+            if (windows) StrBuildChar(scratch.arena, &lines, '\n');
+            StrBuildStr(scratch.arena, &lines, StrFormat(scratch.arena, "%S\n", login->answers[login->answerCount - 1].answer));
+        } else {
+            StrBuildStr(scratch.arena, &lines, S("\n\n\n\n"));
+        }
+        String mount[] = { S("env"), S("LC_ALL=C.UTF-8"), S("gio"), S("mount"), sftp ? rooted : address }, output = {0};
+        P_RunCommandInput(scratch.arena, S("/"), mount, CArrayCount(mount), lines.buffer, 60000, &output, cancel);
+        // The key it was let in with is to be the one the user has seen.
+        String fingerprint = P__KeyFingerprint(output);
+        if (sftp && fingerprint.length && login->trusted.length && !StrIsEqual(fingerprint, login->trusted)) {
+            String unmount[] = { S("gio"), S("mount"), S("-u"), rooted }, said = {0};
+            P_RunCommandInput(scratch.arena, S("/"), unmount, CArrayCount(unmount), (String){0}, 10000, &said, NULL);
+        } else {
+            reply.folder = P__MountedAt(arena, bare ? rooted : address, cancel);
+        }
+        if (P_IsCancelled(cancel)) reply.folder = (String){0}, reply.error = P__FileError(arena, ECANCELED);
+        else if (!reply.folder.length) P__MountExplain(arena, login, output, &reply);
+    }
+    // An address without a folder opens the one the server starts in, which GVFS knows of its mount.
+    if (reply.folder.length && sftp && bare) {
+        String list[] = { S("env"), S("LC_ALL=C.UTF-8"), S("gio"), S("mount"), S("-li") }, output = {0};
+        P_RunCommandInput(scratch.arena, S("/"), list, CArrayCount(list), (String){0}, 5000, &output, cancel);
+        Index at = StrIndexStr(output, StrFormat(scratch.arena, "default_location=%S", rooted), SSF_None);
+        if (at.exists) {
+            String home = StrFrom(output, at.value + 17);
+            home = StrFromTo(home, 0, (i64)StrIndexChar(home, '\n', SSF_CountOnFail).value);
+            home = P__MountedAt(arena, home, cancel);
+            if (home.length && P_IsDirectory(home)) reply.folder = home;
+        }
+    }
+    ReleaseScratch(scratch);
+    return reply;
+}
+
+function P_ServerState P_ServerStateOf(String address) { (void)address; return P_ServerState_Off; }
+
+function void P_ServerDisconnect(String address)
+{
+    if (!StrIndexStr(address, S("://"), SSF_None).exists) return;
+    Scratch scratch = GetScratch();
+    u32 error = 0;
+    char *gio = P__FindExecutable(scratch.arena, S("gio"), &error);
+    char *arguments[] = { gio, "mount", "-u", P__FilePathCString(scratch.arena, StrFormat(scratch.arena, "%S/", P__AddressRoot(address))), NULL };
+    if (gio) P__SpawnWith(gio, arguments, "/", true, NULL);
+    ReleaseScratch(scratch);
+}
+
+// GVFS keeps no password for the program, and takes no key file.
+function b32 P_ServerTakesKeys(void) { return false; }
+function b32 P_ServerRemembers(void) { return false; }
+function void P_ServerForget(String address) { (void)address; }
+function b32 P_IsServerPath(String path) { (void)path; return false; }
+function b32 P_AnswerAsk(i32 *code) { *code = 0; return false; }
 
 function P_ArrayPlace P_Drives(Arena *arena, b32 quick)
 {
@@ -2437,17 +2566,22 @@ function P_ArrayPlace P_Drives(Arena *arena, b32 quick)
                 if (!phone && !camera) {
                     Index colon = StrIndexChar(name, ':', SSF_None);
                     if (!colon.exists) continue;
-                    String fields = StrFrom(name, colon.value + 1), server = {0}, share = {0};
+                    String fields = StrFrom(name, colon.value + 1), server = {0}, share = {0}, user = {0}, port = {0};
                     ArrayStr parts = StrSplit(scratch.arena, fields, ',');
                     for (u64 p = 0; p < parts.header.count; ++p) {
                         if (StrIsEqual(StrFromTo(parts.v[p], 0, 5), S("host="))) server = StrFrom(parts.v[p], 5);
                         if (StrIsEqual(StrFromTo(parts.v[p], 0, 7), S("server="))) server = StrFrom(parts.v[p], 7);
                         if (StrIsEqual(StrFromTo(parts.v[p], 0, 6), S("share="))) share = StrFrom(parts.v[p], 6);
+                        if (StrIsEqual(StrFromTo(parts.v[p], 0, 5), S("user="))) user = StrFrom(parts.v[p], 5);
+                        if (StrIsEqual(StrFromTo(parts.v[p], 0, 5), S("port="))) port = StrFrom(parts.v[p], 5);
                     }
                     if (!server.length) continue;
                     String shown = share.length ? StrFormat(arena, "%S (%S)", share, server) : StrCopy(arena, server);
-                    ArrayPush(arena, devices, ((P_Place){ .name = shown, .path = StrFormat(arena, "%S/%S", path, name), .type = S("Network Drive"),
-                                                    .remote = share.length ? StrFormat(arena, "//%S/%S", server, share) : StrFormat(arena, "//%S", server) }));
+                    // An SFTP server's is its address, which the program knows its servers by.
+                    String remote = share.length ? StrFormat(arena, "//%S/%S", server, share)
+                                  : StrIsEqual(StrFromTo(name, 0, 5), S("sftp:")) ? StrFormat(arena, "sftp://%S%s%S%s%S", user, user.length ? "@" : "", server, port.length ? ":" : "", port)
+                                                                                  : StrFormat(arena, "//%S", server);
+                    ArrayPush(arena, devices, ((P_Place){ .name = shown, .path = StrFormat(arena, "%S/%S", path, name), .type = S("Network Drive"), .remote = remote }));
                     continue;
                 }
                 Index host = StrIndexStr(name, S("host="), SSF_IndexPlusOne);

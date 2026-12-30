@@ -2594,6 +2594,12 @@ Toggle display of whitespace in the previewed text in the inspector.
 
 # Counted texts: the forms for one, a few and many, separated by " | ".
 
+Lost the connection to %S. Trying again in %u seconds
+= Связь с %S пропала. Новая попытка через %u секунду | Связь с %S пропала. Новая попытка через %u секунды | Связь с %S пропала. Новая попытка через %u секунд
+
+Couldn't connect to %S. Trying again in %u seconds
+= Не удалось подключиться к %S. Новая попытка через %u секунду | Не удалось подключиться к %S. Новая попытка через %u секунды | Не удалось подключиться к %S. Новая попытка через %u секунд
+
 Filter %u items...
 = Фильтр: %u элемент... | Фильтр: %u элемента... | Фильтр: %u элементов...
 
@@ -3823,8 +3829,194 @@ Couldn't connect to %S
 Connect to Server
 = Подключиться к серверу
 
-Connect to a server by its address, as sftp://host or smb://server/share, and open it.
-= Подключиться к серверу по адресу, например sftp://host или smb://server/share, и открыть его.
+Connect to a server by its address, as name@server, and keep it in the sidebar.
+= Подключиться к серверу по адресу, например имя@сервер, и оставить его на боковой панели.
+
+Connect
+= Подключиться
+
+Connect Now
+= Подключиться сейчас
+
+Connect to %S
+= Подключиться к %S
+
+Connecting to %S
+= Подключение к %S
+
+Connecting to %S...
+= Подключение к %S...
+
+Connecting to %S again...
+= Повторное подключение к %S...
+
+Connecting...
+= Подключение...
+
+Connected to %S again
+= Связь с %S восстановлена
+
+Not connected to %S.
+= Нет подключения к %S.
+
+%S is new here. Connect to check its key.
+= %S здесь впервые. Подключитесь, чтобы проверить его ключ.
+
+The key of %S has changed.
+= Ключ сервера %S изменился.
+
+%S asks you to log in.
+= %S просит войти.
+
+name@server
+= имя@сервер
+
+This is not a server's address.
+= Это не похоже на адрес сервера.
+
+Saved
+= Сохранённые
+
+From ~/.ssh/config
+= Из ~/.ssh/config
+
+With a port and a folder too, if you like:
+= Можно сразу с портом и папкой:
+
+Trust the server %S?
+= Доверять серверу %S?
+
+This is the first connection to it. Compare its key with the one its owner gave you:
+= Это первое подключение к нему. Сверьте ключ с тем, который дал вам владелец сервера:
+
+The key of %S has changed
+= Ключ сервера %S изменился
+
+The server may have been set up anew, or another computer may be answering in its place.
+= Возможно, сервер переустановили, а возможно, вместо него отвечает другой компьютер.
+
+Before: %S
+= Был: %S
+
+Now: %S
+= Стал: %S
+
+Connect only if you know why.
+= Подключайтесь, только если знаете, почему.
+
+%S lets in only with a key
+= %S пускает только по ключу
+
+None of the keys on this computer was accepted. Choose the file of the one the server knows.
+= Ни один из ключей на этом компьютере не подошёл. Выберите файл того, который знает сервер.
+
+Don't Connect
+= Не подключаться
+
+Trust
+= Доверять
+
+Trust the New Key
+= Доверять новому ключу
+
+Choose Key File...
+= Указать файл ключа...
+
+Choose the private key
+= Выберите закрытый ключ
+
+Keys
+= Ключи
+
+This is not a server's address, or it is in the list already.
+= Это не адрес сервера, или он уже есть в списке.
+
+Edit Server
+= Изменить сервер
+
+Address
+= Адрес
+
+Key File
+= Файл ключа
+
+found by itself
+= найдётся сам
+
+Remember in Windows
+= Запомнить в Windows
+
+The server has no bin, so they cannot be brought back.
+= На сервере нет корзины, вернуть их не получится.
+
+Copy Address
+= Копировать адрес
+
+Edit...
+= Изменить...
+
+Remove from List
+= Удалить из списка
+
+No room for another server
+= Нет места для ещё одного сервера
+
+Remove a server from the list to connect to one more.
+= Удалите один сервер из списка, чтобы подключиться к новому.
+
+port %u
+= порт %u
+
+Lantern is not connected to this server.
+= Lantern не подключён к этому серверу.
+
+The connection to the server was lost.
+= Связь с сервером пропала.
+
+The server could not do it, and did not say why.
+= Сервер не смог этого сделать и не сказал почему.
+
+The server answered with something other than SFTP, as when its shell prints text at each login.
+= Сервер ответил не по SFTP: так бывает, когда его оболочка печатает текст при каждом входе.
+
+The server does not offer this.
+= Сервер этого не умеет.
+
+ssh does not use this key, as other users of the computer may read its file.
+= ssh не берёт этот ключ: его файл могут прочитать другие пользователи компьютера.
+
+There is no server by this name.
+= Сервера с таким именем нет.
+
+The server refuses connections: SSH may not run there, or it runs on another port.
+= Сервер отклоняет подключения: SSH там не запущен или работает на другом порту.
+
+The server did not answer.
+= Сервер не ответил.
+
+There is no network to reach the server over.
+= Нет сети, через которую можно достать до сервера.
+
+The server lets in, but offers no SFTP.
+= Сервер пускает, но SFTP на нём нет.
+
+The server and ssh have no way to encrypt in common: one of them is too old.
+= У сервера и ssh нет общего способа шифрования: кто-то из них слишком старый.
+
+The server closed the connection.
+= Сервер закрыл соединение.
+
+The server lets in only with a key it knows.
+= Сервер пускает только по ключу, который он знает.
+
+Lantern connects to servers over SFTP, by an address such as sftp://name/folder.
+= Lantern подключается к серверам по SFTP, по адресу вида sftp://имя/папка.
+
+Windows' OpenSSH client is not installed. Settings, System, Optional features has it.
+= В Windows не установлен клиент OpenSSH. Он есть в Параметрах: Система, Дополнительные компоненты.
+
+Links and special files in it were not copied, so it was left where it was too.
+= Ссылки и особые файлы внутри не скопировались, поэтому папка осталась и на прежнем месте.
 
 Folder name
 = Имя папки

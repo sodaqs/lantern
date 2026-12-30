@@ -3592,7 +3592,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                 if (!own && shown && state->directoryJob && !slow) Prog_WakeAt(state, state->listStarted + 1000000);
                 const Prog_Icon *spinner = slow || (drive && drive->busy) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
                 if (spinner) UI_KeepAnimating();
-                const Prog_Icon *icon = spinner ? spinner : path.length ? Prog_FolderIcon(state, path) : NULL;
+                b32 server = !own && P_IsServerPath(path);
+                const Prog_Icon *icon = spinner ? spinner : path.length && !server ? Prog_FolderIcon(state, path) : NULL;
                 if (icon) {
                     UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + floorf(4.8f * scale + 0.5f)));
                     UI_SetNextPrefHeight(UI_Pixels(inner));
@@ -3600,7 +3601,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                     UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog__Icon(own ? Icon_Settings : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
+                    Prog__Icon(own ? Icon_Settings : server ? Icon_Server : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
                                own ? theme->text : theme->icon, 0, m);
                 }
                 Prog__Label(name, UI_Flex(), inner, 0, theme->text, 0);
@@ -3728,6 +3729,9 @@ function Prog_CommandKind Prog__CrumbCommand(UI_Interaction interaction)
 function u64 Prog__CrumbStart(const Prog_State *state, String path, b32 *drive)
 {
     u64 rootLength = 0;
+    // A server's start with it, whatever root its folder is in, as the server is what tells them from the folders here.
+    *drive = false;
+    if (P_IsServerPath(path)) return Prog__SchemeLength(path);
     // Without shortened paths, every crumb from the drive shows.
     for (u64 i = 0; !state->fullPaths && i < state->pathRoots.header.count; ++i) {
         String root = state->pathRoots.v[i];
@@ -3785,6 +3789,7 @@ function String Prog_CrumbLabel(Prog_State *state, String path, u64 end, b32 dri
 {
     String folder = StrFromTo(path, 0, (i64)end);
     if (drive && first) return Prog__DriveName(state, path);
+    if (P_IsServerPath(path) && end == Prog_ServerRoot(path).length) return Prog_ServerName(state, path);
     if (StrIsEqual(folder, P_NetworkFolder())) return Tr("Network");
     if (P_IsTrashFolder(folder)) return Prog_PathName(state, folder);
     u64 at = end;
@@ -3796,6 +3801,11 @@ function String Prog_CrumbLabel(Prog_State *state, String path, u64 end, b32 dri
 function String Prog__CrumbPath(Prog_State *state, String path)
 {
     if (!path.length) return path;
+    if (P_IsServerPath(path)) {
+        String inside = StrFrom(path, Prog_ServerRoot(path).length);
+        while (inside.length && inside.value[inside.length - 1] == '/') --inside.length;
+        return StrFormat(&state->frameArena, "%S%S", Prog_ServerName(state, path), inside);
+    }
     b32 drive;
     u64 start = Prog__CrumbStart(state, path, &drive);
     String rest = StrFrom(path, drive ? 2 : start);
@@ -3841,6 +3851,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
             total += widths[i];
         }
         if (drive || thisPC) total += R_TextWidth(m->font, Tr("This PC")) + m->gap + chevron;
+        if (P_IsServerPath(path)) total += floorf(m->line * 1.4f + 0.5f);
         if (Prog_PathServer(path).length && P_NetworkFolder().length) total += R_TextWidth(m->font, Tr("Network")) + m->gap + chevron;
         // The "…", whose separator after it the first crumb kept counts.
         f32 more = R_TextWidth(m->font, NoTr("\u2026")) + m->gap + floorf(1.6f * m->scale + 0.5f);
@@ -3913,6 +3924,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         Prog__SmallIcon(Icon_ChevronRight, chevron, m->bar * 0.75f, theme->textDim, 0.5f, m);
         start = 2;
     }
+    if (!skip && P_IsServerPath(path)) Prog__SmallIcon(Icon_Server, floorf(m->line * 1.4f + 0.5f), m->bar * 0.75f, theme->textDim, 1, m);
     if (drive || thisPC) {
         drive = drive || (thisPC && path.length);
     } else if (start == 1 && !skip) {
@@ -4617,15 +4629,16 @@ function u32 Prog__EditOffsetAt(const Prog_TextEdit *edit, const R_Font *font, f
 }
 
 // Clicks and drags in `block`, where the text of `edit` starts `x` in, become `kind` commands that move the caret.
-function void Prog__EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
+function Prog_Command *Prog__EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
 {
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     // A drag once the pointer moves; held still, as between a double click's press and its release, the word it selected stays selected.
     b32 drag = interaction.active && !interaction.pressed && interaction.isDragging;
-    if (interaction.button != MouseButton_Left || (!interaction.pressed && !drag)) return;
+    if (interaction.button != MouseButton_Left || (!interaction.pressed && !drag)) return NULL;
     u32 at = Prog__EditOffsetAt(edit, m->font, UI->mouse.x - block->rect.x0 - x + Prog__EditScroll(edit));
     Prog_Command *command = Prog_QueueCommand(state, kind, at, interaction.pressCount, interaction.pressed ? interaction.pressOrder : 0);
     command->mods = interaction.mods | (drag ? KeyMod_Shift : 0);
+    return command;
 }
 
 // The name being edited, with its selection and caret, in place of the name label: in a row's cell at its left, or in an icon view's
@@ -4764,7 +4777,7 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
             if (folderCount) folders = Prog__FormatCount(frame, folderCount);
             if (fileCount) files = Prog__FormatCount(frame, fileCount);
             size = fileCount ? Prog_FormatSize(frame, bytes) : none;
-        } else if (state->directory.archive) {
+        } else if (Prog_Distant(state)) {
             // An archive's folders are not measured, so their totals stay unknown.
             size = none;
         } else {
@@ -5667,6 +5680,68 @@ function void Prog__GroupHeading(Prog_State *state, UI_Key seed, u32 index, f32 
     }
 }
 
+// Over a list whose server is not connected: why, when it is tried again, and a button that connects to it now.
+function void Prog__ServerBanner(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    const Prog_Server *server = Prog_ServerOf(state, state->directory.path);
+    String name = Prog_ServerName(state, state->directory.path), text = {0}, button = Tr("Connect");
+    b32 connecting = server && server->job, lost = server && server->lost;
+    u64 now = UI->nowMicroseconds;
+    if (connecting) {
+        text = StrFormat(frame, lost ? TrF("Connecting to %S again...") : TrF("Connecting to %S..."), name);
+    } else if (server && server->waiting) {
+        text = StrFormat(frame, server->reply.need == P_ServerNeed_Trust ? TrF("%S is new here. Connect to check its key.")
+                              : server->reply.need == P_ServerNeed_NewKey ? TrF("The key of %S has changed.") : TrF("%S asks you to log in."), name);
+    } else if (server && server->retryAt) {
+        u32 seconds = (u32)((server->retryAt - Min(now, server->retryAt) + 999999) / 1000000);
+        text = lost ? StrFormat(frame, TrN(seconds, "Lost the connection to %S. Trying again in %u second", "Lost the connection to %S. Trying again in %u seconds"), name, seconds)
+                    : StrFormat(frame, TrN(seconds, "Couldn't connect to %S. Trying again in %u second", "Couldn't connect to %S. Trying again in %u seconds"), name, seconds);
+        button = Tr("Connect Now");
+    } else {
+        text = StrFormat(frame, TrF("Not connected to %S."), name);
+    }
+    R_Color tint = lost ? Prog__GitInk(Prog_GitMark_Modified) : theme->text;
+    f32 tall = floorf(m->bar * 1.05f + 0.5f), margin = floorf(m->inset * 0.75f + 0.5f);
+    UI_SetNextChildrenPadding((UI_Padding){ margin, 0, margin, floorf(m->gap * 0.75f + 0.5f) });
+    UI_Block *slot = Prog__Box(UI_Flex(), UI_Pixels(tall + floorf(m->gap * 0.75f + 0.5f)), UI_Layout_Vertical, theme->background, 0);
+    UI_Parent(slot) {
+        UI_SetNextChildrenPadding((UI_Padding){ floorf(m->inset * 0.75f + 0.5f), 0, floorf(m->gap * 0.75f + 0.5f), 0 });
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+        UI_SetNextCornerRadius(m->radius * 2);
+        UI_SetNextBorderThickness(m->stroke);
+        UI_SetNextPrefWidth(UI_Flex());
+        UI_SetNextPrefHeight(UI_Pixels(tall));
+        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+        UI_SetNextColors((UI_Colors){ .background = Prog__Fade(tint, 0.08f), .border = Prog__Fade(tint, 0.3f) });
+        UI_Block *banner = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
+        UI_Parent(banner) {
+            const Prog_Icon *spinner = connecting ? Prog_SpinnerIcon(state, now) : NULL;
+            f32 lead = (f32)state->iconSize + floorf(7.2f * m->scale + 0.5f);
+            if (spinner) {
+                UI_KeepAnimating();
+                UI_SetNextPrefWidth(UI_Pixels(lead));
+                UI_SetNextPrefHeight(UI_Pixels(tall));
+                UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
+                UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, theme->icon);
+                UI_AddBlock(UI_Flag_DrawImage);
+            } else {
+                Prog__Icon(lost ? Icon_TriangleAlert : Icon_Server, lead, tall, lost ? tint : theme->icon, 0, m);
+            }
+            // Why it failed goes after what is shown for as long as it fits.
+            String why = server && !connecting && !server->waiting && server->retryAt && !lost ? Prog_Tr(server->reply.error.message) : (String){0};
+            if (why.length) text = StrFormat(frame, "%S. %S", text, why);
+            Prog__Label(text, UI_Flex(), tall, 0, theme->text, 0);
+            if (!connecting) {
+                Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(tall));
+                UI_Interaction connect = Prog__DialogButton(UI_KeyFromStr(0, StrFormat(frame, "ServerConnect/%" PRIu64, Prog__PanelId(state))), button, tint, Prog__Fade(tint, 0.1f), m);
+                if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerConnectNow, 0, 0, connect.clickOrder);
+            }
+        }
+    }
+}
+
 function void Prog__List(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -5699,6 +5774,8 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     R_Color background = Prog__DropWashed(theme->background, state->listWash);
     UI_SetNextColors((UI_Colors){ .background = background });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
+    // What a server had shows dimmed until it is connected again.
+    if (state->directory.offline) UI_SetNextOpacity(0.45f);
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Files")), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable |
                                         (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     UI_Interaction listInteraction = UI_InteractionFromBlock(list);
@@ -5978,7 +6055,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
         // A list longer than its view scrolls on by half the view, so that its last line stops just above the middle.
         f32 viewHeight = list->rect.y1 - list->rect.y0;
         if (!state->noOverscroll && contentHeight > viewHeight && viewHeight > 2 * pitch.y) Prog__Spacer(UI_Flex(), UI_Pixels(floorf(viewHeight * 0.5f)));
-        if (!state->viewCount && !state->groupCount && !state->loading) {
+        if (!state->viewCount && !state->groupCount && !state->loading && !state->directory.offline) {
             // Centered a little below the top.
             String empty = state->directory.count ? Tr("All items are currently hidden by view settings.") : Tr("This folder is empty.");
             Prog__Spacer(UI_Flex(), UI_Pixels(floorf(m->row * 0.65f)));
@@ -6284,7 +6361,8 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Group/%S", title));
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, true, (String){0});
-    b32 hot = UI->hotKey == key || state->groupDrag == (u32)group + 1 || keyed;
+    UI_Key connectKey = UI_KeyFromStr(0, S("GroupConnect"));
+    b32 connects = group == Prog_Group_Storage && UI->hotKey == connectKey, hot = UI->hotKey == key || connects || state->groupDrag == (u32)group + 1 || keyed;
     f32 height = Prog__ToolbarButtonHeight(m);
     Prog__Spacer(UI_Flex(), UI_Pixels(floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefWidth(UI_Flex());
@@ -6317,6 +6395,12 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
         } else {
             UI_SetNextFont(m->section);
             Prog__Label(title, UI_Flex(), height, 0, color, 0);
+        }
+        // Under the pointer the drives' title has a button that connects to a server.
+        if (group == Prog_Group_Storage && hot) {
+            UI_Interaction connect = Prog__TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(height), height, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
+            if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
+            Prog__NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
         }
         UI_SetNextFont(m->iconsSmall);
         Prog__Label(Prog__FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
@@ -6374,6 +6458,7 @@ function f32 Prog__TreeBodyHeight(Prog_State *state, u32 node, u32 depth, f32 ro
 // Drives show how full they are under the name, and bookmarks get a remove button while hovered.
 // A row of the sidebar's `group`; a `faded` one, hidden, is dimmed as the list dims hidden items.
 function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color);
+function R_Color Prog__GitInk(Prog_GitMark mark);
 
 // Whether the keyboard is on the sidebar's row of `group`, its title or its item of the folder `path`.
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path)
@@ -6412,6 +6497,36 @@ function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Bloc
     return result;
 }
 
+// How the connection to a server is, at the right end of its row: a green dot once connected, an amber one when it was lost, a ring while it is
+// not connected, and a spinner while it is being connected to.
+function void Prog__ServerDot(Prog_State *state, const Prog_Server *server, P_ServerState connection, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    b32 asking = state->serverAsk && state->serverAsk != Prog_ServerAsk_Edit && StrIsEqual(state->serverAsked, server->root);
+    const Prog_Icon *spinner = connection == P_ServerState_Connecting || asking ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
+    f32 slot = floorf(m->line * 1.3f), dot = floorf(5.6f * m->scale + 0.5f), size = spinner ? floorf(11.2f * m->scale + 0.5f) : dot;
+    UI_SetNextPrefWidth(UI_Pixels(slot));
+    UI_SetNextPrefHeight(UI_Pixels(m->row));
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
+    UI_Parent(UI_AddBlock(0)) {
+        UI_SetNextPrefWidth(UI_Pixels(size));
+        UI_SetNextPrefHeight(UI_Pixels(size));
+        if (spinner) {
+            UI_KeepAnimating();
+            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+            UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ size, size }, theme->icon);
+            UI_AddBlock(UI_Flag_DrawImage);
+        } else {
+            b32 off = connection == P_ServerState_Off;
+            R_Color color = off ? theme->textDim : Prog__GitInk(connection == P_ServerState_Lost ? Prog_GitMark_Modified : Prog_GitMark_Untracked);
+            UI_SetNextCornerRadius(size * 0.5f);
+            UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * m->scale + 0.5f)));
+            UI_SetNextColors((UI_Colors){ .background = color, .border = color });
+            UI_AddBlock(off ? UI_Flag_DrawBorder : UI_Flag_DrawBackground);
+        }
+    }
+}
+
 // The room between two of the sidebar's rows, which its rows' slots are taller by.
 function f32 Prog__SidebarRowGap(const Prog_Metrics *m) { return floorf(3.0f * m->scale + 0.5f); }
 
@@ -6421,10 +6536,14 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     // A tree's row is known by its depth and its folder, rather than its node, which a copy of the tree down to what it shows numbers anew.
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Place/%u/%" PRIu64 "/%S", group, group == Prog_Group_Tree ? index >> 32 : index, path));
     UI_Key removeKey = UI_KeyFromStr(key, S("Remove")), arrowKey = UI_KeyFromStr(key, S("TreeArrow"));
+    // A server's row stands after the drives' and the shares', and is known by the server, whose path changes as it is connected to.
+    u64 beforeServers = state->drives.header.count + state->shares.header.count;
+    const Prog_Server *server = group == Prog_Group_Storage && index >= beforeServers ? Prog_SavedServer(state, index - beforeServers) : NULL;
+    if (server) key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Server/%S", server->root));
     // The sidebar's tree unfolds the drives and the shares, and its own folders, by an arrow before the icon, its rows a step in at each depth.
     u32 node = UINT32_MAX, depth = 0;
     if (group == Prog_Group_Tree) node = (u32)index, depth = (u32)(index >> 32);
-    else if (state->sidebarTree && group == Prog_Group_Storage && Prog_TreeFolder(path)) node = Prog_TreeNodeOf(state, path, true);
+    else if (state->sidebarTree && group == Prog_Group_Storage && !server && Prog_TreeFolder(path)) node = Prog_TreeNodeOf(state, path, true);
     f32 arrow = node != UINT32_MAX ? floorf(16.0f * m->scale + 0.5f) : 0, indent = (f32)depth * floorf(12.8f * m->scale + 0.5f);
     // Not lit under a drag, which would hide the line where it goes; a place dragged stays lit.
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, false, path);
@@ -6433,6 +6552,11 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     b32 own = (u32)group >= Prog_Group_Count && group != Prog_Group_Tree;
     // Lit while it is shown, or while its menu is open; not under a drag, where only the folder a drop would go into is lit.
     b32 current = !P_DropPending() && (StrIsEqual(path, state->directory.path) || (state->menuOpen && StrIsEqual(path, state->menuTarget)));
+    // A server's is lit in all of its folders, as nothing under it in the sidebar shows them.
+    P_ServerState connection = server ? Prog_ServerStateOf(state, server) : P_ServerState_Off;
+    const P_Place *mounted = server ? Prog_ServerMount(state, server) : NULL;
+    b32 onServer = server && (mounted ? Prog__IsUnder(state->directory.path, mounted->path) : P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), server->root));
+    current |= onServer && !P_DropPending();
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -6463,9 +6587,10 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         }
         state->treeReveal = false;
     }
-    if (UI->hotKey == key && path.length) state->hoverMenuPath = path;
-    // Under a drag the middle of a row takes it into its folder, lit; a bookmark's edges put it between the bookmarks instead.
-    if (P_DropPending() && path.length && !StrIsEqual(path, Prog_ThisPC) && UI__Contains(row->rect, UI->mouse)) {
+    if (UI->hotKey == key && path.length && !server) state->hoverMenuPath = path;
+    // Under a drag the middle of a row takes it into its folder, lit; a bookmark's edges put it between the bookmarks instead. A server takes
+    // it once its folder is known.
+    if (P_DropPending() && path.length && (!server || (connection == P_ServerState_On && server->home.length)) && !StrIsEqual(path, Prog_ThisPC) && UI__Contains(row->rect, UI->mouse)) {
         f32 edge = group == Prog_Group_Bookmarks || own ? (row->rect.y1 - row->rect.y0) * 0.25f : 0;
         if (UI->mouse.y >= row->rect.y0 + edge && UI->mouse.y < row->rect.y1 - edge) {
             state->dropPlace = StrCopy(&state->dropPlaceArena, path);
@@ -6532,7 +6657,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         if (spinner) UI_KeepAnimating();
         // The last run's device is not known to the shell yet, whose icon it gets once it is.
         b32 remembered = drive && drive->device && state->devicesRemembered;
-        const Prog_Icon *icon = spinner ? spinner : remembered ? NULL : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
+        const Prog_Icon *icon = spinner ? spinner : remembered || server ? NULL : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
         if (remembered) {
             Prog__Spacer(UI_Pixels(slot), UI_Pixels(m->row));
         } else if (icon) {
@@ -6542,11 +6667,11 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
             UI_AddBlock(UI_Flag_DrawImage);
         } else {
-            Prog__Icon(drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
+            Prog__Icon(server ? Icon_Server : drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
         }
         // Names are dim, as Sonora's sidebar has them, under the pointer too, and in the text's color only for the folder shown; one whose
         // folder is gone, or a recent the list fades, is dimmer still. What the sidebar's filter found is in the match color.
-        b32 here = StrIsEqual(path, state->directory.path);
+        b32 here = StrIsEqual(path, state->directory.path) || onServer;
         R_Color color = here ? theme->text : theme->textDim;
         if (faded && !here) color.a *= 0.6f;
         u8 *marks = state->sidebarFilter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
@@ -6582,6 +6707,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         } else {
             Prog__MarkedText(name, marks, m->font, m->row, color);
         }
+        if (server) Prog__ServerDot(state, server, connection, m);
         // A bookmark's x removes it, as a folder's in a group of the user's does; a place's eye hides it, or shows it again while hidden ones show.
         if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebarDrag && !Prog__PinnedRow(state, group, index)) {
             b32 removeHot = UI->hotKey == removeKey;
@@ -6906,13 +7032,14 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                 case Prog_Group_Storage: {
                     u64 found = 0;
                     for (u64 i = 0; i < state->drives.header.count; ++i) found += Prog__SidebarFinds(state, state->drives.v[i].name) ? 1 : 0;
+                    for (u64 i = 0; Prog_SavedServer(state, i); ++i) found += Prog__SidebarFinds(state, Prog_SavedServer(state, i)->name) ? 1 : 0;
                     for (u64 i = 0; i < state->shares.header.count; ++i) found += Prog__SidebarFinds(state, state->shares.v[i].name) ? 1 : 0;
                     if (found || !state->sidebarFilter.length) Prog__GroupTitle(state, Prog_Group_Storage, Tr("Storage"), m);
                     UI_Block *body = found || !state->sidebarFilter.length ? Prog__GroupBody(state, Prog_Group_Storage, m) : NULL;
                     if (body) UI_Parent(body) {
                         for (u64 i = 0; i < state->drives.header.count; ++i) {
                             const P_Place *drive = &state->drives.v[i];
-                            if (!Prog__SidebarFinds(state, drive->name)) continue;
+                            if (!Prog__SidebarFinds(state, drive->name) || Prog_DriveIsServer(state, i)) continue;
                             Prog__SidebarItem(state, Prog_Group_Storage, i, drive->name, drive->path, drive, false, m);
                             if (state->sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, drive->path, false), 0, m);
                         }
@@ -6922,6 +7049,12 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                             if (!Prog__SidebarFinds(state, share->name)) continue;
                             Prog__SidebarItem(state, Prog_Group_Storage, state->drives.header.count + i, share->name, share->path, share, false, m);
                             if (state->sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, share->path, false), 0, m);
+                        }
+                        // And the servers connected to by their addresses.
+                        for (u64 i = 0; Prog_SavedServer(state, i); ++i) {
+                            const Prog_Server *server = Prog_SavedServer(state, i);
+                            if (!Prog__SidebarFinds(state, server->name)) continue;
+                            Prog__SidebarItem(state, Prog_Group_Storage, state->drives.header.count + state->shares.header.count + i, server->name, Prog_ServerPath(state, server), NULL, false, m);
                         }
                     }
                 } break;
@@ -7897,11 +8030,11 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuExpand, index, 0, interaction.clickOrder);
             }
             UI_Parent(row) {
-                R_Color color = enabled ? theme->text : theme->textDim;
                 // Looked up as it is drawn, as a full icon atlas can give its cell to another.
                 const Prog_Icon *icon = Prog_ImageIcon(state, item->icon);
                 Prog_MenuCommand own;
                 const Prog_MenuCommand *command = state->menuCommands ? &state->menuCommands[index] : Prog__OwnMenuCommand(item, &own);
+                R_Color color = !enabled ? theme->textDim : command && command->danger ? theme->danger : theme->text;
                 // An open submenu's items sit in from its item's.
                 if (depths[i]) Prog__Spacer(UI_Pixels(depths[i] * indent), UI_Pixels(itemHeight));
                 UI_SetNextPrefWidth(UI_Pixels(iconColumn));
@@ -7912,7 +8045,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                 String glyph = command && command->icon.length ? command->icon : command && item->isDefault && !command->toggle ? Icon_Check : (String){0};
                 if (!icon && glyph.length) {
                     UI_SetNextFont(m->icons);
-                    UI_SetNextColors((UI_Colors){ .text = !enabled ? theme->iconDisabled : highlighted || !command->icon.length ? theme->text : theme->icon });
+                    UI_SetNextColors((UI_Colors){ .text = !enabled ? theme->iconDisabled : command->danger ? color : highlighted || !command->icon.length ? theme->text : theme->icon });
                     UI_SetNextText(glyph);
                 }
                 UI_AddBlock(icon ? UI_Flag_DrawImage : glyph.length ? UI_Flag_DrawText : 0);
@@ -8441,7 +8574,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     u32 rowCount = 0, highlightRow = 0;
     // A section with nothing in it, folded or not, has no title either.
     u64 shownRecents[Prog_ShownRecentCount];
-    u64 sizes[Prog_GoToSection_Folder] = { Prog_ShownRecents(state, shownRecents), state->bookmarks.header.count, state->drives.header.count, state->places.header.count };
+    u64 sizes[Prog_GoToSection_Folder] = { Prog_ShownRecents(state, shownRecents), state->bookmarks.header.count, state->drives.header.count + state->serverCount, state->places.header.count };
     for (u32 n = 0; n < (sections ? Prog_SidebarGroupCount(state) : 1u); ++n) {
         u32 section = sections ? Prog_GoToSectionAt(state, n) : 0;
         u64 size = section < Prog_GoToSection_Folder ? sizes[section] : state->userGroups[section - Prog_GoToSection_Count].folders.header.count;
@@ -8658,7 +8791,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 UI_Interaction interaction = UI_InteractionFromBlock(entry);
                 if (interaction.clicked && !at.ghost) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, (u64)at.item, 0, interaction.clickOrder);
                 UI_Parent(entry) {
-                    const Prog_Icon *icon = item.file ? Prog_PathIcon(state, item.path, P_FileKind_File) : item.drive ? Prog_PathIcon(state, item.path, P_FileKind_Drive) : Prog_FolderIcon(state, item.path);
+                    const Prog_Icon *icon = item.server ? NULL : item.file ? Prog_PathIcon(state, item.path, P_FileKind_File) : item.drive ? Prog_PathIcon(state, item.path, P_FileKind_Drive) : Prog_FolderIcon(state, item.path);
                     b32 faded = item.hidden && !highlighted;
                     f32 slot = (f32)state->iconSize + floorf(7.2f * s + 0.5f);
                     if (icon) {
@@ -8668,10 +8801,10 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                         UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
                         UI_AddBlock(UI_Flag_DrawImage);
                     } else {
-                        Prog__Icon(item.file ? Icon_File : item.drive ? Icon_HardDrive : Icon_FolderFilled, slot, face, faded ? theme->iconDisabled : theme->icon, 0, m);
+                        Prog__Icon(item.server ? Icon_Server : item.file ? Icon_File : item.drive ? Icon_HardDrive : Icon_FolderFilled, slot, face, faded ? theme->iconDisabled : theme->icon, 0, m);
                     }
                     // What was searched for shows in the match color, in the name and in the path.
-                    String name = item.name.length ? item.name : Prog_PathName(state, item.path), where = Prog__GoToWhere(state, item.path), typed = Prog_EditText(&state->palette);
+                    String name = item.name.length ? item.name : Prog_PathName(state, item.path), where = item.server ? Prog_ServerShown(item.path) : Prog__GoToWhere(state, item.path), typed = Prog_EditText(&state->palette);
                     R_Color dim = highlighted ? theme->text : theme->textDim;
                     if (item.drive && item.drive->totalBytes) {
                         // A drive's fill shows under its name, as in the sidebar.
@@ -9410,6 +9543,155 @@ function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextScale(look.scale);
     UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+}
+
+// Connect to Server: a line for the address over the servers to choose from, the saved ones and those of ~/.ssh/config, which the typed text
+// narrows, and what an address can hold.
+function void Prog__ServersPicker(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    R_Rect view = UI->root->rect;
+    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
+    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
+    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
+    UI_Interaction outside = UI_InteractionFromBlock(catcher);
+    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    Prog_ServerRow *servers = ArenaPushArray(frame, Prog_ServerRows, Prog_ServerRow);
+    u32 count = Prog_ServerMatches(state, servers, Prog_ServerRows);
+    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
+    // The rows in order, a title before the first of each kind; -1 less the kind stands for it.
+    i32 *rows = ArenaPushArray(frame, count + Prog_ServerRow_Count, i32);
+    u32 rowCount = 0, highlightRow = 0, kinds = 0;
+    for (u32 i = 0; i < count; ++i) {
+        u32 kind = servers[i].kind;
+        if (kind != Prog_ServerRow_Typed && !(kinds & (1u << kind))) kinds |= 1u << kind, rows[rowCount++] = -1 - (i32)kind;
+        if (i == state->paletteHighlight) highlightRow = rowCount;
+        rows[rowCount++] = (i32)i;
+    }
+    f32 s = m->scale, line = m->separator, inset = floorf(9.6f * s + 0.5f);
+    f32 title = floorf(26.4f * s + 0.5f), field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), hint = 2 * m->line + 2 * floorf(6.4f * s + 0.5f);
+    f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f);
+    f32 width = floorf(MinF32(360.0f * s, view.x1 - view.x0 - 2 * m->inset));
+    f32 room = view.y1 - view.y0 - top - floorf(32.0f * s) - title - field - 2 * line - hint - 2 * pad;
+    u32 visible = (u32)UI__Clamp(floorf(room / row), 1, 10);
+    // The highlight stays in sight, with the title over it, unless the wheel scrolled the list.
+    if (!state->paletteWheeled && highlightRow <= state->paletteScroll) state->paletteScroll = highlightRow && rows[highlightRow - 1] < 0 ? highlightRow - 1 : highlightRow;
+    if (!state->paletteWheeled && highlightRow >= state->paletteScroll + visible) state->paletteScroll = highlightRow - visible + 1;
+    state->paletteScroll = rowCount > visible ? Min(state->paletteScroll, rowCount - visible) : 0;
+    u32 first = state->paletteScroll, shown = Min(rowCount, visible);
+    b32 nonsense = !count && state->palette.length;
+    f32 listHeight = shown || nonsense ? (f32)Max(shown, 1u) * row + 2 * pad : 0;
+    f32 height = title + field + line + listHeight + (listHeight > 0 ? line : 0) + hint;
+    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("ServersReveal")));
+    f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
+    UI_SetNextScale(look.scale);
+    Prog__DropShadow(x, top, width, height, radius, look.opacity, m);
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextOpacity(look.opacity);
+    UI_SetNextScale(look.scale);
+    UI_SetNextCornerRadius(radius);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Servers")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    UI_Parent(panel) {
+        UI_SetNextChildrenPadding((UI_Padding){ inset, floorf(4.8f * s + 0.5f), inset, 0 });
+        UI_Parent(Prog__Box(UI_Flex(), UI_Pixels(title), UI_Layout_Horizontal, (R_Color){0}, 0)) {
+            Prog__Label(Tr("Connect to Server"), UI_Flex(), title - floorf(4.8f * s + 0.5f), 0, theme->text, 0);
+        }
+        UI_SetNextChildrenPadding((UI_Padding){ inset, 0, floorf(6.4f * s + 0.5f), 0 });
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+        UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Parent(box) {
+            UI_SetNextPrefWidth(UI_Flex());
+            UI_SetNextPrefHeight(UI_Pixels(field));
+            UI_Block *text = UI_AddBlock(UI_Flag_Clip);
+            UI_Parent(text) {
+                f32 textTop = floorf((field - m->line) * 0.5f + 0.5f);
+                if (!state->palette.length) {
+                    UI_SetNextFloatingOffset((UI_Vec2){ floorf(1.6f * s + 0.5f), textTop });
+                    UI_SetNextPrefHeight(UI_Pixels(m->line));
+                    UI_SetNextColors((UI_Colors){ .text = theme->textDim });
+                    UI_SetNextText(Tr("name@server"));
+                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+                }
+                Prog__EditContents(&state->palette, 0, textTop, true, m);
+            }
+            UI_Interaction enter = Prog__TextButton(S("ServersEnter"), Icon_CornerDownLeft, m->icons, UI_Pixels(field), Prog__ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled,
+                                                    count != 0, m);
+            if (enter.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, enter.clickOrder);
+        }
+        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        if (listHeight > 0) {
+            b32 scrolls = rowCount > visible;
+            f32 bar = floorf(4.8f * s + 0.5f), gutter = scrolls ? floorf(9.6f * s + 0.5f) : 0;
+            UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad + gutter, pad });
+            UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
+            UI_Parent(list) {
+                if (nonsense) Prog__Label(Tr("This is not a server's address."), UI_Flex(), row, inset - pad, theme->textDim, 0);
+                for (u32 r = first; r < first + shown; ++r) {
+                    if (rows[r] < 0) {
+                        UI_SetNextFont(m->detail);
+                        Prog__Label(rows[r] == -1 - Prog_ServerRow_Saved ? Tr("Saved") : Tr("From ~/.ssh/config"), UI_Flex(), row, inset - pad, theme->textDim, 0);
+                        continue;
+                    }
+                    u32 i = (u32)rows[r];
+                    const Prog_ServerRow *server = &servers[i];
+                    UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "ServerRow/%u/%S", (u32)server->kind, server->address));
+                    b32 highlighted = i == state->paletteHighlight, hot = UI->hotKey == key && !highlighted;
+                    R_Color washed = theme->selection;
+                    washed.a *= theme->hoverAmount.r;
+                    UI_SetNextPrefWidth(UI_Flex());
+                    UI_SetNextPrefHeight(UI_Pixels(row));
+                    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+                    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+                    UI_SetNextChildrenPadding((UI_Padding){ inset - pad, 0, inset - pad, 0 });
+                    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+                    UI_SetNextColors((UI_Colors){ .background = highlighted ? theme->selection : washed });
+                    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (highlighted || hot ? UI_Flag_DrawBackground : 0));
+                    UI_Interaction interaction = UI_InteractionFromBlock(entry);
+                    if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder)->mods = UI->mods;
+                    UI_Parent(entry) {
+                        Prog__Icon(Icon_Server, (f32)state->iconSize + floorf(6.4f * s + 0.5f), row, highlighted ? theme->text : theme->icon, 0, m);
+                        String name = server->kind == Prog_ServerRow_Typed ? StrFormat(frame, TrF("Connect to %S"), server->name) : server->name;
+                        // The address gives way to the name where both do not fit.
+                        f32 most = width - 2 * inset - gutter - (f32)state->iconSize - floorf(6.4f * s + 0.5f), named = MinF32(R_TextWidth(m->font, name), most);
+                        String detail = Prog__EllipsizeMiddle(frame, m->font, server->detail, MaxF32(0, most - named - m->inset));
+                        u8 *marks = server->kind != Prog_ServerRow_Typed && state->palette.length ? ArenaPushArray(frame, name.length + 1, u8) : NULL;
+                        if (marks && !Prog_FilterMatch(name, Prog_EditText(&state->palette), marks)) marks = NULL;
+                        UI_SetNextPrefWidth(UI_Flex());
+                        UI_SetNextPrefHeight(UI_Pixels(row));
+                        UI_SetNextChildrenLayout(UI_Layout_Vertical);
+                        UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((row - m->line) * 0.5f), 0, 0 });
+                        UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
+                        UI_Parent(texts) Prog__MarkedText(name, marks, m->font, m->line, theme->text);
+                        Prog__Label(detail, UI_TextContent(), row, 0, theme->textDim, 1);
+                    }
+                }
+                if (scrolls) {
+                    f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * (f32)visible / (f32)rowCount), row);
+                    f32 wanted = Prog__ListScrollBar(state, S("ServersScrollBar"), width - 2 * pad - gutter, 0, gutter, bar, track, thumb, floorf((track - thumb) * (f32)first / (f32)(rowCount - visible)),
+                                                     (f32)first * row, (f32)rowCount * row);
+                    if (wanted >= 0) {
+                        state->paletteScroll = (u32)(wanted / MaxF32(1, track - thumb) * (f32)(rowCount - visible) + 0.5f);
+                        state->paletteWheeled = true;
+                    }
+                }
+            }
+            Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        }
+        UI_SetNextChildrenPadding((UI_Padding){ inset, floorf(6.4f * s + 0.5f), inset, 0 });
+        UI_Parent(Prog__Box(UI_Flex(), UI_Pixels(hint), UI_Layout_Vertical, (R_Color){0}, 0)) {
+            UI_SetNextFont(m->detail);
+            Prog__Label(Tr("With a port and a folder too, if you like:"), UI_Flex(), m->line, 0, theme->textDim, 0);
+            UI_SetNextFont(m->detail);
+            Prog__Label(NoTr("deploy@web.example.org:2222/var/www"), UI_Flex(), m->line, 0, theme->text, 0);
+        }
+    }
 }
 
 function void Prog__ReleaseFontPreviews(Prog_State *state)
@@ -10211,6 +10493,26 @@ function void Prog__LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
+// The password typed in `typed` as it is shown: a dot a character, with its caret and selection where they are in it.
+function const Prog_TextEdit *Prog__SecretEdit(Prog_State *state, const Prog_TextEdit *typed)
+{
+    Prog_TextEdit *shown = &state->passwordShown;
+    u32 dots = 0, cursor = 0, anchor = 0;
+    for (u32 i = 0; i < typed->length && (dots + 1) * 3 <= sizeof(shown->text); ++i) {
+        if ((typed->text[i] & 0xC0) == 0x80) continue;
+        cursor += i < typed->cursor ? 1 : 0;
+        anchor += i < typed->anchor ? 1 : 0;
+        MemCopy(shown->text + dots * 3, "\xE2\x80\xA2", 3);
+        ++dots;
+    }
+    shown->length = dots * 3;
+    shown->cursor = Min(cursor, dots) * 3;
+    shown->anchor = Min(anchor, dots) * 3;
+    shown->version = typed->version;
+    shown->typing = typed->typing;
+    return shown;
+}
+
 // The box asking for an encrypted archive's password: its title, the password typed shown as dots, a line when the last one tried was
 // wrong, and Open and Cancel.
 function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
@@ -10233,22 +10535,7 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
     f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("PasswordReveal")));
     Prog__DropShadow(x, top, width, height, radius, opacity, m);
-    // The password is shown as a dot a character, with its caret and selection where they are in it.
-    const Prog_TextEdit *typed = &state->password;
-    Prog_TextEdit *shown = &state->passwordShown;
-    u32 dots = 0, cursor = 0, anchor = 0;
-    for (u32 i = 0; i < typed->length && (dots + 1) * 3 <= sizeof(shown->text); ++i) {
-        if ((typed->text[i] & 0xC0) == 0x80) continue;
-        cursor += i < typed->cursor ? 1 : 0;
-        anchor += i < typed->anchor ? 1 : 0;
-        MemCopy(shown->text + dots * 3, "\xE2\x80\xA2", 3);
-        ++dots;
-    }
-    shown->length = dots * 3;
-    shown->cursor = Min(cursor, dots) * 3;
-    shown->anchor = Min(anchor, dots) * 3;
-    shown->version = typed->version;
-    shown->typing = typed->typing;
+    const Prog_TextEdit *typed = &state->password, *shown = Prog__SecretEdit(state, typed);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
@@ -10259,7 +10546,7 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Password")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
         UI_Block *title = Prog__Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog__ReadableFill(), 0);
-        UI_Parent(title) Prog__Label(StrFormat(&state->frameArena, TrF("Password for %S"), state->passwordServer ? state->passwordArchive : Prog__FolderName(state->passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
+        UI_Parent(title) Prog__Label(StrFormat(&state->frameArena, TrF("Password for %S"), Prog__FolderName(state->passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
         Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, floorf(8.8f * s + 0.5f), 0 });
         UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
@@ -10269,7 +10556,7 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, textTop });
                 UI_SetNextPrefHeight(UI_Pixels(m->line));
                 UI_SetNextColors((UI_Colors){ .text = theme->textDim });
-                UI_SetNextText(state->passwordServer ? Tr("Type the server's password...") : Tr("Type the archive's password..."));
+                UI_SetNextText(Tr("Type the archive's password..."));
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
             }
             Prog__EditContents(shown, 0, textTop, !state->passwordTrying, m);
@@ -10277,7 +10564,7 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
         if (note > 0) {
             UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, 0, 0 });
             UI_Block *wrong = Prog__Box(UI_Flex(), UI_Pixels(note), UI_Layout_Horizontal, theme->inner, 0);
-            UI_Parent(wrong) Prog__Label(state->passwordServer ? Tr("The server did not accept that password.") : Tr("That password does not open it."), UI_Flex(), note, 0, theme->danger, 0);
+            UI_Parent(wrong) Prog__Label(Tr("That password does not open it."), UI_Flex(), note, 0, theme->danger, 0);
         }
         Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ 0, 0, floorf(11.2f * s + 0.5f), 0 });
@@ -10304,9 +10591,9 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
 // outside it, and `order`, the click's order among this frame's.
 typedef struct Prog__Answer { b32 answered, confirmed; u64 order; } Prog__Answer;
 
-// A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then Cancel and
+// A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then `refusal`, or Cancel when empty, and
 // `answer`, both in `tint`, as the danger color for what cannot be undone. It grows and fades in as the menus do, over a shadow.
-function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String answer, R_Color tint,
+function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String answer, R_Color tint,
                                       const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -10324,6 +10611,7 @@ function Prog__Answer Prog__Question(String identity, String icon, String title,
     f32 badge = floorf(m->row * 1.5f), textWidth = R_TextWidth(m->font, title);
     for (u32 i = 0; i < detailCount; ++i) textWidth = MaxF32(textWidth, R_TextWidth(m->font, details[i]));
     textWidth = MaxF32(textWidth, R_TextWidth(m->font, note));
+    if (!refusal.length) refusal = Tr("Cancel");
     u32 lines = 1 + detailCount + (note.length ? 1 : 0);
     f32 width = floorf(MinF32(MaxF32(badge + textWidth + 3 * m->inset, m->line * 22), view.x1 - view.x0 - 2 * m->inset));
     f32 header = MaxF32(badge, m->row * (f32)lines), height = floorf(header + m->bar + m->inset * 3);
@@ -10371,7 +10659,7 @@ function Prog__Answer Prog__Question(String identity, String icon, String title,
         UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(buttons) {
             Prog__Spacer(UI_Flex(), UI_Pixels(m->bar));
-            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), Tr("Cancel"), theme->text, Prog__Fade(theme->text, 0.08f), m);
+            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), refusal, theme->text, Prog__Fade(theme->text, 0.08f), m);
             Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->bar));
             UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), answer, tint, Prog__Fade(tint, 0.16f), m);
             // The first of a frame's answers counts, as a later one finds the question gone.
@@ -10394,9 +10682,179 @@ function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
                  : deleting ? StrFormat(&state->frameArena, TrF("Delete the layout \"%S\"?"), name) : StrFormat(&state->frameArena, TrF("Overwrite the existing layout \"%S\"?"), name);
     // Deleting cannot be undone; overwriting and switching only warn.
     R_Color tint = deleting ? Prog_CurrentTheme()->danger : Prog__GitInk(Prog_GitMark_Modified);
-    Prog__Answer answer = Prog__Question(S("LayoutAsk"), switching ? Icon_GitBranch : Icon_TriangleAlert, title, NULL, 0, (String){0},
+    Prog__Answer answer = Prog__Question(S("LayoutAsk"), switching ? Icon_GitBranch : Icon_TriangleAlert, title, NULL, 0, (String){0}, (String){0},
                                            switching ? Tr("Switch") : deleting ? Tr("Delete") : Tr("Overwrite"), tint, m);
     if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, answer.confirmed ? 1 : 0, 0, answer.order);
+}
+
+// A box of the dialog about a server that takes text, `index` of its fields: outlined, in the accent's color where the keyboard is.
+function void Prog__ServerField(Prog_State *state, u32 index, String placeholder, b32 secret, b32 wrong, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    const Prog_TextEdit *typed = &state->serverFields[index], *shown = secret ? Prog__SecretEdit(state, typed) : typed;
+    f32 height = floorf(m->bar * 0.9f), inset = floorf(m->gap + 0.5f), textTop = floorf((height - m->line) * 0.5f + 0.5f);
+    b32 here = state->serverField == index;
+    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextCornerRadius(m->radius * 2);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = wrong ? theme->danger : here ? theme->accent : theme->tabBorder });
+    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "ServerField/%u", index)),
+                                       UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    // The press says where in the text; which box it was in goes with it.
+    Prog_Command *press = Prog__EditMouse(state, box, shown, inset, Prog_CommandKind_ServerField, m);
+    if (press) press->target = index + 1;
+    UI_Parent(box) {
+        if (!typed->length) {
+            UI_SetNextFloatingOffset((UI_Vec2){ inset, textTop });
+            UI_SetNextPrefHeight(UI_Pixels(m->line));
+            UI_SetNextColors((UI_Colors){ .text = theme->textDim });
+            UI_SetNextText(placeholder);
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+        }
+        Prog__EditContents(shown, inset, textTop, here, m);
+    }
+}
+
+// The dialog about a server: whether to trust one seen for the first time or whose key changed, its password, that it takes only a key, and
+// what the list keeps of it.
+function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Server *server = state->serverAsk ? Prog_ServerOf(state, state->serverAsked) : NULL;
+    if (!server) return;
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
+    const P_ServerReply *reply = &server->reply;
+    String host = Prog_ServerShown(server->root);
+    u32 ask = state->serverAsk;
+    if (ask == Prog_ServerAsk_Trust || ask == Prog_ServerAsk_NewKey || ask == Prog_ServerAsk_Key) {
+        String details[4] = {0}, title = {0}, note = {0};
+        u32 count = 0;
+        if (ask == Prog_ServerAsk_Trust) {
+            title = StrFormat(frame, TrF("Trust the server %S?"), server->name);
+            details[count++] = Tr("This is the first connection to it. Compare its key with the one its owner gave you:");
+            details[count++] = reply->fingerprint;
+        } else if (ask == Prog_ServerAsk_NewKey) {
+            title = StrFormat(frame, TrF("The key of %S has changed"), server->name);
+            details[count++] = Tr("The server may have been set up anew, or another computer may be answering in its place.");
+            if (reply->known.length) details[count++] = StrFormat(frame, TrF("Before: %S"), reply->known);
+            details[count++] = StrFormat(frame, TrF("Now: %S"), reply->fingerprint);
+            note = Tr("Connect only if you know why.");
+        } else {
+            title = StrFormat(frame, TrF("%S lets in only with a key"), server->name);
+            details[count++] = Tr("None of the keys on this computer was accepted. Choose the file of the one the server knows.");
+        }
+        R_Color tint = ask == Prog_ServerAsk_NewKey ? theme->danger : theme->accent;
+        Prog__Answer answer = Prog__Question(S("ServerAsk"), ask == Prog_ServerAsk_NewKey ? Icon_TriangleAlert : ask == Prog_ServerAsk_Key ? Icon_LockKeyhole : Icon_Server, title, details, count, note,
+                                             ask == Prog_ServerAsk_NewKey ? Tr("Don't Connect") : (String){0},
+                                             ask == Prog_ServerAsk_Trust ? Tr("Trust") : ask == Prog_ServerAsk_NewKey ? Tr("Trust the New Key") : Tr("Choose Key File..."), tint, m);
+        if (!answer.answered) return;
+        if (answer.confirmed && ask == Prog_ServerAsk_Key) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, answer.order);
+        else Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, answer.confirmed ? 1 : 0, 0, answer.order);
+        return;
+    }
+    // The boxes that take text, grown into place as the questions are.
+    b32 edit = ask == Prog_ServerAsk_Edit, trying = !edit && server->job;
+    R_Rect view = UI->root->rect;
+    UI_Key panelKey = UI_KeyFromStr(0, edit ? S("ServerEdit") : S("ServerPassword")), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
+    f32 opacity = Prog__FadeIn(UI_KeyFromStr(revealKey, S("Fade"))), grow = Prog__PopupGrow(revealKey);
+    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
+    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
+    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (theme->background.a < 1 ? 0 : 0.35f) * opacity } });
+    // A press beside it leaves it open, as what was typed would be lost.
+    UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(panelKey, S("Catcher")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
+    String wrong = !state->serverWrong ? (String){0} : edit ? Tr("This is not a server's address, or it is in the list already.") : Tr("The server did not accept that password.");
+    b32 remembers = !edit && P_ServerRemembers();
+    u32 rows = P_ServerTakesKeys() ? 3 : 2;
+    f32 field = floorf(m->bar * 0.9f), gap = m->gap, noted = wrong.length ? m->row : 0;
+    f32 width = floorf(MinF32(m->line * 24, view.x1 - view.x0 - 2 * m->inset));
+    f32 height = floorf(m->row + (edit ? (f32)rows * (field + gap) - gap : field + (remembers ? m->row : 0)) + noted + gap + m->bar + 3 * m->inset);
+    f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow), radius = m->radius * 2;
+    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf((view.y1 - view.y0 - shownHeight) * 0.4f) };
+    Prog__DropShadow(at.x, at.y, shownWidth, shownHeight, radius, opacity, m);
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextFloatingOffset((UI_Vec2){ at.x - floorf((width - shownWidth) * 0.5f), at.y - floorf((height - shownHeight) * 0.5f) });
+    UI_SetNextScale(grow);
+    UI_SetNextOpacity(opacity);
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ m->inset, m->inset, m->inset, m->inset });
+    UI_SetNextCornerRadius(radius);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
+    UI_Block *panel = UI_AddBlockFromKey(panelKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+    UI_Parent(panel) {
+        String who = {0};
+        b32 plain = Prog_AsksPassword(reply->question, &who);
+        String title = edit ? Tr("Edit Server") : plain || !reply->question.length ? StrFormat(frame, TrF("Password for %S"), who.length ? who : host) : Prog__TrimSpaces(reply->question);
+        Prog__Label(Prog__Ellipsize(frame, m->font, title, width - 2 * m->inset), UI_Flex(), m->row, 0, theme->text, 0);
+        Prog__Spacer(UI_Flex(), UI_Pixels(floorf(m->gap * 0.5f)));
+        if (edit) {
+            const String names[] = { Tr("Name"), Tr("Address"), Tr("Key File") };
+            f32 label = 0;
+            for (u32 i = 0; i < rows; ++i) label = MaxF32(label, R_TextWidth(m->font, names[i]) + m->inset);
+            for (u32 i = 0; i < rows; ++i) {
+                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+                UI_Block *line = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Parent(line) {
+                    Prog__Label(names[i], UI_Pixels(floorf(label)), field, 0, theme->textDim, 0);
+                    Prog__ServerField(state, i, i == 0 ? Prog_ServerShown(server->root) : i == 1 ? NoTr("name@server") : Tr("found by itself"), false, wrong.length && i == 1, m);
+                    if (i == 2) {
+                        Prog__Spacer(UI_Pixels(floorf(gap * 0.75f)), UI_Pixels(field));
+                        UI_Interaction pick = Prog__TextButton(S("ServerPickKey"), Icon_FolderFilled, m->icons, UI_Pixels(field), field, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
+                        if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, pick.clickOrder);
+                        Prog__PopupTooltip(state, Tr("Choose Key File..."));
+                    }
+                }
+                if (i + 1 < rows) Prog__Spacer(UI_Flex(), UI_Pixels(gap));
+            }
+        } else {
+            Prog__ServerField(state, 0, plain ? Tr("Type the server's password...") : (String){0}, true, wrong.length != 0, m);
+        }
+        if (wrong.length) Prog__Label(wrong, UI_Flex(), noted, 0, theme->danger, 0);
+        if (remembers) {
+            UI_Key key = UI_KeyFromStr(0, S("ServerRemember"));
+            f32 box = floorf(12.8f * m->scale + 0.5f);
+            UI_SetNextPrefWidth(UI_Flex());
+            UI_SetNextPrefHeight(UI_Pixels(m->row));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_Block *line = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
+            UI_Interaction toggle = UI_InteractionFromBlock(line);
+            if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerRemember, 0, 0, toggle.clickOrder);
+            UI_Parent(line) {
+                b32 on = state->serverRemember;
+                UI_SetNextPrefWidth(UI_Pixels(box));
+                UI_SetNextPrefHeight(UI_Pixels(box));
+                UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+                UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
+                UI_SetNextBorderThickness(m->stroke);
+                UI_SetNextFont(m->iconsSmall);
+                UI_SetNextColors((UI_Colors){ .background = theme->accent, .border = on ? theme->accent : theme->textDim, .text = Prog__OnAccent() });
+                UI_SetNextText(Icon_Check);
+                UI_AddBlock(UI_Flag_DrawBorder | (on ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
+                Prog__Label(Tr("Remember in Windows"), UI_Flex(), m->row, gap, theme->text, 0);
+            }
+        }
+        Prog__Spacer(UI_Flex(), UI_Flex());
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+        UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Parent(buttons) {
+            if (!edit && P_ServerTakesKeys()) {
+                UI_Interaction pick = Prog__TextButton(S("ServerKeyLink"), Tr("Choose Key File..."), NULL, UI_TextContent(), field, floorf(gap * 0.5f), theme->textMatch, theme->textMatch, theme->textDim, !trying, m);
+                if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, pick.clickOrder);
+            }
+            Prog__Spacer(UI_Flex(), UI_Pixels(m->bar));
+            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), Tr("Cancel"), theme->text, Prog__Fade(theme->text, 0.08f), m);
+            Prog__Spacer(UI_Pixels(gap), UI_Pixels(m->bar));
+            b32 ready = edit || (state->serverFields[0].length && !trying);
+            R_Color tint = ready ? theme->accent : theme->textDim;
+            UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), edit ? Tr("Save") : trying ? Tr("Connecting...") : Tr("Connect"), tint, Prog__Fade(tint, 0.16f), m);
+            if (cancel.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, cancel.clickOrder);
+            if (confirm.clicked && ready) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 1, 0, confirm.clickOrder);
+        }
+    }
 }
 
 // The palette, Go To, Search Tabs or Options while open, and for a moment after they close as they fade out.
@@ -10436,6 +10894,10 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     }
     if (state->paletteMode == Prog_PaletteMode_Layouts) {
         Prog__LayoutsPicker(state, m);
+        return;
+    }
+    if (state->paletteMode == Prog_PaletteMode_Servers) {
+        Prog__ServersPicker(state, m);
         return;
     }
     // The font dropdown opens over the Settings screen, under its button.
@@ -11211,7 +11673,9 @@ function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
         }
         details[detailCount++] = line;
     }
-    Prog__Answer answer = Prog__Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount, Tr("This cannot be undone."), Tr("Delete"), Prog_CurrentTheme()->danger, m);
+    Prog__Answer answer = Prog__Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
+                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so they cannot be brought back.") : Tr("This cannot be undone."), (String){0},
+                                         Tr("Delete"), Prog_CurrentTheme()->danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }
 
@@ -12674,7 +13138,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     }
     // An audio file's tags, which a click types in where FFmpeg can write them; or those several share, those selected or the folder's, in
     // place of the one file's, with "Mixed" for a tag they differ in, but for the title and the track, which are each file's own.
-    b32 tools = Prog__HasFfmpeg(state) && !state->directory.archive;
+    b32 tools = Prog__HasFfmpeg(state) && !Prog_Distant(state);
     b32 bulk = tools && state->bulk.count && state->currentPanel == state->activePanel;
     b32 editable = tools && !bulk && state->previewTags.read;
     for (u32 t = 0; editable && t < Prog_AudioTagCount && count < CArrayCount(labels); ++t) {
@@ -13224,7 +13688,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     Prog_VideoStrip *strip = &state->strip;
     f64 share = state->previewSeconds / Prog_StripTiles;
     u32 tile = Min((u32)(seekAt * (f32)Prog_StripTiles), (u32)Prog_StripTiles - 1);
-    if ((moved || strip->hash == hash) && state->previewSeconds > 0 && !state->directory.archive) Prog__AskForStrip(state, hash, pointing ? tile : UINT32_MAX, now);
+    if ((moved || strip->hash == hash) && state->previewSeconds > 0 && !Prog_Distant(state)) Prog__AskForStrip(state, hash, pointing ? tile : UINT32_MAX, now);
     if (strip->hash == hash) strip->frame = UI->frameIndex;
     UI_Key key = UI_KeyFromStr(0, S("VideoControls"));
     b32 wanted = below || !playing || state->scrubbing || volumeOpen || (over && now - Min(state->videoPointerAt, now) < 2000000);
@@ -13970,7 +14434,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     UI_SetNextCornerRadius(floorf(4.8f * s + 0.5f));
     UI_SetNextBorderThickness(MaxF32(m->stroke, floorf(1.6f * s + 0.5f)));
     UI_Block *cover = UI_AddBlockFromKey(UI_KeyFromStr(0, shared ? S("InspectorCover/Shared") : S("InspectorCover")), 0);
-    b32 dragged = P_DropPending() && UI__Contains(cover->rect, UI->mouse) && !state->directory.archive;
+    b32 dragged = P_DropPending() && UI__Contains(cover->rect, UI->mouse) && !Prog_Distant(state);
     b32 over = dragged && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
     if (over && shared) state->coverDropBulkShown = true;
     else if (over) {
@@ -13988,7 +14452,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
             UI_SetNextImage(texture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ side, side }, (R_Color){ 1, 1, 1, 1 });
             UI_AddBlock(UI_Flag_DrawImage);
             // A file's own cover is saved as a picture beside it from the button in its corner, dark under a light arrow whatever the cover's colors.
-            if (!shared && state->previewTags.cover.length && !state->directory.archive) {
+            if (!shared && state->previewTags.cover.length && !Prog_Distant(state)) {
                 f32 size = floorf(20.8f * s + 0.5f), edge = floorf(3.2f * s + 0.5f);
                 saveKey = UI_KeyFromStr(0, S("InspectorSaveCover"));
                 b32 hot = UI->hotKey == saveKey;
@@ -14010,7 +14474,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     }
     // It takes the pointer, which a tooltip needs, though a press does nothing.
     // A click asks for the picture, where the files take one.
-    b32 takes = !state->directory.archive && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
+    b32 takes = !Prog_Distant(state) && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
     cover->flags |= UI_Flag_LeftMouseClickable;
     UI_Interaction press = UI_InteractionFromBlock(cover);
     if (press.clicked && takes) Prog_QueueCommand(state, Prog_CommandKind_InspectorPickCover, shared ? 1 : 0, 0, press.clickOrder);
@@ -14473,7 +14937,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
         // Converting an audio file, or a folder's or a selection's audio files, on a line under the toolbar, the same place for each.
         // A folder's audio files, or a selection's, whatever item is focused among them.
         b32 several = !archive && state->bulk.count && state->currentPanel == state->activePanel;
-        b32 convertLine = entry && !state->directory.archive && (several || (!folder && Prog_IsAudio(entry->file.name))) && Prog__HasFfmpeg(state);
+        b32 convertLine = entry && !Prog_Distant(state) && (several || (!folder && Prog_IsAudio(entry->file.name))) && Prog__HasFfmpeg(state);
         // It slides open as it comes, as a folder's audio files are counted, and shut as it goes, at an even speed over 120 ms, from wherever it was,
         // moving what is under it along rather than at once.
         Prog_Panel *owner = &state->panels[state->currentPanel];
@@ -14500,7 +14964,7 @@ function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog
         } else if (image && Prog_IsAudio(entry->file.name)) {
             // An audio file's facts over its waveform, which takes the rest.
             // Its cover, or where one goes, comes first, which a picture dropped on replaces.
-            b32 coverable = state->previewCover.u64[0] || (Prog_AudioHoldsCover(entry->file.name) && state->previewTags.read && !state->directory.archive);
+            b32 coverable = state->previewCover.u64[0] || (Prog_AudioHoldsCover(entry->file.name) && state->previewTags.read && !Prog_Distant(state));
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(3 * m->row + m->inset));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -14875,6 +15339,7 @@ function void Prog__PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect ar
             UI_Block *listSide = Prog__Box(below ? UI_Flex() : UI_Pixels(listWidth), below ? UI_Pixels(mainHeight - previewHeight) : UI_Flex(), UI_Layout_Vertical, theme->background, 0);
             UI_Parent(listSide) {
                 if (!state->uiHidden) Prog__Toolbar(state, m);
+                if (state->directory.offline) Prog__ServerBanner(state, m);
                 UI_Block *listColumn = Prog__Box(UI_Flex(), UI_Flex(), state->miller ? UI_Layout_Horizontal : UI_Layout_Vertical, theme->background, 0);
                 UI_Parent(listColumn) {
                     if (state->miller) {
@@ -16609,6 +17074,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     Prog__ColorPicker(state, m);
     Prog__LayoutSaveBox(state, m);
     Prog__PasswordBox(state, m);
+    Prog__ServerDialog(state, m);
     Prog__LayoutQuestion(state, m);
 #if defined(DEBUG)
     Prog__IconSheet(state, m);

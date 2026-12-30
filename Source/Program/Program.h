@@ -263,6 +263,7 @@ typedef struct Prog_MenuCommand {
     b8 toggle;     // shows `checked` as a box at the row's end rather than a check before the label
     b8 radio;      // with toggle, the box is round and chosen shows a dot, as one of the choices around it
     b8 disabled;
+    b8 danger;     // in the danger color, as it takes something away
     String mouse;  // a mouse button that does it too, in a chip before the hotkeys'
     enum16(Prog_CommandKind) hotkeysOf;  // the command whose hotkeys its chips show, when not its own
     u64 panel;     // the panel (an id) it acts on, when not the active one, as the inspector's own panel for the folder it shows
@@ -353,7 +354,9 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Play,         // plays the audio file `path` from `offset` milliseconds in
     Prog_JobKind_Video,        // decodes the video `path` into the frames `video` for the inspector
     Prog_JobKind_VideoTiles,   // the small pictures `tiles` along the bar of the video `path`
-    Prog_JobKind_Mount,        // connects to the server at `name`, whose folder the panel then shows
+    Prog_JobKind_Mount,        // connects to the server `name` as `login` says
+    Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty
+    Prog_JobKind_PickKey,      // asks for a key's file with the system's dialog, titled `name` for files it calls `path`
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by what Aria2 Next keeps of its download, the file `path`, for the inspector showing `name`
     Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
@@ -654,7 +657,7 @@ typedef struct Prog_JobInput {
     u64 panel;  // the panel that asked, whose results these are; 0 for work of the whole window
     String path;
     String focusedAtStart;  // a transfer's: the item focused as it started, by its path, which it selects what it made in place of only if still focused
-    String password;  // a server's, which a mount tries
+    const P_ServerLogin *login;  // Mount: how to connect
     u64 generation;
     enum8(Prog_Sort) sort;
     b32 descending;
@@ -1094,8 +1097,81 @@ typedef enum Prog_PaletteMode {
     Prog_PaletteMode_GoTo,
     Prog_PaletteMode_Layouts,
     Prog_PaletteMode_Fonts,
+    Prog_PaletteMode_Servers,  // connecting to a server
     Prog_PaletteMode_Count,
 } Prog_PaletteMode;
+
+#define Prog_MaxServers 32
+#define Prog_MaxServerAnswers 8
+#define Prog_MaxSshHosts 256
+#define Prog_ServerRows (Prog_MaxServers + Prog_MaxSshHosts + 1)
+
+// A server's address taken apart, as "sftp://user@host:port/folder". The root is the address without its folder, which names the server.
+typedef struct Prog_ServerAddress {
+    String root, folder, user, host, keyFile;
+    u32 port;  // 0 when it names none
+} Prog_ServerAddress;
+
+// A server ~/.ssh/config names: the name it gives it, and the host, the user and the port it stands for, empty and 0 where it gives none.
+typedef struct Prog_SshHost {
+    String name, host, user;
+    u32 port;
+} Prog_SshHost;
+
+typedef struct Prog_SshHosts { Prog_SshHost *v; u32 count; } Prog_SshHosts;
+
+// A row of the window that connects to a server.
+typedef enum Prog_ServerRowKind { Prog_ServerRow_Typed, Prog_ServerRow_Saved, Prog_ServerRow_Config, Prog_ServerRow_Count } Prog_ServerRowKind;
+
+typedef struct Prog_ServerRow {
+    enum8(Prog_ServerRowKind) kind;
+    String name, detail, address, keyFile;
+} Prog_ServerRow;
+
+// What the dialog about a server is for.
+typedef enum Prog_ServerAsk {
+    Prog_ServerAsk_None,
+    Prog_ServerAsk_Trust,     // whether a server seen for the first time is the right one, by its key's fingerprint
+    Prog_ServerAsk_NewKey,    // likewise for one whose key is not the one known
+    Prog_ServerAsk_Password,  // what the server asks, such as a password
+    Prog_ServerAsk_Key,       // it lets in only with a key, and knows none of the user's
+    Prog_ServerAsk_Edit,      // the server's name, address and key's file
+    Prog_ServerAsk_Count,
+} Prog_ServerAsk;
+
+// A server Lantern connects to: one of the list in Servers.conf, which the sidebar's Storage shows, or one a folder shown is on.
+typedef struct Prog_Server {
+    Arena arena;
+    String root;       // "sftp://user@host:port", which names it
+    String folder;     // the folder it opens in, "/var/www"; empty for the one the server starts in
+    String name;
+    String keyFile;    // a private key to log in with, over those ssh finds itself
+    String home;       // the folder it opens in, as the last connection found it
+    b8 saved;          // in the list
+    b8 asks;           // the user asked for the attempt under way, whose questions show at once
+    b8 waiting;        // the last attempt wants an answer nobody gave yet
+    b8 parted;         // the user ended the connection, which is not made again on its own
+    b8 wasOn, lost;    // it was connected in this run; and lost the connection since
+    b8 remember;
+    enum8(P_ServerState) shown;  // as the last frame drew it
+    u32 tries;         // how often connecting again failed since it was lost
+    u64 retryAt;       // when the next attempt is made, 0 for none
+    u64 startedAt;     // when the attempt under way began
+    P_Job *job;        // the attempt under way
+    // Where to go once connected: the folder, for the panel `openPanel`, in a tab of its own when so.
+    Arena openArena;
+    String openFolder;
+    u64 openPanel;
+    b8 opens, openInTab;
+    // What the user answered for the attempts, let go once one ends well or is given up.
+    Arena loginArena;
+    String trusted;
+    P_ServerAnswer answers[Prog_MaxServerAnswers];
+    u32 answerCount;
+    // What the last attempt that failed came back with.
+    Arena replyArena;
+    P_ServerReply reply;
+} Prog_Server;
 
 // The buttons the quick actions' row of the selection's menu can show, by their names in menus.quick.order.
 typedef enum Prog_QuickAction {
@@ -1411,6 +1487,9 @@ typedef struct Prog_GoToItem {
     b8 hidden;  // hidden by the system or named with a leading dot, which dims it as the list does
     String name;           // shown instead of the folder's own name when set, as a drive's or a place's
     const P_Place *drive;  // the drive whose fill shows under the name, valid for the frame
+    b8 server;             // a server, whose folder opens once it is connected to
+    b8 connects;           // the address typed, which the row connects to, with the key's file `keyFile` when the text names one
+    String keyFile;
 } Prog_GoToItem;
 
 typedef struct Prog_ArrayFlag { ArrayHeader header; b8 *v; } Prog_ArrayFlag;
@@ -1633,6 +1712,7 @@ typedef struct Prog_Directory {
     P_FileError error;
     b32 cancelled;
     b32 gone;  // the folder and every one above it are gone, as on a drive taken away
+    b32 offline;  // its server is not connected: the entries are those it had while it was
     enum8(Prog_Sort) sort;
     b32 descending;
     enum8(Prog_FolderSort) folderSort;
@@ -2639,8 +2719,23 @@ typedef struct Prog_State {
     String passwordArchive;
     Prog_TextEdit password, passwordShown;
     b8 passwordWrong, passwordTrying;
-    b8 passwordServer;        // passwordArchive is a server's address, which the password connects to
     u64 passwordDismissed;
+    // The servers Lantern knows, those of the list in its order; the dialog about one, by its root, the texts typed in it and which one the
+    // keyboard is in, whether it keeps the password and says that what was typed was wrong; and the hosts of ~/.ssh/config, read from
+    // `sshFolder` when it is set, as in tests.
+    Prog_Server servers[Prog_MaxServers];
+    u32 serverCount;
+    enum8(Prog_ServerAsk) serverAsk;
+    b8 serverRemember, serverWrong;
+    u32 serverField;
+    Arena serverAskArena;
+    String serverAsked;
+    Prog_TextEdit serverFields[3];
+    P_Job *serverKeyJob;      // the system's dialog for a key's file
+    String sshFolder;
+    Arena sshArena;
+    Prog_SshHosts sshHosts;
+    P_Job *sshJob;
     // The places hidden from the sidebar and the order they were put in, by path, saved as PlacesHidden.conf and PlacesOrder.conf;
     // placesShowHidden shows the hidden ones too, faded, to show them again. sidebarDrag is one more than the row a drag moves among the places
     // or a group of the user's, sidebarDragGroup one more than that group, and sidebarGap one more than the row it would go before, one past
@@ -2768,8 +2863,8 @@ typedef struct Prog_State {
     u64 recentsCheckTime;
     b32 requestPassing;            // the next Prog_RequestDirectory passes through its folder, as Up does
     // One save of each list at a time, since two writing one file at once collide; a change during a save saves again after it.
-    b32 saving[12];           // bookmarks, recents, folder views, menu pins, quick commands, muted notices, hidden menu items, menu order, torrents, hidden places, places' order, groups
-    b32 saveAgain[12];
+    b32 saving[13];           // bookmarks, recents, folder views, menu pins, quick commands, muted notices, hidden menu items, menu order, torrents, hidden places, places' order, groups, servers
+    b32 saveAgain[13];
     // The folders whose view is kept, a line each of their zoom, sort, whether it is descending and their path, saved as FolderViews.conf.
     Arena folderViewArena;
     ArrayStr folderViews;
@@ -3032,6 +3127,44 @@ function b32 Prog_MeasuresFolders(const Prog_State *state);
 function b32 Prog_ReadyToShow(const Prog_State *state);
 function void Prog_StartUp(Prog_State *state);
 function String Prog_HomePath(Arena *arena);
+function b32 Prog_IsServerAddress(String path);
+function String Prog__TrimSpaces(String text);
+function String Prog_ServerRoot(String address);
+function String Prog_ServerShown(String root);
+function b32 Prog_AsksPassword(String question, String *who);
+function String Prog_ServerName(const Prog_State *state, String path);
+function b32 Prog_ServerParted(Prog_State *state, String path);
+function void Prog__ServerKeyPicked(Prog_State *state, String path);
+// Whether the shown folder's items are out of other programs' reach: inside an archive, or on a server.
+function b32 Prog_Distant(const Prog_State *state) { return state->directory.archive || P_IsServerPath(state->directory.path); }
+function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *address);
+function Prog_Server *Prog_ServerOf(Prog_State *state, String address);
+function Prog_Server *Prog_SavedServer(Prog_State *state, u64 index);
+function P_ServerState Prog_ServerStateOf(const Prog_State *state, const Prog_Server *server);
+function String Prog_ServerPath(Prog_State *state, const Prog_Server *server);
+function b32 Prog_DriveIsServer(const Prog_State *state, u64 index);
+function void Prog_OpenServer(Prog_State *state, String address, String keyFile, b32 inTab);
+function void Prog_SaveServers(Prog_State *state);
+function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Server *server);
+function u32 Prog_ServerMatches(Prog_State *state, Prog_ServerRow *rows, u32 most);
+function void Prog_EditServer(Prog_State *state, const Prog_Server *server);
+function void Prog_DisconnectServer(Prog_State *state, Prog_Server *server);
+function void Prog_RemoveServer(Prog_State *state, Prog_Server *server);
+function void Prog_PickServerKey(Prog_State *state);
+function String Prog_PercentEncoded(Arena *arena, String path);
+function void Prog__ServerAskUser(Prog_State *state, Prog_Server *server);
+function void Prog__ServerAnswer(Prog_State *state, u32 answer);
+function void Prog__ServerConnect(Prog_State *state, Prog_Server *server, b32 asks);
+function u64 Prog__SchemeLength(String text);
+function void Prog__LoadServers(Prog_State *state);
+function void Prog_ReleaseServers(Prog_State *state);
+function void Prog_RefreshSshHosts(Prog_State *state);
+function b32 Prog_ServersTick(Prog_State *state, u64 now);
+function void Prog__ServerWanted(Prog_State *state, String path);
+function void Prog__ServerReplied(Prog_State *state, P_Job *job);
+function void Prog__SshHostsJob(P_Job *job);
+function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server);
+function Prog_Server *Prog__ServerMake(Prog_State *state, String address);
 function b32 Prog_ShowsThumbnails(const Prog_State *state);
 function void Prog_ListInInspector(Prog_State *state, String path);
 function void Prog_RequestUsage(Prog_State *state, String path, b32 again);

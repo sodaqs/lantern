@@ -137,6 +137,21 @@ function b32 P__Proceed(P_Progress *progress, const P_CancelToken *cancel)
     return !P_IsCancelled(cancel);
 }
 
+// What to do with `name`, already taken in the target folder: the policy, or else the program's answer, which the job waits for.
+function P_Conflict P__AskConflict(P_Progress *progress, String name, b32 folder, const P_CancelToken *cancel)
+{
+    P_Conflict policy = (P_Conflict)atomic_load(&progress->policy);
+    if (policy != P_Conflict_Ask) return policy;
+    u64 length = Min(name.length, (u64)sizeof(progress->conflictName) - 1);
+    MemCopy(progress->conflictName, name.value, length);
+    progress->conflictName[length] = 0;
+    progress->conflictFolder = folder;
+    atomic_store(&progress->asking, true);
+    while (atomic_load(&progress->asking) && !P_IsCancelled(cancel)) P_Sleep(10);
+    atomic_store(&progress->asking, false);
+    return P_IsCancelled(cancel) ? P_Conflict_Skip : (P_Conflict)atomic_load(&progress->answer);
+}
+
 // Counts how far `reader` has moved on through its archive file since `*read`, UINT64_MAX before the first time, as done. A step back, as
 // from a 7z's index at its end to its data at the start, only moves the mark.
 function void P__ArchiveAdvance(P_Progress *progress, void *reader, u64 *read)

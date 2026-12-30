@@ -1326,6 +1326,12 @@ function void PlatformWindowRaise(void)
     if (!Win.postedPointer) SetForegroundWindow(Win.window);
 }
 
+function void PlatformWindowFlash(void)
+{
+    if (GetForegroundWindow() == Win.window) return;
+    FlashWindowEx(&(FLASHWINFO){ .cbSize = sizeof(FLASHWINFO), .hwnd = Win.window, .dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG, .uCount = 3 });
+}
+
 function b32 PlatformHotkeyHold(u32 slot, Key key, KeyMods mods)
 {
     // The last code of a key, as some have two and the numeric keypad's comes first.
@@ -1532,6 +1538,24 @@ function String PlatformClipboardGetText(Arena *arena)
 
 function void PlatformClipboardSetFiles(const String *paths, u64 count, b32 cut)
 {
+    // A server's items only Lantern pastes.
+    if (count && P_IsServerPath(paths[0])) {
+        HGLOBAL memory = P__ServerPathsMemory(paths, count), effect = GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD));
+        DWORD *value = effect ? GlobalLock(effect) : NULL;
+        if (value) {
+            *value = cut ? DROPEFFECT_MOVE : DROPEFFECT_COPY;
+            GlobalUnlock(effect);
+        }
+        if (memory && value && OpenClipboard(Win.window)) {
+            EmptyClipboard();
+            if (SetClipboardData(P__ServerFormat(), memory)) memory = NULL;
+            if (SetClipboardData(RegisterClipboardFormatW(L"Preferred DropEffect"), effect)) effect = NULL;
+            CloseClipboard();
+        }
+        if (memory) GlobalFree(memory);
+        if (effect) GlobalFree(effect);
+        return;
+    }
     // A device's items go as the shell's own data object, which Explorer and Lantern both paste from.
     b32 device = false;
     for (u64 i = 0; i < count && !device; ++i) device = P__IsDevicePath(paths[i]);
@@ -1601,6 +1625,17 @@ function b32 PlatformClipboardGetFiles(Arena *arena, ArrayStr *paths, b32 *cut)
 {
     *paths = (ArrayStr){0};
     *cut = false;
+    if (IsClipboardFormatAvailable(P__ServerFormat()) && OpenClipboard(Win.window)) {
+        *paths = P__ServerPathsRead(arena, GetClipboardData(P__ServerFormat()));
+        HANDLE effect = GetClipboardData(RegisterClipboardFormatW(L"Preferred DropEffect"));
+        const DWORD *value = effect ? GlobalLock(effect) : NULL;
+        if (value) {
+            *cut = (*value & DROPEFFECT_MOVE) != 0;
+            GlobalUnlock(effect);
+        }
+        CloseClipboard();
+        return paths->header.count != 0;
+    }
     // Without a list of paths, the shell's items, such as a device's, which have none, by the paths Lantern names them by.
     if (!IsClipboardFormatAvailable(CF_HDROP)) {
         IDataObject *data = NULL;

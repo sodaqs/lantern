@@ -256,14 +256,70 @@ function P_FileError P_RenamePath(Arena *arena, String directory, String from, S
 // The folder a shell location names, as Explorer's address bar takes it: shell:Downloads, shell:Startup or ::{GUID}.
 // This PC comes as "This PC", and the bin and Network as P_TrashFolder and P_NetworkFolder name them; empty for anything else, and always where the system has no such names.
 function String P_ShellLocation(Arena *arena, String text);
-// Connects to the server at `address`, as "sftp://host/path" or "smb://server/share", with `password` when not empty, and gives in
-// `folder` the local folder it is reached at, as GVFS mounts it on Linux; a server that wants a password not given fails with
-// P_MountNeedsPassword. Windows reaches its servers by their \\server\share paths instead, so it fails there. Slow, so run it in a job.
-enum { P_MountNeedsPassword = 0x7F000001 };
-// Whether P_MountRemote connects to servers here, as on Linux.
-function b32 P_MountsRemote(void);
-function P_FileError P_MountRemote(Arena *arena, String address, String password, String *folder);
-// Gives the item at `path` the permission bits `mode`, as P_File's are; where the system has none, as on Windows, it fails.
+
+// Servers, over SFTP and, on Linux, whatever else GVFS mounts.
+//
+// What connecting stopped for, which the program asks the user and then connects again with.
+typedef enum P_ServerNeed {
+    P_ServerNeed_None,
+    P_ServerNeed_Trust,   // the server is new here: whether its key's `fingerprint` is the right one
+    P_ServerNeed_NewKey,  // its key is not the one `known` until now, as after the system on it was made anew, or another computer answers for it
+    P_ServerNeed_Answer,  // what the server or a key's file asks in `question`, such as a password
+    P_ServerNeed_Key,     // it lets in only with a key, and knows none of the user's
+    P_ServerNeed_Count,
+} P_ServerNeed;
+
+typedef struct P_ServerAnswer {
+    String question, answer;
+} P_ServerAnswer;
+
+typedef struct P_ServerLogin {
+    String address;                 // "sftp://user@host:port/folder", its folder the one the server starts in when left out
+    String keyFile;                 // a private key's file to log in with, over those ssh finds itself
+    const P_ServerAnswer *answers;  // what the user answered, by the question asked
+    u32 answerCount;
+    String trusted;                 // the key's fingerprint the user trusts
+    b32 remember;                   // keeps the answers in the system's password store once they have let it in
+    b32 again;                      // it was connected before and its connection was lost
+} P_ServerLogin;
+
+typedef struct P_ServerReply {
+    P_FileError error;
+    String folder;       // once connected, the path its folder is reached by: a server's own on Windows, and where it is mounted on Linux
+    P_ServerNeed need;
+    String question, fingerprint, known;
+    b32 refused;         // an answer to `question` was given and was not the right one
+} P_ServerReply;
+
+typedef enum P_ServerState {
+    P_ServerState_Off,
+    P_ServerState_Connecting,
+    P_ServerState_On,
+    P_ServerState_Lost,  // the connection went without the user ending it
+    P_ServerState_Count,
+} P_ServerState;
+
+// What the operations on a server's paths fail with while it is not connected.
+enum { P_ServerOffline = 0x7F000001 };
+// Connects to a server, or on Linux mounts a partition by its device. Slow, so run it in a job; `cancel` gives it up.
+function P_ServerReply P_ServerConnect(Arena *arena, const P_ServerLogin *login, const P_CancelToken *cancel);
+// The state of the connection to the server `address` is on; the window is woken as it changes. On Linux, where GVFS holds the connections, it
+// is always Off, and the drives say what is mounted.
+function P_ServerState P_ServerStateOf(String address);
+// Ends the connection, and forgets what let it in until the end of the run; what is under way over it fails.
+function void P_ServerDisconnect(String address);
+// Whether P_ServerLogin.keyFile works; on Linux the keys are ssh's own to find.
+function b32 P_ServerTakesKeys(void);
+// Whether P_ServerLogin.remember works, and what forgets the answers it kept.
+function b32 P_ServerRemembers(void);
+function void P_ServerForget(String address);
+// Whether `path` is one on a server, as "sftp://user@host/folder", which only this file's functions reach, and slowly, so in jobs: other
+// programs know nothing of it. Always false on Linux, where servers' folders are mounted.
+function b32 P_IsServerPath(String path);
+// ssh starts this program to ask for a password: true in such a run, which is then over with the exit code `code`.
+function b32 P_AnswerAsk(i32 *code);
+
+// Gives the item at `path` the permission bits `mode`, as P_File's are; where the system has none, as for Windows' own files, it fails.
 function P_FileError P_SetMode(Arena *arena, String path, u16 mode);
 
 // File operations Lantern carries out itself.
@@ -361,7 +417,8 @@ function P_FileError P_RestoreTrash(Arena *arena, String bin, const String *path
 // first asks with its own confirmation, which P_DeleteAsks says, and a No is not an error; elsewhere it never asks, and the program
 // confirms first.
 function P_FileError P_DeleteItems(Arena *arena, const String *paths, u64 count, b32 confirm, const P_CancelToken *cancel);
-function b32 P_DeleteAsks(void);
+// Whether it asks for the items of `folder`; a server's, which has no bin either, are for the program to ask about.
+function b32 P_DeleteAsks(String folder);
 // Whether files can be marked as the system's own, as P_File.system says on Windows, which showing or hiding them needs.
 function b32 P_HasSystemFiles(void);
 // Whether the system has such pinned folders to show: Windows.

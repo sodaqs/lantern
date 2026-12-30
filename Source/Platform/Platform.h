@@ -240,6 +240,8 @@ function void PlatformWindowClose(void);
 function void PlatformWindowHide(void);
 // Brings the window forward with the keyboard, back from being minimized too, where the system lets a program do so.
 function void PlatformWindowRaise(void);
+// Marks the window's button on the taskbar until the user comes to it, while another window has the keyboard, for a question that waits.
+function void PlatformWindowFlash(void);
 
 // Holds `key` with `mods` for the program whatever window has the keyboard, each press a GlobalHotkey event, in `slot`, one of
 // PlatformHotkeySlots; false when another program has it, or where the system has no such keys, as on Wayland.

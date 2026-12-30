@@ -30,13 +30,28 @@ function b32 P__IsNetworkPath(String path)
 
 function P_DirectoryResult P__EnumerateNetwork(Arena *arena, const P_CancelToken *cancel);
 
+// Folders on servers, "sftp://user@host/folder", which WinSftp.c reaches: listing, asking about and changing them, as the functions for paths on
+// disk below do.
+function b32 P_IsServerPath(String path);
+function String P__ServerRootOf(String path, String *inside);
+function String P__ServerAbsolute(Arena *arena, String path);
+function P_FileError P__ServerError(Arena *arena, u32 code);
+function P_DirectoryResult P__EnumerateServer(Arena *arena, String path, const P_CancelToken *cancel);
+function u32 P__ServerItem(String path, P_File *item, const P_CancelToken *cancel);
+function b32 P__SftpNameSafe(String name);
+function u32 P__ServerMake(String path, b32 folder);
+function u32 P__ServerRename(String from, String to, b32 over);
+function P_FileError P__ServerSetMode(Arena *arena, String path, u16 mode);
+function P_FileError P__ServerDelete(Arena *arena, const String *paths, u64 count, const P_CancelToken *cancel);
+function P_FileError P__ServerTransfer(Arena *arena, const String *paths, u64 count, String directory, b32 move, P_Progress *progress, ArrayStr *placed, const P_CancelToken *cancel);
+
 // The shell's item id list of the device path `path`, for ILFree, or NULL when it is not there; `folder` says whether it is a folder.
 function PIDLIST_ABSOLUTE P__DeviceIdList(String path, b32 *folder);
 function P_DirectoryResult P__EnumerateDevice(Arena *arena, String path, const P_CancelToken *cancel);
 
 function wchar *P__FilePathWide(Arena *arena, String path)
 {
-    if (P__IsDevicePath(path) || P__IsNetworkPath(path)) {
+    if (P__IsDevicePath(path) || P__IsNetworkPath(path) || P_IsServerPath(path)) {
         SetLastError(ERROR_PATH_NOT_FOUND);
         return NULL;
     }
@@ -62,6 +77,7 @@ function wchar *P__FilePathWide(Arena *arena, String path)
 function PIDLIST_ABSOLUTE P__PathIdList(String path)
 {
     if (P__IsDevicePath(path)) return P__DeviceIdList(path, NULL);
+    if (P_IsServerPath(path)) return NULL;
     Scratch scratch = GetScratch();
     wchar *wide = P__FilePathWide(scratch.arena, path);
     PIDLIST_ABSOLUTE list = NULL;
@@ -293,6 +309,8 @@ function String P_AbsolutePath(Arena *arena, String path)
     } else if (longForm && path.length >= 6 && path.value[5] == ':') {
         path = StrFrom(path, 4);
     }
+    // An address without a folder stays one, as it opens the folder the server starts in rather than its root.
+    if (P_IsServerPath(path)) return P__ServerRootOf(path, NULL).length == path.length ? StrCopy(arena, path) : P__ServerAbsolute(arena, path);
     if (P__IsDevicePath(path) || P__IsNetworkPath(path)) {
         while (path.length > 7 && path.value[path.length - 1] == '/') --path.length;
         return StrCopy(arena, path);
@@ -541,6 +559,7 @@ function P_DirectoryResult P__EnumerateDirectory(Arena *arena, String path, cons
         return result;
     }
     if (P__IsDevicePath(path)) return P__EnumerateDevice(arena, path, cancel);
+    if (P_IsServerPath(path)) return P__EnumerateServer(arena, path, cancel);
     if (StrIsEqual(path, P_NetworkFolder())) return P__EnumerateNetwork(arena, cancel);
     ArenaMark mark = ArenaGetMark(arena);
     Scratch scratch = GetScratchEx(arena);
@@ -664,8 +683,7 @@ function P_FileError P_NameError(Arena *arena, String name)
 
 function P_FileError P_SetMode(Arena *arena, String path, u16 mode)
 {
-    (void)path, (void)mode;
-    return P__FileError(arena, ERROR_NOT_SUPPORTED);
+    return P_IsServerPath(path) ? P__ServerSetMode(arena, path, mode) : P__FileError(arena, ERROR_NOT_SUPPORTED);
 }
 
 global const CLSID P__CLSID_FileOperation = { 0x3AD05575, 0x8857, 0x4850, { 0x92, 0x77, 0x11, 0xB8, 0x5B, 0xDB, 0x8E, 0x09 } };
@@ -704,7 +722,15 @@ function u32 P__DeviceChange(String path, String name, b32 create, b32 folder)
 function P_FileError P_RenamePath(Arena *arena, String directory, String from, String to)
 {
     // Either name may be one Windows would refuse for a new item, as a name made elsewhere, renamed away and put back by Undo; P_NameError checks a name typed.
-    if (!P__ValidFileName(from) || !P__ValidFileName(to)) return P__FileError(arena, ERROR_INVALID_NAME);
+    b32 server = P_IsServerPath(directory);
+    if (server ? !P__SftpNameSafe(from) || !P__SftpNameSafe(to) : !P__ValidFileName(from) || !P__ValidFileName(to)) return P__FileError(arena, ERROR_INVALID_NAME);
+    if (server) {
+        Scratch scratch = GetScratchEx(arena);
+        const char *slash = directory.value[directory.length - 1] == '/' ? "" : "/";
+        u32 error = P__ServerRename(StrFormat(scratch.arena, "%S%s%S", directory, slash, from), StrFormat(scratch.arena, "%S%s%S", directory, slash, to), false);
+        ReleaseScratch(scratch);
+        return error ? P__ServerError(arena, error) : (P_FileError){0};
+    }
     if (P__IsDevicePath(directory)) {
         Scratch scratch = GetScratchEx(arena);
         u32 error = P_PathExists(StrFormat(scratch.arena, "%S/%S", directory, to)) ? ERROR_ALREADY_EXISTS : P__DeviceChange(StrFormat(scratch.arena, "%S/%S", directory, from), to, false, false);
@@ -727,7 +753,7 @@ typedef struct P__Watch {
     atomic_bool changed;
     P_JobWakeCallback *wake;
     void *user;
-    String device;          // a device's folder, which is listed again in turn rather than watched
+    String device;          // a device's folder, or a server's, which is listed again in turn rather than watched
     P_CancelToken cancel;   // ends a listing of it under way when the watch stops
 } P__Watch;
 
@@ -735,17 +761,22 @@ function b32 P__ListDevice(Arena *arena, String path, const P_CancelToken *cance
 
 // A device sends no notices of its changes, so its folder is listed again in turn, and a change in what it holds, or its going, wakes the program.
 // The next listing waits four times as long as the last one took, and at least two seconds, so that a large folder on a slow phone is not listed without end.
+// A server's folder is asked for less often, at least five seconds apart and twenty times what it took, and not at all while it is not connected.
 function DWORD WINAPI P__DeviceWatchThread(void *user)
 {
     P__Watch *watch = user;
     b32 known = false, was = false;
     u64 before = 0;
-    DWORD pause = 2000;
+    b32 server = P_IsServerPath(watch->device);
+    DWORD pause = server ? 5000 : 2000;
     while (WaitForSingleObject(watch->stop, pause) == WAIT_TIMEOUT) {
+        if (server && P_ServerStateOf(watch->device) != P_ServerState_On) continue;
         Arena arena = {0};
         P_FileArray files = {0};
         u64 start = PlatformNowMicroseconds(), seen = 0;
-        b32 listed = P__ListDevice(&arena, watch->device, &watch->cancel, &files, NULL, NULL);
+        P_DirectoryResult listing = server ? P__EnumerateServer(&arena, watch->device, &watch->cancel) : (P_DirectoryResult){0};
+        b32 listed = server ? !listing.errorCode : P__ListDevice(&arena, watch->device, &watch->cancel, &files, NULL, NULL);
+        if (server) files = listing.files;
         if (P_IsCancelled(&watch->cancel)) {
             ArenaRelease(&arena);
             break;
@@ -757,9 +788,10 @@ function DWORD WINAPI P__DeviceWatchThread(void *user)
             seen += MapHashBytes(parts, sizeof(parts));
         }
         ArenaRelease(&arena);
+        if (server && !listed && P_ServerStateOf(watch->device) != P_ServerState_On) continue;
         if (known && (listed != was || seen != before) && !atomic_exchange(&watch->changed, true) && watch->wake) watch->wake(watch->user);
         known = true, was = listed, before = seen;
-        pause = (DWORD)Max((u64)2000, (PlatformNowMicroseconds() - start) * 4 / 1000);
+        pause = (DWORD)Max((u64)(server ? 5000 : 2000), (PlatformNowMicroseconds() - start) * (server ? 20 : 4) / 1000);
     }
     return 0;
 }
@@ -781,7 +813,7 @@ function DWORD WINAPI P__WatchThread(void *user)
 function b32 P__WatchStart(P_DirectoryWatch *watch, String path, b32 tree, P_JobWakeCallback *wake, void *user)
 {
     P_DirectoryWatchStop(watch);
-    if (P__IsDevicePath(path)) {
+    if (P__IsDevicePath(path) || P_IsServerPath(path)) {
         P__Watch *state = ArenaPushStruct(&watch->arena, P__Watch);
         *state = (P__Watch){ .change = INVALID_HANDLE_VALUE, .wake = wake, .user = user, .device = StrCopy(&watch->arena, path) };
         state->stop = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -875,6 +907,18 @@ function void P__CountEntry(void *user, const FILE_ID_EXTD_DIR_INFO *entry, i32 
 function b32 P_CountFolder(Arena *arena, String path, P_DirectoryTotals *totals, ArrayStr *subfolders, Arena *linkedArena, P_LinkedFiles *linked)
 {
     Scratch scratch = GetScratchEx(arena);
+    if (P_IsServerPath(path)) {
+        P_DirectoryResult listing = P__EnumerateServer(scratch.arena, path, NULL);
+        for (u64 i = 0; i < listing.files.header.count; ++i) {
+            const P_File *file = &listing.files.v[i];
+            b32 folder = file->kind == P_FileKind_Directory;
+            if (folder) ++totals->folders;
+            else ++totals->files, totals->bytes += file->size;
+            if (folder && !file->symbolicLink) ArrayPush(arena, *subfolders, StrFormat(arena, "%S%s%S", path, path.value[path.length - 1] == '/' ? "" : "/", file->name));
+        }
+        ReleaseScratch(scratch);
+        return !listing.errorCode;
+    }
     wchar *folder = P__FileExtendedPath(scratch.arena, path);
     String parent = path.length && path.value[path.length - 1] == '/' ? StrFromTo(path, 0, (i64)path.length - 1) : path;
     // Listed with IDs, every file is handed to the walk, as the listing does not say which have other names.
@@ -947,7 +991,7 @@ function i64 P_FileModifiedTime(String path)
 function String P_NativePath(Arena *arena, String path)
 {
     String result = StrCopy(arena, path);
-    for (u64 i = 0; i < result.length; ++i) {
+    for (u64 i = 0; i < result.length && !P_IsServerPath(path); ++i) {
         if (result.value[i] == '/') ((char *)result.value)[i] = '\\';
     }
     return result;
@@ -972,7 +1016,9 @@ function b32 P__PathWithin(String path, String folder)
 function P_FileError P_CreateItem(Arena *arena, String directory, String name, b32 folder, String *created)
 {
     *created = (String){0};
-    P_FileError refused = P_NameError(arena, name);
+    // A server's names are its own, which Windows' rules do not bind.
+    b32 server = P_IsServerPath(directory);
+    P_FileError refused = !server ? P_NameError(arena, name) : P__SftpNameSafe(name) ? (P_FileError){0} : P__FileError(arena, ERROR_INVALID_NAME);
     if (refused.code) return refused;
     Scratch scratch = GetScratchEx(arena);
     // Files number before their extension, folders after the whole name.
@@ -983,8 +1029,10 @@ function P_FileError P_CreateItem(Arena *arena, String directory, String name, b
     for (u32 n = 1; n < 10000 && error == ERROR_ALREADY_EXISTS; ++n) {
         String candidate = n == 1 ? name : StrFormat(scratch.arena, "%S (%u)%S", stem, n, extension);
         b32 device = P__IsDevicePath(directory);
-        wchar *path = device ? NULL : P__FilePathWide(scratch.arena, StrFormat(scratch.arena, "%S/%S", directory, candidate));
-        if (device) {
+        wchar *path = device || server ? NULL : P__FilePathWide(scratch.arena, StrFormat(scratch.arena, "%S/%S", directory, candidate));
+        if (server) {
+            error = P__ServerMake(StrFormat(scratch.arena, "%S%s%S", directory, directory.value[directory.length - 1] == '/' ? "" : "/", candidate), folder);
+        } else if (device) {
             error = P_PathExists(StrFormat(scratch.arena, "%S/%S", directory, candidate)) ? ERROR_ALREADY_EXISTS : P__DeviceChange(directory, candidate, true, folder);
         } else if (!path) {
             error = GetLastError();
@@ -999,7 +1047,7 @@ function P_FileError P_CreateItem(Arena *arena, String directory, String name, b
         if (!error) *created = StrCopy(arena, candidate);
     }
     ReleaseScratch(scratch);
-    return error ? P__FileError(arena, error) : (P_FileError){0};
+    return !error ? (P_FileError){0} : server ? P__ServerError(arena, error) : P__FileError(arena, error);
 }
 
 // The shell's file operation, which brings the Recycle Bin, renaming on collision and a progress window for long copies.
@@ -1289,20 +1337,13 @@ function P_FileError P__ShellFileOperation(Arena *arena, u32 operation, const St
     return failure;
 }
 
-function b32 P_MountsRemote(void) { return false; }
-
-function P_FileError P_MountRemote(Arena *arena, String address, String password, String *folder)
-{
-    (void)address, (void)password;
-    *folder = (String){0};
-    return P__FileError(arena, ERROR_NOT_SUPPORTED);
-}
-
 function P_FileError P_TransferItems(Arena *arena, const String *paths, u64 count, String directory, b32 move, P_Progress *progress, ArrayStr *placed, const P_CancelToken *cancel)
 {
-    // The shell's own windows show the progress and ask about taken names.
-    (void)progress;
     if (P_IsCancelled(cancel)) return P__FileError(arena, ERROR_CANCELLED);
+    b32 server = P_IsServerPath(directory);
+    for (u64 i = 0; i < count && !server; ++i) server = P_IsServerPath(paths[i]);
+    if (server) return P__ServerTransfer(arena, paths, count, directory, move, progress, placed, cancel);
+    // The shell's own windows show the progress and ask about taken names.
     Scratch scratch = GetScratchEx(arena);
     String *kept = ArenaPushArray(scratch.arena, Max(count, (u64)1), String);
     u64 *keptFrom = ArenaPushArray(scratch.arena, Max(count, (u64)1), u64);
@@ -1342,6 +1383,8 @@ function P_FileError P_TransferItems(Arena *arena, const String *paths, u64 coun
 
 function P_FileError P_TrashItems(Arena *arena, const String *paths, u64 count)
 {
+    // A server has no bin, and what is on it is never deleted for good unless that is what was asked for.
+    for (u64 i = 0; i < count; ++i) if (P_IsServerPath(paths[i])) return P__ServerError(arena, ERROR_NOT_SUPPORTED);
     return P__ShellFileOperation(arena, FO_DELETE, paths, count, (String){0}, FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING, NULL, NULL);
 }
 
@@ -1350,13 +1393,14 @@ function P_FileError P_TrashItems(Arena *arena, const String *paths, u64 count)
 function P_FileError P_DeleteItems(Arena *arena, const String *paths, u64 count, b32 confirm, const P_CancelToken *cancel)
 {
     if (P_IsCancelled(cancel)) return P__FileError(arena, ERROR_CANCELLED);
+    if (count && P_IsServerPath(paths[0])) return P__ServerDelete(arena, paths, count, cancel);
     P_FileError error = P__ShellFileOperation(arena, FO_DELETE, paths, count, (String){0}, confirm ? 0 : FOF_NOCONFIRMATION, confirm ? P__shellOwner : NULL, NULL);
     // A No is reported as a cancel.
     return confirm && P_FileErrorIsCancel(error) ? (P_FileError){0} : error;
 }
 
 // Only with a window to own its dialog, so that the headless tests confirm as other platforms do.
-function b32 P_DeleteAsks(void) { return P__shellOwner != NULL; }
+function b32 P_DeleteAsks(String folder) { return P__shellOwner != NULL && !P_IsServerPath(folder); }
 function b32 P_HasSystemFiles(void) { return true; }
 function b32 P_HasPinnedFolders(void) { return true; }
 
@@ -1868,6 +1912,35 @@ function String P__CommandLine(Arena *arena, const String *arguments, u32 count)
     return line.buffer;
 }
 
+// The program's own environment with `environment` over it, each "NAME=value" ended by a zero, the whole ended by another.
+function wchar *P__EnvironmentBlock(Arena *arena, const String *environment, u32 count)
+{
+    StrBuilder joined = {0};
+    wchar *own = GetEnvironmentStringsW();
+    for (const wchar *at = own; at && *at; at += lstrlenW(at) + 1) {
+        String entry = P__FileStringWide(arena, at, lstrlenW(at));
+        Index equals = StrIndexChar(entry, '=', SSF_None);
+        b32 replaced = false;
+        for (u32 i = 0; equals.exists && equals.value && i < count && !replaced; ++i) {
+            Index named = StrIndexChar(environment[i], '=', SSF_None);
+            // Windows' names match whatever their case.
+            replaced = named.exists && named.value == equals.value;
+            for (u64 c = 0; replaced && c < named.value; ++c) {
+                char a = entry.value[c], b = environment[i].value[c];
+                replaced = (a >= 'a' && a <= 'z' ? a - 32 : a) == (b >= 'a' && b <= 'z' ? b - 32 : b);
+            }
+        }
+        if (!replaced) StrBuildStr(arena, &joined, entry), StrBuildChar(arena, &joined, 0);
+    }
+    if (own) FreeEnvironmentStringsW(own);
+    for (u32 i = 0; i < count; ++i) StrBuildStr(arena, &joined, environment[i]), StrBuildChar(arena, &joined, 0);
+    StrBuildChar(arena, &joined, 0);
+    i32 length = MultiByteToWideChar(CP_UTF8, 0, joined.buffer.value, (i32)joined.buffer.length, NULL, 0);
+    wchar *result = ArenaPushArray(arena, (u64)length + 1, wchar);
+    MultiByteToWideChar(CP_UTF8, 0, joined.buffer.value, (i32)joined.buffer.length, result, length);
+    return result;
+}
+
 // The programs a command runs are kept in a job object, so that pausing or stopping it does the same to what it started, as yt-dlp's ffmpeg.
 // With `together` they also end when it does, or when Lantern does.
 // Without, as for git's status, helpers such as its file system monitor outlive a command that finished.
@@ -1881,33 +1954,7 @@ function b32 P__RunCommand(Arena *conflict, String directory, const String *argu
     wchar *wide = ArenaPushArray(scratch.arena, (u64)length + 1, wchar);
     MultiByteToWideChar(CP_UTF8, 0, commandLine.value, (i32)commandLine.length, wide, length);
     wchar *folder = P__FilePathWide(scratch.arena, directory);
-    // The program's own environment with `environment` over it, each "NAME=value" ended by a zero, the whole ended by another.
-    wchar *block = NULL;
-    if (environmentCount) {
-        StrBuilder joined = {0};
-        wchar *own = GetEnvironmentStringsW();
-        for (const wchar *at = own; at && *at; at += lstrlenW(at) + 1) {
-            String entry = P__FileStringWide(scratch.arena, at, lstrlenW(at));
-            Index equals = StrIndexChar(entry, '=', SSF_None);
-            b32 replaced = false;
-            for (u32 i = 0; equals.exists && equals.value && i < environmentCount && !replaced; ++i) {
-                Index named = StrIndexChar(environment[i], '=', SSF_None);
-                // Windows' names match whatever their case.
-                replaced = named.exists && named.value == equals.value;
-                for (u64 c = 0; replaced && c < named.value; ++c) {
-                    char a = entry.value[c], b = environment[i].value[c];
-                    replaced = (a >= 'a' && a <= 'z' ? a - 32 : a) == (b >= 'a' && b <= 'z' ? b - 32 : b);
-                }
-            }
-            if (!replaced) StrBuildStr(scratch.arena, &joined, entry), StrBuildChar(scratch.arena, &joined, 0);
-        }
-        if (own) FreeEnvironmentStringsW(own);
-        for (u32 i = 0; i < environmentCount; ++i) StrBuildStr(scratch.arena, &joined, environment[i]), StrBuildChar(scratch.arena, &joined, 0);
-        StrBuildChar(scratch.arena, &joined, 0);
-        i32 wideLength = MultiByteToWideChar(CP_UTF8, 0, joined.buffer.value, (i32)joined.buffer.length, NULL, 0);
-        block = ArenaPushArray(scratch.arena, (u64)wideLength + 1, wchar);
-        MultiByteToWideChar(CP_UTF8, 0, joined.buffer.value, (i32)joined.buffer.length, block, wideLength);
-    }
+    wchar *block = environmentCount ? P__EnvironmentBlock(scratch.arena, environment, environmentCount) : NULL;
     SECURITY_ATTRIBUTES inherit = { .nLength = sizeof(inherit), .bInheritHandle = TRUE };
     HANDLE readEnd = NULL, writeEnd = NULL;
     HANDLE group = CreateJobObjectW(NULL, NULL);
@@ -2057,6 +2104,8 @@ function String P_EnvironmentValue(Arena *arena, String name)
 
 function b32 P_IsDirectory(String path)
 {
+    P_File item = {0};
+    if (P_IsServerPath(path)) return !P__ServerItem(path, &item, NULL) && item.kind == P_FileKind_Directory;
     if (P__IsDevicePath(path)) {
         b32 folder = false;
         PIDLIST_ABSOLUTE list = P__DeviceIdList(path, &folder);
@@ -2162,6 +2211,8 @@ function void P_RemoveStaleRunFolders(void)
 
 function b32 P_PathExists(String path)
 {
+    P_File item = {0};
+    if (P_IsServerPath(path)) return !P__ServerItem(path, &item, NULL);
     if (P__IsDevicePath(path)) {
         PIDLIST_ABSOLUTE list = P__DeviceIdList(path, NULL);
         ILFree(list);
@@ -2177,6 +2228,12 @@ function b32 P_PathExists(String path)
 
 function b32 P_FileSize(String path, u64 *size)
 {
+    if (P_IsServerPath(path)) {
+        P_File item = {0};
+        b32 found = !P__ServerItem(path, &item, NULL) && item.kind != P_FileKind_Directory;
+        *size = item.size;
+        return found;
+    }
     Scratch scratch = GetScratch();
     wchar *wide = P__FileExtendedPath(scratch.arena, path);
     WIN32_FILE_ATTRIBUTE_DATA data = {0};

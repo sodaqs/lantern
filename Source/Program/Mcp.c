@@ -138,12 +138,14 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog__Json
     if (!given.length) return Prog__ToolError(arena, NoTr("open_path needs a path."));
     // A leading ~ and the environment's variables mean what they do typed in the path bar.
     String path = StrIsEqual(given, Prog_ThisPC) ? given : P_AbsolutePath(arena, P_ExpandVariables(arena, given, true));
-    if (!StrIsEqual(path, Prog_ThisPC) && !P_PathExists(path)) return Prog__ToolError(arena, StrFormat(arena, "%S does not exist.", given));
+    // One on a server is not looked for here, which would wait on it; the panel tells what comes of it.
+    b32 server = Prog_IsServerAddress(path);
+    if (!server && !StrIsEqual(path, Prog_ThisPC) && !P_PathExists(path)) return Prog__ToolError(arena, StrFormat(arena, "%S does not exist.", given));
     Prog__UsePanel(state, state->activePanel);
     b32 newTab = Prog__JsonTrue(Prog__JsonGet(arguments, S("newTab")));
     // A full panel is the agent's to hear of, not a notice in the user's window.
     if (newTab && state->tabCount >= Prog_MaxTabs) return Prog__ToolError(arena, StrFormat(arena, "The panel has its most tabs, %u, open; close one first.", Prog_MaxTabs));
-    if (!StrIsEqual(path, Prog_ThisPC) && !P_IsDirectory(path)) {
+    if (!server && !StrIsEqual(path, Prog_ThisPC) && !P_IsDirectory(path)) {
         if (!Prog_ShowInFolder(state, path, newTab)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot show %S in its folder.", given));
         return S("{\"opened\":\"file\"}");
     }
@@ -283,7 +285,7 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog__Js
     for (u64 i = 0; i < count; ++i) {
         String shown = StrIsEqual(hits[i].path, Prog_ThisPC) ? hits[i].path : P_NativePath(arena, hits[i].path);
         // The bookmarks and recents hold files too, which only the index says apart; the few found are asked.
-        b32 file = hits[i].file || (!StrIsEqual(hits[i].path, Prog_ThisPC) && P_PathExists(hits[i].path) && !P_IsDirectory(hits[i].path));
+        b32 file = hits[i].file || (!StrIsEqual(hits[i].path, Prog_ThisPC) && !P_IsServerPath(hits[i].path) && P_PathExists(hits[i].path) && !P_IsDirectory(hits[i].path));
         StrBuildStr(arena, &out, StrFormat(arena, "%s{\"path\":%S,\"kind\":\"%s\"}", i ? "," : "", Prog_JsonQuote(arena, shown), file ? "file" : "folder"));
     }
     StrBuildStr(arena, &out, S("]}"));

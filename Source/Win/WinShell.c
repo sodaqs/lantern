@@ -584,9 +584,45 @@ function b32 P__MenuWait(HANDLE event, DWORD milliseconds)
     }
 }
 
+// A server's items, which the shell knows nothing of, have a menu of the program's own, as every item has on Linux.
+function b32 P__ServerMenu(Arena *arena, u64 count, P_ContextMenu *menu)
+{
+    const P_MenuItem separator = { .separator = true };
+    P_MenuItem items[12];
+    u32 itemCount = 0;
+    if (count) {
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open"), .verb = S("open"), .isDefault = true };
+        items[itemCount++] = separator;
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Cut"), .verb = S("cut"), .action = P_MenuAction_Cut };
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Copy"), .verb = S("copy"), .action = P_MenuAction_Copy };
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Duplicate"), .action = P_MenuAction_Duplicate };
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Copy As Path"), .action = P_MenuAction_CopyAsPath };
+        items[itemCount++] = separator;
+        if (count == 1) items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Rename"), .verb = S("rename") };
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Delete"), .verb = S("delete"), .action = P_MenuAction_Delete };
+    } else {
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Paste"), .verb = S("paste"), .action = P_MenuAction_Paste };
+        items[itemCount++] = separator;
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("New"), .verb = S("new"), .childCount = 2 };
+    }
+    u32 roots = itemCount;
+    if (!count) {
+        // The submenu's place is after the items over it.
+        items[itemCount - 1].firstChild = itemCount;
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Folder"), .action = P_MenuAction_NewFolder };
+        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("File"), .action = P_MenuAction_NewFile };
+    }
+    menu->items = ArenaPushArray(arena, itemCount, P_MenuItem);
+    MemCopy(menu->items, items, itemCount * sizeof(P_MenuItem));
+    menu->count = itemCount;
+    menu->rootCount = roots;
+    return true;
+}
+
 function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *names, u64 count, P_ContextMenu *menu)
 {
     *menu = (P_ContextMenu){0};
+    if (P_IsServerPath(directory)) return P__ServerMenu(arena, count, menu);
     if (!P__MenuStart()) return false;
     P__MenuOpenCall call = { arena, directory, names, count, menu, false, CreateEventW(NULL, TRUE, FALSE, NULL) };
     if (!call.done) return false;
@@ -597,7 +633,7 @@ function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *nam
 
 function void P_ContextMenuPrepare(String directory, const String *names, u64 count)
 {
-    if (!P__MenuStart()) return;
+    if (P_IsServerPath(directory) || !P__MenuStart()) return;
     Scratch scratch = GetScratch();
     String key = P__MenuKey(scratch.arena, directory, names, count);
     u64 now = PlatformNowMicroseconds();
@@ -660,10 +696,15 @@ typedef struct P__Drop {
     b32 onFile;           // `wanted` is a file, as a program, whose own drop target takes the drop
     Arena droppedArena;
     ArrayStr dropped;     // what was dropped and kept, until the program takes it
-    // A folder inside an archive takes no drop from another program, so its files are kept for the program, which adds them itself.
-    b32 keepsFiles;       // `bound` is such a folder
+    // A folder inside an archive or on a server takes no drop from another program, so its files are kept for the program, which adds them
+    // itself, and so are a server's, which only the program can read, wherever they go.
+    b32 keepsFiles;       // `bound` is such a folder, or the drag carries a server's items
+    b32 fromServer;       // the drag carries a server's items, those in `carried`
+    Arena carriedArena;
+    ArrayStr carried;
     Arena filesArena;
     ArrayStr files;       // dropped there, until the program takes them
+    b32 filesMove;        // rather than copied
     String filesDirectory;
     Arena landedArena;
     ArrayStr landed;      // the names of what the shell was handed to drop into `landedDirectory`, until the program takes them
@@ -701,11 +742,63 @@ function ArrayStr P_TakeDroppedFiles(Arena *arena, String *directory, b32 *move)
     ArrayStr result = {0};
     for (u64 i = 0; i < P__drop.files.header.count; ++i) ArrayPush(arena, result, StrCopy(arena, P__drop.files.v[i]));
     *directory = StrCopy(arena, P__drop.filesDirectory);
-    *move = false;
+    *move = P__drop.filesMove;
     P__drop.files = (ArrayStr){0};
     P__drop.filesDirectory = (String){0};
     ArenaClear(&P__drop.filesArena);
     return result;
+}
+
+// The shell has no names for what is on a server, so its paths go between Lantern's windows in a format of Lantern's own: UTF-8, a line each.
+function CLIPFORMAT P__ServerFormat(void) { return (CLIPFORMAT)RegisterClipboardFormatW(L"Lantern Server Paths"); }
+
+function HGLOBAL P__ServerPathsMemory(const String *paths, u64 count)
+{
+    Scratch scratch = GetScratch();
+    StrBuilder lines = {0};
+    for (u64 i = 0; i < count; ++i) if (P_IsServerPath(paths[i])) StrBuildStr(scratch.arena, &lines, StrFormat(scratch.arena, "%S\n", paths[i]));
+    HGLOBAL memory = lines.buffer.length ? GlobalAlloc(GMEM_MOVEABLE, lines.buffer.length + 1) : NULL;
+    char *bytes = memory ? GlobalLock(memory) : NULL;
+    if (bytes) {
+        MemCopy(bytes, lines.buffer.value, lines.buffer.length);
+        bytes[lines.buffer.length] = 0;
+        GlobalUnlock(memory);
+    } else if (memory) {
+        GlobalFree(memory);
+        memory = NULL;
+    }
+    ReleaseScratch(scratch);
+    return memory;
+}
+
+function ArrayStr P__ServerPathsRead(Arena *arena, HGLOBAL memory)
+{
+    ArrayStr result = {0};
+    const char *bytes = memory ? GlobalLock(memory) : NULL;
+    u64 room = bytes ? GlobalSize(memory) : 0, start = 0;
+    for (u64 i = 0; i < room && bytes[i]; ++i) {
+        if (bytes[i] != '\n') continue;
+        String path = StrMake(bytes + start, i - start);
+        if (P_IsServerPath(path)) ArrayPush(arena, result, StrCopy(arena, path));
+        start = i + 1;
+    }
+    if (bytes) GlobalUnlock(memory);
+    return result;
+}
+
+// What a drag of `paths`, on a server, carries: the shell's plain data object with the paths in it.
+function IDataObject *P__ServerDataObject(const String *paths, u64 count)
+{
+    IDataObject *data = NULL;
+    HGLOBAL memory = P__ServerPathsMemory(paths, count);
+    if (!memory) return NULL;
+    if (FAILED(SHCreateDataObject(NULL, 0, NULL, NULL, &P__IID_IDataObject, (void **)&data))) data = NULL;
+    FORMATETC format = { P__ServerFormat(), NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM medium = { .tymed = TYMED_HGLOBAL, .hGlobal = memory };
+    if (data && SUCCEEDED(data->lpVtbl->SetData(data, &format, &medium, TRUE))) return data;
+    if (data) data->lpVtbl->Release(data);
+    GlobalFree(memory);
+    return NULL;
 }
 
 // Whether `path` goes on inside a file, as a folder inside an archive does: a folder above it is a file on disk.
@@ -998,6 +1091,9 @@ function void P__DropLeave(void)
     P__DropLeaveShell();
     if (P__drop.data) P__drop.data->lpVtbl->Release(P__drop.data);
     P__drop.data = NULL;
+    P__drop.fromServer = false;
+    P__drop.carried = (ArrayStr){0};
+    ArenaClear(&P__drop.carriedArena);
 }
 
 function void P__DropEnter(IDataObject *data)
@@ -1006,6 +1102,30 @@ function void P__DropEnter(IDataObject *data)
     P__drop.data = data;
     data->lpVtbl->AddRef(data);
     P__drop.entered = false;
+    FORMATETC format = { P__ServerFormat(), NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM medium = {0};
+    if (SUCCEEDED(data->lpVtbl->GetData(data, &format, &medium))) {
+        P__drop.carried = P__ServerPathsRead(&P__drop.carriedArena, medium.hGlobal);
+        P__drop.fromServer = P__drop.carried.header.count != 0;
+        ReleaseStgMedium(&medium);
+    }
+}
+
+// What a drop into a server's folder, or of a server's items, does: Shift moves and Ctrl copies, and without them items stay where they are
+// unless they go to another folder of the same server, as Explorer has it with drives. Items let go in their own folder stay there.
+function DWORD P__DropServerEffect(DWORD keys, DWORD allowed)
+{
+    b32 same = P__drop.fromServer && P_IsServerPath(P__drop.bound), home = same;
+    String bound = P__drop.bound;
+    while (bound.length && bound.value[bound.length - 1] == '/') --bound.length;
+    for (u64 i = 0; i < P__drop.carried.header.count && same; ++i) {
+        String path = P__drop.carried.v[i];
+        same = StrIsEqual(P__ServerRootOf(path, NULL), P__ServerRootOf(bound, NULL));
+        home &= StrIsEqual(StrFromTo(path, 0, (i64)StrIndexChar(path, '/', SSF_SearchBackwards).value), bound);
+    }
+    if (same && home && !(keys & MK_CONTROL)) return DROPEFFECT_NONE;
+    b32 move = (keys & MK_SHIFT) || (same && !(keys & MK_CONTROL));
+    return move && (allowed & DROPEFFECT_MOVE) ? DROPEFFECT_MOVE : allowed & DROPEFFECT_COPY;
 }
 
 // `effect` holds the source's allowed effects on input and the chosen one on output.
@@ -1026,7 +1146,7 @@ function void P__DropOver(DWORD keys, POINTL point, DWORD *effect)
         ArenaClear(&P__drop.boundArena);
         P__drop.bound = StrCopy(&P__drop.boundArena, P__drop.wanted);
         P__drop.entered = true;
-        P__drop.keepsFiles = !P__drop.onFile && P__InsideFile(P__drop.bound);
+        P__drop.keepsFiles = !P__drop.onFile && (P__drop.fromServer || P_IsServerPath(P__drop.bound) || P__InsideFile(P__drop.bound));
         Scratch scratch = GetScratch();
         IDropTarget *shell = NULL;
         // A program's or a script's own drop target, from its folder, starts it with the files, as Explorer's does.
@@ -1051,7 +1171,10 @@ function void P__DropOver(DWORD keys, POINTL point, DWORD *effect)
         if (folder) folder->lpVtbl->Release(folder);
         ReleaseScratch(scratch);
     }
-    if (P__drop.keepsFiles) {
+    if (P__drop.fromServer || (P__drop.keepsFiles && P_IsServerPath(P__drop.bound))) {
+        b32 takes = P__drop.keepsFiles && P__drop.bound.length && (P__drop.fromServer ? !P__InsideFile(P__drop.bound) : P__DropHasFiles(P__drop.data) || P__DropHasDescribed(P__drop.data));
+        *effect = takes ? P__DropServerEffect(keys, allowed) : DROPEFFECT_NONE;
+    } else if (P__drop.keepsFiles) {
         *effect = P__DropHasFiles(P__drop.data) || P__DropHasDescribed(P__drop.data) ? allowed & DROPEFFECT_COPY : DROPEFFECT_NONE;
     } else if (P__drop.shell) {
         *effect = allowed;
@@ -1067,7 +1190,17 @@ function b32 P__DropDrop(DWORD keys, POINTL point, DWORD *effect)
         P__DropKeepItems(P__drop.data);
         result = true;
     } else if (P__drop.keepsFiles && *effect != DROPEFFECT_NONE) {
-        P__DropKeepFiles(P__drop.data);
+        P__drop.filesMove = *effect == DROPEFFECT_MOVE;
+        if (P__drop.fromServer) {
+            ArenaClear(&P__drop.filesArena);
+            P__drop.files = (ArrayStr){0};
+            P__drop.filesDirectory = StrCopy(&P__drop.filesArena, P__drop.bound);
+            for (u64 i = 0; i < P__drop.carried.header.count; ++i) ArrayPush(&P__drop.filesArena, P__drop.files, StrCopy(&P__drop.filesArena, P__drop.carried.v[i]));
+        } else {
+            P__DropKeepFiles(P__drop.data);
+        }
+        // The program takes the moved ones away itself, once they are there; told of a move, the source would do it now.
+        if (P__drop.filesMove) *effect = DROPEFFECT_COPY;
         result = true;
     } else if (P__drop.shell && *effect != DROPEFFECT_NONE) {
         // The names first, since the shell may copy on a thread of its own and let the data go.
@@ -1087,10 +1220,16 @@ function b32 P_DragFiles(String directory, const String *names, u64 count)
     if (!count || P__drop.dragging) return false;
     P__EnsureCom();
     Scratch scratch = GetScratch();
-    IShellFolder *folder = P__ShellFolder(directory);
+    b32 server = P_IsServerPath(directory);
+    IShellFolder *folder = server ? NULL : P__ShellFolder(directory);
     IDataObject *data = NULL;
     b32 result = false;
-    if (folder && P__ShellChildren(folder, directory, names, count, &P__IID_IDataObject, (void **)&data)) {
+    if (server) {
+        String *paths = ArenaPushArray(scratch.arena, count, String);
+        for (u64 i = 0; i < count; ++i) paths[i] = P__ServerAbsolute(scratch.arena, StrFormat(scratch.arena, "%S/%S", directory, names[i]));
+        data = P__ServerDataObject(paths, count);
+    }
+    if (data || (folder && P__ShellChildren(folder, directory, names, count, &P__IID_IDataObject, (void **)&data))) {
         DWORD effect = DROPEFFECT_NONE;
         P__drop.dragging = true;
         // A NULL drop source selects the shell's own, which also draws the drag image.
@@ -1162,7 +1301,7 @@ function String P__KnownFolder(Arena *arena, const GUID *id)
 function P_DriveKind P_PathDriveKind(String path)
 {
     // A device answers slowly, as a network share does.
-    if (P__IsDevicePath(path) || P__IsNetworkPath(path)) return P_DriveKind_Network;
+    if (P__IsDevicePath(path) || P__IsNetworkPath(path) || P_IsServerPath(path)) return P_DriveKind_Network;
     if (path.length >= 2 && path.value[0] == '/' && path.value[1] == '/') return P_DriveKind_Network;
     if (path.length < 2 || path.value[1] != ':') return P_DriveKind_SolidState;
     wchar root[] = { (wchar)path.value[0], L':', L'\\', 0 }, volume[] = { L'\\', L'\\', L'.', L'\\', (wchar)path.value[0], L':', 0 };

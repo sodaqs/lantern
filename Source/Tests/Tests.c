@@ -13,6 +13,7 @@
 #include "Win/WinPlatform.c"
 #include "Win/WinThreads.c"
 #include "Win/WinFiles.c"
+#include "Win/WinSftp.c"
 #include "Win/WinIcons.c"
 #include "Win/WinShell.c"
 #include "Win/WinLaunch.c"
@@ -39,6 +40,7 @@
 #include "Program/Usage.c"
 #include "Program/Media.c"
 #include "Program/Commands.c"
+#include "Program/Servers.c"
 #include "Program/Program.c"
 #include "Program/Mcp.c"
 
@@ -58,6 +60,7 @@ global i32 CheckFailures;
 #include "Tests/Models.c"
 #include "Tests/Office.c"
 #include "Tests/Blp.c"
+#include "Tests/Sftp.c"
 
 global u32 TestModalFrameCount;
 
@@ -790,6 +793,11 @@ function void TestProfiler(void)
 
 int main(void)
 {
+#if defined(_WIN32)
+    // The tests are the ssh the SFTP client starts too, and what ssh asks for a password with.
+    i32 code = 0;
+    if (TestFakeSsh(&code) || P_AnswerAsk(&code)) return code;
+#endif
     TestArena();
     TestBootstrap();
     TestScratch();
@@ -837,6 +845,8 @@ int main(void)
     TestCommandLine();
     TestInstallPath();
 #endif
+    TestServers();
+    TestSftp();
 
     if (CheckFailures != 0) {
         fprintf(stderr, "%d check(s) failed\n", CheckFailures);

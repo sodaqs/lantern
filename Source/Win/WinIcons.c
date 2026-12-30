@@ -68,7 +68,8 @@ function String P_FileIconKey(Arena *arena, String path, P_FileKind kind)
         if (!slash.exists || !StrIndexChar(StrFrom(path, 2 + slash.value + 1), '/', SSF_None).exists) return StrCopy(arena, path);
     }
     String result = P_FileTypeKey(arena, path, kind);
-    for (u64 i = 0; result.value[0] == '.' && i < CArrayCount(P__IconPerPathExtensions); ++i) {
+    // A server's file is known by its type alone, as its own icon is inside it.
+    for (u64 i = 0; result.value[0] == '.' && !P_IsServerPath(path) && i < CArrayCount(P__IconPerPathExtensions); ++i) {
         if (StrIsEqual(StrFrom(result, 1), P__IconPerPathExtensions[i])) return StrCopy(arena, path);
     }
     return result;
@@ -181,11 +182,11 @@ function b32 P_LoadFileIcon(Arena *arena, String path, P_FileKind kind, i32 size
     String key = P_FileIconKey(scratch.arena, path, kind);
     // A bare name, with no folder, is known by its type alone, as a file only in the cloud is, which reading would download.
     b32 bare = !StrIndexChar(path, '/', SSF_None).exists && !StrIndexChar(path, '\\', SSF_None).exists;
-    b32 byType = !exact && (!StrIsEqual(key, path) || bare);
+    b32 server = P_IsServerPath(path), byType = server || (!exact && (!StrIsEqual(key, path) || bare));
     b32 generic = !exact && (StrIsEqual(key, S("/file")) || StrIsEqual(key, S("/folder")));
     // A device's item, which has no path for the shell to read, is known by its type, or by its item id for its own icon.
     b32 device = P__IsDevicePath(path);
-    String leaf = device ? StrFrom(path, StrIndexChar(path, '/', SSF_SearchBackwards).value + 1) : path;
+    String leaf = device || server ? StrFrom(path, StrIndexChar(path, '/', SSF_SearchBackwards).value + 1) : path;
     wchar *wide = device && !byType ? L"" : P__FilePathWide(scratch.arena, generic ? S("item") : leaf);
     b32 result = false;
     if (wide) {
@@ -356,6 +357,7 @@ function void P__CenterSmallPicture(P_Image *image)
 function b32 P_LoadFileThumbnail(Arena *arena, String path, P_FileKind kind, i32 size, b32 thumbnailOnly, const P_CancelToken *cancel, P_Image *image)
 {
     (void)cancel;
+    if (P_IsServerPath(path)) return !thumbnailOnly && P_LoadFileIcon(arena, path, kind, size, 1, false, image);
     // A file with no thumbnail of its own takes its icon from the image list, as the shell draws an old icon without its transparency, on black.
     SIIGBF flags = thumbnailOnly || kind == P_FileKind_File ? SIIGBF_THUMBNAILONLY : 0;
     if (P__ShellThumbnail(arena, path, kind, size, flags, image)) return true;
@@ -403,6 +405,7 @@ function b32 P__LoadImage(Arena *arena, const wchar *wide, IStream *stream, Stri
 
 function b32 P_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
+    if (P_IsServerPath(path)) return false;
     Scratch scratch = GetScratchEx(arena);
     wchar *wide = P__FilePathWide(scratch.arena, path);
     i32 length = wide ? lstrlenW(wide) : 0;
