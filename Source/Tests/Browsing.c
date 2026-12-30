@@ -513,17 +513,20 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Check(fetchedFiles.header.count == 2 && StrIsEqual(fetchedFiles.v[0], S("C:/v/Me.mp4")) && StrIsEqual(fetchedFiles.v[1], S("C:/v/Next.mp4")));
             Check(atomic_load(&fetched.doneItems) == 2 && atomic_load(&fetched.totalItems) == 3 && !fetch.partLength);
             ArenaRelease(&fetchArena);
-            // aria2c's readout, rewritten in place with carriage returns, its finished path and errors; torrents by link or name.
+            // Aria2 Next's readout, a line at a time, its finished path and why a download failed or never began; torrents by link or name.
             P_Progress seeded = {0};
             Prog__Torrent torrent = { .progress = &seeded, .name = S("bbb") };
-            Prog__TorrentOutput(&torrent, S("[#9cb939 30MiB/263MiB(11%) CN:31 SD:3 DL:22MiB ETA:1m10s]\r   \r\n10/23 [NOTICE] Download complete: [MEMORY][METADATA]x\n"
-                                            "10/23 [NOTICE] Download complete: C:/t/Big Buck Bunny\n10/23 [ERROR] Bad\n"));
+            Prog__TorrentOutput(&torrent, S("[#9cb939 30.0MiB/263.0MiB(11%) CN:31 DL:22.0MiB ETA:1m10s]\r\n10/23 10:00:01 [notice] Download complete: C:/t/Big Buck Bunny.torrent\n"
+                                            "10/23 10:00:02 [error] Worse\n10/23 10:00:03 [notice] Download 9cb9390000000001 failed: Bad\n"));
             Check(atomic_load(&seeded.totalBytes) == (UINT64_C(263) << 20) && atomic_load(&seeded.doneBytes) == (UINT64_C(30) << 20));
             Check(StrIsEqual(Prog__TransferName(&quiet.frameArena, &seeded), S("bbb \u00B7 22 MB/s \u00B7 1:10 \u00B7 31 peers")));
-            Check(StrIsEqual(StrMake(torrent.done, torrent.doneLength), S("C:/t/Big Buck Bunny")) && StrIsEqual(StrMake(torrent.message, torrent.messageLength), S("Bad")));
+            Check(StrIsEqual(StrMake(torrent.done, torrent.doneLength), S("C:/t/Big Buck Bunny.torrent")) && StrIsEqual(StrMake(torrent.message, torrent.messageLength), S("Bad")));
+            Check(Prog__TorrentBytes(S("1.5KiB")) == 1536 && !Prog__TorrentBytes(S("0B")) && !Prog__TorrentBytes(S("99999999999999999999999MiB")));
+            Prog__TorrentOutput(&torrent, S("Exception caught: Unknown option\n"));
+            Check(StrIsEqual(StrMake(torrent.message, torrent.messageLength), S("Unknown option")));
             Check(Prog_IsTorrent(S("magnet:?xt=urn:btih:dd82")) && Prog_IsTorrent(S("C:/a/b.TORRENT")) && !Prog_IsTorrent(S("b.torrent.txt")));
             Check(Prog_IsMagnet(S("Magnet:?xt=urn:btih:dd82")) && !Prog_IsMagnet(S("movie.torrent")) && !Prog_IsMagnet(S("magnet")));
-            // A .torrent's files in aria2c's order, a padding one among them, by their UTF-8 names; one of a single file is its name, and bytes
+            // A .torrent's files in Aria2 Next's order, a padding one among them, by their UTF-8 names; one of a single file is its name, and bytes
             // cut short are none.
             Prog_TorrentInfo info = {0};
             Check(Prog_ReadTorrent(&quiet.frameArena, S("d4:infod5:filesld6:lengthi40e4:pathl6:Season5:a.mkveed4:attr1:p6:lengthi24e4:pathl4:.pad2:24eed6:lengthi50e4:pathl5:b.txteee"
@@ -554,18 +557,39 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Check(picked[0] && !picked[1] && !picked[2] && picked[3] && !picked[4]);
             picked[0] = picked[3] = 0;
             Check(!Prog_TorrentSelection(&quiet.frameArena, &ranges, picked).length);
-            // Each file's bytes done by the pieces aria2c's control file marks, 16 KiB pieces of which the first three are done; one of another
-            // torrent's length, or of a version with the host's own byte order, says nothing.
-            String control = S("\x00\x01" "\x00\x00\x00\x00" "\x00\x00\x00\x14" "AAAAAAAAAAAAAAAAAAAA" "\x00\x00\x40\x00" "\x00\x00\x00\x00\x00\x01\xBD\x50"
-                               "\x00\x00\x00\x00\x00\x00\x00\x00" "\x00\x00\x00\x01" "\xE0" "\x00\x00\x00\x00");
+            // Each file's bytes done by the pieces Aria2 Next keeps as there, 16 KiB pieces of which the first three are; none while it keeps
+            // none, and what is of another torrent's files, or cut short, says nothing.
+#define ResumeInfo "4:infod5:filesld6:lengthi40000e4:pathl1:aeed6:lengthi24000e4:pathl1:beed6:lengthi50000e4:pathl1:ceee4:name1:t12:piece lengthi16384e6:pieces0:e"
+            String resume = S("d" ResumeInfo "6:pieces1:\xE0" "8:trackersll3:udpel3:tcpee8:url-listl4:httpee");
             u64 sizes[3] = { 40000, 24000, 50000 }, done[3] = {0}, wrong[3] = { 1, 2, 3 };
-            Check(Prog_TorrentControlDone(control, sizes, 3, done) && done[0] == 40000 && done[1] == 49152 - 40000 && done[2] == 0);
-            Check(!Prog_TorrentControlDone(control, wrong, 3, done) && !Prog_TorrentControlDone(StrFrom(control, 1), sizes, 3, done) && !Prog_TorrentControlDone(StrFromTo(control, 0, 40), sizes, 3, done));
-            // A magnet link's info hash in hex, from hex or base32, as aria2c names the .torrent it saves; and a torrent's name as a file's.
-            String hex = S("c12fe1c06bba254a9dc9f519b335aa7c1367a88a");
-            Check(StrIsEqual(Prog_MagnetHash(&quiet.frameArena, S("magnet:?xt=urn:btih:C12FE1C06BBA254A9DC9F519B335AA7C1367A88A&dn=x")), hex));
-            Check(StrIsEqual(Prog_MagnetHash(&quiet.frameArena, S("magnet:?xt=urn:btih:YEX6DQDLXISUVHOJ6UM3GNNKPQJWPKEK")), hex));
-            Check(!Prog_MagnetHash(&quiet.frameArena, S("magnet:?xt=urn:btih:xyz")).length && !Prog_MagnetHash(&quiet.frameArena, S("magnet:?dn=x")).length);
+            Check(Prog_TorrentResumeDone(resume, sizes, 3, done) && done[0] == 40000 && done[1] == 49152 - 40000 && done[2] == 0);
+            Check(!Prog_TorrentResumeDone(resume, wrong, 3, done) && !Prog_TorrentResumeDone(resume, sizes, 2, done) && !Prog_TorrentResumeDone(StrFromTo(resume, 0, 90), sizes, 3, done));
+            Check(Prog_TorrentResumeDone(S("d" ResumeInfo "e"), sizes, 3, done) && !done[0] && !done[1] && !done[2]);
+            // A magnet link's .torrent, made of the metadata and the addresses kept of its download; none before the metadata came.
+            Check(StrIsEqual(Prog__MagnetTorrent(&quiet.frameArena, resume), S("d8:announce3:udp13:announce-listll3:udpel3:tcpee" ResumeInfo "8:url-listl4:httpee")));
+            Check(StrIsEqual(Prog__MagnetTorrent(&quiet.frameArena, S("d" ResumeInfo "8:trackersle8:url-listlee")), S("d" ResumeInfo "e")));
+            Check(!Prog__MagnetTorrent(&quiet.frameArena, S("d8:trackersll3:udpeee")).length && !Prog__MagnetTorrent(&quiet.frameArena, StrFromTo(resume, 0, 90)).length);
+#undef ResumeInfo
+            // A torrent's files where Aria2 Next writes them, by its names: characters that show nothing are left out, a name never leads out of
+            // its folder, and a long one is cut but for its extension.
+            Prog_TorrentInfo named = {0};
+            Check(Prog_ReadTorrent(&quiet.frameArena, S("d4:infod5:filesld6:lengthi1e4:pathl3:a\x01" "b5:.\xE2\x80\x8B" ".eed6:lengthi1e4:pathl6:x\xE2\x80\xAEy.eee4:name1:tee"), &named));
+            Check(StrIsEqual(Prog_TorrentFilePath(&quiet.frameArena, &named, S("C:/d"), 0), S("C:/d/t/a_b/_")));
+            char lengthy[300];
+            for (u32 i = 0; i < CArrayCount(lengthy); ++i) lengthy[i] = 'n';
+            MemCopy(lengthy + 296, ".mkv", 4);
+            String cutName = Prog__TorrentPartName(&quiet.frameArena, StrMake(lengthy, sizeof(lengthy)));
+            Check(cutName.length == 244 && StrIsEqual(StrFrom(cutName, 240), S(".mkv")));
+#if defined(_WIN32)
+            Check(StrIsEqual(Prog_TorrentFilePath(&quiet.frameArena, &named, S("C:/d"), 1), S("C:/d/t/xy")) && StrIsEqual(Prog__TorrentPartName(&quiet.frameArena, S("a:b?. ")), S("a_b_")));
+#else
+            Check(StrIsEqual(Prog_TorrentFilePath(&quiet.frameArena, &named, S("/d"), 1), S("/d/t/xy.")) && StrIsEqual(Prog__TorrentPartName(&quiet.frameArena, S("a:b?. ")), S("a:b?. ")));
+#endif
+            // What a download keeps is found by its .torrent's path, the same each time.
+            String kept = Prog_TorrentState(&quiet.frameArena, S("C:/cache"), S("C:/t/a.torrent"));
+            Check(StrIsEqual(kept, Prog_TorrentState(&quiet.frameArena, S("C:/cache"), S("C:/t/a.torrent"))) && !StrIsEqual(kept, Prog_TorrentState(&quiet.frameArena, S("C:/cache"), S("C:/t/b.torrent"))));
+            Check(StrIsEqual(Prog_ParentPath(kept), S("C:/cache/Torrents")) && !Prog_TorrentState(&quiet.frameArena, (String){0}, S("C:/t/a.torrent")).length);
+            // A torrent's name as a file's.
             Check(StrIsEqual(Prog__TorrentFileName(&quiet.frameArena, S("a:b?. ")), S("a_b_")) && StrIsEqual(Prog__TorrentFileName(&quiet.frameArena, S(" .")), S("Torrent")));
 #if defined(_WIN32)
             // A device's name is none for a file on Windows.
@@ -1228,19 +1252,31 @@ function void TestFileIcons(TestFileFixture *fixture)
     String torrent = Prog_JoinPath(&arena, fixture->path, S("set.torrent"));
     Check(!P_WriteFile(&arena, torrent, S("d4:infod5:filesld6:lengthi40e4:pathl6:Season5:a.mkveed4:attr1:p6:lengthi24e4:pathl4:.pad2:24eed6:lengthi50e4:pathl5:b.txteee4:name3:Setee")).code);
     Check(Prog__TorrentWhole(torrent, (String){0}) && Prog__TorrentWhole(torrent, S("1,3")) && !Prog__TorrentWhole(torrent, S("3")) && !Prog__TorrentWhole(S("nowhere.torrent"), (String){0}));
-    // One stopped from its card takes its files, its control file and their emptied folders with it, leaving what else is there; finished, with
-    // no control file, it keeps them.
+    // One stopped from its card takes its files, what is kept of it and their emptied folders with it, leaving what else is there; finished, with
+    // nothing kept, or with files that were there before it began, it keeps them.
     {
-        String set = Prog_JoinPath(&arena, fixture->path, S("Set")), season = Prog_JoinPath(&arena, set, S("Season")), created = {0};
+        String set = Prog_JoinPath(&arena, fixture->path, S("Set")), season = Prog_JoinPath(&arena, set, S("Season")), created = {0}, cache = fixture->path;
         Check(!P_CreateItem(&arena, fixture->path, S("Set"), true, &created).code && !P_CreateItem(&arena, set, S("Season"), true, &created).code);
         String video = Prog_JoinPath(&arena, season, S("a.mkv")), text = Prog_JoinPath(&arena, set, S("b.txt")), mine = Prog_JoinPath(&arena, set, S("mine.txt"));
-        String control = Prog_JoinPath(&arena, fixture->path, S("Set.aria2"));
         Check(!P_WriteFile(&arena, video, S("v")).code && !P_WriteFile(&arena, text, S("t")).code && !P_WriteFile(&arena, mine, S("m")).code);
-        Prog_DiscardTorrent(&arena, torrent, fixture->path);
+        Prog_DiscardTorrent(&arena, cache, torrent, fixture->path);
         Check(P_PathExists(video) && P_PathExists(text));
-        Check(!P_WriteFile(&arena, control, S("c")).code);
-        Prog_DiscardTorrent(&arena, torrent, fixture->path);
-        Check(!P_PathExists(control) && !P_PathExists(video) && !P_PathExists(season) && !P_PathExists(text) && P_PathExists(mine));
+        String kept = Prog__MakeTorrentState(&arena, cache, torrent), all = Prog_ParentPath(kept);
+        Check(kept.length && StrIsEqual(kept, Prog_TorrentState(&arena, cache, torrent)) && P_IsDirectory(kept) && StrIsEqual(Prog__MakeTorrentState(&arena, cache, torrent), kept));
+        Prog_DiscardTorrent(&arena, cache, torrent, fixture->path);
+        Check(!P_PathExists(kept) && P_PathExists(video) && P_PathExists(text));
+        // With what is kept goes the file of the pieces that left out files share, named by the info hash.
+        String resume = Prog_TorrentResume(&arena, cache, torrent), parts = Prog_JoinPath(&arena, fixture->path, S(".4141414141414141414141414141414141414141.parts"));
+        Check(Prog__MakeTorrentState(&arena, cache, torrent).length && !P_CreateItem(&arena, kept, S("bittorrent"), true, &created).code &&
+              !P_CreateItem(&arena, Prog_JoinPath(&arena, kept, S("bittorrent")), S("torrents"), true, &created).code);
+        Check(!P_WriteFile(&arena, resume, S("d9:info-hash20:AAAAAAAAAAAAAAAAAAAA10:info-hash232:\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0e")).code && !P_WriteFile(&arena, parts, S("p")).code);
+        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, kept, S(Prog__TorrentMark)), torrent).code);
+        // Kept for a month, or while its .torrent is among those to be downloaded.
+        Prog_TidyTorrents(&arena, cache, NULL, 0);
+        Check(P_PathExists(kept));
+        Prog_DiscardTorrent(&arena, cache, torrent, fixture->path);
+        Check(!P_PathExists(kept) && !P_PathExists(parts) && !P_PathExists(video) && !P_PathExists(season) && !P_PathExists(text) && P_PathExists(mine));
+        Check(!P_DeleteItems(&arena, &all, 1, false, NULL).code);
         Check(P__TestRemovePath(fixture, S("Set/mine.txt"), false) && P__TestRemovePath(fixture, S("Set"), true));
     }
     Check(!P_DeleteItems(&arena, &torrent, 1, false, NULL).code);
@@ -1287,17 +1323,17 @@ function void TestFileIcons(TestFileFixture *fixture)
     String computer = P_ComputerIconPath();
     Check(!P_ContextMenuOpen(&arena, (String){0}, &computer, 1, &(P_ContextMenu){0}));
 #endif
-    // A magnet link's .torrent, saved by its info hash, takes the torrent's name, or gives way to the same one already there.
+    // A magnet link's .torrent takes the torrent's name, or gives way to the same one already there; another of its name gets a number.
     {
         String fetched = Prog_JoinPath(&arena, fixture->path, S("Fetched")), created = {0};
-        String bytes = S("d4:infod6:lengthi7e4:name7:a?b.isoee");
+        String bytes = S("d4:infod6:lengthi7e4:name7:a?b.isoee"), other = S("d4:infod6:lengthi8e4:name7:a?b.isoee");
         Check(!P_CreateItem(&arena, fixture->path, S("Fetched"), true, &created).code);
-        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fetched, S("00ff.torrent")), bytes).code);
-        Check(StrIsEqual(Prog__NameFetchedTorrent(&arena, fetched, S("00ff")), Prog_JoinPath(&arena, fetched, S("a_b.iso.torrent"))));
-        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fetched, S("00ee.torrent")), bytes).code);
-        Check(StrIsEqual(Prog__NameFetchedTorrent(&arena, fetched, S("00ee")), Prog_JoinPath(&arena, fetched, S("a_b.iso.torrent"))));
-        Check(!P_PathExists(Prog_JoinPath(&arena, fetched, S("00ee.torrent"))) && !Prog__NameFetchedTorrent(&arena, fetched, S("00dd")).length);
-        Check(P__TestRemovePath(fixture, S("Fetched/a_b.iso.torrent"), false) && P__TestRemovePath(fixture, S("Fetched"), true));
+        String saved = Prog__SaveMagnetTorrent(&arena, fetched, bytes), there = {0};
+        Check(StrIsEqual(saved, Prog_JoinPath(&arena, fetched, S("a_b.iso.torrent"))) && P_ReadFile(&arena, saved, &there) && StrIsEqual(there, bytes));
+        Check(StrIsEqual(Prog__SaveMagnetTorrent(&arena, fetched, bytes), saved) && !Prog__SaveMagnetTorrent(&arena, fetched, (String){0}).length);
+        String second = Prog__SaveMagnetTorrent(&arena, fetched, other);
+        Check(second.length && !StrIsEqual(second, saved) && P_ReadFile(&arena, second, &there) && StrIsEqual(there, other));
+        Check(!P_DeleteItems(&arena, &second, 1, false, NULL).code && P__TestRemovePath(fixture, S("Fetched/a_b.iso.torrent"), false) && P__TestRemovePath(fixture, S("Fetched"), true));
     }
     // Without a thumbnail of its own, a file gets none rather than its icon when only a thumbnail will do.
     String plain = Prog_JoinPath(&arena, fixture->path, S("plain.bin"));

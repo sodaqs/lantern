@@ -2873,11 +2873,11 @@ yt-dlp is not installed, or found nothing to download there
 Magnet link
 = 磁力链接
 
-aria2c is not installed, or could not download the torrent
-= 未安装 aria2c，或无法下载该种子
+Aria2 Next is not installed, or could not download the torrent
+= 未安装 Aria2 Next，或无法下载该种子
 
-aria2c is not installed, or could not fetch the torrent
-= 未安装 aria2c，或无法获取该种子
+Aria2 Next is not installed, or could not fetch the torrent
+= 未安装 Aria2 Next，或无法获取该种子
 
 Starting...
 = 正在启动...
@@ -2885,8 +2885,8 @@ Starting...
 Download Torrent
 = 下载种子
 
-Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
-= 使用 aria2c 将所选 .torrent 文件的内容下载到其旁边；未设置打开种子的程序时，打开种子也会这样做。
+Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents.
+= 使用 Aria2 Next 将所选 .torrent 文件的内容下载到其旁边；未设置打开种子的程序时，打开种子也会这样做。
 
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = “压缩视频”编码为 HEVC（H.265）：文件小，大多数播放器都能播放。

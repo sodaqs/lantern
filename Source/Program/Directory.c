@@ -1691,9 +1691,9 @@ function P_FileError Prog__TransferOp(Arena *arena, const Prog_JobInput *input, 
         return result;
     }
     if (input->transferOp == Prog_TransferOp_Torrent) {
-        result = Prog_DownloadTorrent(arena, input->paths[0], input->path, input->name, input->progress, cancel, placed);
+        result = Prog_DownloadTorrent(arena, input->cache, input->paths[0], input->path, input->name, input->progress, cancel, placed);
         // Stopped from its card it leaves nothing behind; a quit keeps what is down, for the next run to go on from.
-        if (P_IsCancelled(cancel) && input->progress && atomic_load(&input->progress->discard)) Prog_DiscardTorrent(arena, input->paths[0], input->path);
+        if (P_IsCancelled(cancel) && input->progress && atomic_load(&input->progress->discard)) Prog_DiscardTorrent(arena, input->cache, input->paths[0], input->path);
         return result;
     }
     if (input->transferOp == Prog_TransferOp_ConvertAudio) {
@@ -1766,7 +1766,7 @@ function P_FileError Prog__TransferOp(Arena *arena, const Prog_JobInput *input, 
         if (input->pathCount > 1 && !seenCount) result = (P_FileError){ .code = 1, .message = TrMark("The files have no cover") };
         return result;
     }
-    if (input->transferOp == Prog_TransferOp_TorrentFetch) return Prog_FetchTorrent(arena, input->paths[0], input->path, input->progress, cancel, placed);
+    if (input->transferOp == Prog_TransferOp_TorrentFetch) return Prog_FetchTorrent(arena, input->cache, input->paths[0], input->path, input->progress, cancel, placed);
     if (input->transferOp == Prog_TransferOp_Download) return Prog_DownloadUrl(arena, input->paths[0], input->path, input->downloadAudio, input->downloadPlaylist, input->progress, cancel, placed);
     if (input->transferOp == Prog_TransferOp_Pack) {
         String archive = Prog_JoinPath(arena, input->path, input->name);
@@ -3901,7 +3901,7 @@ function void Prog__DirectoryJob(P_Job *job)
     if (input->kind == Prog_JobKind_Programs) {
         b8 *found = ArenaPushArray(&job->arena, 2, b8);
         found[0] = P_ProgramFound(S("ffmpeg")) > 0;
-        found[1] = P_ProgramFound(S("aria2c")) > 0;
+        found[1] = P_ProgramFound(S("aria2-next")) > 0;
         job->result = found;
         return;
     }
@@ -3909,9 +3909,9 @@ function void Prog__DirectoryJob(P_Job *job)
         Prog_TorrentProgress *result = ArenaPushStruct(&job->arena, Prog_TorrentProgress);
         result->done = ArenaPushArray(&job->arena, input->pathCount + 1, u64);
         result->exists = ArenaPushArray(&job->arena, input->pathCount + 1, b8);
-        String control = {0};
-        result->control = P_ReadFile(&job->arena, input->path, &control) && Prog_TorrentControlDone(control, input->sizes, input->pathCount, result->done);
-        for (u64 i = 0; !result->control && i < input->pathCount; ++i) result->exists[i] = (b8)P_PathExists(input->paths[i]);
+        String resume = {0};
+        result->under = input->path.length && P_ReadFile(&job->arena, input->path, &resume) && Prog_TorrentResumeDone(resume, input->sizes, input->pathCount, result->done);
+        for (u64 i = 0; !result->under && i < input->pathCount; ++i) result->exists[i] = (b8)P_PathExists(input->paths[i]);
         job->result = result;
         return;
     }
@@ -3921,6 +3921,7 @@ function void Prog__DirectoryJob(P_Job *job)
     }
     if (input->kind == Prog_JobKind_Tidy) {
         P_RemoveStaleRunFolders();
+        Prog_TidyTorrents(&job->arena, input->cache, input->paths, input->pathCount);
         b32 *waits = ArenaPushStruct(&job->arena, b32);
         *waits = P_RefreshInstallEntry();
         job->result = waits;
@@ -4325,12 +4326,20 @@ function void Prog__WarmUp(Prog_State *state)
 }
 
 // Removes, in a job, what the runs that are over left in their run folders: the files taken out of archives to be opened or previewed,
-// which another program may have had open while they ran. The app's start does it, not every state, so that the tests leave them be.
+// which another program may have had open while they ran; and what is kept of torrents' downloads long given up. The app's start does it, not
+// every state, so that the tests leave them be.
 function void Prog_TidyRunFolders(Prog_State *state)
 {
     P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Tidy;
+    input->cache = StrCopy(&job->arena, state->cacheDirectory);
+    input->pathCount = state->torrents.header.count;
+    input->paths = ArenaPushArray(&job->arena, input->pathCount + 1, String);
+    for (u64 i = 0; i < input->pathCount; ++i) {
+        String line = state->torrents.v[i];
+        input->paths[i] = StrCopy(&job->arena, StrFromTo(line, 0, (i64)StrIndexChar(line, '\t', SSF_CountOnFail).value));
+    }
     job->input = input;
     P_JobSubmit(job);
 }
@@ -8560,51 +8569,6 @@ function b32 Prog__TorrentWhole(String path, String selection)
     return result;
 }
 
-// A torrent's path as aria2c writes it: on Windows, with the characters its names cannot hold as underscores.
-function String Prog__AriaPath(Arena *arena, String path)
-{
-#if defined(_WIN32)
-    u8 *text = ArenaPushArray(arena, path.length + 1, u8);
-    for (u64 i = 0; i < path.length; ++i) {
-        u8 c = (u8)path.value[i];
-        text[i] = c < 32 || c == '<' || c == '>' || c == ':' || c == '"' || c == '\\' || c == '|' || c == '?' || c == '*' ? '_' : c;
-    }
-    return StrMake((const char *)text, path.length);
-#else
-    (void)arena;
-    return path;
-#endif
-}
-
-function void Prog_DiscardTorrent(Arena *arena, String source, String folder)
-{
-    Scratch scratch = GetScratchEx(arena);
-    String bytes = {0};
-    Prog_TorrentInfo info = {0};
-    if (P_ReadFile(scratch.arena, source, &bytes) && Prog_ReadTorrent(scratch.arena, bytes, &info) && info.name.length) {
-        String top = Prog_JoinPath(scratch.arena, folder, Prog__AriaPath(scratch.arena, info.name)), control = StrFormat(scratch.arena, "%S.aria2", top);
-        if (P_PathExists(control)) {
-            ArrayStr gone = {0};
-            ArrayPush(scratch.arena, gone, control);
-            for (u32 i = 0; i < info.fileCount; ++i) {
-                String path = info.single ? top : Prog_JoinPath(scratch.arena, top, Prog__AriaPath(scratch.arena, info.files[i].path));
-                if (P_PathExists(path)) ArrayPush(scratch.arena, gone, path);
-            }
-            P_DeleteItems(scratch.arena, gone.v, gone.header.count, false, NULL);
-            // Then the folders that held them, up to the torrent's own, each only once nothing else is in it.
-            for (u32 i = 0; !info.single && i < info.fileCount; ++i) {
-                String at = Prog_ParentPath(Prog_JoinPath(scratch.arena, top, Prog__AriaPath(scratch.arena, info.files[i].path)));
-                for (; at.length >= top.length && P_PathExists(at); at = Prog_ParentPath(at)) {
-                    P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, at, NULL);
-                    if (listing.errorCode || listing.files.header.count) break;
-                    P_DeleteItems(scratch.arena, &at, 1, false, NULL);
-                }
-            }
-        }
-    }
-    ReleaseScratch(scratch);
-}
-
 // Asks how far the files of the torrent the active inspector shows are: once it shows them, every two seconds while its download runs, and
 // once more after.
 function void Prog__PollTorrentProgress(Prog_State *state)
@@ -8621,14 +8585,14 @@ function void Prog__PollTorrentProgress(Prog_State *state)
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TorrentProgress;
     input->name = StrCopy(&job->arena, state->previewPath);
-    // What it downloads to: a folder of its name beside it, or the one file of a single file's torrent; aria2c's control file is named after it.
-    String top = Prog_JoinPath(&job->arena, Prog_ParentPath(state->previewPath), Prog__AriaPath(&job->arena, torrent->name));
-    input->path = StrFormat(&job->arena, "%S.aria2", top);
+    // What it downloads to is beside it: a folder of its name, or the one file of a single file's torrent.
+    String folder = Prog_ParentPath(state->previewPath);
+    input->path = Prog_TorrentResume(&job->arena, state->cacheDirectory, state->previewPath);
     input->paths = ArenaPushArray(&job->arena, torrent->fileCount, String);
     input->sizes = ArenaPushArray(&job->arena, torrent->fileCount, u64);
     input->pathCount = torrent->fileCount;
     for (u32 i = 0; i < torrent->fileCount; ++i) {
-        input->paths[i] = torrent->single ? top : Prog_JoinPath(&job->arena, top, Prog__AriaPath(&job->arena, torrent->files[i].path));
+        input->paths[i] = Prog_TorrentFilePath(&job->arena, torrent, folder, i);
         input->sizes[i] = torrent->files[i].size;
     }
     job->input = input;
@@ -8639,7 +8603,7 @@ function void Prog__PollTorrentProgress(Prog_State *state)
     if (running) Prog_WakeAt(state, now + 2000000);
 }
 
-// Looks for ffmpeg and aria2c on the PATH, once a run, off the UI thread; they count as missing until the answer comes.
+// Looks for ffmpeg and Aria2 Next on the PATH, once a run, off the UI thread; they count as missing until the answer comes.
 function void Prog_LookUpPrograms(Prog_State *state)
 {
     if (state->programsAsked || state->opening || !state->jobs.initialized) return;
@@ -9838,18 +9802,18 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             changed = true;
         } else if (input->kind == Prog_JobKind_Programs) {
             const b8 *found = job->result;
-            if (found) state->hasFfmpeg = found[0], state->hasAria2c = found[1], changed = true;
+            if (found) state->hasFfmpeg = found[0], state->hasAria2Next = found[1], changed = true;
         } else if (input->kind == Prog_JobKind_TorrentProgress) {
-            // For the torrent the inspector still shows: by the control file, else whole where its files are there, of those ticked, which a
-            // finished download leaves pieces of unticked ones beside; unknown while none of them is.
+            // For the torrent the inspector still shows: by its download under way, else whole where its files are there, of those ticked, as
+            // an earlier choice may have left pieces of the others; unknown while none of them is.
             const Prog_TorrentProgress *result = job->result;
             u32 count = state->torrent.fileCount;
             if (result && StrIsEqual(input->name, state->previewPath) && count == input->pathCount && state->torrentSkip) {
-                b32 any = result->control;
+                b32 any = result->under;
                 for (u32 i = 0; !any && i < count; ++i) any = result->exists[i] && !state->torrent.files[i].pad;
                 if (any && !state->torrentDone) state->torrentDone = ArenaPushArray(&state->previewArena, count, u64);
                 for (u32 i = 0; any && i < count; ++i) {
-                    state->torrentDone[i] = result->control ? result->done[i] : result->exists[i] && !state->torrentSkip[i] ? state->torrent.files[i].size : 0;
+                    state->torrentDone[i] = result->under ? result->done[i] : result->exists[i] && !state->torrentSkip[i] ? state->torrent.files[i].size : 0;
                 }
                 changed = true;
             }
@@ -10241,7 +10205,7 @@ function void Prog__StartWaitingTorrents(Prog_State *state)
     ReleaseScratch(scratch);
 }
 
-// Downloads the .torrent file at `path` beside itself with aria2c, the files `selection` chooses, unless its download is under way: noted
+// Downloads the .torrent file at `path` beside itself with Aria2 Next, the files `selection` chooses, unless its download is under way: noted
 // last in Torrents.conf, which the next run starts again until it is over, it starts once a slot is free.
 function void Prog__StartTorrent(Prog_State *state, String path, String selection)
 {

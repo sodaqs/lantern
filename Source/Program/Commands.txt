@@ -934,8 +934,8 @@ command InspectorTorrentToggle {
 }
 
 command DownloadTorrent {
-    label   = "Download Torrent^aria2c,magnet,bittorrent"
-    tooltip = "Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents."
+    label   = "Download Torrent^aria2,magnet,bittorrent"
+    tooltip = "Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents."
     repeat  = "false"
 }
 

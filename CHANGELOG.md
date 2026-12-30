@@ -14,6 +14,13 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - On Linux, JPEGs show several times sooner where `libturbojpeg` is installed, and a large photo comes roughly at first there too.
 - On Linux, PPM and PGM pictures written as plain text show too.
 
+### Torrents
+
+- Torrents download with [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) (`aria2-next` on the `PATH`), which is maintained and
+  based on libtorrent, in place of `aria2c`, which Lantern no longer uses. How far a download is is kept in Lantern's cache folder, so no
+  `.aria2` file lies beside what it downloads any more.
+- Stopping a download from its card no longer removes files that were there before it began.
+
 ## [0.3.0] - 2026-12-24
 
 Go To opens in a window of its own, from any program too, a video's bar shows small pictures of where it leads, large photos show several

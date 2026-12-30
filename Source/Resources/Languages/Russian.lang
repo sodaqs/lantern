@@ -2872,11 +2872,11 @@ yt-dlp is not installed, or found nothing to download there
 Magnet link
 = Magnet-ссылка
 
-aria2c is not installed, or could not download the torrent
-= aria2c не установлен или не смог скачать торрент
+Aria2 Next is not installed, or could not download the torrent
+= Aria2 Next не установлен или не смог скачать торрент
 
-aria2c is not installed, or could not fetch the torrent
-= aria2c не установлен или не смог получить торрент
+Aria2 Next is not installed, or could not fetch the torrent
+= Aria2 Next не установлен или не смог получить торрент
 
 Starting...
 = Запуск...
@@ -2884,8 +2884,8 @@ Starting...
 Download Torrent
 = Скачать торрент
 
-Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
-= Скачать выбранные .torrent-файлы рядом с ними через aria2c; так же открывается торрент, если для торрентов не назначена программа.
+Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents.
+= Скачать выбранные .torrent-файлы рядом с ними через Aria2 Next; так же открывается торрент, если для торрентов не назначена программа.
 
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = «Сжать видео» кодирует в HEVC (H.265): маленькие файлы, которые играет большинство плееров.

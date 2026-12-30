@@ -78,7 +78,7 @@ Lantern uses these when they are on your `PATH`. Without them, their features st
 | --- | --- |
 | [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`) | Audio and video playback, waveforms, tags and covers, **Convert Audio** (MP3, AAC, Opus, FLAC), video frames and details, and **Compress Video** on the graphics card |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Paste a video's web address into a folder to download it |
-| [aria2](https://aria2.github.io/) (`aria2c`) | Torrents: paste a magnet link, pick the files and download |
+| [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) (`aria2-next`) | Torrents: paste a magnet link, pick the files and download. Rename the file from its releases to `aria2-next` (`aria2-next.exe` on Windows) |
 | [Git](https://git-scm.com/) | The Git column, branches and pull |
 
 ## Install

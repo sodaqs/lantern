@@ -1,6 +1,6 @@
 // Audio and video through the FFmpeg tools found on the PATH: the details ffprobe reads of a file, an audio file's waveform and a video's frame,
 // videos compressed, on the graphics card when it has an encoder, and audio decoded by ffmpeg for the platform's sound; downloads by URL with yt-dlp, and torrents
-// with aria2c.
+// with Aria2 Next.
 
 function b32 Prog__HasExtension(String path, const String *extensions, u32 count)
 {
@@ -989,14 +989,14 @@ function b32 Prog_IsMagnet(String text)
     return text.length > 8 && Prog__EqualFolded(StrFromTo(text, 0, 8), S("magnet:?"));
 }
 
-// Whether `text` is a torrent aria2c downloads: a magnet link, or a .torrent file or web address.
+// Whether `text` is a torrent Aria2 Next downloads: a magnet link, or a .torrent file or web address.
 function b32 Prog_IsTorrent(String text)
 {
     if (Prog_IsMagnet(text)) return true;
     return text.length > 8 && Prog__EqualFolded(StrFrom(text, text.length - 8), S(".torrent")) && !StrIndexChar(text, '\n', SSF_None).exists;
 }
 
-// A size as aria2c writes one, "263MiB" or "1.4GiB", in bytes.
+// A size as Aria2 Next writes one, "263.0MiB" or "1.4GiB", in bytes; 0 for one no disk holds.
 function u64 Prog__TorrentBytes(String text)
 {
     f64 number = Prog__MediaNumber(text);
@@ -1005,10 +1005,11 @@ function u64 Prog__TorrentBytes(String text)
     else if (StrIndexChar(text, 'M', SSF_None).exists) unit = UINT64_C(1) << 20;
     else if (StrIndexChar(text, 'G', SSF_None).exists) unit = UINT64_C(1) << 30;
     else if (StrIndexChar(text, 'T', SSF_None).exists) unit = UINT64_C(1) << 40;
-    return (u64)(number * (f64)unit);
+    f64 bytes = number * (f64)unit;
+    return bytes > 0 && bytes < 1e18 ? (u64)bytes : 0;
 }
 
-// A time as aria2c writes one, "1h5m30s", in seconds.
+// A time as Aria2 Next writes one, "1h5m30s", in seconds.
 function u64 Prog__TorrentSeconds(String text)
 {
     u64 result = 0, number = 0;
@@ -1020,8 +1021,8 @@ function u64 Prog__TorrentSeconds(String text)
     return result;
 }
 
-// What aria2c writes as it downloads: its readout of how far it is, "[#gid 30MiB/263MiB(11%) CN:31 SD:3 DL:22MiB ETA:10s]", the finished
-// download's path and its errors.
+// What Aria2 Next writes as it downloads: its readout of how far it is, "[#gid 30.0MiB/263.0MiB(11%) CN:31 DL:22.0MiB ETA:10s]", a line a
+// second, the finished download's path, or its name for a torrent, and why one failed.
 typedef struct Prog__Torrent {
     P_Progress *progress;
     String name;
@@ -1036,14 +1037,16 @@ typedef struct Prog__Torrent {
 function void Prog__TorrentLine(Prog__Torrent *torrent, String line)
 {
     while (line.length && line.value[0] == ' ') line = StrFrom(line, 1);
-    Index notice = StrIndexStr(line, NoTr("Download complete: "), SSF_None);
-    Index error = StrIndexStr(line, S("[ERROR] "), SSF_None);
+    Index notice = StrIndexStr(line, NoTr("[notice] Download complete: "), SSF_None);
+    // "[notice] Download <gid> failed: <why>" of a download, and what stops it before one starts.
+    Index error = StrIndexStr(line, S("[error] "), SSF_None), early = StrIndexStr(line, NoTr("Exception caught: "), SSF_None);
+    Index failed = StrIndexStr(line, NoTr("[notice] Download "), SSF_None).exists ? StrIndexStr(line, S(" failed: "), SSF_None) : (Index){0};
     if (notice.exists) {
-        // The metadata of a magnet link completes first, in memory.
-        String path = StrFrom(line, notice.value + 19);
-        if (path.length && path.value[0] != '[') Prog__FetchKeep(torrent->done, sizeof(torrent->done), &torrent->doneLength, path);
-    } else if (error.exists) {
-        Prog__FetchKeep(torrent->message, sizeof(torrent->message), &torrent->messageLength, StrFrom(line, error.value + 8));
+        Prog__FetchKeep(torrent->done, sizeof(torrent->done), &torrent->doneLength, StrFrom(line, notice.value + 28));
+    } else if (failed.exists) {
+        Prog__FetchKeep(torrent->message, sizeof(torrent->message), &torrent->messageLength, StrFrom(line, failed.value + 9));
+    } else if (error.exists || early.exists) {
+        Prog__FetchKeep(torrent->message, sizeof(torrent->message), &torrent->messageLength, StrFrom(line, error.exists ? error.value + 8 : early.value + 18));
     } else if (line.length > 2 && line.value[0] == '[' && line.value[1] == '#' && torrent->progress) {
         Scratch scratch = GetScratch();
         StrBuilder name = {0};
@@ -1078,7 +1081,7 @@ function void Prog__TorrentLine(Prog__Torrent *torrent, String line)
 function void Prog__TorrentOutput(void *user, String text)
 {
     Prog__Torrent *torrent = user;
-    // The readout is rewritten in place with carriage returns, which end its lines as newlines do.
+    // A carriage return ends a line as a newline does: Windows' lines end with both.
     for (u64 i = 0; i < text.length; ++i) {
         char c = text.value[i];
         if (c == '\n' || c == '\r') {
@@ -1088,48 +1091,6 @@ function void Prog__TorrentOutput(void *user, String text)
             torrent->pending[torrent->pendingLength++] = c;
         }
     }
-}
-
-// Downloads the torrent file `source` into `folder` with aria2c, only the files `selection` names when it names any, without seeding after. What
-// came down goes into `placed`. aria2c notes how far it is every few seconds, so that a cancel or a quit keeps what is down already, which
-// downloading it again goes on from.
-function P_FileError Prog_DownloadTorrent(Arena *arena, String source, String folder, String selection, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed)
-{
-    Scratch scratch = GetScratchEx(arena);
-    String arguments[13];
-    u32 count = 0;
-    arguments[count++] = S("aria2c");
-    // stderr keeps Linux's stdio buffering from holding progress updates in the pipe.
-    arguments[count++] = S("--stderr=true");
-    arguments[count++] = StrFormat(scratch.arena, "--dir=%S", folder);
-    arguments[count++] = S("--seed-time=0");
-    arguments[count++] = S("--auto-save-interval=5");
-    arguments[count++] = S("--summary-interval=0");
-    arguments[count++] = S("--console-log-level=notice");
-    arguments[count++] = S("--enable-color=false");
-    arguments[count++] = S("--file-allocation=none");
-    arguments[count++] = S("--show-console-readout=true");
-    if (selection.length) arguments[count++] = StrFormat(scratch.arena, "--select-file=%S", selection);
-    arguments[count++] = S("--");
-    arguments[count++] = source;
-    Prog__Torrent *torrent = ArenaPushStruct(scratch.arena, Prog__Torrent);
-    torrent->progress = progress;
-    torrent->name = Prog__NameStem(Prog_EntryLeaf(source));
-    if (progress) {
-        atomic_store(&progress->totalItems, 1);
-        P_ProgressName(progress, torrent->name);
-    }
-    b32 done = P_RunCommandStream(folder, arguments, count, true, Prog__TorrentOutput, torrent, cancel, progress);
-    P_FileError result = {0};
-    if (done) {
-        if (torrent->doneLength) ArrayPush(arena, *placed, StrCopy(arena, StrMake(torrent->done, torrent->doneLength)));
-        if (progress) atomic_store(&progress->doneItems, 1);
-    } else {
-        String message = torrent->messageLength ? StrCopy(arena, StrMake(torrent->message, torrent->messageLength)) : TrMark("aria2c is not installed, or could not download the torrent");
-        result = (P_FileError){ .code = 1, .message = message };
-    }
-    ReleaseScratch(scratch);
-    return result;
 }
 
 // The bytes of the bencoded string at `at` in `b`, its length, a colon and them; {0} where there is none.
@@ -1251,40 +1212,6 @@ function b32 Prog_ReadTorrent(Arena *arena, String bytes, Prog_TorrentInfo *info
     return info->fileCount > 0;
 }
 
-function String Prog_MagnetHash(Arena *arena, String magnet)
-{
-    Index at = StrIndexStr(magnet, S("btih:"), SSF_None);
-    if (!at.exists) return (String){0};
-    String hash = StrFrom(magnet, at.value + 5);
-    hash.length = StrIndexChar(hash, '&', SSF_CountOnFail).value;
-    u8 bytes[20] = {0};
-    if (hash.length == 40) {
-        for (u32 i = 0; i < 40; ++i) {
-            u8 c = Prog__FoldAscii((u8)hash.value[i]);
-            u32 digit = c >= '0' && c <= '9' ? (u32)(c - '0') : c >= 'a' && c <= 'f' ? (u32)(c - 'a' + 10) : 16;
-            if (digit > 15) return (String){0};
-            bytes[i / 2] |= (u8)(digit << (i % 2 ? 0 : 4));
-        }
-    } else if (hash.length == 32) {
-        // Base32: five bits a letter.
-        u64 bits = 0;
-        u32 held = 0, filled = 0;
-        for (u32 i = 0; i < 32; ++i) {
-            u8 c = Prog__FoldAscii((u8)hash.value[i]);
-            u32 value = c >= 'a' && c <= 'z' ? (u32)(c - 'a') : c >= '2' && c <= '7' ? (u32)(c - '2' + 26) : 32;
-            if (value > 31) return (String){0};
-            bits = (bits << 5) | value;
-            held += 5;
-            if (held >= 8) held -= 8, bytes[filled++] = (u8)(bits >> held);
-        }
-    } else {
-        return (String){0};
-    }
-    StrBuilder text = {0};
-    for (u32 i = 0; i < 20; ++i) StrBuildStr(arena, &text, StrFormat(arena, "%02x", (u32)bytes[i]));
-    return text.buffer;
-}
-
 function String Prog_TorrentSelection(Arena *arena, const Prog_TorrentInfo *info, const b8 *skip)
 {
     StrBuilder text = {0};
@@ -1320,37 +1247,240 @@ function void Prog_TorrentSkip(String selection, const Prog_TorrentInfo *info, b
     }
 }
 
-// The big-endian number of `bytes` bytes at `*at` in `text`, moving past it; false where the text ends first.
-function b32 Prog__BigEndian(String text, u64 *at, u32 bytes, u64 *value)
+function b32 Prog_TorrentResumeDone(String resume, const u64 *sizes, u64 count, u64 *done)
 {
-    if (*at + bytes > text.length) return false;
-    *value = 0;
-    for (u32 i = 0; i < bytes; ++i) *value = (*value << 8) | (u8)text.value[*at + i];
-    *at += bytes;
-    return true;
-}
-
-// Each file's bytes downloaded, by the pieces aria2c's control file `control` marks as done, the files `sizes` long one after another, as many
-// as the torrent's own; false for bytes that are not such a file, or one of another torrent's length. A piece under way counts once it is whole.
-function b32 Prog_TorrentControlDone(String control, const u64 *sizes, u64 count, u64 *done)
-{
-    // Its version, 1 for big-endian numbers, flags and the info hash; the piece length, the total and the uploaded lengths, and the bitfield.
-    u64 at = 0, version = 0, flags = 0, hashLength = 0, pieceLength = 0, total = 0, uploaded = 0, bitfieldLength = 0, sum = 0;
-    if (!Prog__BigEndian(control, &at, 2, &version) || version != 1 || !Prog__BigEndian(control, &at, 4, &flags) || !Prog__BigEndian(control, &at, 4, &hashLength)) return false;
-    at += hashLength;
-    if (!Prog__BigEndian(control, &at, 4, &pieceLength) || !Prog__BigEndian(control, &at, 8, &total) || !Prog__BigEndian(control, &at, 8, &uploaded) ||
-        !Prog__BigEndian(control, &at, 4, &bitfieldLength) || at + bitfieldLength > control.length || !pieceLength) return false;
-    for (u64 i = 0; i < count; ++i) sum += sizes[i];
-    if (sum != total) return false;
-    const u8 *bits = (const u8 *)control.value + at;
-    for (u64 i = 0, start = 0; i < count; start += sizes[i], ++i) {
-        u64 end = start + sizes[i];
-        done[i] = 0;
-        for (u64 piece = start / pieceLength; piece * pieceLength < end && piece / 8 < bitfieldLength; ++piece) {
-            if (bits[piece / 8] & (0x80 >> (piece % 8))) done[i] += Min(end, (piece + 1) * pieceLength) - Max(start, piece * pieceLength);
+    Scratch scratch = GetScratch();
+    Prog_TorrentInfo info = {0};
+    b32 result = Prog_ReadTorrent(scratch.arena, resume, &info) && info.fileCount == count;
+    for (u64 i = 0; result && i < count; ++i) result = info.files[i].size == sizes[i];
+    if (result) {
+        // The bits of the pieces that are there, the first one highest.
+        String pieces = Prog__BencodeString(resume, Prog__BencodeFind(resume, 0, S("pieces")));
+        u64 length = Prog__BencodeNumber(resume, Prog__BencodeFind(resume, Prog__BencodeFind(resume, 0, S("info")), S("piece length")));
+        result = length && length <= UINT64_C(1) << 30;
+        for (u64 i = 0, start = 0; result && i < count; start += sizes[i], ++i) {
+            u64 end = start + sizes[i];
+            done[i] = 0;
+            for (u64 piece = start / length; piece * length < end && piece / 8 < pieces.length; ++piece) {
+                if ((u8)pieces.value[piece / 8] & (0x80 >> (piece % 8))) done[i] += Min(end, (piece + 1) * length) - Max(start, piece * length);
+            }
         }
     }
-    return true;
+    ReleaseScratch(scratch);
+    return result;
+}
+
+// A part of a torrent's path as Aria2 Next names it: what a file's name cannot hold as an underscore, slashes and the characters that show
+// nothing or turn the text around left out, no dot or space at its end on Windows, and one of 240 characters, or bytes on Linux, cut there but
+// for a short extension. One that would step out of its folder without what is left out is an underscore.
+function String Prog__TorrentPartName(Arena *arena, String part)
+{
+    u8 *text = ArenaPushArray(arena, part.length + 1, u8);
+    u64 length = 0, counted = 0;
+    b32 extension = false;
+#if defined(_WIN32)
+    b32 windows = true;
+#else
+    b32 windows = false;
+#endif
+    for (u64 at = 0; at < part.length;) {
+        u64 start = at;
+        rune c = StrDecodeUtf8(part, &at);
+        if (c == '/' || c == '\\' || c == 0x061C || c == 0xFEFF || IsBetween(c, 0x200B, 0x200F) || IsBetween(c, 0x202A, 0x202E) || IsBetween(c, 0x2060, 0x2064) || IsBetween(c, 0x2066, 0x2069)) continue;
+        b32 broken = c == 0xFFFD && at - start == 1, forbidden = windows && (c == '?' || c == '<' || c == '>' || c == '"' || c == '|' || c == '*' || c == ':');
+        if (broken || forbidden || c < 32 || IsBetween(c, 0x7F, 0x9F)) {
+            text[length++] = '_', ++counted;
+            continue;
+        }
+        MemCopy(text + length, part.value + start, at - start);
+        length += at - start;
+        counted += windows ? 1 : at - start;
+        if (counted >= 240 && !extension) {
+            u64 dot = part.length - 1, least = Max(part.length > 10 ? part.length - 10 : 0, start);
+            while (dot > least && part.value[dot] != '.') --dot;
+            if (dot <= least) break;
+            extension = true;
+            at = dot;
+        }
+    }
+    b32 dots = length <= 2;
+    for (u64 i = 0; i < length; ++i) dots = dots && text[i] == '.';
+    while (windows && length && (text[length - 1] == '.' || text[length - 1] == ' ')) --length;
+    return dots || !length ? S("_") : StrMake((const char *)text, length);
+}
+
+function String Prog_TorrentFilePath(Arena *arena, const Prog_TorrentInfo *info, String folder, u32 file)
+{
+    String result = Prog_JoinPath(arena, folder, Prog__TorrentPartName(arena, info->name));
+    if (info->single) return result;
+    for (String rest = info->files[file].path; rest.length;) {
+        Index slash = StrIndexChar(rest, '/', SSF_CountOnFail);
+        result = Prog_JoinPath(arena, result, Prog__TorrentPartName(arena, StrFromTo(rest, 0, (i64)slash.value)));
+        rest = StrFrom(rest, Min(slash.value + 1, rest.length));
+    }
+    return result;
+}
+
+// The 16 hex digits Aria2 Next knows the download of `source` by, the same each time it runs and never all zeros.
+function String Prog__TorrentId(Arena *arena, String source)
+{
+    return StrFormat(arena, "%016" PRIx64, Max(MapHashBytes(source.value, source.length), UINT64_C(1)));
+}
+
+function String Prog_TorrentState(Arena *arena, String cache, String source)
+{
+    return cache.length ? StrFormat(arena, "%S/%S", Prog_JoinPath(arena, cache, NoTr("Torrents")), Prog__TorrentId(arena, source)) : (String){0};
+}
+
+function String Prog_TorrentResume(Arena *arena, String cache, String source)
+{
+    return cache.length ? StrFormat(arena, "%S/bittorrent/torrents/%S.fastresume", Prog_TorrentState(arena, cache, source), Prog__TorrentId(arena, source)) : (String){0};
+}
+
+// The folder Aria2 Next keeps how far the download of `source` is in, made when it is not there; empty where it cannot be.
+function String Prog__MakeTorrentState(Arena *arena, String cache, String source)
+{
+    String state = Prog_TorrentState(arena, cache, source), all = Prog_ParentPath(state), made = {0};
+    if (!state.length || P_PathExists(state)) return state;
+    // Another download may be making the folder of them all right now, which leaves this one a numbered folder that is not needed.
+    if (!P_PathExists(all) && !P_CreateItem(arena, cache, Prog_EntryLeaf(all), true, &made).code && !StrIsEqual(made, Prog_EntryLeaf(all))) {
+        String other = Prog_JoinPath(arena, cache, made);
+        P_DeleteItems(arena, &other, 1, false, NULL);
+    }
+    return P_CreateItem(arena, all, Prog_EntryLeaf(state), true, &made).code ? (String){0} : state;
+}
+
+// Lets go of what Aria2 Next kept of a download into `folder` that is over: its state, and the file beside what came down that holds the ends
+// of files left out, whose pieces the chosen ones share.
+function void Prog__DropTorrentState(Arena *arena, String cache, String source, String folder)
+{
+    String gone[2] = { Prog_TorrentState(arena, cache, source) }, resume = {0};
+    u64 count = 1;
+    if (!gone[0].length || !P_PathExists(gone[0])) return;
+    if (P_ReadFile(arena, Prog_TorrentResume(arena, cache, source), &resume) && Prog__BencodeEnd(resume, 0, 0)) {
+        // Named by the torrent's info hash, the first 20 bytes of the newer kind when it has one, which is all zeros when not.
+        String hash = Prog__BencodeString(resume, Prog__BencodeFind(resume, 0, S("info-hash2")));
+        b32 newer = false;
+        for (u64 i = 0; i < hash.length; ++i) newer |= hash.value[i] != 0;
+        if (!newer) hash = Prog__BencodeString(resume, Prog__BencodeFind(resume, 0, S("info-hash")));
+        StrBuilder name = {0};
+        StrBuildStr(arena, &name, S("."));
+        for (u64 i = 0; i < Min(hash.length, (u64)20); ++i) StrBuildStr(arena, &name, StrFormat(arena, "%02x", (u32)(u8)hash.value[i]));
+        StrBuildStr(arena, &name, S(".parts"));
+        String parts = Prog_JoinPath(arena, folder, name.buffer);
+        if (hash.length >= 20 && P_PathExists(parts)) gone[count++] = parts;
+    }
+    P_DeleteItems(arena, gone, count, false, NULL);
+}
+
+// The file in a download's state that says the files it writes are its own: none of them was there before it began.
+#define Prog__TorrentMark "Own"
+
+function void Prog_DiscardTorrent(Arena *arena, String cache, String source, String folder)
+{
+    Scratch scratch = GetScratchEx(arena);
+    String state = Prog_TorrentState(scratch.arena, cache, source), bytes = {0};
+    Prog_TorrentInfo info = {0};
+    if (state.length && P_PathExists(Prog_JoinPath(scratch.arena, state, S(Prog__TorrentMark))) && P_ReadFile(scratch.arena, source, &bytes) && Prog_ReadTorrent(scratch.arena, bytes, &info)) {
+        ArrayStr gone = {0};
+        for (u32 i = 0; i < info.fileCount; ++i) {
+            String path = Prog_TorrentFilePath(scratch.arena, &info, folder, i);
+            if (P_PathExists(path)) ArrayPush(scratch.arena, gone, path);
+        }
+        if (gone.header.count) P_DeleteItems(scratch.arena, gone.v, gone.header.count, false, NULL);
+        // Then the folders that held them, up to the torrent's own, each only once nothing else is in it.
+        String top = Prog_JoinPath(scratch.arena, folder, Prog__TorrentPartName(scratch.arena, info.name));
+        for (u32 i = 0; !info.single && i < info.fileCount; ++i) {
+            String at = Prog_ParentPath(Prog_TorrentFilePath(scratch.arena, &info, folder, i));
+            for (; at.length >= top.length && P_PathExists(at); at = Prog_ParentPath(at)) {
+                P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, at, NULL);
+                if (listing.errorCode || listing.files.header.count) break;
+                P_DeleteItems(scratch.arena, &at, 1, false, NULL);
+            }
+        }
+    }
+    Prog__DropTorrentState(scratch.arena, cache, source, folder);
+    ReleaseScratch(scratch);
+}
+
+function void Prog_TidyTorrents(Arena *arena, String cache, const String *sources, u64 count)
+{
+    Scratch scratch = GetScratchEx(arena);
+    String all = Prog_JoinPath(scratch.arena, cache, NoTr("Torrents"));
+    P_DirectoryResult listing = {0};
+    if (cache.length && P_PathExists(all)) listing = P_EnumerateDirectory(scratch.arena, all, NULL);
+    for (u64 i = 0; !listing.errorCode && i < listing.files.header.count; ++i) {
+        const P_File *file = &listing.files.v[i];
+        b32 keep = P_NowUnix() - file->modifiedTimeUnix < 30 * 86400;
+        for (u64 s = 0; !keep && s < count; ++s) keep = StrIsEqual(file->name, Prog__TorrentId(scratch.arena, sources[s]));
+        String path = Prog_JoinPath(scratch.arena, all, file->name);
+        if (!keep) P_DeleteItems(scratch.arena, &path, 1, false, NULL);
+    }
+    ReleaseScratch(scratch);
+}
+
+// The arguments every run of Aria2 Next takes, for a download into `folder` that keeps how far it is in `state`, into `arguments`; how many.
+function u32 Prog__AriaArguments(Arena *arena, String *arguments, String folder, String state, String source)
+{
+    u32 count = 0;
+    arguments[count++] = S("aria2-next");
+    arguments[count++] = StrFormat(arena, "--dir=%S", folder);
+    if (state.length) arguments[count++] = StrFormat(arena, "--state-dir=%S", state);
+    arguments[count++] = StrFormat(arena, "--gid=%S", Prog__TorrentId(arena, source));
+    arguments[count++] = S("--state-save-interval=5");
+    arguments[count++] = S("--seed-time=0");
+    arguments[count++] = S("--follow-torrent=false");
+    arguments[count++] = S("--summary-interval=0");
+    arguments[count++] = S("--console-log-level=notice");
+    arguments[count++] = S("--enable-color=false");
+    arguments[count++] = S("--file-allocation=none");
+    arguments[count++] = S("--show-console-readout=true");
+    return count;
+}
+
+// Downloads the torrent file `source` into `folder` with Aria2 Next, only the files `selection` names when it names any, without seeding after.
+// What came down goes into `placed`. How far it is is kept in the folder `cache` every few seconds, so that a quit keeps what is down already,
+// which downloading it again goes on from.
+function P_FileError Prog_DownloadTorrent(Arena *arena, String cache, String source, String folder, String selection, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed)
+{
+    Scratch scratch = GetScratchEx(arena);
+    b32 begins = !P_PathExists(Prog_TorrentState(scratch.arena, cache, source));
+    String state = Prog__MakeTorrentState(scratch.arena, cache, source), bytes = {0}, top = {0}, arguments[16];
+    Prog_TorrentInfo info = {0};
+    if (P_ReadFile(scratch.arena, source, &bytes) && Prog_ReadTorrent(scratch.arena, bytes, &info)) top = Prog_JoinPath(scratch.arena, folder, Prog__TorrentPartName(scratch.arena, info.name));
+    if (begins && state.length && top.length) {
+        b32 there = P_PathExists(top);
+        if (there && !info.single) {
+            there = false;
+            for (u32 i = 0; !there && i < info.fileCount; ++i) there = P_PathExists(Prog_TorrentFilePath(scratch.arena, &info, folder, i));
+        }
+        if (!there) P_WriteFile(scratch.arena, Prog_JoinPath(scratch.arena, state, S(Prog__TorrentMark)), source);
+    }
+    u32 count = Prog__AriaArguments(scratch.arena, arguments, folder, state, source);
+    if (selection.length) arguments[count++] = StrFormat(scratch.arena, "--select-file=%S", selection);
+    arguments[count++] = S("--");
+    arguments[count++] = source;
+    Prog__Torrent *torrent = ArenaPushStruct(scratch.arena, Prog__Torrent);
+    torrent->progress = progress;
+    torrent->name = Prog__NameStem(Prog_EntryLeaf(source));
+    if (progress) {
+        atomic_store(&progress->totalItems, 1);
+        P_ProgressName(progress, torrent->name);
+    }
+    b32 done = P_RunCommandStream(folder, arguments, count, true, Prog__TorrentOutput, torrent, cancel, progress);
+    P_FileError result = {0};
+    if (done) {
+        if (top.length && P_PathExists(top)) ArrayPush(arena, *placed, StrCopy(arena, top));
+        if (progress) atomic_store(&progress->doneItems, 1);
+        Prog__DropTorrentState(scratch.arena, cache, source, folder);
+    } else {
+        String message = torrent->messageLength ? StrCopy(arena, StrMake(torrent->message, torrent->messageLength)) : TrMark("Aria2 Next is not installed, or could not download the torrent");
+        result = (P_FileError){ .code = 1, .message = message };
+        // One that failed before it began keeps nothing to go on from.
+        if (!P_IsCancelled(cancel) && !P_PathExists(Prog_TorrentResume(scratch.arena, cache, source))) Prog__DropTorrentState(scratch.arena, cache, source, folder);
+    }
+    ReleaseScratch(scratch);
+    return result;
 }
 
 // A torrent's name made fit for a file's: the characters Windows forbids and line breaks as underscores, no dot or space at its end, and a
@@ -1370,26 +1500,64 @@ function String Prog__TorrentFileName(Arena *arena, String name)
     return P_NameError(arena, StrFormat(arena, "%S.torrent", result)).code ? NoTr("Torrent") : result;
 }
 
-// The .torrent aria2c saved in `folder` for a magnet link, named by its info hash `hash`, renamed after the torrent, or the file of that name
-// already there with the same bytes in its place; its path, empty without it.
-function String Prog__NameFetchedTorrent(Arena *arena, String folder, String hash)
+// The bencoded value at `at` as it is written.
+function String Prog__BencodeWhole(String b, u64 at)
 {
-    String saved = StrFormat(arena, "%S.torrent", hash), savedPath = Prog_JoinPath(arena, folder, saved), bytes = {0}, there = {0};
-    Prog_TorrentInfo info = {0};
-    if (!hash.length || !P_ReadFile(arena, savedPath, &bytes)) return (String){0};
-    if (!Prog_ReadTorrent(arena, bytes, &info)) return savedPath;
-    String stem = Prog__TorrentFileName(arena, info.name), named = Prog_JoinPath(arena, folder, StrFormat(arena, "%S.torrent", stem));
-    if (P_ReadFile(arena, named, &there) && StrIsEqual(there, bytes)) return !P_DeleteItems(arena, &savedPath, 1, false, NULL).code ? named : savedPath;
-    String name = Prog__FreeName(arena, folder, stem, S(".torrent"));
-    return !P_RenamePath(arena, folder, saved, name).code ? Prog_JoinPath(arena, folder, name) : savedPath;
+    u64 end = Prog__BencodeEnd(b, at, 0);
+    return end ? StrMake(b.value + at, end - at) : (String){0};
 }
 
-function P_FileError Prog_FetchTorrent(Arena *arena, String source, String folder, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed)
+// The .torrent of a magnet link, made of what Aria2 Next keeps of its download, `resume`: the metadata its peers gave, with the trackers and
+// the web addresses the link names; empty until they gave it.
+function String Prog__MagnetTorrent(Arena *arena, String resume)
+{
+    if (!Prog__BencodeEnd(resume, 0, 0)) return (String){0};
+    u64 info = Prog__BencodeFind(resume, 0, S("info")), trackers = Prog__BencodeFind(resume, 0, S("trackers")), seeds = Prog__BencodeFind(resume, 0, S("url-list"));
+    if (!info || resume.value[info] != 'd') return (String){0};
+    StrBuilder result = {0};
+    StrBuildStr(arena, &result, S("d"));
+    // The trackers are lists of them by how soon each is asked, the very first of which goes alone too, for programs that know only one.
+    if (trackers && resume.value[trackers] == 'l' && resume.value[trackers + 1] == 'l' && Prog__BencodeString(resume, trackers + 2).length) {
+        StrBuildStr(arena, &result, S("8:announce"));
+        StrBuildStr(arena, &result, Prog__BencodeWhole(resume, trackers + 2));
+        StrBuildStr(arena, &result, S("13:announce-list"));
+        StrBuildStr(arena, &result, Prog__BencodeWhole(resume, trackers));
+    }
+    StrBuildStr(arena, &result, S("4:info"));
+    StrBuildStr(arena, &result, Prog__BencodeWhole(resume, info));
+    if (seeds && resume.value[seeds] == 'l' && resume.value[seeds + 1] != 'e') {
+        StrBuildStr(arena, &result, S("8:url-list"));
+        StrBuildStr(arena, &result, Prog__BencodeWhole(resume, seeds));
+    }
+    StrBuildStr(arena, &result, S("e"));
+    return result.buffer;
+}
+
+// Writes a magnet link's .torrent, `bytes`, into `folder` under the torrent's name; its path, or that of the file of that name already there
+// with the same bytes, and empty when it cannot be written.
+function String Prog__SaveMagnetTorrent(Arena *arena, String folder, String bytes)
+{
+    Prog_TorrentInfo info = {0};
+    String there = {0};
+    if (!bytes.length) return (String){0};
+    Prog_ReadTorrent(arena, bytes, &info);
+    String stem = Prog__TorrentFileName(arena, info.name), path = Prog_JoinPath(arena, folder, StrFormat(arena, "%S.torrent", stem));
+    if (P_ReadFile(arena, path, &there) && StrIsEqual(there, bytes)) return path;
+    path = Prog_JoinPath(arena, folder, Prog__FreeName(arena, folder, stem, S(".torrent")));
+    return !P_WriteFile(arena, path, bytes).code ? path : (String){0};
+}
+
+function P_FileError Prog_FetchTorrent(Arena *arena, String cache, String source, String folder, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed)
 {
     Scratch scratch = GetScratchEx(arena);
     b32 magnet = Prog_IsMagnet(source);
-    String arguments[] = { S("aria2c"), S("--stderr=true"), StrFormat(scratch.arena, "--dir=%S", folder), magnet ? S("--bt-metadata-only=true") : S("--follow-torrent=false"), S("--bt-save-metadata=true"),
-                           S("--summary-interval=0"), S("--console-log-level=notice"), S("--enable-color=false"), S("--show-console-readout=true"), S("--"), source };
+    String state = Prog__MakeTorrentState(scratch.arena, cache, source), arguments[16];
+    u32 count = Prog__AriaArguments(scratch.arena, arguments, magnet && state.length ? state : folder, state, source);
+    // A magnet link's download is over once its files are known, as it is to take a file no torrent has: it keeps the metadata it got, which
+    // its .torrent is made of, and ends.
+    if (magnet) arguments[count++] = S("--select-file=2147483647");
+    arguments[count++] = S("--");
+    arguments[count++] = source;
     Prog__Torrent *torrent = ArenaPushStruct(scratch.arena, Prog__Torrent);
     torrent->progress = progress;
     torrent->name = magnet ? TrMark("Magnet link") : Prog__NameStem(Prog_EntryLeaf(source));
@@ -1397,19 +1565,20 @@ function P_FileError Prog_FetchTorrent(Arena *arena, String source, String folde
         atomic_store(&progress->totalItems, 1);
         P_ProgressName(progress, torrent->name);
     }
-    b32 done = P_RunCommandStream(folder, arguments, CArrayCount(arguments), true, Prog__TorrentOutput, torrent, cancel, progress);
-    String file = {0};
-    if (done && magnet) {
-        file = Prog__NameFetchedTorrent(scratch.arena, folder, Prog_MagnetHash(scratch.arena, source));
-    } else if (done && torrent->doneLength) {
+    b32 done = P_RunCommandStream(folder, arguments, count, true, Prog__TorrentOutput, torrent, cancel, progress);
+    String file = {0}, resume = {0};
+    if (magnet && !P_IsCancelled(cancel) && P_ReadFile(scratch.arena, Prog_TorrentResume(scratch.arena, cache, source), &resume)) {
+        file = Prog__SaveMagnetTorrent(scratch.arena, folder, Prog__MagnetTorrent(scratch.arena, resume));
+    } else if (done && !magnet && torrent->doneLength) {
         file = StrMake(torrent->done, torrent->doneLength);
     }
+    Prog__DropTorrentState(scratch.arena, cache, source, folder);
     P_FileError result = {0};
     if (file.length) {
         ArrayPush(arena, *placed, StrCopy(arena, file));
         if (progress) atomic_store(&progress->doneItems, 1);
     } else {
-        String message = torrent->messageLength ? StrCopy(arena, StrMake(torrent->message, torrent->messageLength)) : TrMark("aria2c is not installed, or could not fetch the torrent");
+        String message = torrent->messageLength ? StrCopy(arena, StrMake(torrent->message, torrent->messageLength)) : TrMark("Aria2 Next is not installed, or could not fetch the torrent");
         result = (P_FileError){ .code = 1, .message = message };
     }
     ReleaseScratch(scratch);

@@ -1481,10 +1481,10 @@ function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
     if (option == Prog_Option_ShowSystemFiles) return P_HasSystemFiles();
     if (option == Prog_Option_PinnedPlaces) return P_HasPinnedFolders();
     if (option == Prog_Option_LongPaths) return P_HasPathLimit();
-    // Torrents download with aria2c.
+    // Torrents download with Aria2 Next.
     if (option == Prog_Option_DeleteFinishedTorrents) {
         Prog_LookUpPrograms(state);
-        return state->hasAria2c;
+        return state->hasAria2Next;
     }
     return true;
 }

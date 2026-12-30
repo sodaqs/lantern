@@ -305,7 +305,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Icons,
     Prog_JobKind_Rename,
     Prog_JobKind_WarmMenu,
-    Prog_JobKind_Tidy,             // removes the run folders of the runs that are over, and brings the installed apps' entry up to date
+    Prog_JobKind_Tidy,             // removes the run folders of the runs that are over and what is kept of torrents long given up, but those `paths`, and brings the installed apps' entry up to date
     Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
     Prog_JobKind_WarmPdf,          // draws a page of the PDF `path` and drops it, so that the system's PDF renderer is loaded before one is shown
     Prog_JobKind_PickCover,        // asks for a picture with the system's dialog, titled `name` for files it calls `path`, to be the cover of `paths`
@@ -355,8 +355,8 @@ typedef enum Prog_JobKind {
     Prog_JobKind_VideoTiles,   // the small pictures `tiles` along the bar of the video `path`
     Prog_JobKind_Mount,        // connects to the server at `name`, whose folder the panel then shows
     Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
-    Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by aria2c's control file `path`, for the inspector showing `name`
-    Prog_JobKind_Programs,     // whether ffmpeg and aria2c are on the PATH, a b8 each
+    Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by what Aria2 Next keeps of its download, the file `path`, for the inspector showing `name`
+    Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
     Prog_JobKind_Count,
 } Prog_JobKind;
 
@@ -572,7 +572,7 @@ typedef enum Prog_TransferOp {
     Prog_TransferOp_ExtractToFolder,
     Prog_TransferOp_CompressVideo,  // encodes the videos `paths` again, each beside itself as "<name> (compressed).mp4"
     Prog_TransferOp_Download,       // downloads the video at the web address `paths[0]` into `path` with yt-dlp
-    Prog_TransferOp_Torrent,        // downloads the torrent file `paths[0]` beside itself with aria2c, the files `name` chooses, as --select-file takes them, or all
+    Prog_TransferOp_Torrent,        // downloads the torrent file `paths[0]` beside itself with Aria2 Next, the files `name` chooses, as --select-file takes them, or all
     Prog_TransferOp_TorrentFetch,   // fetches the torrent `paths[0]`, a magnet link or a .torrent's web address, into `path` as a .torrent file
     Prog_TransferOp_AudioTags,      // writes the tags `name`, a "key\tvalue" line each, into the audio file `paths[0]`, and the picture `paths[1]` as its cover when given
     Prog_TransferOp_ExtractCover,   // saves the cover of the audio file `paths[0]` beside it
@@ -712,6 +712,7 @@ typedef struct Prog_JobInput {
     b32 confirm;           // EmptyTrash and Delete: the system asks first
     u64 indexBase;         // Index: how many entries the index had, which the first of those found follows
     P_Progress *progress;  // Transfer: its slot's, or NULL without one
+    String cache;          // Transfer: a torrent's, the cache folder, where how far it is is kept; Tidy: that folder
     Prog_Undo undo;        // Undo: the step it reverses
     b32 redo;              // Undo: the step came from the redo stack
     // Index lists `paths`, the index entries `entries`, keeps at most `room` of what it finds and adds that to the file `name` when there is one,
@@ -921,7 +922,7 @@ typedef struct Prog_TorrentFile {
     b32 pad;
 } Prog_TorrentFile;
 
-// What a .torrent holds: its name and size, and its files in the order aria2c numbers them from 1; one of a single file, which its name names,
+// What a .torrent holds: its name and size, and its files in the order Aria2 Next numbers them from 1; one of a single file, which its name names,
 // downloads as that file rather than into a folder of its name.
 typedef struct Prog_TorrentInfo {
     String name;
@@ -931,12 +932,12 @@ typedef struct Prog_TorrentInfo {
     b32 single;
 } Prog_TorrentInfo;
 
-// How far a torrent's files are, read off the disk: their bytes done by the pieces aria2c's control file marks downloaded while it has one,
+// How far a torrent's files are, read off the disk: while its download is under way, their bytes done by the pieces Aria2 Next keeps as there,
 // else which of them are there at all, as once the download is done.
 typedef struct Prog_TorrentProgress {
     u64 *done;
     b8 *exists;
-    b32 control;
+    b32 under;
 } Prog_TorrentProgress;
 
 // An audio file's tags as the inspector edits them, by Prog_AudioTagKeys, and its cover's codec, empty without one; `read` once ffprobe read them.
@@ -2170,8 +2171,8 @@ typedef struct Prog_State {
     u8 schemesOpen;
     u32 schemesHighlight;
     u64 settingsHash;           // Settings.conf and the scheme files as last applied
-    // Whether ffmpeg and aria2c are on the PATH, looked for once a run in a job, as the first that needs one asks.
-    b8 programsAsked, hasFfmpeg, hasAria2c;
+    // Whether ffmpeg and Aria2 Next are on the PATH, looked for once a run in a job, as the first that needs one asks.
+    b8 programsAsked, hasFfmpeg, hasAria2Next;
     // The settings lines set this run without a config folder, which stand in for Settings.conf.
     Arena runSettingsArena;
     String runSettings;
@@ -2848,16 +2849,25 @@ function u64 Prog_MediaLength(Arena *arena, String path, const P_CancelToken *ca
 function b32 Prog_IsWebUrl(String text);
 function b32 Prog_IsMagnet(String text);
 function b32 Prog_IsTorrent(String text);
-function P_FileError Prog_DownloadTorrent(Arena *arena, String source, String folder, String selection, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed);
-// Removes what a torrent's download stopped short left in `folder`: the files it was writing, aria2c's control file, and the folders that held
-// them once they are empty. Without the control file the download had finished, or never started, and nothing goes.
-function void Prog_DiscardTorrent(Arena *arena, String source, String folder);
-function P_FileError Prog_FetchTorrent(Arena *arena, String source, String folder, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed);
+function P_FileError Prog_DownloadTorrent(Arena *arena, String cache, String source, String folder, String selection, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed);
+// Removes what a torrent's download stopped short left in `folder`: the files it was writing, and the folders that held them once they are
+// empty, with what the folder `cache` keeps of it. Files that were there before the download began stay, and so do those of a finished one.
+function void Prog_DiscardTorrent(Arena *arena, String cache, String source, String folder);
+// The folder in `cache` where Aria2 Next keeps how far the download of `source`, a .torrent's path, is, and the file there that says which
+// pieces it has; there while the download is under way or stopped short, and empty without a cache folder.
+function String Prog_TorrentState(Arena *arena, String cache, String source);
+function String Prog_TorrentResume(Arena *arena, String cache, String source);
+// Removes what `cache` keeps of downloads given up a month ago or more, those of the .torrents `sources` aside.
+function void Prog_TidyTorrents(Arena *arena, String cache, const String *sources, u64 count);
+// Where the torrent's file downloads to in `folder`, by the names Aria2 Next gives it and its folders.
+function String Prog_TorrentFilePath(Arena *arena, const Prog_TorrentInfo *info, String folder, u32 file);
+function P_FileError Prog_FetchTorrent(Arena *arena, String cache, String source, String folder, P_Progress *progress, const P_CancelToken *cancel, ArrayStr *placed);
 function b32 Prog_ReadTorrent(Arena *arena, String bytes, Prog_TorrentInfo *info);
-function String Prog_MagnetHash(Arena *arena, String magnet);
 function String Prog_TorrentSelection(Arena *arena, const Prog_TorrentInfo *info, const b8 *skip);
 function void Prog_TorrentSkip(String selection, const Prog_TorrentInfo *info, b8 *skip);
-function b32 Prog_TorrentControlDone(String control, const u64 *sizes, u64 count, u64 *done);
+// Each file's bytes downloaded, by what Aria2 Next keeps of a torrent's download, `resume`; false for bytes that are not that, or are of a
+// torrent whose files are not the `count` files `sizes` long. A piece under way counts once it is whole.
+function b32 Prog_TorrentResumeDone(String resume, const u64 *sizes, u64 count, u64 *done);
 function void Prog_DownloadTorrentFile(Prog_State *state, String path);
 function void Prog_ResumeTorrents(Prog_State *state);
 function u32 Prog_TorrentSlot(const Prog_State *state, String path);

@@ -3500,6 +3500,7 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
     input->audioFormat = state->audioFormat;
     input->downloadAudio = state->downloadAudio;
     input->downloadPlaylist = state->downloadPlaylist;
+    if (op == Prog_TransferOp_Torrent || op == Prog_TransferOp_TorrentFetch) input->cache = StrCopy(&job->arena, state->cacheDirectory);
     input->path = StrCopy(&job->arena, directory);
     input->paths = ArenaPushArray(&job->arena, Max(count, (u64)1), String);
     for (u64 i = 0; i < count; ++i) input->paths[i] = StrCopy(&job->arena, paths[i]);
@@ -3904,7 +3905,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog__FileJob(state, Prog_JobKind_Transfer, files.v, files.header.count, into, cut, (String){0});
             else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !state->directory.archive && !P_IsTrashFolder(state->directory.path) &&
                      !StrIsEqual(state->directory.path, Prog_ThisPC)) {
-                // A magnet link or a .torrent's web address, whose .torrent aria2c fetches for its files to be chosen in the inspector.
+                // A magnet link or a .torrent's web address, whose .torrent Aria2 Next fetches for its files to be chosen in the inspector.
                 Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_TorrentFetch);
             } else if (Prog_IsWebUrl(url) && !state->directory.archive && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
                 Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_Download);
@@ -3993,7 +3994,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             }
         } break;
         case Prog_CommandKind_DownloadTorrent: {
-            // With aria2c, whatever program the system opens torrents with.
+            // With Aria2 Next, whatever program the system opens torrents with.
             if (state->directory.archive || P_IsTrashFolder(state->directory.path)) break;
             for (u64 i = 0; i < count; ++i) if (Prog_IsTorrent(paths[i])) Prog_DownloadTorrentFile(state, paths[i]);
         } break;

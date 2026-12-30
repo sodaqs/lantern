@@ -2873,11 +2873,11 @@ yt-dlp is not installed, or found nothing to download there
 Magnet link
 = Magnet-Link
 
-aria2c is not installed, or could not download the torrent
-= aria2c ist nicht installiert oder konnte den Torrent nicht herunterladen
+Aria2 Next is not installed, or could not download the torrent
+= Aria2 Next ist nicht installiert oder konnte den Torrent nicht herunterladen
 
-aria2c is not installed, or could not fetch the torrent
-= aria2c ist nicht installiert oder konnte den Torrent nicht abrufen
+Aria2 Next is not installed, or could not fetch the torrent
+= Aria2 Next ist nicht installiert oder konnte den Torrent nicht abrufen
 
 Starting...
 = Wird gestartet...
@@ -2885,8 +2885,8 @@ Starting...
 Download Torrent
 = Torrent herunterladen
 
-Download the selected .torrent files beside them with aria2c, which opening one does when no program is set to open torrents.
-= Die ausgewählten .torrent-Dateien mit aria2c daneben herunterladen; das passiert auch beim Öffnen, wenn kein Programm für Torrents festgelegt ist.
+Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents.
+= Die ausgewählten .torrent-Dateien mit Aria2 Next daneben herunterladen; das passiert auch beim Öffnen, wenn kein Programm für Torrents festgelegt ist.
 
 Compress Video encodes to HEVC (H.265): small files that most players play.
 = „Video komprimieren“ kodiert nach HEVC (H.265): kleine Dateien, die die meisten Player abspielen.
