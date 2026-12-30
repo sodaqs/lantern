@@ -18,7 +18,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - Torrents download with [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) (`aria2-next` on the `PATH`), which is maintained and
   based on libtorrent, in place of `aria2c`, which Lantern no longer uses. How far a download is is kept in Lantern's cache folder, so no
-  `.aria2` file lies beside what it downloads any more.
+  `.aria2` file lies beside what it downloads any more. What `aria2c` had downloaded of a torrent is checked and kept.
 - Stopping a download from its card no longer removes files that were there before it began.
 
 ## [0.3.0] - 2026-12-24

@@ -580,6 +580,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             MemCopy(lengthy + 296, ".mkv", 4);
             String cutName = Prog__TorrentPartName(&quiet.frameArena, StrMake(lengthy, sizeof(lengthy)));
             Check(cutName.length == 244 && StrIsEqual(StrFrom(cutName, 240), S(".mkv")));
+            Check(StrIsEqual(Prog__TorrentPartName(&quiet.frameArena, S("caf\xE9.txt")), S("caf_xt")) && StrIsEqual(Prog__TorrentPartName(&quiet.frameArena, S("b\xE9")), S("b_")));
 #if defined(_WIN32)
             Check(StrIsEqual(Prog_TorrentFilePath(&quiet.frameArena, &named, S("C:/d"), 1), S("C:/d/t/xy")) && StrIsEqual(Prog__TorrentPartName(&quiet.frameArena, S("a:b?. ")), S("a_b_")));
 #else

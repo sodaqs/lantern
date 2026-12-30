@@ -1289,6 +1289,9 @@ function String Prog__TorrentPartName(Arena *arena, String part)
         if (c == '/' || c == '\\' || c == 0x061C || c == 0xFEFF || IsBetween(c, 0x200B, 0x200F) || IsBetween(c, 0x202A, 0x202E) || IsBetween(c, 0x2060, 0x2064) || IsBetween(c, 0x2066, 0x2069)) continue;
         b32 broken = c == 0xFFFD && at - start == 1, forbidden = windows && (c == '?' || c == '<' || c == '>' || c == '"' || c == '|' || c == '*' || c == ':');
         if (broken || forbidden || c < 32 || IsBetween(c, 0x7F, 0x9F)) {
+            // One for all the bytes that would follow, where the text is not UTF-8.
+            u8 lead = (u8)part.value[start];
+            if (broken) at = Min(start + (lead < 0xC0 || lead >= 0xFC ? 1 : lead >= 0xF8 ? 5 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2), part.length);
             text[length++] = '_', ++counted;
             continue;
         }
@@ -1430,6 +1433,8 @@ function u32 Prog__AriaArguments(Arena *arena, String *arguments, String folder,
     arguments[count++] = S("--state-save-interval=5");
     arguments[count++] = S("--seed-time=0");
     arguments[count++] = S("--follow-torrent=false");
+    // Without a port opened on the router, which closing takes a quarter of a minute more once all is down.
+    arguments[count++] = S("--bt-port-mapping=false");
     arguments[count++] = S("--summary-interval=0");
     arguments[count++] = S("--console-log-level=notice");
     arguments[count++] = S("--enable-color=false");
