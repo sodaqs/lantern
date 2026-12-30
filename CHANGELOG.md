@@ -6,8 +6,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Servers
 
-- Lantern opens folders on servers over SFTP on Windows too, with nothing to install: Connect to Server, or the + of Storage, takes
-  `name@server` and offers the servers of `~/.ssh/config`. An address typed into Go To connects as well.
+- Lantern opens folders on servers over SFTP on Windows too, with nothing to install: Connect to Server, or the + of Storage, asks for
+  the address, the port, 22 unless you say otherwise, the user and the password. An address pasted whole, as
+  `sftp://name@server:2222/folder`, fills the boxes in by itself, and the servers of `~/.ssh/config` are a click away. When a server cannot
+  be reached, the window says why and keeps what you typed. An address typed into Go To connects as well.
 - A server connected to stays in Storage beside the drives, with a dot that says whether it is connected, and is one click away the next time.
   Its menu renames it, copies its address, disconnects it or takes it off the list.
 - Files are copied to and from a server, between servers, and dragged and pasted, as between folders, with the usual progress.

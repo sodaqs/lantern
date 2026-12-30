@@ -3757,7 +3757,6 @@ function void Prog__LoadLogo(Prog_State *state)
 function void Prog__KeepHighlight(Prog_State *state)
 {
     state->paletteHighlight = state->paletteMode == Prog_PaletteMode_GoTo ? Prog__GoToFirstRow(state) : 0;
-    if (state->paletteMode == Prog_PaletteMode_Servers) state->paletteScroll = 0;
 }
 
 // The commands that work over the Settings screen, from their hotkeys and the palette: the window's own, rather than the panels' it hides.
@@ -5164,17 +5163,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->paletteWheeled = false;
                 state->paletteWheelRows = 0;
             } break;
-            case Prog_CommandKind_ConnectToServer: {
-                Prog_CloseMenu(state);
-                Prog_RefreshSshHosts(state);
-                state->paletteOpen = !(state->paletteOpen && state->paletteMode == Prog_PaletteMode_Servers);
-                state->gotoApart = false;
-                state->paletteMode = Prog_PaletteMode_Servers;
-                state->palette = (Prog_TextEdit){0};
-                state->paletteHighlight = state->paletteScroll = 0;
-                state->paletteWheeled = false;
-                state->paletteWheelRows = 0;
-            } break;
+            case Prog_CommandKind_ConnectToServer: Prog_AskServer(state); break;
+            case Prog_CommandKind_ServerHost: Prog_ConnectSshHost(state, command->row); break;
             case Prog_CommandKind_ServerOpen:
             case Prog_CommandKind_ServerOpenInTab:
             case Prog_CommandKind_ServerCopyAddress:
@@ -5202,15 +5192,17 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_ServerAnswer: Prog__ServerAnswer(state, (u32)command->row); break;
             case Prog_CommandKind_ServerField: {
                 if (!command->target || command->target > CArrayCount(state->serverFields)) break;
+                if (state->serverField == Prog_ServerField_Address && command->target - 1 != Prog_ServerField_Address) Prog__ServerSpread(state);
                 state->serverField = (u32)command->target - 1;
                 Prog_TextEdit *field = &state->serverFields[state->serverField];
+                b32 secret = state->serverField == Prog_ServerField_Password;
                 u32 at = (u32)command->row;
                 // The dots of a password stand three bytes each for a character of it.
-                if (state->serverAsk == Prog_ServerAsk_Password) {
+                if (secret) {
                     u32 characters = at / 3;
                     for (at = 0; at < field->length && (characters || (field->text[at] & 0xC0) == 0x80); ++at) if ((field->text[at] & 0xC0) != 0x80) --characters;
                 }
-                Prog__EditClick(field, at, command->mods, state->serverAsk == Prog_ServerAsk_Password && command->pressCount == 2 ? 3 : command->pressCount);
+                Prog__EditClick(field, at, command->mods, secret && command->pressCount == 2 ? 3 : command->pressCount);
             } break;
             case Prog_CommandKind_ServerRemember: state->serverRemember = !state->serverRemember; break;
             case Prog_CommandKind_ServerPickKey: Prog_PickServerKey(state); break;
@@ -5963,16 +5955,6 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     String name = state->fontNames[found[chosen]];
                     Prog_SetOptionText(state, option, Prog__EqualFolded(name, Prog__FontDefault(state, option)) ? (String){0} : name);
                     Prog__CloseFontPicker(state);
-                    break;
-                }
-                if (state->paletteMode == Prog_PaletteMode_Servers) {
-                    Prog_ServerRow *rows = ArenaPushArray(&state->frameArena, Prog_ServerRows, Prog_ServerRow);
-                    u32 count = Prog_ServerMatches(state, rows, Prog_ServerRows);
-                    u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
-                    // Text that is no server's address leaves the window open, which says so.
-                    if (chosen >= count) break;
-                    state->paletteOpen = state->settingsOpen = false;
-                    Prog_OpenServer(state, rows[chosen].address, rows[chosen].keyFile, (command->mods & KeyMod_Control) != 0);
                     break;
                 }
                 if (state->paletteMode == Prog_PaletteMode_Layouts) {
@@ -6801,7 +6783,6 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
         Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
         u32 layouts[Prog_MaxLayouts];
         if (!goTo && state->paletteMode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
-        else if (!goTo && state->paletteMode == Prog_PaletteMode_Servers) count = Prog_ServerMatches(state, ArenaPushArray(&state->frameArena, Prog_ServerRows, Prog_ServerRow), Prog_ServerRows);
         else if (!goTo && state->paletteMode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
         else if (!goTo) count = state->paletteMode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
         u32 version = state->palette.version;
@@ -7130,26 +7111,37 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             else if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, 0, 0, order);
             continue;
         }
-        // The dialog about a server takes the keyboard: typing goes into its box, Tab to the next one, Enter goes ahead and Escape does not. A
-        // server whose key changed is only trusted with its button.
+        // The dialog about a server takes the keyboard: typing goes into its box, Tab to the next one, Up and Down choose one of the hosts it
+        // offers, Enter goes ahead and Escape does not. A server whose key changed is only trusted with its button.
         if (state->serverAsk && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
-            b32 typed = state->serverAsk == Prog_ServerAsk_Password || state->serverAsk == Prog_ServerAsk_Edit, secret = state->serverAsk == Prog_ServerAsk_Password;
+            u32 fields[Prog_ServerField_Count], hosts[Prog_ShownSshHosts], offered = 0;
+            b32 typed = Prog_ServerFields(state, fields) != 0, secret = state->serverField == Prog_ServerField_Password;
             b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
-            Prog_TextEdit *field = &state->serverFields[Min(state->serverField, (u32)CArrayCount(state->serverFields) - 1)];
+            if (state->serverAsk == Prog_ServerAsk_Connect) offered = Min(Prog_SshMatches(state, hosts, Prog_ShownSshHosts), (u32)Prog_ShownSshHosts);
+            state->serverPick = Min(state->serverPick, offered);
+            Prog_TextEdit *field = &state->serverFields[Min(state->serverField, (u32)Prog_ServerField_Count - 1)];
+            u32 version = field->version;
             if (event->kind == PlatformEventKind_Text) {
-                if (typed && event->codepoint != '\t') Prog__EditInsert(field, event->codepoint), state->serverWrong = false;
+                // A port has digits only.
+                b32 fits = event->codepoint != '\t' && (state->serverField != Prog_ServerField_Port || (event->codepoint >= '0' && event->codepoint <= '9'));
+                if (typed && fits) Prog__EditInsert(field, event->codepoint);
             } else if (event->key == Key_Escape) {
                 Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, order);
             } else if (event->key == Key_Enter) {
-                if (!event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, state->serverAsk != Prog_ServerAsk_NewKey, 0, order);
-            } else if (event->key == Key_Tab && state->serverAsk == Prog_ServerAsk_Edit) {
-                u32 count = P_ServerTakesKeys() ? 3 : 2;
-                state->serverField = (state->serverField + ((event->mods & KeyMod_Shift) ? count - 1 : 1)) % count;
-                state->serverFields[state->serverField].anchor = 0;
-                state->serverFields[state->serverField].cursor = state->serverFields[state->serverField].length;
-            } else if (typed && event->key != Key_Tab && !(secret && copies)) {
+                if (event->isRepeat) continue;
+                if (state->serverPick) Prog_QueueCommand(state, Prog_CommandKind_ServerHost, hosts[state->serverPick - 1], 0, order);
+                else Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, state->serverAsk != Prog_ServerAsk_NewKey, 0, order);
+            } else if (event->key == Key_Tab) {
+                Prog_ServerFieldStep(state, (event->mods & KeyMod_Shift) ? -1 : 1);
+            } else if (offered && (event->key == Key_Down || event->key == Key_Up)) {
+                state->serverPick = (state->serverPick + (event->key == Key_Down ? 1 : offered)) % (offered + 1);
+            } else if (typed && !(secret && copies)) {
                 Prog__EditKey(state, field, event);
+                // An address pasted whole goes into the boxes it has the parts for.
+                const Prog_Hotkey *hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
+                if (hotkey && hotkey->command == Prog_CommandKind_TextPaste && state->serverField == Prog_ServerField_Address) Prog__ServerSpread(state);
             }
+            if (typed && field->version != version) state->serverWrong = 0, state->serverPick = 0;
             continue;
         }
         // The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.

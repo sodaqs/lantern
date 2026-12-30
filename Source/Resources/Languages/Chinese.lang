@@ -3809,6 +3809,30 @@ Couldn't connect to %S
 Connect to Server
 = 连接到服务器
 
+Connect to a server over SFTP and keep it in the sidebar.
+= 通过 SFTP 连接服务器，并将其保留在侧边栏中。
+
+Port
+= 端口
+
+User
+= 用户
+
+Password
+= 密码
+
+for example, root
+= 例如 root
+
+not needed with a key
+= 使用密钥时无需填写
+
+A port is a number from 1 to 65535.
+= 端口是 1 到 65535 之间的数字。
+
+This is not a user's name.
+= 这不是有效的用户名。
+
 Connection:
 = 连接：
 
@@ -3884,9 +3908,6 @@ It goes to %S once the connection is back.
 Couldn't upload "%S"
 = 无法上传“%S”
 
-Connect to a server by its address, as name@server, and keep it in the sidebar.
-= 通过地址（如 name@server）连接到服务器，并保留在侧边栏中。
-
 Connect
 = 连接
 
@@ -3923,20 +3944,11 @@ The key of %S has changed.
 %S asks you to log in.
 = %S 要求您登录。
 
-name@server
-= 用户名@服务器
-
 This is not a server's address.
 = 这不是服务器地址。
 
-Saved
-= 已保存
-
 From ~/.ssh/config
 = 来自 ~/.ssh/config
-
-With a port and a folder too, if you like:
-= 也可以带上端口和文件夹：
 
 Trust the server %S?
 = 信任服务器 %S 吗？
@@ -4018,9 +4030,6 @@ No room for another server
 
 Remove a server from the list to connect to one more.
 = 请从列表中移除一个服务器，再连接新的服务器。
-
-port %u
-= 端口 %u
 
 Lantern is not connected to this server.
 = Lantern 未连接到此服务器。

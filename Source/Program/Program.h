@@ -1110,19 +1110,19 @@ typedef enum Prog_PaletteMode {
     Prog_PaletteMode_GoTo,
     Prog_PaletteMode_Layouts,
     Prog_PaletteMode_Fonts,
-    Prog_PaletteMode_Servers,  // connecting to a server
     Prog_PaletteMode_Count,
 } Prog_PaletteMode;
 
 #define Prog_MaxServers 32
 #define Prog_MaxServerAnswers 8
 #define Prog_MaxSshHosts 256
-#define Prog_ServerRows (Prog_MaxServers + Prog_MaxSshHosts + 1)
+#define Prog_ShownSshHosts 5  // the hosts of ~/.ssh/config the dialog that connects shows at once
 
 // A server's address taken apart, as "sftp://user@host:port/folder". The root is the address without its folder, which names the server.
 typedef struct Prog_ServerAddress {
     String root, folder, user, host, keyFile;
-    u32 port;  // 0 when it names none
+    u32 port;       // 0 when it names none, or the usual 22
+    b32 portNamed;  // it names one, 22 too
 } Prog_ServerAddress;
 
 // A server ~/.ssh/config names: the name it gives it, and the host, the user and the port it stands for, empty and 0 where it gives none.
@@ -1133,14 +1133,6 @@ typedef struct Prog_SshHost {
 
 typedef struct Prog_SshHosts { Prog_SshHost *v; u32 count; } Prog_SshHosts;
 
-// A row of the window that connects to a server.
-typedef enum Prog_ServerRowKind { Prog_ServerRow_Typed, Prog_ServerRow_Saved, Prog_ServerRow_Config, Prog_ServerRow_Count } Prog_ServerRowKind;
-
-typedef struct Prog_ServerRow {
-    enum8(Prog_ServerRowKind) kind;
-    String name, detail, address, keyFile;
-} Prog_ServerRow;
-
 // What the dialog about a server is for.
 typedef enum Prog_ServerAsk {
     Prog_ServerAsk_None,
@@ -1148,9 +1140,21 @@ typedef enum Prog_ServerAsk {
     Prog_ServerAsk_NewKey,    // likewise for one whose key is not the one known
     Prog_ServerAsk_Password,  // what the server asks, such as a password
     Prog_ServerAsk_Key,       // it lets in only with a key, and knows none of the user's
-    Prog_ServerAsk_Edit,      // the server's name, address and key's file
+    Prog_ServerAsk_Edit,      // the server's name, address, port, user and key's file
+    Prog_ServerAsk_Connect,   // which server to connect to: likewise, with the password, for one not known yet
     Prog_ServerAsk_Count,
 } Prog_ServerAsk;
+
+// The boxes of the dialog about a server, of which it shows those it needs, in this order.
+typedef enum Prog_ServerField {
+    Prog_ServerField_Name,
+    Prog_ServerField_Address,  // the server's name or number, with the folder to open after it
+    Prog_ServerField_Port,
+    Prog_ServerField_User,
+    Prog_ServerField_Password,
+    Prog_ServerField_Key,
+    Prog_ServerField_Count,
+} Prog_ServerField;
 
 // A server Lantern connects to: one of the list in Servers.conf, which the sidebar's Storage shows, or one a folder shown is on.
 typedef struct Prog_Server {
@@ -1176,9 +1180,11 @@ typedef struct Prog_Server {
     String openFolder;
     u64 openPanel;
     b8 opens, openInTab;
-    // What the user answered for the attempts, let go once one ends well or is given up.
+    // What the user answered for the attempts, let go once one ends well or is given up: `password` before it was asked for, in the dialog
+    // that connects, which comes back as it was filled in when the server cannot be reached.
     Arena loginArena;
-    String trusted;
+    String trusted, password;
+    b8 typed;
     P_ServerAnswer answers[Prog_MaxServerAnswers];
     u32 answerCount;
     // What the last attempt that failed came back with.
@@ -2765,16 +2771,18 @@ typedef struct Prog_State {
     b8 passwordWrong, passwordTrying;
     u64 passwordDismissed;
     // The servers Lantern knows, those of the list in its order; the dialog about one, by its root, the texts typed in it and which one the
-    // keyboard is in, whether it keeps the password and says that what was typed was wrong; and the hosts of ~/.ssh/config, read from
+    // keyboard is in, whether it keeps the password, the box what was typed in is wrong, 0 for none, as a name never is, why the server could
+    // not be reached, and which of the hosts it offers Up and Down chose, counted from 1; and the hosts of ~/.ssh/config, read from
     // `sshFolder` when it is set, as in tests.
     Prog_Server servers[Prog_MaxServers];
     u32 serverCount;
     enum8(Prog_ServerAsk) serverAsk;
-    b8 serverRemember, serverWrong;
-    u32 serverField;
+    b8 serverRemember;
+    enum8(Prog_ServerField) serverWrong;
+    u32 serverField, serverPick;
     Arena serverAskArena;
-    String serverAsked;
-    Prog_TextEdit serverFields[3];
+    String serverAsked, serverError;
+    Prog_TextEdit serverFields[Prog_ServerField_Count];
     P_Job *serverKeyJob;      // the system's dialog for a key's file
     String sshFolder;
     Arena sshArena;
@@ -3198,7 +3206,12 @@ function b32 Prog_DriveIsServer(const Prog_State *state, u64 index);
 function void Prog_OpenServer(Prog_State *state, String address, String keyFile, b32 inTab);
 function void Prog_SaveServers(Prog_State *state);
 function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Server *server);
-function u32 Prog_ServerMatches(Prog_State *state, Prog_ServerRow *rows, u32 most);
+function u32 Prog_SshMatches(Prog_State *state, u32 *found, u32 most);
+function u32 Prog_ServerFields(const Prog_State *state, u32 *fields);
+function void Prog_ServerFieldStep(Prog_State *state, i32 step);
+function void Prog__ServerSpread(Prog_State *state);
+function void Prog_AskServer(Prog_State *state);
+function void Prog_ConnectSshHost(Prog_State *state, u64 index);
 function void Prog_EditServer(Prog_State *state, const Prog_Server *server);
 function void Prog_DisconnectServer(Prog_State *state, Prog_Server *server);
 function void Prog_RemoveServer(Prog_State *state, Prog_Server *server);

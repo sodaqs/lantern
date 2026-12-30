@@ -3832,6 +3832,30 @@ Couldn't connect to %S
 Connect to Server
 = Подключиться к серверу
 
+Connect to a server over SFTP and keep it in the sidebar.
+= Подключиться к серверу по SFTP и оставить его на боковой панели.
+
+Port
+= Порт
+
+User
+= Пользователь
+
+Password
+= Пароль
+
+for example, root
+= например, root
+
+not needed with a key
+= не нужен, если вход по ключу
+
+A port is a number from 1 to 65535.
+= Порт — это число от 1 до 65535.
+
+This is not a user's name.
+= Это не похоже на имя пользователя.
+
 Connection:
 = Связь:
 
@@ -3907,9 +3931,6 @@ It goes to %S once the connection is back.
 Couldn't upload "%S"
 = Не удалось загрузить «%S»
 
-Connect to a server by its address, as name@server, and keep it in the sidebar.
-= Подключиться к серверу по адресу, например имя@сервер, и оставить его на боковой панели.
-
 Connect
 = Подключиться
 
@@ -3946,20 +3967,11 @@ The key of %S has changed.
 %S asks you to log in.
 = %S просит войти.
 
-name@server
-= имя@сервер
-
 This is not a server's address.
 = Это не похоже на адрес сервера.
 
-Saved
-= Сохранённые
-
 From ~/.ssh/config
 = Из ~/.ssh/config
-
-With a port and a folder too, if you like:
-= Можно сразу с портом и папкой:
 
 Trust the server %S?
 = Доверять серверу %S?
@@ -4041,9 +4053,6 @@ No room for another server
 
 Remove a server from the list to connect to one more.
 = Удалите один сервер из списка, чтобы подключиться к новому.
-
-port %u
-= порт %u
 
 Lantern is not connected to this server.
 = Lantern не подключён к этому серверу.

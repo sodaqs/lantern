@@ -42,6 +42,18 @@ function b32 Prog__ServerNameValid(String name, b32 host)
     return true;
 }
 
+// Reads a port, a number from 1 to 65535 and nothing else.
+function b32 Prog__ServerPort(String text, u32 *port)
+{
+    u32 number = 0;
+    for (u64 i = 0; i < text.length; ++i) {
+        if (text.value[i] < '0' || text.value[i] > '9' || number > 65535) return false;
+        number = number * 10 + (u32)(text.value[i] - '0');
+    }
+    *port = number;
+    return number && number <= 65535;
+}
+
 // `text` with the bytes written as "%20" put back; a zero byte or a line's end, which is in no name, stays as written.
 function String Prog_PercentDecoded(Arena *arena, String text)
 {
@@ -74,6 +86,13 @@ function String Prog_PercentEncoded(Arena *arena, String path)
         else StrBuildF(arena, &out, "%%%02X", (u32)c);
     }
     return out.buffer;
+}
+
+// The address of the server alone, which names it, of its user, host and port.
+function void Prog__ServerNameRoot(Arena *arena, Prog_ServerAddress *address)
+{
+    address->root = StrFormat(arena, "sftp://%S%s%S", address->user, address->user.length ? "@" : "", address->host);
+    if (address->port) address->root = StrFormat(arena, "%S:%u", address->root, address->port);
 }
 
 // Takes "sftp://user@host:port/folder", "user@host:port/folder", "user@host:/folder", as scp writes it, or an ssh command such as
@@ -133,16 +152,16 @@ function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *ad
         return false;
     }
     if ((user.length || at.exists) && !Prog__ServerNameValid(user, false)) return false;
-    u64 number = 0;
-    if (port.length && (!Prog__TakeNumber(&port, &number) || port.length || !number || number > 65535)) return false;
+    u32 number = 0;
+    if (port.length && !Prog__ServerPort(port, &number)) return false;
     address->host = StrCopy(arena, text);
     address->user = StrCopy(arena, user);
-    address->port = number == 22 ? 0 : (u32)number;
+    address->port = number == 22 ? 0 : number;
+    address->portNamed = number != 0;
     address->keyFile = StrCopy(arena, address->keyFile);
     address->folder = scheme ? Prog_PercentDecoded(arena, folder) : StrCopy(arena, folder);
     while (address->folder.length > 1 && address->folder.value[address->folder.length - 1] == '/') --address->folder.length;
-    address->root = StrFormat(arena, "sftp://%S%s%S", user, user.length ? "@" : "", text);
-    if (address->port) address->root = StrFormat(arena, "%S:%u", address->root, address->port);
+    Prog__ServerNameRoot(arena, address);
     return true;
 }
 
@@ -198,15 +217,15 @@ function void Prog_ParseSshHosts(Arena *arena, String text, Prog_SshHosts *hosts
         }
         b32 host = Prog__EqualFolded(key, S("HostName")), user = Prog__EqualFolded(key, S("User")), port = Prog__EqualFolded(key, S("Port"));
         if (!host && !user && !port) continue;
-        String value = Prog__SshWord(&line), digits = value;
-        u64 number = 0;
-        port = port && Prog__TakeNumber(&digits, &number) && !digits.length && number && number < 65536;
+        String value = Prog__SshWord(&line);
+        u32 number = 0;
+        port = port && Prog__ServerPort(value, &number);
         for (u32 h = first; h < count && value.length; ++h) {
             Prog_SshHost *at = &hosts->v[h];
             // The first value counts, as for ssh. "%h" is the name itself.
             if (host && !at->host.length) at->host = StrIsEqual(value, S("%h")) ? at->name : StrCopy(arena, value);
             if (user && !at->user.length) at->user = StrCopy(arena, value);
-            if (port && !at->port) at->port = (u32)number;
+            if (port && !at->port) at->port = number;
         }
     }
 }
@@ -257,7 +276,7 @@ function void Prog_ReadSshHosts(Arena *arena, String folder, Prog_SshHosts *host
     }
 }
 
-// Reads the hosts of ~/.ssh/config in a job, for the window that connects to a server and Go To to offer.
+// Reads the hosts of ~/.ssh/config in a job, for the dialog that connects to a server and Go To to offer.
 function void Prog_RefreshSshHosts(Prog_State *state)
 {
     if (state->sshJob) return;
@@ -350,15 +369,22 @@ function void Prog__ServerSet(Prog_Server *server, String root, String folder, S
     server->arena = fresh;
 }
 
+function void Prog__ServerForgetPassword(Prog_Server *server)
+{
+    MemZero((char *)server->password.value, server->password.length);
+    server->password = (String){0};
+}
+
 // Lets go of what the attempts to connect to `server` kept: what the user answered, and what the server last wanted.
 function void Prog__ServerSettle(Prog_Server *server)
 {
     for (u32 i = 0; i < server->answerCount; ++i) MemZero((char *)server->answers[i].answer.value, server->answers[i].answer.length);
+    Prog__ServerForgetPassword(server);
     ArenaRelease(&server->loginArena);
     ArenaRelease(&server->replyArena);
     server->answerCount = 0;
     server->trusted = (String){0};
-    server->remember = false;
+    server->remember = server->typed = false;
     server->reply = (P_ServerReply){0};
     server->waiting = false;
 }
@@ -535,9 +561,16 @@ function void Prog__ServerCloseAsk(Prog_State *state)
     for (u32 i = 0; i < CArrayCount(state->serverFields); ++i) MemZero(&state->serverFields[i], sizeof(state->serverFields[i]));
     ArenaRelease(&state->serverAskArena);
     state->serverAsk = Prog_ServerAsk_None;
-    state->serverAsked = (String){0};
-    state->serverField = 0;
-    state->serverRemember = state->serverWrong = false;
+    state->serverAsked = state->serverError = (String){0};
+    state->serverField = state->serverPick = 0;
+    state->serverRemember = false;
+    state->serverWrong = 0;
+}
+
+function void Prog__SelectAll(Prog_TextEdit *edit)
+{
+    edit->anchor = 0;
+    edit->cursor = edit->length;
 }
 
 function void Prog__SetEdit(Prog_TextEdit *edit, String text)
@@ -546,7 +579,151 @@ function void Prog__SetEdit(Prog_TextEdit *edit, String text)
     *edit = (Prog_TextEdit){ .version = version + 1 };
     text.length = Min(text.length, (u64)sizeof(edit->text) - 1);
     MemCopy(edit->text, text.value, text.length);
-    edit->length = edit->cursor = (u32)text.length;
+    edit->length = edit->cursor = edit->anchor = (u32)text.length;
+}
+
+// The boxes the dialog about a server shows, in the order Tab takes them; the result counts them.
+function u32 Prog_ServerFields(const Prog_State *state, u32 *fields)
+{
+    b32 edit = state->serverAsk == Prog_ServerAsk_Edit, connect = state->serverAsk == Prog_ServerAsk_Connect;
+    // Connecting, a key is the exception, whose box comes once one is chosen.
+    b32 key = P_ServerTakesKeys() && (edit || (connect && (state->serverFields[Prog_ServerField_Key].length || state->serverField == Prog_ServerField_Key)));
+    b32 shown[Prog_ServerField_Count] = {
+        [Prog_ServerField_Name] = edit, [Prog_ServerField_Address] = edit || connect, [Prog_ServerField_Port] = edit || connect, [Prog_ServerField_User] = edit || connect,
+        [Prog_ServerField_Password] = connect || state->serverAsk == Prog_ServerAsk_Password, [Prog_ServerField_Key] = key,
+    };
+    u32 count = 0;
+    for (u32 i = 0; i < Prog_ServerField_Count; ++i) if (shown[i]) fields[count++] = i;
+    return count;
+}
+
+// Takes the keyboard to the next box of the dialog, or the one before, its text selected to type over.
+function void Prog_ServerFieldStep(Prog_State *state, i32 step)
+{
+    u32 fields[Prog_ServerField_Count], count = Prog_ServerFields(state, fields), at = 0;
+    if (!count) return;
+    while (at + 1 < count && fields[at] != state->serverField) ++at;
+    if (state->serverField == Prog_ServerField_Address) Prog__ServerSpread(state);
+    state->serverField = fields[(at + (step < 0 ? count - 1 : 1)) % count];
+    Prog__SelectAll(&state->serverFields[state->serverField]);
+}
+
+// The host of ~/.ssh/config called `name`, or NULL.
+function const Prog_SshHost *Prog__SshHostOf(const Prog_State *state, String name)
+{
+    for (u32 i = 0; i < state->sshHosts.count; ++i) if (StrIsEqual(state->sshHosts.v[i].name, name)) return &state->sshHosts.v[i];
+    return NULL;
+}
+
+// Hands what the address box holds past the server's name and its folder, as an address pasted whole does, to the boxes for it, and fills in
+// what ~/.ssh/config says of a server it names. What is no address stays as it is, to be typed on.
+function void Prog__ServerSpread(Prog_State *state)
+{
+    Arena *frame = &state->frameArena;
+    Prog_TextEdit *address = &state->serverFields[Prog_ServerField_Address], *port = &state->serverFields[Prog_ServerField_Port], *user = &state->serverFields[Prog_ServerField_User];
+    Prog_ServerAddress parts = {0};
+    if (!Prog_ParseServer(frame, Prog_EditText(address), &parts)) return;
+    String rest = StrFormat(frame, "%S%S", parts.host, parts.folder);
+    if (!StrIsEqual(rest, Prog_EditText(address))) Prog__SetEdit(address, rest);
+    if (parts.portNamed) Prog__SetEdit(port, StrFormat(frame, "%u", parts.port ? parts.port : 22));
+    if (parts.user.length) Prog__SetEdit(user, parts.user);
+    if (parts.keyFile.length) Prog__SetEdit(&state->serverFields[Prog_ServerField_Key], parts.keyFile);
+    const Prog_SshHost *known = Prog__SshHostOf(state, parts.host);
+    if (known && known->port && (!port->length || StrIsEqual(Prog_EditText(port), S("22")))) Prog__SetEdit(port, StrFormat(frame, "%u", known->port));
+    if (known && !user->length) Prog__SetEdit(user, known->user);
+}
+
+// The server's address the boxes hold together; false with the box marked that is wrong.
+function b32 Prog__ServerTyped(Prog_State *state, Prog_ServerAddress *address)
+{
+    Prog__ServerSpread(state);
+    Arena *frame = &state->frameArena;
+    const Prog_TextEdit *fields = state->serverFields;
+    String typed = Prog__TrimSpaces(Prog_EditText(&fields[Prog_ServerField_Address]));
+    // An address of another scheme, as "smb://nas/share", goes to the system as it is, which knows it on Linux and says so on Windows.
+    b32 other = state->serverAsk == Prog_ServerAsk_Connect && Prog_IsServerAddress(typed) && !Prog__StartsFolded(typed, S("sftp:")) && !Prog__StartsFolded(typed, S("ssh:"));
+    String port = Prog__TrimSpaces(Prog_EditText(&fields[Prog_ServerField_Port])), user = Prog__TrimSpaces(Prog_EditText(&fields[Prog_ServerField_User]));
+    u32 number = 22, wrong = 0;
+    if (!Prog_ParseServer(frame, typed, address) && !other) wrong = Prog_ServerField_Address;
+    else if (port.length && !Prog__ServerPort(port, &number)) wrong = Prog_ServerField_Port;
+    else if (user.length && !Prog__ServerNameValid(user, false)) wrong = Prog_ServerField_User;
+    if (wrong) {
+        state->serverWrong = (u8)wrong;
+        state->serverField = wrong;
+        return false;
+    }
+    if (other) {
+        String root = Prog_ServerRoot(typed);
+        u64 scheme = Prog__SchemeLength(root);
+        b32 names = user.length && !StrIndexChar(root, '@', SSF_None).exists;
+        *address = (Prog_ServerAddress){ .folder = StrCopy(frame, StrFrom(typed, root.length)) };
+        address->root = StrFormat(frame, "%S%S%s%S", StrFromTo(root, 0, (i64)scheme), names ? user : (String){0}, names ? "@" : "", StrFrom(root, scheme));
+        return true;
+    }
+    address->user = StrCopy(frame, user);
+    address->port = number == 22 ? 0 : number;
+    address->keyFile = Prog__Slashes(frame, Prog__TrimSpaces(Prog_EditText(&fields[Prog_ServerField_Key])));
+    Prog__ServerNameRoot(frame, address);
+    // What ~/.ssh/config says is left to it, so that a server it names goes by that name alone, unless the list has it in full.
+    const Prog_SshHost *known = Prog__SshHostOf(state, address->host);
+    if (known && !Prog_ServerOf(state, address->root)) {
+        if (StrIsEqual(user, known->user)) address->user = (String){0};
+        if (known->port == number) address->port = 0;
+        Prog__ServerNameRoot(frame, address);
+    }
+    return true;
+}
+
+// Fills the boxes in for the server at `address`.
+function void Prog__ServerFill(Prog_State *state, String address, String keyFile)
+{
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_Port], S("22"));
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_Address], Prog_ServerShown(address));
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_Key], P_NativePath(&state->frameArena, keyFile));
+    Prog__ServerSpread(state);
+}
+
+// Opens the dialog that connects to a server, filled in with `address` when there is one.
+function void Prog__ServerForm(Prog_State *state, String address, String keyFile)
+{
+    Prog_CloseMenu(state);
+    state->paletteOpen = state->gotoApart = false;
+    Prog__ServerCloseAsk(state);
+    state->serverAsk = Prog_ServerAsk_Connect;
+    state->serverField = Prog_ServerField_Address;
+    Prog__ServerFill(state, address, keyFile);
+    Prog__SelectAll(&state->serverFields[Prog_ServerField_Address]);
+}
+
+function void Prog_AskServer(Prog_State *state)
+{
+    Prog_RefreshSshHosts(state);
+    Prog__ServerForm(state, (String){0}, (String){0});
+}
+
+// Connects to the server the dialog's boxes name; false with the box marked that is wrong.
+function b32 Prog__ServerFormTaken(Prog_State *state)
+{
+    Prog_ServerAddress parts = {0};
+    if (!Prog__ServerTyped(state, &parts)) return false;
+    state->settingsOpen = false;
+    Prog_OpenServer(state, StrFormat(&state->frameArena, "%S%S", parts.root, parts.folder), parts.keyFile, false);
+    Prog_Server *server = Prog_ServerOf(state, parts.root);
+    if (server) {
+        server->password = StrCopy(&server->loginArena, Prog_EditText(&state->serverFields[Prog_ServerField_Password]));
+        server->remember = state->serverRemember;
+        server->typed = true;
+    }
+    return true;
+}
+
+// Connects to the host `index` of ~/.ssh/config, which knows the rest itself.
+function void Prog_ConnectSshHost(Prog_State *state, u64 index)
+{
+    if (state->serverAsk != Prog_ServerAsk_Connect || index >= state->sshHosts.count) return;
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_User], (String){0});
+    Prog__ServerFill(state, state->sshHosts.v[index].name, (String){0});
+    Prog__ServerAnswer(state, 1);
 }
 
 // Asks the user what `server` last wanted to know.
@@ -561,14 +738,26 @@ function void Prog__ServerAskUser(Prog_State *state, Prog_Server *server)
         state->serverAsked = StrCopy(&state->serverAskArena, server->root);
         state->serverAsk = reply->need == P_ServerNeed_Trust ? Prog_ServerAsk_Trust : reply->need == P_ServerNeed_NewKey ? Prog_ServerAsk_NewKey
                          : reply->need == P_ServerNeed_Key ? Prog_ServerAsk_Key : Prog_ServerAsk_Password;
+        state->serverField = Prog_ServerField_Password;
+        state->serverRemember = server->remember;
         // Nothing else is open behind it.
         Prog_CloseMenu(state);
         state->paletteOpen = state->gotoApart = false;
         PlatformWindowFlash();
     }
-    state->serverWrong = (b8)reply->refused;
-    state->serverFields[0].anchor = 0;
-    state->serverFields[0].cursor = state->serverFields[0].length;
+    state->serverWrong = reply->refused ? Prog_ServerField_Password : 0;
+    Prog__SelectAll(&state->serverFields[Prog_ServerField_Password]);
+}
+
+// Keeps `answer` for the question `server` last asked, in place of a wrong one given before; false when there is no room for more.
+function b32 Prog__ServerKeepAnswer(Prog_Server *server, String answer)
+{
+    u32 at = 0;
+    while (at < server->answerCount && !StrIsEqual(server->answers[at].question, server->reply.question)) ++at;
+    if (at == Prog_MaxServerAnswers) return false;
+    server->answers[at] = (P_ServerAnswer){ StrCopy(&server->loginArena, server->reply.question), StrCopy(&server->loginArena, answer) };
+    server->answerCount = Max(server->answerCount, at + 1);
+    return true;
 }
 
 // The user's answer to the dialog about a server: `answer` 0 for no, 1 for going ahead.
@@ -576,6 +765,10 @@ function void Prog__ServerAnswer(Prog_State *state, u32 answer)
 {
     Prog_Server *server = state->serverAsk ? Prog_ServerOf(state, state->serverAsked) : NULL;
     u32 ask = state->serverAsk;
+    if (ask == Prog_ServerAsk_Connect) {
+        if (!answer || Prog__ServerFormTaken(state)) Prog__ServerCloseAsk(state);
+        return;
+    }
     if (!server || (server->job && ask != Prog_ServerAsk_Edit)) {
         // Escape gives up an attempt under way with the password just typed.
         if (server && !answer) P_RequestCancel(&server->job->cancelToken);
@@ -589,6 +782,7 @@ function void Prog__ServerAnswer(Prog_State *state, u32 answer)
     }
     if (!answer || ask == Prog_ServerAsk_Key) {
         Prog__ServerCloseAsk(state);
+        Prog__ServerForgetPassword(server);
         server->opens = server->asks = false;
         return;
     }
@@ -596,22 +790,16 @@ function void Prog__ServerAnswer(Prog_State *state, u32 answer)
         server->trusted = StrCopy(&server->loginArena, server->reply.fingerprint);
         Prog__ServerCloseAsk(state);
     } else {
-        String typed = Prog_EditText(&state->serverFields[0]);
-        if (!typed.length) return;
-        // The answer to a question asked before takes the place of the wrong one.
-        u32 at = 0;
-        while (at < server->answerCount && !StrIsEqual(server->answers[at].question, server->reply.question)) ++at;
-        if (at == Prog_MaxServerAnswers) return;
-        server->answers[at] = (P_ServerAnswer){ StrCopy(&server->loginArena, server->reply.question), StrCopy(&server->loginArena, typed) };
-        server->answerCount = Max(server->answerCount, at + 1);
+        String typed = Prog_EditText(&state->serverFields[Prog_ServerField_Password]);
+        if (!typed.length || !Prog__ServerKeepAnswer(server, typed)) return;
         server->remember = state->serverRemember;
-        state->serverWrong = false;
+        state->serverWrong = 0;
     }
     server->waiting = false;
     Prog__ServerConnect(state, server, true);
 }
 
-// What the address box says a server is reached by, its folder with it.
+// Asks for what the list keeps of `server`.
 function void Prog_EditServer(Prog_State *state, const Prog_Server *server)
 {
     Prog_CloseMenu(state);
@@ -619,25 +807,23 @@ function void Prog_EditServer(Prog_State *state, const Prog_Server *server)
     Prog__ServerCloseAsk(state);
     state->serverAsk = Prog_ServerAsk_Edit;
     state->serverAsked = StrCopy(&state->serverAskArena, server->root);
-    Prog__SetEdit(&state->serverFields[0], server->name);
-    Prog__SetEdit(&state->serverFields[1], StrFormat(&state->frameArena, "%S%S", Prog_ServerShown(server->root), server->folder));
-    Prog__SetEdit(&state->serverFields[2], P_NativePath(&state->frameArena, server->keyFile));
-    state->serverFields[0].anchor = 0;
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_Name], server->name);
+    Prog__SelectAll(&state->serverFields[Prog_ServerField_Name]);
+    Prog__ServerFill(state, StrFormat(&state->frameArena, "%S%S", server->root, server->folder), server->keyFile);
 }
 
-// Takes what the dialog changed of `server`; false, the address marked, when it is no server's.
+// Takes what the dialog changed of `server`; false, the box marked, when that is no server's or another one's of the list.
 function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server)
 {
     Arena *frame = &state->frameArena;
     Prog_ServerAddress parts = {0};
-    b32 valid = Prog_ParseServer(frame, Prog_EditText(&state->serverFields[1]), &parts);
-    const Prog_Server *other = valid ? Prog_ServerOf(state, parts.root) : NULL;
-    if (!valid || (other && other != server && other->saved)) {
-        state->serverWrong = true;
-        state->serverField = 1;
+    if (!Prog__ServerTyped(state, &parts)) return false;
+    const Prog_Server *other = Prog_ServerOf(state, parts.root);
+    if (other && other != server && other->saved) {
+        state->serverWrong = state->serverField = Prog_ServerField_Address;
         return false;
     }
-    String name = Prog__TrimSpaces(Prog_EditText(&state->serverFields[0])), key = Prog__Slashes(frame, Prog__TrimSpaces(Prog_EditText(&state->serverFields[2])));
+    String name = Prog__TrimSpaces(Prog_EditText(&state->serverFields[Prog_ServerField_Name]));
     if (!name.length) name = parts.host;
     String root = StrCopy(frame, server->root);
     if (!StrIsEqual(root, parts.root)) {
@@ -654,7 +840,7 @@ function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server)
         if (!server) return true;
     }
     if (!StrIsEqual(server->folder, parts.folder)) server->home = (String){0};
-    Prog__ServerSet(server, parts.root, parts.folder, name, key);
+    Prog__ServerSet(server, parts.root, parts.folder, name, parts.keyFile);
     Prog_SaveServers(state);
     return true;
 }
@@ -676,13 +862,12 @@ function void Prog_PickServerKey(Prog_State *state)
 // A key's file was chosen: it goes into the box for it, or the server that wants one is connected to with it.
 function void Prog__ServerKeyPicked(Prog_State *state, String path)
 {
-    Prog_Server *server = state->serverAsk ? Prog_ServerOf(state, state->serverAsked) : NULL;
-    if (!server) return;
-    if (state->serverAsk == Prog_ServerAsk_Edit) {
-        Prog__SetEdit(&state->serverFields[2], P_NativePath(&state->frameArena, path));
+    if (state->serverAsk == Prog_ServerAsk_Edit || state->serverAsk == Prog_ServerAsk_Connect) {
+        Prog__SetEdit(&state->serverFields[Prog_ServerField_Key], P_NativePath(&state->frameArena, path));
         return;
     }
-    if (server->job) return;
+    Prog_Server *server = state->serverAsk ? Prog_ServerOf(state, state->serverAsked) : NULL;
+    if (!server || server->job) return;
     Prog__ServerSet(server, server->root, server->folder, server->name, path);
     if (server->saved) Prog_SaveServers(state);
     Prog__ServerCloseAsk(state);
@@ -720,7 +905,6 @@ function u64 Prog__ServerRetrySeconds(u32 tries)
     return seconds[Min(tries, (u32)CArrayCount(seconds) - 1)];
 }
 
-// Takes the end of an attempt to connect in.
 // Whether `question` is the one for a password that every server asks, as "me@host's password: " or, where the server's own login program
 // does the asking, "(me@host) Password: ", and in `who` whom it names; another is said as it came.
 function b32 Prog_AsksPassword(String question, String *who)
@@ -797,13 +981,30 @@ function void Prog__ServerReplied(Prog_State *state, P_Job *job)
         // Nothing but the user's answer lets it in, so that no more is tried without one.
         server->waiting = true;
         server->retryAt = 0;
-        if (server->asks) Prog__ServerAskUser(state, server);
+        // The password typed before it was asked for is tried first, once.
+        String who = {0};
+        if (reply->need == P_ServerNeed_Answer && !reply->refused && server->password.length && Prog_AsksPassword(reply->question, &who) &&
+            Prog__ServerKeepAnswer(server, server->password)) {
+            Prog__ServerForgetPassword(server);
+            server->waiting = false;
+            Prog__ServerConnect(state, server, true);
+        } else if (server->asks) {
+            Prog__ServerAskUser(state, server);
+        }
         return;
     }
     if (asked) Prog__ServerCloseAsk(state);
-    // Asked for, its failure is told of; else it is told where the folder would show, which has it tried again a while later.
+    // Asked for, its failure is told of, in the dialog that asked for it, where what was typed can be put right; else it is told where the
+    // folder would show, which has it tried again a while later.
     b32 device = StrIsEqual(StrFromTo(server->root, 0, 5), S("/dev/"));
-    if (server->asks) {
+    if (server->asks && server->typed && !state->serverAsk) {
+        Prog__ServerForm(state, server->openFolder, server->keyFile);
+        Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], server->password);
+        Prog__ServerForgetPassword(server);
+        state->serverRemember = server->remember;
+        state->serverError = StrCopy(&state->serverAskArena, reply->error.message);
+        PlatformWindowFlash();
+    } else if (server->asks) {
         Prog_Notify(state, Prog_NoticeKind_Error, S("mount.failed"), StrFormat(frame, device ? TrF("Couldn't mount %S") : TrF("Couldn't connect to %S"), server->name),
                     Prog_Tr(reply->error.message));
     }
@@ -841,48 +1042,18 @@ function b32 Prog_ServersTick(Prog_State *state, u64 now)
     return changed;
 }
 
-// The rows of the window that connects to a server.
-
-// The servers to offer for `text`: the address typed, the saved ones and those of ~/.ssh/config whose name or address has it in them.
-function u32 Prog_ServerMatches(Prog_State *state, Prog_ServerRow *rows, u32 most)
+// The hosts of ~/.ssh/config the dialog that connects offers, by their places in sshHosts: those not in the list yet whose name or address
+// has what is typed as the address in it, `most` of them at the most; the result counts all there are.
+function u32 Prog_SshMatches(Prog_State *state, u32 *found, u32 most)
 {
-    Arena *frame = &state->frameArena;
-    String text = Prog__TrimSpaces(Prog_EditText(&state->palette));
+    String text = Prog__TrimSpaces(Prog_EditText(&state->serverFields[Prog_ServerField_Address]));
     u32 count = 0;
-    Prog_ServerAddress typed = {0};
-    b32 parsed = text.length && Prog_ParseServer(frame, text, &typed), exact = false;
-    // What says it is an address comes first, and a bare word, which is more likely the start of a name in the list, after what it finds.
-    b32 explicit = false;
-    for (u64 i = 0; i < text.length; ++i) explicit |= StrIndexChar(S("@:/. "), text.value[i], SSF_None).exists;
-    Prog_ServerRow own = { .kind = Prog_ServerRow_Typed, .name = typed.host, .address = StrFormat(frame, "%S%S", typed.root, typed.folder), .keyFile = typed.keyFile };
-    if (parsed) {
-        StrBuilder detail = {0};
-        if (typed.user.length) StrBuildStr(frame, &detail, typed.user);
-        if (typed.port) StrBuildF(frame, &detail, "%s%S", detail.buffer.length ? " · " : "", StrFormat(frame, TrF("port %u"), typed.port));
-        if (typed.folder.length) StrBuildF(frame, &detail, "%s%S", detail.buffer.length ? " · " : "", typed.folder);
-        own.detail = detail.buffer;
-        if (explicit && most) rows[count++] = own;
-    }
-    for (u32 i = 0; i < state->serverCount && count < most; ++i) {
-        const Prog_Server *server = &state->servers[i];
-        if (!server->saved) continue;
-        String shown = StrFormat(frame, "%S%S", Prog_ServerShown(server->root), server->folder);
-        if (text.length && !Prog__ContainsFolded(server->name, text) && !Prog__ContainsFolded(shown, text)) continue;
-        exact |= StrIsEqual(server->name, text) || StrIsEqual(server->root, typed.root);
-        rows[count++] = (Prog_ServerRow){ .kind = Prog_ServerRow_Saved, .name = server->name, .detail = StrIsEqual(server->name, shown) ? (String){0} : shown,
-                                          .address = StrFormat(frame, "%S%S", server->root, server->folder), .keyFile = server->keyFile };
-    }
-    for (u32 i = 0; i < state->sshHosts.count && count < most; ++i) {
+    for (u32 i = 0; i < state->sshHosts.count; ++i) {
         const Prog_SshHost *host = &state->sshHosts.v[i];
-        String root = StrFormat(frame, "sftp://%S", host->name), reached = host->host.length ? host->host : host->name;
-        const Prog_Server *known = Prog_ServerOf(state, root);
-        if (known && known->saved) continue;
-        String detail = StrFormat(frame, "%S%s%S", host->user, host->user.length ? "@" : "", reached);
-        if (host->port && host->port != 22) detail = StrFormat(frame, "%S:%u", detail, host->port);
-        if (text.length && !Prog__ContainsFolded(host->name, text) && !Prog__ContainsFolded(detail, text)) continue;
-        exact |= StrIsEqual(host->name, text);
-        rows[count++] = (Prog_ServerRow){ .kind = Prog_ServerRow_Config, .name = host->name, .detail = StrIsEqual(detail, host->name) ? (String){0} : detail, .address = root };
+        const Prog_Server *known = Prog_ServerOf(state, StrFormat(&state->frameArena, "sftp://%S", host->name));
+        if ((known && known->saved) || (text.length && !Prog__ContainsFolded(host->name, text) && !Prog__ContainsFolded(host->host, text))) continue;
+        if (count < most) found[count] = i;
+        ++count;
     }
-    if (parsed && !explicit && !exact && count < most) rows[count++] = own;
     return count;
 }

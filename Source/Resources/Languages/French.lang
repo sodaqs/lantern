@@ -3810,6 +3810,30 @@ Couldn't connect to %S
 Connect to Server
 = Se connecter à un serveur
 
+Connect to a server over SFTP and keep it in the sidebar.
+= Se connecter à un serveur par SFTP et le garder dans la barre latérale.
+
+Port
+= Port
+
+User
+= Utilisateur
+
+Password
+= Mot de passe
+
+for example, root
+= par exemple, root
+
+not needed with a key
+= inutile avec une clé
+
+A port is a number from 1 to 65535.
+= Un port est un nombre de 1 à 65535.
+
+This is not a user's name.
+= Ce n'est pas un nom d'utilisateur.
+
 Connection:
 = Connexion :
 
@@ -3885,9 +3909,6 @@ It goes to %S once the connection is back.
 Couldn't upload "%S"
 = Impossible d'envoyer « %S »
 
-Connect to a server by its address, as name@server, and keep it in the sidebar.
-= Se connecter à un serveur par son adresse, comme nom@serveur, et le garder dans la barre latérale.
-
 Connect
 = Se connecter
 
@@ -3924,20 +3945,11 @@ The key of %S has changed.
 %S asks you to log in.
 = %S vous demande de vous identifier.
 
-name@server
-= nom@serveur
-
 This is not a server's address.
 = Ce n'est pas l'adresse d'un serveur.
 
-Saved
-= Enregistrés
-
 From ~/.ssh/config
 = De ~/.ssh/config
-
-With a port and a folder too, if you like:
-= Avec un port et un dossier aussi, si vous voulez :
 
 Trust the server %S?
 = Faire confiance au serveur %S ?
@@ -4019,9 +4031,6 @@ No room for another server
 
 Remove a server from the list to connect to one more.
 = Retirez un serveur de la liste pour vous connecter à un autre.
-
-port %u
-= port %u
 
 Lantern is not connected to this server.
 = Lantern n'est pas connecté à ce serveur.

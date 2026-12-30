@@ -1534,7 +1534,7 @@ command ZoomSet {
 
 command ConnectToServer {
     label   = "Connect to Server^sftp,ssh,scp,smb,samba,ftp,webdav,network,remote,share,mount"
-    tooltip = "Connect to a server by its address, as name@server, and keep it in the sidebar."
+    tooltip = "Connect to a server over SFTP and keep it in the sidebar."
     repeat  = "false"
 }
 
@@ -1573,6 +1573,10 @@ command ServerField {
 }
 
 command ServerRemember {
+}
+
+// A host of ~/.ssh/config the dialog that connects offers; carries its place among them.
+command ServerHost {
 }
 
 command ServerPickKey {

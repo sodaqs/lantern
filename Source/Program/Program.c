@@ -2756,14 +2756,15 @@ function R_Color Prog__DropWashed(R_Color color, f32 into)
     return (R_Color){ color.r + (wash.r - color.r) * into, color.g + (wash.g - color.g) * into, color.b + (wash.b - color.b) * into, color.a + (1 - color.a) * into };
 }
 
+function f32 Prog__DialogButtonWidth(String text, const Prog_Metrics *m) { return MaxF32(R_TextWidth(m->font, text) + 2 * floorf(m->inset * 1.5f), m->line * 5); }
+
 // A dialog's answer: filled with `fill` and outlined in it, the fill stronger under the pointer and when pressed, as wide as a short word at least.
 function UI_Interaction Prog__DialogButton(UI_Key key, String text, R_Color color, R_Color fill, const Prog_Metrics *m)
 {
     R_Color wash = Prog__ButtonWash(key, UI->hotKey == key, UI->activeKey == key, fill), background = fill, border = fill;
     background.a = MinF32(1, fill.a + wash.a);
     border.a = MinF32(1, fill.a * 2.5f);
-    f32 padding = floorf(m->inset * 1.5f);
-    UI_SetNextPrefWidth(UI_Pixels(MaxF32(R_TextWidth(m->font, text) + 2 * padding, m->line * 5)));
+    UI_SetNextPrefWidth(UI_Pixels(Prog__DialogButtonWidth(text, m)));
     UI_SetNextPrefHeight(UI_Pixels(floorf(m->bar * 0.9f)));
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
     UI_SetNextCornerRadius(m->radius * 2);
@@ -4808,6 +4809,7 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
 // `text` in at most `most` lines no wider than `width`, into `lines`: each broken after the last space, dash, dot or underscore that fits, or
 // where the room runs out without one, and the last ellipsized while text is left over. Measured once through, as every visible icon's name
 // is each frame.
+function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most);
 function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most)
 {
     u32 count = 0;
@@ -9597,155 +9599,6 @@ function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
-// Connect to Server: a line for the address over the servers to choose from, the saved ones and those of ~/.ssh/config, which the typed text
-// narrows, and what an address can hold.
-function void Prog__ServersPicker(Prog_State *state, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    Arena *frame = &state->frameArena;
-    R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
-    Prog_ServerRow *servers = ArenaPushArray(frame, Prog_ServerRows, Prog_ServerRow);
-    u32 count = Prog_ServerMatches(state, servers, Prog_ServerRows);
-    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
-    // The rows in order, a title before the first of each kind; -1 less the kind stands for it.
-    i32 *rows = ArenaPushArray(frame, count + Prog_ServerRow_Count, i32);
-    u32 rowCount = 0, highlightRow = 0, kinds = 0;
-    for (u32 i = 0; i < count; ++i) {
-        u32 kind = servers[i].kind;
-        if (kind != Prog_ServerRow_Typed && !(kinds & (1u << kind))) kinds |= 1u << kind, rows[rowCount++] = -1 - (i32)kind;
-        if (i == state->paletteHighlight) highlightRow = rowCount;
-        rows[rowCount++] = (i32)i;
-    }
-    f32 s = m->scale, line = m->separator, inset = floorf(9.6f * s + 0.5f);
-    f32 title = floorf(26.4f * s + 0.5f), field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), hint = 2 * m->line + 2 * floorf(6.4f * s + 0.5f);
-    f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f);
-    f32 width = floorf(MinF32(360.0f * s, view.x1 - view.x0 - 2 * m->inset));
-    f32 room = view.y1 - view.y0 - top - floorf(32.0f * s) - title - field - 2 * line - hint - 2 * pad;
-    u32 visible = (u32)UI__Clamp(floorf(room / row), 1, 10);
-    // The highlight stays in sight, with the title over it, unless the wheel scrolled the list.
-    if (!state->paletteWheeled && highlightRow <= state->paletteScroll) state->paletteScroll = highlightRow && rows[highlightRow - 1] < 0 ? highlightRow - 1 : highlightRow;
-    if (!state->paletteWheeled && highlightRow >= state->paletteScroll + visible) state->paletteScroll = highlightRow - visible + 1;
-    state->paletteScroll = rowCount > visible ? Min(state->paletteScroll, rowCount - visible) : 0;
-    u32 first = state->paletteScroll, shown = Min(rowCount, visible);
-    b32 nonsense = !count && state->palette.length;
-    f32 listHeight = shown || nonsense ? (f32)Max(shown, 1u) * row + 2 * pad : 0;
-    f32 height = title + field + line + listHeight + (listHeight > 0 ? line : 0) + hint;
-    Prog__PopupLook look = Prog__PaletteLook(state, UI_KeyFromStr(0, S("ServersReveal")));
-    f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
-    UI_SetNextScale(look.scale);
-    Prog__DropShadow(x, top, width, height, radius, look.opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(look.opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Servers")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-    UI_Parent(panel) {
-        UI_SetNextChildrenPadding((UI_Padding){ inset, floorf(4.8f * s + 0.5f), inset, 0 });
-        UI_Parent(Prog__Box(UI_Flex(), UI_Pixels(title), UI_Layout_Horizontal, (R_Color){0}, 0)) {
-            Prog__Label(Tr("Connect to Server"), UI_Flex(), title - floorf(4.8f * s + 0.5f), 0, theme->text, 0);
-        }
-        UI_SetNextChildrenPadding((UI_Padding){ inset, 0, floorf(6.4f * s + 0.5f), 0 });
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-        UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
-        UI_Parent(box) {
-            UI_SetNextPrefWidth(UI_Flex());
-            UI_SetNextPrefHeight(UI_Pixels(field));
-            UI_Block *text = UI_AddBlock(UI_Flag_Clip);
-            UI_Parent(text) {
-                f32 textTop = floorf((field - m->line) * 0.5f + 0.5f);
-                if (!state->palette.length) {
-                    UI_SetNextFloatingOffset((UI_Vec2){ floorf(1.6f * s + 0.5f), textTop });
-                    UI_SetNextPrefHeight(UI_Pixels(m->line));
-                    UI_SetNextColors((UI_Colors){ .text = theme->textDim });
-                    UI_SetNextText(Tr("name@server"));
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-                }
-                Prog__EditContents(&state->palette, 0, textTop, true, m);
-            }
-            UI_Interaction enter = Prog__TextButton(S("ServersEnter"), Icon_CornerDownLeft, m->icons, UI_Pixels(field), Prog__ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled,
-                                                    count != 0, m);
-            if (enter.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, enter.clickOrder);
-        }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        if (listHeight > 0) {
-            b32 scrolls = rowCount > visible;
-            f32 bar = floorf(4.8f * s + 0.5f), gutter = scrolls ? floorf(9.6f * s + 0.5f) : 0;
-            UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad + gutter, pad });
-            UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
-            UI_Parent(list) {
-                if (nonsense) Prog__Label(Tr("This is not a server's address."), UI_Flex(), row, inset - pad, theme->textDim, 0);
-                for (u32 r = first; r < first + shown; ++r) {
-                    if (rows[r] < 0) {
-                        UI_SetNextFont(m->detail);
-                        Prog__Label(rows[r] == -1 - Prog_ServerRow_Saved ? Tr("Saved") : Tr("From ~/.ssh/config"), UI_Flex(), row, inset - pad, theme->textDim, 0);
-                        continue;
-                    }
-                    u32 i = (u32)rows[r];
-                    const Prog_ServerRow *server = &servers[i];
-                    UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "ServerRow/%u/%S", (u32)server->kind, server->address));
-                    b32 highlighted = i == state->paletteHighlight, hot = UI->hotKey == key && !highlighted;
-                    R_Color washed = theme->selection;
-                    washed.a *= theme->hoverAmount.r;
-                    UI_SetNextPrefWidth(UI_Flex());
-                    UI_SetNextPrefHeight(UI_Pixels(row));
-                    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-                    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                    UI_SetNextChildrenPadding((UI_Padding){ inset - pad, 0, inset - pad, 0 });
-                    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
-                    UI_SetNextColors((UI_Colors){ .background = highlighted ? theme->selection : washed });
-                    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (highlighted || hot ? UI_Flag_DrawBackground : 0));
-                    UI_Interaction interaction = UI_InteractionFromBlock(entry);
-                    if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder)->mods = UI->mods;
-                    UI_Parent(entry) {
-                        Prog__Icon(Icon_Server, (f32)state->iconSize + floorf(6.4f * s + 0.5f), row, highlighted ? theme->text : theme->icon, 0, m);
-                        String name = server->kind == Prog_ServerRow_Typed ? StrFormat(frame, TrF("Connect to %S"), server->name) : server->name;
-                        // The address gives way to the name where both do not fit.
-                        f32 most = width - 2 * inset - gutter - (f32)state->iconSize - floorf(6.4f * s + 0.5f), named = MinF32(R_TextWidth(m->font, name), most);
-                        String detail = Prog__EllipsizeMiddle(frame, m->font, server->detail, MaxF32(0, most - named - m->inset));
-                        u8 *marks = server->kind != Prog_ServerRow_Typed && state->palette.length ? ArenaPushArray(frame, name.length + 1, u8) : NULL;
-                        if (marks && !Prog_FilterMatch(name, Prog_EditText(&state->palette), marks)) marks = NULL;
-                        UI_SetNextPrefWidth(UI_Flex());
-                        UI_SetNextPrefHeight(UI_Pixels(row));
-                        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-                        UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((row - m->line) * 0.5f), 0, 0 });
-                        UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
-                        UI_Parent(texts) Prog__MarkedText(name, marks, m->font, m->line, theme->text);
-                        Prog__Label(detail, UI_TextContent(), row, 0, theme->textDim, 1);
-                    }
-                }
-                if (scrolls) {
-                    f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * (f32)visible / (f32)rowCount), row);
-                    f32 wanted = Prog__ListScrollBar(state, S("ServersScrollBar"), width - 2 * pad - gutter, 0, gutter, bar, track, thumb, floorf((track - thumb) * (f32)first / (f32)(rowCount - visible)),
-                                                     (f32)first * row, (f32)rowCount * row);
-                    if (wanted >= 0) {
-                        state->paletteScroll = (u32)(wanted / MaxF32(1, track - thumb) * (f32)(rowCount - visible) + 0.5f);
-                        state->paletteWheeled = true;
-                    }
-                }
-            }
-            Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        }
-        UI_SetNextChildrenPadding((UI_Padding){ inset, floorf(6.4f * s + 0.5f), inset, 0 });
-        UI_Parent(Prog__Box(UI_Flex(), UI_Pixels(hint), UI_Layout_Vertical, (R_Color){0}, 0)) {
-            UI_SetNextFont(m->detail);
-            Prog__Label(Tr("With a port and a folder too, if you like:"), UI_Flex(), m->line, 0, theme->textDim, 0);
-            UI_SetNextFont(m->detail);
-            Prog__Label(NoTr("deploy@web.example.org:2222/var/www"), UI_Flex(), m->line, 0, theme->text, 0);
-        }
-    }
-}
-
 function void Prog__ReleaseFontPreviews(Prog_State *state)
 {
     for (u32 i = 0; i < CArrayCount(state->fontPreviews); ++i) {
@@ -10747,14 +10600,15 @@ function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
     if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_LayoutAnswer, answer.confirmed ? 1 : 0, 0, answer.order);
 }
 
-// A box of the dialog about a server that takes text, `index` of its fields: outlined, in the accent's color where the keyboard is.
-function void Prog__ServerField(Prog_State *state, u32 index, String placeholder, b32 secret, b32 wrong, const Prog_Metrics *m)
+// The box of the dialog about a server for `index`, one of its fields: outlined, in the accent's color where the keyboard is.
+function void Prog__ServerField(Prog_State *state, u32 index, String placeholder, UI_Size width, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
+    b32 secret = index == Prog_ServerField_Password, wrong = state->serverWrong && state->serverWrong == index;
     const Prog_TextEdit *typed = &state->serverFields[index], *shown = secret ? Prog__SecretEdit(state, typed) : typed;
     f32 height = floorf(m->bar * 0.9f), inset = floorf(m->gap + 0.5f), textTop = floorf((height - m->line) * 0.5f + 0.5f);
     b32 here = state->serverField == index;
-    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefWidth(width);
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextCornerRadius(m->radius * 2);
     UI_SetNextBorderThickness(m->stroke);
@@ -10809,18 +10663,50 @@ function void Prog__OpenedQuestion(Prog_State *state, const Prog_Metrics *m)
     if (answer.answered) Prog_QueueCommand(state, Prog_CommandKind_OpenedAnswer, answer.confirmed ? 1 : answer.other ? 2 : 0, 0, answer.order);
 }
 
-// The dialog about a server: whether to trust one seen for the first time or whose key changed, its password, that it takes only a key, and
-// what the list keeps of it.
-function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
+// A host of ~/.ssh/config under the dialog that connects: a click connects to it, as it says the rest itself.
+function void Prog__SshHostRow(Prog_State *state, u32 index, b32 picked, f32 width, const Prog_Metrics *m)
 {
-    const Prog_Server *server = state->serverAsk ? Prog_ServerOf(state, state->serverAsked) : NULL;
-    if (!server) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    const P_ServerReply *reply = &server->reply;
-    String host = Prog_ServerShown(server->root);
+    const Prog_SshHost *host = &state->sshHosts.v[index];
+    UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SshHost/%S", host->name));
+    b32 hot = UI->hotKey == key && !picked;
+    f32 pad = m->gap, icon = (f32)state->iconSize + m->gap;
+    R_Color washed = theme->selection;
+    washed.a *= theme->hoverAmount.r;
+    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefHeight(UI_Pixels(m->row));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
+    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+    UI_SetNextColors((UI_Colors){ .background = picked ? theme->selection : washed });
+    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (picked || hot ? UI_Flag_DrawBackground : 0));
+    UI_Interaction interaction = UI_InteractionFromBlock(row);
+    if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerHost, index, 0, interaction.clickOrder);
+    UI_Parent(row) {
+        Prog__Icon(Icon_Server, icon, m->row, picked ? theme->text : theme->icon, 0, m);
+        String detail = StrFormat(frame, "%S%s%S", host->user, host->user.length ? "@" : "", host->host.length ? host->host : host->name);
+        if (host->port && host->port != 22) detail = StrFormat(frame, "%S:%u", detail, host->port);
+        // The address gives way to the name where both do not fit.
+        f32 most = width - 2 * pad - icon, named = MinF32(R_TextWidth(m->font, host->name), most);
+        Prog__Label(Prog__Ellipsize(frame, m->font, host->name, named), UI_Flex(), m->row, 0, theme->text, 0);
+        if (!StrIsEqual(detail, host->name)) Prog__Label(Prog__EllipsizeMiddle(frame, m->font, detail, MaxF32(0, most - named - m->inset)), UI_TextContent(), m->row, 0, picked ? Prog__Fade(theme->text, 0.7f) : theme->textDim, 1);
+    }
+}
+
+// The dialog about a server: which one to connect to, whether to trust one seen for the first time or whose key changed, its password, that it
+// takes only a key, and what the list keeps of it.
+function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
+{
     u32 ask = state->serverAsk;
+    b32 connect = ask == Prog_ServerAsk_Connect, edit = ask == Prog_ServerAsk_Edit;
+    const Prog_Server *server = ask && !connect ? Prog_ServerOf(state, state->serverAsked) : NULL;
+    if (!server && !connect) return;
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Arena *frame = &state->frameArena;
     if (ask == Prog_ServerAsk_Trust || ask == Prog_ServerAsk_NewKey || ask == Prog_ServerAsk_Key) {
+        const P_ServerReply *reply = &server->reply;
         String details[4] = {0}, title = {0}, note = {0};
         u32 count = 0;
         if (ask == Prog_ServerAsk_Trust) {
@@ -10847,23 +10733,55 @@ function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
         return;
     }
     // The boxes that take text, grown into place as the questions are.
-    b32 edit = ask == Prog_ServerAsk_Edit, trying = !edit && server->job;
     R_Rect view = UI->root->rect;
-    UI_Key panelKey = UI_KeyFromStr(0, edit ? S("ServerEdit") : S("ServerPassword")), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
+    UI_Key panelKey = UI_KeyFromStr(0, edit ? S("ServerEdit") : connect ? S("ServerConnect") : S("ServerPassword")), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
     f32 opacity = Prog__FadeIn(UI_KeyFromStr(revealKey, S("Fade"))), grow = Prog__PopupGrow(revealKey);
     UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
     UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
     UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (theme->background.a < 1 ? 0 : 0.35f) * opacity } });
     // A press beside it leaves it open, as what was typed would be lost.
     UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(panelKey, S("Catcher")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
-    String wrong = !state->serverWrong ? (String){0} : edit ? Tr("This is not a server's address, or it is in the list already.") : Tr("The server did not accept that password.");
-    b32 remembers = !edit && P_ServerRemembers();
-    u32 rows = P_ServerTakesKeys() ? 3 : 2;
-    f32 field = floorf(m->bar * 0.9f), gap = m->gap, noted = wrong.length ? m->row : 0;
-    f32 width = floorf(MinF32(m->line * 24, view.x1 - view.x0 - 2 * m->inset));
-    f32 height = floorf(m->row + (edit ? (f32)rows * (field + gap) - gap : field + (remembers ? m->row : 0)) + noted + gap + m->bar + 3 * m->inset);
+    String title = edit ? Tr("Edit Server") : Tr("Connect to Server"), asks = Tr("Type the server's password...");
+    if (server && !edit) {
+        const P_ServerReply *reply = &server->reply;
+        String who = {0};
+        b32 plain = Prog_AsksPassword(reply->question, &who) || !reply->question.length;
+        title = plain ? StrFormat(frame, TrF("Password for %S"), who.length ? who : Prog_ServerShown(server->root)) : Prog__TrimSpaces(reply->question);
+        if (!plain) asks = (String){0};
+    }
+    // A label before each box, but for a password alone, which the title names; the port shares the address's line.
+    const String names[Prog_ServerField_Count] = { Tr("Name"), Tr("Address"), Tr("Port"), Tr("User"), Tr("Password"), Tr("Key File") };
+    const String hints[Prog_ServerField_Count] = { server ? Prog_ServerShown(server->root) : (String){0}, NoTr("example.com"), NoTr("22"), Tr("for example, root"),
+                                                   connect ? Tr("not needed with a key") : asks, Tr("found by itself") };
+    b32 trying = server && !edit && server->job, remembers = !edit && P_ServerRemembers(), keys = !edit && P_ServerTakesKeys();
+    u32 fields[Prog_ServerField_Count], count = Prog_ServerFields(state, fields), rows = 0;
+    f32 label = 0, field = floorf(m->bar * 0.9f), gap = m->gap;
+    for (u32 i = 0; i < count; ++i) {
+        if (fields[i] == Prog_ServerField_Port) continue;
+        ++rows;
+        if (count > 1) label = MaxF32(label, floorf(R_TextWidth(m->font, names[fields[i]]) + m->inset * 1.5f));
+    }
+    // As wide as its buttons need, in any language.
+    String cancels = Tr("Cancel"), confirms = edit ? Tr("Save") : trying ? Tr("Connecting...") : Tr("Connect"), key = Tr("Choose Key File...");
+    f32 least = Prog__DialogButtonWidth(cancels, m) + MaxF32(Prog__DialogButtonWidth(Tr("Connect"), m), Prog__DialogButtonWidth(confirms, m)) + gap + 2 * m->inset;
+    if (keys) least += R_TextWidth(m->font, key) + gap + m->inset;
+    f32 width = floorf(MinF32(MaxF32(m->line * (label > 0 ? 29.0f : 24.0f), least), view.x1 - view.x0 - 2 * m->inset)), inner = width - 2 * m->inset;
+    // What is wrong with what was typed, or why the server could not be reached.
+    String wrong = state->serverError.length ? Prog_Tr(state->serverError) : (String){0}, said[2];
+    if (state->serverWrong == Prog_ServerField_Address) wrong = edit ? Tr("This is not a server's address, or it is in the list already.") : Tr("This is not a server's address.");
+    if (state->serverWrong == Prog_ServerField_Port) wrong = Tr("A port is a number from 1 to 65535.");
+    if (state->serverWrong == Prog_ServerField_User) wrong = Tr("This is not a user's name.");
+    if (state->serverWrong == Prog_ServerField_Password) wrong = Tr("The server did not accept that password.");
+    u32 saidCount = wrong.length ? Prog__WrapLines(frame, m->font, wrong, inner, inner, said, CArrayCount(said)) : 0;
+    f32 noted = saidCount ? floorf((f32)saidCount * m->line + gap) : 0;
+    // The hosts of ~/.ssh/config that what is typed as the address could be, under the buttons, which stay where they are as those change.
+    u32 hosts[Prog_ShownSshHosts], offered = connect ? Prog_SshMatches(state, hosts, Prog_ShownSshHosts) : 0, shown = Min(offered, (u32)Prog_ShownSshHosts);
+    f32 list = shown ? floorf(m->separator + m->inset + m->row * (f32)(shown + 1)) : 0;
+    f32 height = floorf(m->row + floorf(gap * 0.5f) + (f32)rows * (field + gap) - gap + (remembers ? m->row : 0) + noted + gap + m->bar + 2 * m->inset + list);
     f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow), radius = m->radius * 2;
-    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf((view.y1 - view.y0 - shownHeight) * 0.4f) };
+    // Its top stays where it is as what is wrong and the hosts come and go.
+    f32 room = view.y1 - view.y0, top = MaxF32(0, MinF32((room - (height - list - noted)) * 0.4f, room - height - m->inset));
+    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf(top + (height - shownHeight) * 0.5f) };
     Prog__DropShadow(at.x, at.y, shownWidth, shownHeight, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -10878,42 +10796,39 @@ function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
     UI_Block *panel = UI_AddBlockFromKey(panelKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
     UI_Parent(panel) {
-        String who = {0};
-        b32 plain = Prog_AsksPassword(reply->question, &who);
-        String title = edit ? Tr("Edit Server") : plain || !reply->question.length ? StrFormat(frame, TrF("Password for %S"), who.length ? who : host) : Prog__TrimSpaces(reply->question);
-        Prog__Label(Prog__Ellipsize(frame, m->font, title, width - 2 * m->inset), UI_Flex(), m->row, 0, theme->text, 0);
-        Prog__Spacer(UI_Flex(), UI_Pixels(floorf(m->gap * 0.5f)));
-        if (edit) {
-            const String names[] = { Tr("Name"), Tr("Address"), Tr("Key File") };
-            f32 label = 0;
-            for (u32 i = 0; i < rows; ++i) label = MaxF32(label, R_TextWidth(m->font, names[i]) + m->inset);
-            for (u32 i = 0; i < rows; ++i) {
-                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_Block *line = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(line) {
-                    Prog__Label(names[i], UI_Pixels(floorf(label)), field, 0, theme->textDim, 0);
-                    Prog__ServerField(state, i, i == 0 ? Prog_ServerShown(server->root) : i == 1 ? NoTr("name@server") : Tr("found by itself"), false, wrong.length && i == 1, m);
-                    if (i == 2) {
-                        Prog__Spacer(UI_Pixels(floorf(gap * 0.75f)), UI_Pixels(field));
-                        UI_Interaction pick = Prog__TextButton(S("ServerPickKey"), Icon_FolderFilled, m->icons, UI_Pixels(field), field, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
-                        if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, pick.clickOrder);
-                        Prog__PopupTooltip(state, Tr("Choose Key File..."));
-                    }
+        Prog__Label(Prog__Ellipsize(frame, m->font, title, inner), UI_Flex(), m->row, 0, theme->text, 0);
+        Prog__Spacer(UI_Flex(), UI_Pixels(floorf(gap * 0.5f)));
+        for (u32 i = 0, row = 0; i < count; ++i) {
+            u32 index = fields[i];
+            if (index == Prog_ServerField_Port) continue;
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_Block *line = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Parent(line) {
+                if (label > 0) Prog__Label(names[index], UI_Pixels(label), field, 0, theme->textDim, 0);
+                Prog__ServerField(state, index, hints[index], UI_Flex(), m);
+                if (index == Prog_ServerField_Address) {
+                    Prog__Spacer(UI_Pixels(m->inset), UI_Pixels(field));
+                    Prog__Label(names[Prog_ServerField_Port], UI_TextContent(), field, 0, theme->textDim, 0);
+                    Prog__Spacer(UI_Pixels(gap), UI_Pixels(field));
+                    Prog__ServerField(state, Prog_ServerField_Port, hints[Prog_ServerField_Port], UI_Pixels(floorf(R_TextWidth(m->font, S("65535")) + 2.5f * gap + 2 * m->stroke)), m);
                 }
-                if (i + 1 < rows) Prog__Spacer(UI_Flex(), UI_Pixels(gap));
+                if (index == Prog_ServerField_Key) {
+                    Prog__Spacer(UI_Pixels(floorf(gap * 0.75f)), UI_Pixels(field));
+                    UI_Interaction pick = Prog__TextButton(S("ServerPickKey"), Icon_FolderFilled, m->icons, UI_Pixels(field), field, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
+                    if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, pick.clickOrder);
+                    Prog__PopupTooltip(state, key);
+                }
             }
-        } else {
-            Prog__ServerField(state, 0, plain ? Tr("Type the server's password...") : (String){0}, true, wrong.length != 0, m);
+            if (++row < rows) Prog__Spacer(UI_Flex(), UI_Pixels(gap));
         }
-        if (wrong.length) Prog__Label(wrong, UI_Flex(), noted, 0, theme->danger, 0);
         if (remembers) {
-            UI_Key key = UI_KeyFromStr(0, S("ServerRemember"));
             f32 box = floorf(12.8f * m->scale + 0.5f);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(m->row));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_Block *line = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
+            UI_SetNextChildrenPadding((UI_Padding){ label, 0, 0, 0 });
+            UI_Block *line = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ServerRemember")), UI_Flag_LeftMouseClickable);
             UI_Interaction toggle = UI_InteractionFromBlock(line);
             if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerRemember, 0, 0, toggle.clickOrder);
             UI_Parent(line) {
@@ -10930,22 +10845,37 @@ function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
                 Prog__Label(Tr("Remember in Windows"), UI_Flex(), m->row, gap, theme->text, 0);
             }
         }
+        if (saidCount) Prog__Spacer(UI_Flex(), UI_Pixels(gap));
+        for (u32 i = 0; i < saidCount; ++i) Prog__Label(said[i], UI_Flex(), m->line, 0, theme->danger, 0);
         Prog__Spacer(UI_Flex(), UI_Flex());
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
         UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(buttons) {
-            if (!edit && P_ServerTakesKeys()) {
-                UI_Interaction pick = Prog__TextButton(S("ServerKeyLink"), Tr("Choose Key File..."), NULL, UI_TextContent(), field, floorf(gap * 0.5f), theme->textMatch, theme->textMatch, theme->textDim, !trying, m);
+            if (keys) {
+                UI_Interaction pick = Prog__TextButton(S("ServerKeyLink"), key, NULL, UI_TextContent(), field, floorf(gap * 0.5f), theme->textMatch, theme->textMatch, theme->textDim, !trying, m);
                 if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerPickKey, 0, 0, pick.clickOrder);
             }
             Prog__Spacer(UI_Flex(), UI_Pixels(m->bar));
-            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), Tr("Cancel"), theme->text, Prog__Fade(theme->text, 0.08f), m);
+            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), cancels, theme->text, Prog__Fade(theme->text, 0.08f), m);
             Prog__Spacer(UI_Pixels(gap), UI_Pixels(m->bar));
-            b32 ready = edit || (state->serverFields[0].length && !trying);
+            b32 ready = edit || (!trying && state->serverFields[connect ? Prog_ServerField_Address : Prog_ServerField_Password].length);
             R_Color tint = ready ? theme->accent : theme->textDim;
-            UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), edit ? Tr("Save") : trying ? Tr("Connecting...") : Tr("Connect"), tint, Prog__Fade(tint, 0.16f), m);
+            UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), confirms, tint, Prog__Fade(tint, 0.16f), m);
             if (cancel.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, cancel.clickOrder);
             if (confirm.clicked && ready) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 1, 0, confirm.clickOrder);
+        }
+        if (shown) {
+            Prog__Spacer(UI_Flex(), UI_Pixels(m->inset));
+            Prog__Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_Block *heading = Prog__Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Parent(heading) {
+                UI_SetNextFont(m->detail);
+                Prog__Label(Tr("From ~/.ssh/config"), UI_Flex(), m->row, 0, theme->textDim, 0);
+                UI_SetNextFont(m->detail);
+                if (offered > shown) Prog__Label(StrFormat(frame, TrF("and %u more"), offered - shown), UI_TextContent(), m->row, 0, theme->textDim, 1);
+            }
+            for (u32 i = 0; i < shown; ++i) Prog__SshHostRow(state, hosts[i], state->serverPick == i + 1, inner, m);
         }
     }
 }
@@ -10987,10 +10917,6 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     }
     if (state->paletteMode == Prog_PaletteMode_Layouts) {
         Prog__LayoutsPicker(state, m);
-        return;
-    }
-    if (state->paletteMode == Prog_PaletteMode_Servers) {
-        Prog__ServersPicker(state, m);
         return;
     }
     // The font dropdown opens over the Settings screen, under its button.

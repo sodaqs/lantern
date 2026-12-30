@@ -23,7 +23,7 @@ function void TestServerAddresses(void)
         Check(Prog_ParseServer(&arena, StrFromCStr(good[i].typed), &address));
         Check(StrIsEqual(address.root, StrFromCStr(good[i].root)) && StrIsEqual(address.folder, StrFromCStr(good[i].folder)) && StrIsEqual(address.keyFile, StrFromCStr(good[i].keyFile)));
     }
-    const char *bad[] = { "", " ", "@web", "me@", "-oProxyCommand=calc", "me@-web", "web:", "web:0", "web:65536", "web:port", "a b", "http://web", "[fe80::1", "[]", "[zz]", "ssh -", "ssh web ls", "me@we;b", "sftp://", "sftp:///srv", "[::1]x" };
+    const char *bad[] = { "", " ", "@web", "me@", "-oProxyCommand=calc", "me@-web", "web:", "web:0", "web:65536", "web:port", "web:22x", "ssh -p 22x web", "a b", "http://web", "[fe80::1", "[]", "[zz]", "ssh -", "ssh web ls", "me@we;b", "sftp://", "sftp:///srv", "[::1]x" };
     for (u32 i = 0; i < CArrayCount(bad); ++i) {
         Prog_ServerAddress address = {0};
         Check(!Prog_ParseServer(&arena, StrFromCStr(bad[i]), &address));
@@ -75,6 +75,120 @@ function void TestSshHosts(String folder)
     ArenaRelease(&arena);
 }
 
+// Whether the dialog about a server has these in its boxes.
+function b32 TestServerFields(const Prog_State *state, String address, String port, String user)
+{
+    return StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Address]), address) && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Port]), port) &&
+           StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_User]), user);
+}
+
+// The dialog that connects to a server: an address put into its boxes however it is written, what is no address, and the hosts offered.
+function void TestServerForm(Prog_State *state)
+{
+    local_persist const struct { String typed, port, user, address, shownPort, shownUser, root, folder; } forms[] = {
+        // Box by box, the port at its usual one, with a scheme and without.
+        { SInit("web.example.org"), SInit("22"), SInit("deploy"), SInit("web.example.org"), SInit("22"), SInit("deploy"), SInit("sftp://deploy@web.example.org"), SInit("") },
+        { SInit("sftp://web.example.org"), SInit("7477"), SInit("a.b"), SInit("web.example.org"), SInit("7477"), SInit("a.b"), SInit("sftp://a.b@web.example.org:7477"), SInit("") },
+        { SInit(" web.example.org "), SInit(""), SInit(" me "), SInit("web.example.org"), SInit(""), SInit(" me "), SInit("sftp://me@web.example.org"), SInit("") },
+        // Whole, over what the other boxes had.
+        { SInit("sftp://web.example.org:7477"), SInit("22"), SInit("me"), SInit("web.example.org"), SInit("7477"), SInit("me"), SInit("sftp://me@web.example.org:7477"), SInit("") },
+        { SInit("web.example.org:22"), SInit("7477"), SInit(""), SInit("web.example.org"), SInit("22"), SInit(""), SInit("sftp://web.example.org"), SInit("") },
+        { SInit("sftp://deploy@web.example.org:2222/var/my%20www/"), SInit("22"), SInit("me"), SInit("web.example.org/var/my www"), SInit("2222"), SInit("deploy"), SInit("sftp://deploy@web.example.org:2222"),
+          SInit("/var/my www") },
+        { SInit("ssh -p 2222 deploy@web.example.org"), SInit("22"), SInit(""), SInit("web.example.org"), SInit("2222"), SInit("deploy"), SInit("sftp://deploy@web.example.org:2222"), SInit("") },
+        { SInit("me@[fe80::1]:99"), SInit("22"), SInit(""), SInit("[fe80::1]"), SInit("99"), SInit("me"), SInit("sftp://me@[fe80::1]:99"), SInit("") },
+        // A host of ~/.ssh/config brings its user and port, which are left to it, and what is typed instead of them counts.
+        { SInit("web-prod"), SInit("22"), SInit(""), SInit("web-prod"), SInit("2222"), SInit("deploy"), SInit("sftp://web-prod"), SInit("") },
+        { SInit("web-prod"), SInit("99"), SInit("me"), SInit("web-prod"), SInit("99"), SInit("me"), SInit("sftp://me@web-prod:99"), SInit("") },
+        // Another scheme's is left as it is, but for the user.
+        { SInit("smb://nas/share/a"), SInit("22"), SInit("me"), SInit("smb://nas/share/a"), SInit("22"), SInit("me"), SInit("smb://me@nas"), SInit("/share/a") },
+    };
+    Prog__ServerForm(state, (String){0}, (String){0});
+    Check(state->serverAsk == Prog_ServerAsk_Connect && state->serverField == Prog_ServerField_Address && TestServerFields(state, S(""), S("22"), S("")));
+    Prog_TextEdit *address = &state->serverFields[Prog_ServerField_Address], *port = &state->serverFields[Prog_ServerField_Port], *user = &state->serverFields[Prog_ServerField_User];
+    for (u32 i = 0; i < CArrayCount(forms); ++i) {
+        Prog__SetEdit(address, forms[i].typed);
+        Prog__SetEdit(port, forms[i].port);
+        Prog__SetEdit(user, forms[i].user);
+        // Leaving the box spreads it.
+        state->serverField = Prog_ServerField_Address;
+        Prog_ServerFieldStep(state, 1);
+        Check(state->serverField == Prog_ServerField_Port && TestServerFields(state, forms[i].address, forms[i].shownPort, forms[i].shownUser));
+        Prog_ServerAddress parts = {0};
+        Check(Prog__ServerTyped(state, &parts) && StrIsEqual(parts.root, forms[i].root) && StrIsEqual(parts.folder, forms[i].folder));
+        // The same from the start, with Enter.
+        Prog__SetEdit(address, forms[i].typed);
+        Prog__SetEdit(port, forms[i].port);
+        Prog__SetEdit(user, forms[i].user);
+        Check(Prog__ServerTyped(state, &parts) && StrIsEqual(parts.root, forms[i].root) && StrIsEqual(parts.folder, forms[i].folder));
+        // And filled in again from the address it makes.
+        Prog__SetEdit(user, (String){0});
+        Prog__ServerFill(state, StrFormat(&state->frameArena, "%S%S", parts.root, parts.folder), (String){0});
+        Check(Prog__ServerTyped(state, &parts) && StrIsEqual(parts.root, forms[i].root) && StrIsEqual(parts.folder, forms[i].folder));
+    }
+    // One the list has in full keeps its address, though ~/.ssh/config would do without the user and the port.
+    Prog_Server *full = Prog__ServerMake(state, S("sftp://deploy@web-prod:2222"));
+    Prog_EditServer(state, full);
+    Prog_ServerAddress same = {0};
+    Check(TestServerFields(state, S("web-prod"), S("2222"), S("deploy")) && Prog__ServerTyped(state, &same) && StrIsEqual(same.root, full->root));
+    Prog__ServerDrop(state, state->serverCount - 1);
+    Prog__ServerForm(state, (String){0}, (String){0});
+    // What is wrong is marked and the dialog stays.
+    local_persist const struct { String typed, port, user; u32 wrong; } wrongs[] = {
+        { SInit("what is this"), SInit("22"), SInit(""), Prog_ServerField_Address }, { SInit("sftp://"), SInit("22"), SInit(""), Prog_ServerField_Address },
+        { SInit(""), SInit("22"), SInit("me"), Prog_ServerField_Address },           { SInit("web"), SInit("0"), SInit(""), Prog_ServerField_Port },
+        { SInit("web"), SInit("65536"), SInit(""), Prog_ServerField_Port },          { SInit("web"), SInit("2x"), SInit(""), Prog_ServerField_Port },
+        { SInit("web"), SInit("22"), SInit("a/b"), Prog_ServerField_User },          { SInit("web"), SInit("22"), SInit("-oProxyCommand=x"), Prog_ServerField_User },
+    };
+    for (u32 i = 0; i < CArrayCount(wrongs); ++i) {
+        Prog__SetEdit(address, wrongs[i].typed);
+        Prog__SetEdit(port, wrongs[i].port);
+        Prog__SetEdit(user, wrongs[i].user);
+        Prog__ServerAnswer(state, 1);
+        Check(state->serverAsk == Prog_ServerAsk_Connect && state->serverWrong == wrongs[i].wrong && state->serverField == wrongs[i].wrong);
+    }
+    // Tab goes round the boxes, the key's among them only once it holds one.
+    u32 fields[Prog_ServerField_Count], without = Prog_ServerFields(state, fields);
+    Check(without == 4 && fields[0] == Prog_ServerField_Address && fields[3] == Prog_ServerField_Password);
+    state->serverField = Prog_ServerField_Password;
+    Prog_ServerFieldStep(state, 1);
+    Check(state->serverField == Prog_ServerField_Address);
+    Prog_ServerFieldStep(state, -1);
+    Check(state->serverField == Prog_ServerField_Password);
+    Prog__ServerKeyPicked(state, S("C:/keys/web"));
+    Check(Prog_ServerFields(state, fields) == without + (P_ServerTakesKeys() ? 1u : 0u));
+    // The hosts offered: all but those in the list, narrowed by the address.
+    u32 found[Prog_ShownSshHosts];
+    Prog__SetEdit(address, (String){0});
+    Check(Prog_SshMatches(state, found, Prog_ShownSshHosts) == 3 && found[0] == 0 && found[1] == 1 && Prog_SshMatches(state, found, 1) == 3);
+    Prog__SetEdit(address, S("EXAMPLE"));
+    Check(Prog_SshMatches(state, found, Prog_ShownSshHosts) == 1 && found[0] == 0);
+    Prog__SetEdit(address, S("sftp://nowhere"));
+    Check(!Prog_SshMatches(state, found, Prog_ShownSshHosts));
+    // With the keyboard: an address pasted spreads at once, a port takes digits only, and Down chooses a host, which typing leaves again.
+    Prog__ServerForm(state, (String){0}, (String){0});
+    PlatformClipboardSetText(S("sftp://a.b@web.example.org:7477"));
+    TestRenameKey(state, Key_V, KeyMod_Control);
+    Check(TestServerFields(state, S("web.example.org"), S("7477"), S("a.b")) && state->serverField == Prog_ServerField_Address);
+    TestRenameKey(state, Key_Tab, 0);
+    PlatformEvent digits[] = { { .kind = PlatformEventKind_Text, .codepoint = '2' }, { .kind = PlatformEventKind_Text, .codepoint = 'x' }, { .kind = PlatformEventKind_Text, .codepoint = '3' } };
+    TestRenameInput(state, digits, CArrayCount(digits));
+    Check(state->serverField == Prog_ServerField_Port && StrIsEqual(Prog_EditText(port), S("23")));
+    Prog__ServerForm(state, (String){0}, (String){0});
+    TestRenameKey(state, Key_Down, 0);
+    TestRenameKey(state, Key_Down, 0);
+    Check(state->serverPick == 2);
+    PlatformEvent letter[] = { { .kind = PlatformEventKind_Text, .codepoint = 'p' } };
+    TestRenameInput(state, letter, 1);
+    Check(!state->serverPick && Prog_EditText(address).length == 1);
+    TestRenameKey(state, Key_Escape, 0);
+    Prog_ProcessCommands(state);
+    Check(!state->serverAsk);
+    Prog__ServerForm(state, (String){0}, (String){0});
+    Prog__ServerAnswer(state, 0);
+    Check(!state->serverAsk && !address->length && !state->serverWrong);
+}
+
 // The list of servers: read as written, saved, renamed, moved to another address and emptied.
 function void TestServerList(String folder)
 {
@@ -95,12 +209,14 @@ function void TestServerList(String folder)
         Check(Prog_ServerOf(&state, S("sftp://nas/any/folder")) == &state.servers[1] && !Prog_ServerOf(&state, S("sftp://nas:23/")));
         // Given a new name and address, which one of the list already has it does not take.
         Prog_EditServer(&state, &state.servers[1]);
-        Check(state.serverAsk == Prog_ServerAsk_Edit && StrIsEqual(Prog_EditText(&state.serverFields[1]), S("nas")));
-        Prog__SetEdit(&state.serverFields[1], S("pi@10.0.0.7"));
+        Check(state.serverAsk == Prog_ServerAsk_Edit && TestServerFields(&state, S("nas"), S("22"), S("")));
+        Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("pi@10.0.0.7"));
         Prog__ServerAnswer(&state, 1);
-        Check(state.serverAsk == Prog_ServerAsk_Edit && state.serverWrong);
-        Prog__SetEdit(&state.serverFields[0], S("Box"));
-        Prog__SetEdit(&state.serverFields[1], S("me@nas:2022/data"));
+        Check(state.serverAsk == Prog_ServerAsk_Edit && state.serverWrong == Prog_ServerField_Address);
+        Prog__SetEdit(&state.serverFields[Prog_ServerField_Name], S("Box"));
+        Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("nas/data"));
+        Prog__SetEdit(&state.serverFields[Prog_ServerField_Port], S("2022"));
+        Prog__SetEdit(&state.serverFields[Prog_ServerField_User], S("me"));
         Prog__ServerAnswer(&state, 1);
         Check(!state.serverAsk && state.serverCount == 3);
         Prog_RemoveServer(&state, Prog_ServerOf(&state, S("sftp://pi@10.0.0.7")));
@@ -108,17 +224,10 @@ function void TestServerList(String folder)
         for (u64 start = PlatformNowMicroseconds(); state.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
         Check(P_ReadFile(&arena, file, &text) && StrIndexStr(text, S("Box\tsftp://me@nas:2022/data"), SSF_None).exists && StrIndexStr(text, S("Shop\tsftp://deploy@web:2222/srv\tC:/keys/web"), SSF_None).exists &&
               !StrIndexStr(text, S("10.0.0.7"), SSF_None).exists && !StrIndexStr(text, S("nonsense"), SSF_None).exists);
-        // What the window that connects offers: the address typed, what is saved and what ~/.ssh/config has.
-        Prog_SshHost known[] = { { .name = S("web-prod"), .host = S("web.example.org"), .user = S("deploy"), .port = 2222 }, { .name = S("pi") } };
-        state.sshHosts = (Prog_SshHosts){ known, 2 };
-        Prog_ServerRow *rows = ArenaPushArray(&arena, Prog_ServerRows, Prog_ServerRow);
-        Check(Prog_ServerMatches(&state, rows, Prog_ServerRows) == 4 && rows[0].kind == Prog_ServerRow_Saved && rows[2].kind == Prog_ServerRow_Config);
-        Prog__SetEdit(&state.palette, S("me@new.example.org:99/x"));
-        Check(Prog_ServerMatches(&state, rows, Prog_ServerRows) == 1 && rows[0].kind == Prog_ServerRow_Typed && StrIsEqual(rows[0].address, S("sftp://me@new.example.org:99/x")));
-        Prog__SetEdit(&state.palette, S("web-p"));
-        Check(Prog_ServerMatches(&state, rows, Prog_ServerRows) == 2 && rows[0].kind == Prog_ServerRow_Config && StrIsEqual(rows[0].address, S("sftp://web-prod")) && rows[1].kind == Prog_ServerRow_Typed);
-        Prog__SetEdit(&state.palette, S("what is this"));
-        Check(!Prog_ServerMatches(&state, rows, Prog_ServerRows));
+        // The dialog that connects offers the hosts of ~/.ssh/config that are not in the list, by what is typed.
+        Prog_SshHost known[] = { { .name = S("web-prod"), .host = S("web.example.org"), .user = S("deploy"), .port = 2222 }, { .name = S("pi") }, { .name = S("nas") } };
+        state.sshHosts = (Prog_SshHosts){ known, 3 };
+        TestServerForm(&state);
         state.sshHosts = (Prog_SshHosts){0};
     }
     state.configDirectory = (String){0};
@@ -443,6 +552,49 @@ function void TestSftpTransfers(Arena *arena, String local, String remote)
         Check(done); \
     } while (0)
 
+// Connecting through the dialog: the password typed in it is given once the server is trusted, a wrong one is asked for again, and a server
+// that cannot be reached brings the dialog back as it was filled in.
+function void TestSftpForm(Prog_State *state, String remote, String known)
+{
+    Arena arena = {0};
+    String shown = Prog_ServerShown(remote);
+    for (u32 wrong = 0; wrong < 2; ++wrong) {
+        Prog_RemoveServer(state, Prog_ServerOf(state, remote));
+        P_DeleteItems(&arena, &known, 1, false, NULL);
+        TestSftpScript(StrFormat(&arena, "trust=%S;password=open sesame", known));
+        Prog__ServerForm(state, (String){0}, (String){0});
+        Prog__SetEdit(&state->serverFields[Prog_ServerField_Address], shown);
+        Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], wrong ? S("wrong") : S("open sesame"));
+        Prog__ServerAnswer(state, 1);
+        Prog_Server *server = Prog_ServerOf(state, remote);
+        Check(!state->serverAsk && server && server->opens && server->password.length && !state->serverFields[Prog_ServerField_Password].length);
+        if (!server) break;
+        // Nothing is sent before the server is trusted.
+        TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Trust);
+        Check(!server->answerCount && server->password.length);
+        Prog__ServerAnswer(state, 1);
+        if (wrong) {
+            TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password);
+            Check(state->serverWrong == Prog_ServerField_Password && !server->password.length);
+            Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("open sesame"));
+            Prog__ServerAnswer(state, 1);
+        }
+        TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password || P_ServerStateOf(remote) == P_ServerState_On);
+        TestSftpUntil(state, !server->job && !state->directoryJob);
+        Check(!state->serverAsk && server->saved && !server->answerCount && !server->password.length && StrIsEqual(state->directory.path, remote));
+    }
+    Prog_RemoveServer(state, Prog_ServerOf(state, remote));
+    TestSftpScript(S("refused"));
+    Prog__ServerForm(state, remote, (String){0});
+    Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("typed"));
+    Prog__ServerAnswer(state, 1);
+    TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Connect);
+    Check(state->serverError.length && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Password]), S("typed")) && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_User]), S("me")));
+    Prog__ServerAnswer(state, 0);
+    Check(!state->serverAsk && !Prog_SavedServer(state, 0));
+    ArenaRelease(&arena);
+}
+
 // The program's side of connecting: the questions, the folder that opens, the list it is kept in, a connection that goes and comes back,
 // and one that the user ends.
 function void TestSftpProgram(String local, String remote, String known)
@@ -465,15 +617,15 @@ function void TestSftpProgram(String local, String remote, String known)
     TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Trust);
     Prog__ServerAnswer(&state, 1);
     TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Password);
-    Prog__SetEdit(&state.serverFields[0], S("wrong"));
+    Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("wrong"));
     Prog__ServerAnswer(&state, 1);
     TestSftpUntil(&state, state.serverWrong);
     Check(state.serverAsk == Prog_ServerAsk_Password);
-    Prog__SetEdit(&state.serverFields[0], S("open sesame"));
+    Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("open sesame"));
     Prog__ServerAnswer(&state, 1);
     TestSftpUntil(&state, !state.serverAsk && StrIsEqual(state.directory.path, remote) && !state.directoryJob);
     Prog_Server *server = Prog_ServerOf(&state, remote);
-    Check(server && server->saved && !server->answerCount && !state.error.length && !state.serverFields[0].length);
+    Check(server && server->saved && !server->answerCount && !state.error.length && !state.serverFields[Prog_ServerField_Password].length);
     if (server && server->saved) {
         String text = {0};
         TestSftpUntil(&state, P_ReadFile(&arena, StrFormat(&arena, "%S/Servers.conf", local), &text) && text.length);
@@ -494,6 +646,7 @@ function void TestSftpProgram(String local, String remote, String known)
             Prog_ServersTick(&state, PlatformNowMicroseconds());
         }
         Check(server->parted && !server->job && !server->retryAt && P_ServerStateOf(remote) == P_ServerState_Off);
+        TestSftpForm(&state, remote, known);
     }
     state.configDirectory = (String){0};
     Prog_Release(&state);
