@@ -4001,8 +4001,8 @@ found by itself
 Remember in Windows
 = 在 Windows 中记住
 
-The server has no bin, so they cannot be brought back.
-= 服务器没有回收站，因此无法恢复它们。
+The server has no bin, so this cannot be undone.
+= 服务器没有回收站，因此无法撤消。
 
 Copy Address
 = 复制地址

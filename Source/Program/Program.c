@@ -11768,7 +11768,7 @@ function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
         details[detailCount++] = line;
     }
     Prog__Answer answer = Prog__Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
-                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so they cannot be brought back.") : Tr("This cannot be undone."), (String){0}, (String){0},
+                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so this cannot be undone.") : Tr("This cannot be undone."), (String){0}, (String){0},
                                          Tr("Delete"), Prog_CurrentTheme()->danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }

@@ -508,7 +508,7 @@ global const char *const Prog_Strings[] = {
     "Don't download it after all.",
     "and %u more",
     "Permanently delete everything in the %S?",
-    "The server has no bin, so they cannot be brought back.",
+    "The server has no bin, so this cannot be undone.",
     "This cannot be undone.",
     "Quick actions",
     "Edit Menu",
