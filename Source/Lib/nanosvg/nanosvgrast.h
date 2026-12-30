@@ -85,6 +85,12 @@ void nsvgDeleteRasterizer(NSVGrasterizer*);
 #define NSVG__FIX			(1 << NSVG__FIXSHIFT)
 #define NSVG__FIXMASK		(NSVG__FIX-1)
 #define NSVG__MEMPAGE_SIZE	1024
+// Lantern: what a drawing may take, past what one made to be looked at does.
+#define NSVG__MOSTPOINTS	(1 << 23)	// The points and the edges of a shape.
+#define NSVG__MOSTDASHES	(1 << 14)	// The dashes and the gaps of a shape; past them its stroke goes on whole.
+#define NSVG__MOSTALLDASHES	(1 << 16)	// Those of all shapes.
+#define NSVG__MOSTDASHEDGES	(1 << 17)	// The edges a shape's dashes make, many each with round caps, past which its stroke goes on whole too.
+#define NSVG__MOSTFIX		(1 << 29)	// Any fixed point number, either way from 0.
 
 typedef struct NSVGedge {
 	float x0,y0, x1,y1;
@@ -148,6 +154,7 @@ struct NSVGrasterizer
 
 	unsigned char* bitmap;
 	int width, height, stride;
+	int ndashes;
 };
 
 NSVGrasterizer* nsvgCreateRasterizer(void)
@@ -250,6 +257,7 @@ static void nsvg__addPathPoint(NSVGrasterizer* r, float x, float y, int flags)
 			return;
 		}
 	}
+	if (r->npoints >= NSVG__MOSTPOINTS) return;
 
 	if (r->npoints+1 > r->cpoints) {
 		r->cpoints = r->cpoints > 0 ? r->cpoints * 2 : 64;
@@ -266,6 +274,7 @@ static void nsvg__addPathPoint(NSVGrasterizer* r, float x, float y, int flags)
 
 static void nsvg__appendPathPoint(NSVGrasterizer* r, NSVGpoint pt)
 {
+	if (r->npoints >= NSVG__MOSTPOINTS) return;
 	if (r->npoints+1 > r->cpoints) {
 		r->cpoints = r->cpoints > 0 ? r->cpoints * 2 : 64;
 		r->points = (NSVGpoint*)realloc(r->points, sizeof(NSVGpoint) * r->cpoints);
@@ -292,7 +301,8 @@ static void nsvg__addEdge(NSVGrasterizer* r, float x0, float y0, float x1, float
 	NSVGedge* e;
 
 	// Skip horizontal edges
-	if (y0 == y1)
+	// Lantern: and those from or to NaN, by which the edges could not be sorted.
+	if (!(y0 < y1 || y0 > y1) || r->nedges >= NSVG__MOSTPOINTS)
 		return;
 
 	if (r->nedges+1 > r->cedges) {
@@ -554,14 +564,14 @@ static void nsvg__roundJoin(NSVGrasterizer* r, NSVGpoint* left, NSVGpoint* right
 	float a0 = atan2f(dly0, dlx0);
 	float a1 = atan2f(dly1, dlx1);
 	float da = a1 - a0;
-	float lx, ly, rx, ry;
+	float lx, ly, rx, ry, u;
 
 	if (da < NSVG_PI) da += NSVG_PI*2;
 	if (da > NSVG_PI) da -= NSVG_PI*2;
 
-	n = (int)ceilf((nsvg__absf(da) / NSVG_PI) * (float)ncap);
-	if (n < 2) n = 2;
-	if (n > ncap) n = ncap;
+	// Lantern: compared as floats, as NaN and what an int cannot hold are not converted.
+	u = ceilf((nsvg__absf(da) / NSVG_PI) * (float)ncap);
+	n = !(u >= 2.0f) ? 2 : u < (float)ncap ? (int)u : ncap;
 
 	lx = left->x;
 	ly = left->y;
@@ -569,8 +579,7 @@ static void nsvg__roundJoin(NSVGrasterizer* r, NSVGpoint* left, NSVGpoint* right
 	ry = right->y;
 
 	for (i = 0; i < n; i++) {
-		float u = (float)i/(float)(n-1);
-		float a = a0 + u*da;
+		float a = a0 + (float)i/(float)(n-1)*da;
 		float ax = cosf(a) * w, ay = sinf(a) * w;
 		float lx1 = p1->x - ax, ly1 = p1->y - ay;
 		float rx1 = p1->x + ax, ry1 = p1->y + ay;
@@ -602,9 +611,10 @@ static void nsvg__straightJoin(NSVGrasterizer* r, NSVGpoint* left, NSVGpoint* ri
 static int nsvg__curveDivs(float r, float arc, float tol)
 {
 	float da = acosf(r / (r + tol)) * 2.0f;
-	int divs = (int)ceilf(arc / da);
-	if (divs < 2) divs = 2;
-	return divs;
+	float divs = ceilf(arc / da);
+	// Lantern: written so that NaN gives 2; the most is what a radius of some 200,000 pixels takes, past which it was infinite.
+	if (!(divs >= 2.0f)) return 2;
+	return divs < 1024.0f ? (int)divs : 1024;
 }
 
 static void nsvg__expandStroke(NSVGrasterizer* r, NSVGpoint* points, int npoints, int closed, int lineJoin, int lineCap, float lineWidth)
@@ -735,7 +745,27 @@ static void nsvg__prepareStroke(NSVGrasterizer* r, float miterLimit, int lineJoi
 	}
 }
 
-static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float scale)
+// Lantern: how far along a line of `dist` by (dx, dy) from (x, y) it comes within `margin` of the drawing, which lies at (-tx, -ty), a little
+// less for what is lost in so long a line; `dist` when it does not.
+static float nsvg__distToShown(NSVGrasterizer* r, float x, float y, float dx, float dy, float dist, float tx, float ty, float margin)
+{
+	float at[2], by[2], least[2], most[2], from = 0.0f, to = 1.0f;
+	int i;
+	at[0] = x; by[0] = dx; least[0] = -tx - margin; most[0] = (float)r->width - tx + margin;
+	at[1] = y; by[1] = dy; least[1] = -ty - margin; most[1] = (float)r->height - ty + margin;
+	for (i = 0; i < 2; i++) {
+		if (by[i] == 0.0f) {
+			if (at[i] < least[i] || at[i] > most[i]) return dist;
+		} else {
+			float a = (least[i] - at[i]) / by[i], b = (most[i] - at[i]) / by[i];
+			from = nsvg__maxf(from, nsvg__minf(a, b));
+			to = nsvg__minf(to, nsvg__maxf(a, b));
+		}
+	}
+	return from <= to ? (from - 1e-6f) * dist : dist;
+}
+
+static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float scale, float tx, float ty)
 {
 	int i, j, closed;
 	NSVGpath* path;
@@ -744,6 +774,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 	int lineJoin = shape->strokeLineJoin;
 	int lineCap = shape->strokeLineCap;
 	float lineWidth = shape->strokeWidth * scale;
+	int mostDashes = r->ndashes < NSVG__MOSTALLDASHES ? r->ndashes + NSVG__MOSTDASHES : r->ndashes;
 
 	for (path = shape->paths; path != NULL; path = path->next) {
 		// Flatten path
@@ -799,10 +830,24 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 			}
 			dashLen = (shape->strokeDashArray[idash] - dashOffset) * scale;
 
-			for (j = 1; j < r->npoints2; ) {
+			for (j = 1; j < r->npoints2 && r->ndashes < mostDashes && r->nedges < NSVG__MOSTDASHEDGES; ) {
 				float dx = r->points2[j].x - cur.x;
 				float dy = r->points2[j].y - cur.y;
 				float dist = sqrtf(dx*dx + dy*dy);
+
+				// Lantern: from a dash's start the pattern is passed over whole, as many times as it fits before the line shows. Along a line of
+				// 1e10 pixels the dashes never ended.
+				if (r->npoints == 1 && totalDist == 0.0f && dist > allDashLen * scale) {
+					float skip = nsvg__distToShown(r, cur.x, cur.y, dx, dy, dist, tx, ty, lineWidth);
+					skip = floorf(skip / (allDashLen * scale)) * (allDashLen * scale);
+					if (skip > 0.0f && skip <= dist) {
+						cur.x += dx * (skip / dist);
+						cur.y += dy * (skip / dist);
+						r->points[0] = cur;
+						r->ndashes++;
+						continue;
+					}
+				}
 
 				if ((totalDist + dist) > dashLen) {
 					// Calculate intermediate point
@@ -817,6 +862,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 						nsvg__expandStroke(r, r->points, r->npoints, 0, lineJoin, lineCap, lineWidth);
 					}
 					// Advance dash pattern
+					r->ndashes++;
 					dashState = !dashState;
 					idash = (idash+1) % shape->strokeDashCount;
 					dashLen = shape->strokeDashArray[idash] * scale;
@@ -833,6 +879,11 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 					nsvg__appendPathPoint(r, cur);
 					j++;
 				}
+			}
+			if (j < r->npoints2) {
+				dashState = 1;
+				while (j < r->npoints2)
+					nsvg__appendPathPoint(r, r->points2[j++]);
 			}
 			// Stroke any leftover path
 			if (r->npoints > 1 && dashState) {
@@ -853,9 +904,18 @@ static int nsvg__cmpEdge(const void *p, const void *q)
 
 	if (a->y0 < b->y0) return -1;
 	if (a->y0 > b->y0) return  1;
-	return 0;
+	// Lantern: from left to right, the order they are put among the active ones in.
+	return (a->x0 > b->x0) - (a->x0 < b->x0);
 }
 
+
+// Lantern: `x` in fixed point, no further from 0 than NSVG__MOSTFIX, and 0 for NaN.
+static int nsvg__toFix(float x)
+{
+	x = nsvg__roundf(NSVG__FIX * x);
+	if (!(x > -(float)NSVG__MOSTFIX)) return x <= 0 ? -NSVG__MOSTFIX : 0;
+	return x < (float)NSVG__MOSTFIX ? (int)x : NSVG__MOSTFIX;
+}
 
 static NSVGactiveEdge* nsvg__addActive(NSVGrasterizer* r, NSVGedge* e, float startPoint)
 {
@@ -874,11 +934,8 @@ static NSVGactiveEdge* nsvg__addActive(NSVGrasterizer* r, NSVGedge* e, float sta
 	float dxdy = (e->x1 - e->x0) / (e->y1 - e->y0);
 //	STBTT_assert(e->y0 <= start_point);
 	// round dx down to avoid going too far
-	if (dxdy < 0)
-		z->dx = (int)(-nsvg__roundf(NSVG__FIX * -dxdy));
-	else
-		z->dx = (int)nsvg__roundf(NSVG__FIX * dxdy);
-	z->x = (int)nsvg__roundf(NSVG__FIX * (e->x0 + dxdy * (startPoint - e->y0)));
+	z->dx = nsvg__toFix(dxdy);
+	z->x = nsvg__toFix(e->x0 + dxdy * (startPoint - e->y0));
 //	z->x -= off_x * FIX;
 	z->ey = e->y1;
 	z->next = 0;
@@ -1147,7 +1204,11 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 //					NSVG__assert(z->valid);
 					nsvg__freeActive(r, z);
 				} else {
-					z->x += z->dx; // advance to position for current scanline
+					// advance to position for current scanline
+					// Lantern: neither is past NSVG__MOSTFIX, so their sum is one an int holds.
+					z->x = z->x + z->dx;
+					if (z->x > NSVG__MOSTFIX) z->x = NSVG__MOSTFIX;
+					if (z->x < -NSVG__MOSTFIX) z->x = -NSVG__MOSTFIX;
 					step = &((*step)->next); // advance through list
 				}
 			}
@@ -1171,6 +1232,9 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 			}
 
 			// insert all edges that start before the center of this scanline -- omit ones that also end on this scanline
+			// Lantern: each is looked for after the last one when it lies past it, rather than through all of them, which took minutes for
+			// the thousands of dashes of one line.
+			NSVGactiveEdge* last = NULL;
 			while (e < r->nedges && r->edges[e].y0 <= scany) {
 				if (r->edges[e].y1 > scany) {
 					NSVGactiveEdge* z = nsvg__addActive(r, &r->edges[e], scany);
@@ -1184,13 +1248,14 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 						active = z;
 					} else {
 						// find thing to insert AFTER
-						NSVGactiveEdge* p = active;
+						NSVGactiveEdge* p = last != NULL && last->x < z->x ? last : active;
 						while (p->next && p->next->x < z->x)
 							p = p->next;
 						// at this point, p->next->x is NOT < z->x
 						z->next = p->next;
 						p->next = z;
 					}
+					last = z;
 				}
 				e++;
 			}
@@ -1387,6 +1452,7 @@ void nsvgRasterize(NSVGrasterizer* r,
 	r->width = w;
 	r->height = h;
 	r->stride = stride;
+	r->ndashes = 0;
 
 	if (w > r->cscanline) {
 		r->cscanline = w;
@@ -1434,7 +1500,7 @@ void nsvgRasterize(NSVGrasterizer* r,
                 r->freelist = NULL;
                 r->nedges = 0;
 
-                nsvg__flattenShapeStroke(r, shape, scale);
+                nsvg__flattenShapeStroke(r, shape, scale, tx, ty);
 
     //			dumpEdges(r, "edge.svg");
 

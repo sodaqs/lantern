@@ -18,9 +18,9 @@ function b32 P__DecodeSvg(Arena *arena, String data, i32 side, P__SvgDraw *draw,
     text[data.length] = 0;
     NSVGimage *svg = nsvgParse(text, "px", 96.0f);
     b32 result = false;
-    // Written so that NaN fails too.
-    if (svg && svg->width > 0 && svg->height > 0 && svg->width <= P__MostSvgSide && svg->height <= P__MostSvgSide) {
-        f32 scale = (f32)side / MaxF32(svg->width, svg->height);
+    // Written so that NaN fails too, and so does a drawing so small that the scale to `side` is infinite.
+    f32 scale = svg ? (f32)side / MaxF32(svg->width, svg->height) : 0;
+    if (svg && svg->width > 0 && svg->height > 0 && svg->width <= P__MostSvgSide && svg->height <= P__MostSvgSide && isfinite(scale)) {
         i32 width = Max(1, (i32)(svg->width * scale + 0.5f)), height = Max(1, (i32)(svg->height * scale + 0.5f));
         result = draw && draw(arena, data, width, height, image);
         NSVGrasterizer *rasterizer = result ? NULL : nsvgCreateRasterizer();

@@ -2928,6 +2928,22 @@ function void TestMeasure(TestFileFixture *fixture)
         Check(!P_WriteFile(&arena, svg, S("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e999\"><rect width=\"20\" height=\"10\"/></svg>")).code);
         Check(!P_LoadImageFile(&arena, svg, 400, &image, &width, &height));
         Check(P__TestRemovePath(fixture, S("Drawing.SVG"), false));
+        // Dashes along a line of 1e10 pixels, or too short to be seen, end, with those in the drawing drawn wherever the line starts.
+        Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M0 5H1e10\" stroke=\"#f00\" stroke-width=\"4\" stroke-dasharray=\"8 2\"/></svg>"), 20, NULL, &image, &width, &height));
+        Check(image.pixels[5 * 20 + 4] == 0xFF0000FFu && !(image.pixels[5 * 20 + 9] >> 24) && image.pixels[5 * 20 + 14] == 0xFF0000FFu);
+        Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M-10000 5H1e10\" stroke=\"#f00\" stroke-width=\"4\" stroke-dasharray=\"8 2\"/></svg>"), 20, NULL, &image, &width, &height));
+        u32 dashed = 0;
+        for (u32 x = 0; x < 20; ++x) dashed += image.pixels[5 * 20 + x] >> 24;
+        Check(dashed > 15 * 255 && dashed < 17 * 255);
+        P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M0 5H1e6\" stroke=\"#f00\" stroke-dasharray=\"1e-3 1e-3\"/></svg>"), 20, NULL, &image, &width, &height);
+        // Numbers past what the drawing's fixed point holds are drawn as far as it does, or not at all.
+        String huge[] = {
+            S("<svg width=\"20\" height=\"10\"><path d=\"M0 5L9 1L5 9z\" stroke=\"#f00\" stroke-width=\"1e30\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"),
+            S("<svg width=\"20\" height=\"10\"><path d=\"M0 0A1e30 1e30 0 0 1 9 9A1e-30 1e30 40 1 0 1e30 3\" stroke=\"#f00\"/></svg>"),
+            S("<svg width=\"20\" height=\"10\"><path d=\"M-1e30 -1e30L1e30 9L3 1e30z\" fill=\"#f00\"/></svg>"),
+        };
+        for (u32 i = 0; i < CArrayCount(huge); ++i) P__DecodeSvg(&arena, huge[i], 20, NULL, &image, &width, &height);
+        Check(!P__DecodeSvg(&arena, S("<svg width=\"1e-38\" height=\"1e-38\"><rect width=\"20\" height=\"10\"/></svg>"), 4096, NULL, &image, &width, &height));
         // A file has one name until a hard link gives it another, which both then count.
         String named = Prog_JoinPath(&arena, fixture->path, S("named.txt")), second = Prog_JoinPath(&arena, fixture->path, S("second.txt"));
         Check(!P_WriteFile(&arena, named, S("x")).code && P_FileLinkCount(named) == 1);
