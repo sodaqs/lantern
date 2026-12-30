@@ -5,8 +5,8 @@
 #include <math.h>
 #include <pthread.h>
 
-// Third-party decoders (Lib/): stb_image v2.30 (nothings/stb 2c980bb) for PNG and nanosvg (memononen/nanosvg 239e102) for SVG.
-// Both allocate with libc internally; everything they return is copied into the caller's arena and freed right away.
+// Third-party decoder (Lib/): stb_image for PNG and the other pictures. It allocates with libc internally; everything it returns is copied
+// into the caller's arena and freed right away. SVG is drawn by PlatformSvg.c.
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything"
@@ -43,10 +43,6 @@
 #define STB_IMAGE_WRITE_STATIC
 #define STBI_WRITE_NO_STDIO
 #include "Lib/stb/stb_image_write.h"
-#define NANOSVG_IMPLEMENTATION
-#include "Lib/nanosvg/nanosvg.h"
-#define NANOSVGRAST_IMPLEMENTATION
-#include "Lib/nanosvg/nanosvgrast.h"
 #pragma pop_macro("global")
 #pragma pop_macro("function")
 #if defined(__clang__)
@@ -54,6 +50,8 @@
 #elif defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+
+#include "Platform/PlatformSvg.c"
 
 typedef enum P__IconDirType {
     P__IconDirType_Threshold,
@@ -106,21 +104,17 @@ function String P__ReadFile(Arena *arena, String path)
     if (fseek(file, 0, SEEK_END) == 0) {
         long size = ftell(file);
         if (size >= 0 && fseek(file, 0, SEEK_SET) == 0) {
-            // NUL-terminated for nanosvg, which parses in place.
-            char *data = ArenaPushArrayNoZero(arena, (u64)size + 1, char);
-            u64 read = fread(data, 1, (u64)size, file);
-            data[read] = 0;
-            result = StrMake(data, read);
+            char *data = ArenaPushArrayNoZero(arena, (u64)size, char);
+            result = StrMake(data, fread(data, 1, (u64)size, file));
         }
     }
     fclose(file);
     return result;
 }
 
-// ponytail: nanosvg ignores clip paths, masks and filters, so SVGs using them are skipped and the lookup falls back to other sizes and inherited themes (usually PNG).
-// A fuller SVG renderer would remove the fallback.
-// librsvg, loaded at run time where the desktop has it, as GTK draws icons with it: it draws the clip paths, masks and filters nanosvg
-// leaves out. Its cairo and GObject calls are found through it, as it links them. Without it, nanosvg draws and such icons are skipped.
+// librsvg, loaded at run time where the desktop has it, as GTK draws icons with it: it draws the text, masks and filters PlutoSVG leaves out.
+// Its cairo and GObject calls are found through it, as it links them. Without it, PlutoSVG draws, and icons with masks or filters are skipped,
+// so that the lookup falls back to other sizes and inherited themes (usually PNG).
 typedef struct P__RsvgRect { f64 x, y, width, height; } P__RsvgRect;
 global struct {
     void *(*newFromData)(const u8 *data, u64 length, void **error);
@@ -194,8 +188,7 @@ function b32 P__IconUsable(Arena *scratch, String path)
     if (!cpath || access(cpath, R_OK) != 0) return false;
     if (!StrIsEqual(StrFrom(path, path.length - 4), S(".svg")) || P__RsvgLoaded()) return true;
     String text = P__ReadFile(scratch, path);
-    return !StrIndexStr(text, S("<clipPath"), SSF_None).exists && !StrIndexStr(text, S("<mask"), SSF_None).exists &&
-           !StrIndexStr(text, S("<filter"), SSF_None).exists;
+    return !StrIndexStr(text, S("<mask"), SSF_None).exists && !StrIndexStr(text, S("<filter"), SSF_None).exists;
 }
 
 function String P__Trim(String s)
@@ -585,29 +578,6 @@ function b32 P__DecodePng(Arena *arena, String data, P_Image *image)
     return true;
 }
 
-// The bytes of the base64 text at the start of `text`, up to the first character that is neither base64 nor white space.
-function String P__DecodeBase64(Arena *arena, String text)
-{
-    u8 *bytes = ArenaPushArrayNoZero(arena, text.length / 4 * 3 + 3, u8);
-    u64 count = 0;
-    u32 bits = 0, pending = 0;
-    for (u64 i = 0; i < text.length; ++i) {
-        char c = text.value[i];
-        i32 value = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
-        if (value < 0) {
-            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
-            break;
-        }
-        bits = bits << 6 | (u32)value;
-        pending += 6;
-        if (pending >= 8) {
-            pending -= 8;
-            bytes[count++] = (u8)(bits >> pending);
-        }
-    }
-    return StrMake((const char *)bytes, count);
-}
-
 function b32 P__DecodeIcon(Arena *arena, String path, i32 size, P_Image *image)
 {
     Scratch scratch = GetScratchEx(arena);
@@ -618,23 +588,17 @@ function b32 P__DecodeIcon(Arena *arena, String path, i32 size, P_Image *image)
     } else if (data.length && P__RsvgDecode(arena, data, size, size, image)) {
         result = true;
     } else if (data.length) {
-        NSVGimage *svg = nsvgParse((char *)data.value, "px", 96.0f);
-        if (svg && svg->width > 0 && svg->height > 0) {
-            NSVGrasterizer *rasterizer = nsvgCreateRasterizer();
-            if (rasterizer) {
-                f32 scale = (f32)size / MaxF32(svg->width, svg->height);
-                image->width = image->height = size;
-                image->pixels = ArenaPushArray(arena, (u64)size * (u64)size, u32);
-                f32 x = ((f32)size - svg->width * scale) * 0.5f, y = ((f32)size - svg->height * scale) * 0.5f;
-                nsvgRasterize(rasterizer, svg, x, y, scale, (u8 *)image->pixels, size, size, size * 4);
-                nsvgDeleteRasterizer(rasterizer);
-                for (u64 i = 0; i < (u64)size * (u64)size && !result; ++i) result = (image->pixels[i] >> 24) != 0;
+        // Centered, as librsvg puts one that is not square; one that draws nothing fails.
+        P_Image drawn = {0};
+        i32 width = 0, height = 0;
+        result = P__DecodeSvg(scratch.arena, data, size, NULL, &drawn, &width, &height);
+        if (result) {
+            *image = (P_Image){ .pixels = ArenaPushArray(arena, (u64)size * (u64)size, u32), .width = size, .height = size };
+            i32 left = (size - drawn.width) / 2, top = (size - drawn.height) / 2;
+            for (i32 y = 0; y < drawn.height; ++y) {
+                MemCopy(image->pixels + (u64)(top + y) * (u64)size + (u64)left, drawn.pixels + (u64)y * (u64)drawn.width, (u64)drawn.width * sizeof(u32));
             }
         }
-        if (svg) nsvgDelete(svg);
-        // Some themes, as Win11's small folders, wrap a PNG in the SVG, which nanosvg does not draw; an icon that draws nothing fails.
-        Index embedded = StrIndexStr(data, S("data:image/png;base64,"), SSF_IndexPlusOne);
-        if (!result && embedded.exists) result = P__DecodePng(arena, P__DecodeBase64(scratch.arena, StrFrom(data, embedded.value)), image);
     }
     ReleaseScratch(scratch);
     return result;
@@ -1048,8 +1012,6 @@ function b32 P__DecodeImage(Arena *arena, String data, i32 maxSide, P_Image *ima
     return true;
 }
 
-#include "Platform/PlatformSvg.c"
-
 function b32 P_LoadImageBytes(Arena *arena, String data, i32 maxSide, P_Image *image)
 {
     i32 width = 0, height = 0;
@@ -1185,25 +1147,18 @@ function void P__BadgeTux(Arena *arena, P_Image *image)
         "<ellipse cx=\"8\" cy=\"10\" rx=\"3.5\" ry=\"4.6\" fill=\"#f2f2f2\"/>"
         "<ellipse cx=\"5\" cy=\"14.7\" rx=\"2.6\" ry=\"1.2\" fill=\"#f6b40e\"/><ellipse cx=\"11\" cy=\"14.7\" rx=\"2.6\" ry=\"1.2\" fill=\"#f6b40e\"/></svg>";
     i32 size = Max(Min(image->width, image->height) * 3 / 5, 6);
-    // nanosvg parses in place.
-    char *text = ArenaPushArray(arena, sizeof(tux), char);
-    MemCopy(text, tux, sizeof(tux));
-    NSVGimage *svg = nsvgParse(text, "px", 96.0f);
-    NSVGrasterizer *rasterizer = svg ? nsvgCreateRasterizer() : NULL;
-    if (rasterizer) {
-        u32 *badge = ArenaPushArray(arena, (u64)size * (u64)size, u32);
-        nsvgRasterize(rasterizer, svg, 0, 0, (f32)size / 16.0f, (u8 *)badge, size, size, size * 4);
-        nsvgDeleteRasterizer(rasterizer);
+    P_Image badge = {0};
+    i32 width = 0, height = 0;
+    if (P__DecodeSvg(arena, StrFromCStr(tux), size, NULL, &badge, &width, &height)) {
         for (i32 y = 0; y < size && y < image->height; ++y) {
             for (i32 x = 0; x < size && x < image->width; ++x) {
-                u32 over = badge[(u64)y * (u64)size + (u64)x], *under = &image->pixels[(u64)y * (u64)image->width + (u64)x];
+                u32 over = badge.pixels[(u64)y * (u64)badge.width + (u64)x], *under = &image->pixels[(u64)y * (u64)image->width + (u64)x];
                 u32 alpha = over >> 24, keep = 255 - alpha, result = 0;
                 for (u32 shift = 0; shift < 24; shift += 8) result |= ((((over >> shift) & 0xFF) * alpha + ((*under >> shift) & 0xFF) * keep) / 255) << shift;
                 *under = result | ((alpha + ((*under >> 24) * keep) / 255) << 24);
             }
         }
     }
-    if (svg) nsvgDelete(svg);
 }
 
 // Whether an icon is drawn in grays alone, as the small symbolic designs of some themes are.

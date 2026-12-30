@@ -11,7 +11,7 @@
 #pragma pop_macro("function")
 
 // stb_image for the pictures the system has no decoder for, Targa and Photoshop's, and for its zlib decoder, which FBX's arrays and zip
-// files are read with; nanosvg for SVG, which WIC has no codec for either.
+// files are read with. SVG, which WIC has no codec for either, is drawn by PlatformSvg.c.
 #pragma push_macro("function")
 #pragma push_macro("global")
 #undef function
@@ -25,10 +25,6 @@
 #define STBI_ONLY_PSD
 #define STBI_NO_STDIO
 #include "Lib/stb/stb_image.h"
-#define NANOSVG_IMPLEMENTATION
-#include "Lib/nanosvg/nanosvg.h"
-#define NANOSVGRAST_IMPLEMENTATION
-#include "Lib/nanosvg/nanosvgrast.h"
 #pragma clang diagnostic pop
 #pragma pop_macro("global")
 #pragma pop_macro("function")

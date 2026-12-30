@@ -6,8 +6,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Inspector and thumbnails
 
-- An SVG with a dashed line far longer than the drawing no longer keeps Lantern busy for good once its folder is shown. Only the dashes in the
-  drawing are made, so that dashed drawings show sooner, and their dashes lie more exactly.
+- SVGs look as they do in a browser far more often, and are drawn more than twice as fast: shapes cut by a clip path, styles by class,
+  pictures within a drawing, sharp borders in gradients and thin curves are all drawn now. Text, masks and filters still are not.
+- An SVG made to take forever, as one with a dashed line far longer than the drawing, no longer keeps Lantern busy for good once its folder
+  is shown.
 - Compressed .blend files show sooner, and a damaged one no longer has Lantern read past its data.
 - On Linux, PPM and PGM pictures written as plain text show too.
 

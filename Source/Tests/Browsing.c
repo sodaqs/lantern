@@ -1252,15 +1252,13 @@ function void TestFileIcons(TestFileFixture *fixture)
     P__IconDir scalable = { .size = 64, .minSize = 32, .maxSize = 512, .scale = 1, .type = P__IconDirType_Scalable };
     Check(P__IconDirDistance(&doubled, 16, 2) == 0 && P__IconDirDistance(&small, 16, 1) == 0 && P__IconDirDistance(&small, 16, 2) == 16);
     Check(P__IconDirDistance(&scalable, 16, 2) < P__IconDirDistance(&mono, 16, 2) && P__IconDirDistance(&mono, 22, 1) == 0);
-    // An SVG that only wraps a PNG draws the PNG, split over lines as Inkscape writes it, at its own size without librsvg, which draws the
-    // whole SVG at the size asked; one that draws nothing fails.
+    // An SVG that only wraps a PNG draws the PNG, split over lines as Inkscape writes it; one that draws nothing fails.
     String wrapped = Prog_JoinPath(&arena, fixture->path, S("wrapped.svg"));
     Check(!P_WriteFile(&arena, wrapped, S("<svg width=\"16\" height=\"16\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">"
                                          "<path d=\"M30 2h4v4h-4z\"/><image width=\"16\" height=\"16\" xlink:href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB\n"
                                          "CAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"/></svg>")).code);
     image = (P_Image){0};
-    i32 side = P__RsvgLoaded() ? 16 : 1;
-    Check(P__DecodeIcon(&arena, wrapped, 16, &image) && image.width == side && image.height == side && (image.pixels[0] >> 24) != 0);
+    Check(P__DecodeIcon(&arena, wrapped, 16, &image) && image.width == 16 && image.height == 16 && (image.pixels[0] >> 24) != 0);
     Check(!P_WriteFile(&arena, wrapped, S("<svg width=\"16\" height=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M30 2h4v4h-4z\"/></svg>")).code);
     Check(!P__DecodeIcon(&arena, wrapped, 16, &(P_Image){0}));
     Check(P__TestRemovePath(fixture, S("wrapped.svg"), false));
@@ -2944,6 +2942,43 @@ function void TestMeasure(TestFileFixture *fixture)
         };
         for (u32 i = 0; i < CArrayCount(huge); ++i) P__DecodeSvg(&arena, huge[i], 20, NULL, &image, &width, &height);
         Check(!P__DecodeSvg(&arena, S("<svg width=\"1e-38\" height=\"1e-38\"><rect width=\"20\" height=\"10\"/></svg>"), 4096, NULL, &image, &width, &height));
+        // What a clip path leaves: by the drawing's units, by the box of a group, and by a clip path of the clip path's own.
+        String clipped[] = {
+            S("<svg width=\"20\" height=\"10\"><clipPath id=\"c\"><rect width=\"10\" height=\"10\"/></clipPath><rect width=\"20\" height=\"10\" fill=\"#f00\" clip-path=\"url(#c)\"/></svg>"),
+            S("<svg width=\"20\" height=\"10\"><clipPath id=\"c\" clipPathUnits=\"objectBoundingBox\"><rect width=\".5\" height=\"1\"/></clipPath><g clip-path=\"url('#c')\"><rect width=\"12\" height=\"10\" fill=\"#f00\"/><rect x=\"12\" width=\"8\" height=\"10\"/></g></svg>"),
+            S("<svg width=\"20\" height=\"10\"><clipPath id=\"d\"><path d=\"M0 0h10v10h-10z\"/></clipPath><clipPath id=\"c\" clip-path=\"url(#d)\"><path d=\"M0 0h4v10h-4zM4 0h16v10h-16z\"/></clipPath><path d=\"M0 0h20v10h-20z\" fill=\"#f00\" clip-path=\"url(#c)\"/></svg>"),
+        };
+        for (u32 i = 0; i < CArrayCount(clipped); ++i) {
+            Check(P__DecodeSvg(&arena, clipped[i], 20, NULL, &image, &width, &height) && image.width == 20 && image.height == 10);
+            Check(image.pixels[5 * 20 + 2] == 0xFF0000FFu && image.pixels[5 * 20 + 9] == 0xFF0000FFu && !(image.pixels[5 * 20 + 10] >> 24) && !(image.pixels[5 * 20 + 18] >> 24));
+        }
+        // A style element's rules win over a shape's own attributes, the closer ones over the wider, and its style attribute over them all but what is marked important;
+        // those of a medium or of kinds not read are passed over, and so are the instructions programs leave ahead of the drawing.
+        Check(P__DecodeSvg(&arena, S("<?xml version=\"1.0\"?><?xml-stylesheet href=\"a.css\"?><svg width=\"20\" height=\"10\"><style><![CDATA[/* { */ rect, .none { fill: #00f } .a{-x-y:1;fill:#f00}"
+                                     "@media print { .a { fill: #0f0 } } g > rect { fill: #0f0 } #b { fill: #0f0 } #c { fill: #0f0 !important }]]></style><rect class=\"z a\" width=\"5\" height=\"10\" fill=\"#0f0\"/>"
+                                     "<rect x=\"5\" width=\"5\" height=\"10\" fill=\"#0f0\"/><rect id=\"b\" class=\"a\" x=\"10\" width=\"5\" height=\"10\"/><rect class=\"a\" style=\"fill:#fff\" fill=\"#0f0\" x=\"15\" width=\"3\" height=\"10\"/><rect id=\"c\" style=\"fill:#fff\" x=\"18\" width=\"2\" height=\"10\"/></svg>"),
+                           20, NULL, &image, &width, &height));
+        Check(image.pixels[2] == 0xFF0000FFu && image.pixels[7] == 0xFFFF0000u && image.pixels[12] == 0xFF00FF00u && image.pixels[17] == 0xFFFFFFFFu && image.pixels[19] == 0xFF00FF00u);
+        // Two stops of a gradient at one place change its color at once.
+        Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><linearGradient id=\"g\"><stop stop-color=\"#f00\"/><stop offset=\".5\" stop-color=\"#f00\"/><stop offset=\".5\" stop-color=\"#00f\"/>"
+                                     "<stop offset=\"1\" stop-color=\"#00f\"/></linearGradient><rect width=\"20\" height=\"10\" fill=\"url(#g)\"/></svg>"), 20, NULL, &image, &width, &height));
+        Check(image.pixels[8] == 0xFF0000FFu && image.pixels[11] == 0xFFFF0000u);
+        // A picture within a drawing is drawn when it carries its bytes, and no other.
+        Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><image width=\"10\" height=\"10\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmM"
+                                     "IQAAAABJRU5ErkJggg==\"/></svg>"), 20, NULL, &image, &width, &height));
+        Check(image.pixels[5 * 20 + 5] == 0x7F0000FFu && !(image.pixels[5 * 20 + 15] >> 24));
+        Check(!P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><image width=\"10\" height=\"10\" href=\"red.png\"/></svg>"), 20, NULL, &image, &width, &height));
+        // Uses within what they use, and groups too deep to be drawn, end.
+        Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><g id=\"a\"><rect width=\"5\" height=\"10\"/><use href=\"#b\"/></g><g id=\"b\"><use href=\"#a\" x=\"5\"/></g></svg>"), 20, NULL, &image, &width, &height));
+        Check((image.pixels[2] >> 24) == 255 && (image.pixels[7] >> 24) == 255 && !(image.pixels[12] >> 24));
+        {
+            String start = S("<svg width=\"20\" height=\"10\"><rect width=\"5\" height=\"10\"/>"), group = S("<g transform=\"translate(0)\">");
+            u32 groups = 20000;
+            char *deep = ArenaPushArrayNoZero(&arena, start.length + groups * group.length, char);
+            MemCopy(deep, start.value, start.length);
+            for (u32 i = 0; i < groups; ++i) MemCopy(deep + start.length + i * group.length, group.value, group.length);
+            P__DecodeSvg(&arena, StrMake(deep, start.length + groups * group.length), 20, NULL, &image, &width, &height);
+        }
         // A file has one name until a hard link gives it another, which both then count.
         String named = Prog_JoinPath(&arena, fixture->path, S("named.txt")), second = Prog_JoinPath(&arena, fixture->path, S("second.txt"));
         Check(!P_WriteFile(&arena, named, S("x")).code && P_FileLinkCount(named) == 1);
