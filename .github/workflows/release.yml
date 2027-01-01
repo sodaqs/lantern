@@ -28,7 +28,9 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          Compress-Archive -Path Bin/release/Lantern.exe -DestinationPath "Lantern-$version-windows-x64.zip"
+          python Source/Tools/Licenses.py Bin/release/Licenses.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path Bin/release/Lantern.exe, Bin/release/Licenses.txt -DestinationPath "Lantern-$version-windows-x64.zip"
           Compress-Archive -Path Bin/release/Lantern.pdb -DestinationPath "Lantern-$version-windows-x64-symbols.zip"
       - uses: actions/upload-artifact@v7
         with:
@@ -55,6 +57,7 @@ jobs:
           mkdir -p "$folder/icons"
           cp Bin/release/lantern Source/Resources/lantern.desktop Source/Resources/lantern.FileManager1.service Source/Resources/Lantern.svg Source/Resources/lantern-symbolic.svg "$folder/"
           cp Source/Resources/Icons/lantern-*.png "$folder/icons/"
+          python3 Source/Tools/Licenses.py "$folder/Licenses.txt"
           tar -czf "lantern-$version-linux-x64.tar.gz" "$folder"
           tar -czf "lantern-$version-linux-x64-symbols.tar.gz" -C Bin/release lantern.debug
       - uses: actions/upload-artifact@v7
