@@ -5,6 +5,12 @@
 global b32 TestWorldOn;
 global atomic_ullong TestWorldClock;  // what PlatformNowMicroseconds says
 global String TestWorldSettings;      // what Settings.conf holds
+// For the tests of the jobs, which set these before they start one.
+global b32 TestWorldObeys;            // what the program asks to change is taken as done, rather than refused, and large pictures have rough copies
+global b32 TestWorldFull;             // Lantern's own files cannot be written
+global String TestWorldPicked;        // what the system's file dialog gives back
+global P_ArrayTrashed TestWorldBin;   // what the bin holds
+global P_ArrayPlace TestWorldRemotes; // network drives and, without a letter, other shares of their servers
 
 #define TestWorldNow INT64_C(1778760000)  // 2026-05-14 12:00:00 UTC
 #if defined(_WIN32)
@@ -88,6 +94,13 @@ global const TestWorldFile TestWorldFiles[] = {
     { "~/.lantern/Evening.scheme", 0, 1, SInit("Background = #102030\nText = #F0E0D0\n") },
     { "~/.lantern/Servers.conf", 0, 1, SInit("Web\tsftp://ann@example.com:2222/var/www\t\n") },
 };
+// More files, beside those.
+global const TestWorldFile *TestWorldMore;
+global u64 TestWorldMoreCount;
+
+function u64 TestWorld__Count(void) { return CArrayCount(TestWorldFiles) + TestWorldMoreCount; }
+function const TestWorldFile *TestWorld__At(u64 i) { return i < CArrayCount(TestWorldFiles) ? &TestWorldFiles[i] : &TestWorldMore[i - CArrayCount(TestWorldFiles)]; }
+
 // How many files "~/Downloads/Many" has, by numbers alone.
 #define TestWorldMany 400
 
@@ -126,14 +139,14 @@ function b32 TestWorld__Find(String path, P_File *file, String *text)
     Scratch scratch = GetScratch();
     String at = TestWorld__Short(scratch.arena, path);
     b32 result = false;
-    for (u64 i = 0; i < CArrayCount(TestWorldFiles) && at.length && !result; ++i) {
-        String known = StrFromCStr(TestWorldFiles[i].path);
+    for (u64 i = 0; i < TestWorld__Count() && at.length && !result; ++i) {
+        String known = StrFromCStr(TestWorld__At(i)->path);
         b32 folder = known.value[known.length - 1] == '/';
         if (folder) --known.length;
         if (!StrIsEqual(known, at)) continue;
         Index slash = StrIndexChar(path, '/', SSF_SearchBackwards);
-        *file = TestWorld__File(slash.exists ? StrFrom(path, slash.value + 1) : path, &TestWorldFiles[i], folder);
-        *text = TestWorldFiles[i].text;
+        *file = TestWorld__File(slash.exists ? StrFrom(path, slash.value + 1) : path, TestWorld__At(i), folder);
+        *text = TestWorld__At(i)->text;
         result = true;
     }
     // What ffmpeg draws for the program is there as soon as it is asked for.
@@ -156,9 +169,53 @@ function b32 TestWorld__Find(String path, P_File *file, String *text)
     return result;
 }
 
+// What the program asked of this world that changes something or starts a program, a line each, with its paths as the table has them.
+global atomic_flag TestWorldNoting = ATOMIC_FLAG_INIT;
+global Arena TestWorldNotesArena;
+global StrBuilder TestWorldNotes;
+// What is asked in a line that starts with these words stands still, unless it is stopped, until they are others or none; TestWorldHeld counts
+// what does.
+global _Atomic(const char *) TestWorldStalls;
+global atomic_uint TestWorldHeld;
+
+function b32 TestWorld__Stalls(String line)
+{
+    const char *words = atomic_load(&TestWorldStalls);
+    u64 length = words ? strlen(words) : 0;
+    return length && line.length >= length && !memcmp(line.value, words, length);
+}
+
+// `what` and its words as one line; with `note` it is written down, as all is but what is only read.
+function void TestWorld__Said(const P_CancelToken *cancel, b32 note, const char *what, const String *words, u64 count)
+{
+    Scratch scratch = GetScratch();
+    String line = StrFromCStr(what);
+    for (u64 i = 0; i < count; ++i) {
+        String at = TestWorld__Short(scratch.arena, words[i]);
+        line = StrFormat(scratch.arena, "%S%s%S", line, i ? ", " : " ", at.length ? at : words[i]);
+    }
+    while (note && atomic_flag_test_and_set(&TestWorldNoting)) {}
+    if (note) StrBuildStr(&TestWorldNotesArena, &TestWorldNotes, StrFormat(scratch.arena, "%S\n", line));
+    if (note) atomic_flag_clear(&TestWorldNoting);
+    if (TestWorld__Stalls(line)) {
+        atomic_fetch_add(&TestWorldHeld, 1);
+        while (TestWorld__Stalls(line) && !P_IsCancelled(cancel)) P_Sleep(1);
+        atomic_fetch_sub(&TestWorldHeld, 1);
+    }
+    ReleaseScratch(scratch);
+}
+
+function P_FileError TestWorld__Asked(const P_CancelToken *cancel, const char *what, const String *words, u64 count)
+{
+    TestWorld__Said(cancel, true, what, words, count);
+    return TestWorldObeys ? (P_FileError){0} : (P_FileError){ 1, S("Nothing changes in the tests' world.") };
+}
+#define TestWorld__Ask(cancel, what, ...) TestWorld__Asked((cancel), (what), (String[]){ __VA_ARGS__ }, CArrayCount(((String[]){ __VA_ARGS__ })))
+
 function P_DirectoryResult TestWorld_EnumerateDirectory(Arena *arena, String path, const P_CancelToken *cancel)
 {
     if (!TestWorldOn) return P_EnumerateDirectory(arena, path, cancel);
+    TestWorld__Said(cancel, false, "list", &path, 1);
     P_DirectoryResult result = {0};
     P_File folder = {0};
     String text = {0};
@@ -171,14 +228,14 @@ function P_DirectoryResult TestWorld_EnumerateDirectory(Arena *arena, String pat
     Scratch scratch = GetScratchEx(arena);
     String at = TestWorld__Short(scratch.arena, path);
     if (at.value[at.length - 1] != '/' && at.value[at.length - 1] != '!') at = StrFormat(scratch.arena, "%S/", at);
-    for (u64 i = 0; i < CArrayCount(TestWorldFiles); ++i) {
-        String known = StrFromCStr(TestWorldFiles[i].path);
+    for (u64 i = 0; i < TestWorld__Count(); ++i) {
+        String known = StrFromCStr(TestWorld__At(i)->path);
         b32 inner = known.value[known.length - 1] == '/';
         if (inner) --known.length;
         if (known.length <= at.length || !StrIsEqual(StrFromTo(known, 0, (i64)at.length), at)) continue;
         String name = StrFrom(known, at.length);
         if (StrIndexChar(name, '/', 0).exists) continue;
-        ArrayPush(arena, result.files, TestWorld__File(name, &TestWorldFiles[i], inner));
+        ArrayPush(arena, result.files, TestWorld__File(name, TestWorld__At(i), inner));
     }
     if (StrIsEqual(at, S("~/Downloads/Many/"))) {
         for (u32 i = 0; i < TestWorldMany; ++i) {
@@ -333,19 +390,38 @@ function P_ArrayPlace TestWorld_Drives(Arena *arena, b32 quick)
                                          .type = S("Local Disk"), .fileSystem = S("NTFS"), .id = S("SYSTEM01") }));
     ArrayPush(arena, result, ((P_Place){ .name = S("Data"), .path = S(TestWorldData), .totalBytes = UINT64_C(2000000000000), .freeBytes = UINT64_C(1400000000000),
                                          .type = S("Local Disk"), .fileSystem = S("ext4"), .id = S("DATA0002") }));
+    for (u64 i = 0; i < TestWorldRemotes.header.count; ++i) if (TestWorldRemotes.v[i].remote.length) ArrayPush(arena, result, TestWorldRemotes.v[i]);
     return result;
 }
 
 function P_ArrayPlace TestWorld_CloudPlaces(Arena *arena) { return TestWorldOn ? (P_ArrayPlace){0} : P_CloudPlaces(arena); }
 function P_ArrayPlace TestWorld_PinnedFolders(Arena *arena) { return TestWorldOn ? (P_ArrayPlace){0} : P_PinnedFolders(arena); }
-function P_ArrayPlace TestWorld_ServerShares(Arena *arena, String server, const P_CancelToken *cancel) { return TestWorldOn ? (P_ArrayPlace){0} : P_ServerShares(arena, server, cancel); }
+function P_ArrayPlace TestWorld_ServerShares(Arena *arena, String server, const P_CancelToken *cancel)
+{
+    if (!TestWorldOn) return P_ServerShares(arena, server, cancel);
+    TestWorld__Said(cancel, true, "shares", &server, 1);
+    P_ArrayPlace result = {0};
+    for (u64 i = 0; i < TestWorldRemotes.header.count; ++i) {
+        P_Place share = TestWorldRemotes.v[i];
+        if (share.remote.length) share.path = share.remote, share.remote = (String){0};
+        ArrayPush(arena, result, share);
+    }
+    return result;
+}
 function ArrayStr TestWorld_SearchPlaces(Arena *arena) { return TestWorldOn ? (ArrayStr){0} : P_SearchPlaces(arena); }
 function ArrayStr TestWorld_PathRoots(Arena *arena) { return TestWorldOn ? (ArrayStr){0} : P_PathRoots(arena); }
 function P_DriveKind TestWorld_PathDriveKind(String path) { return TestWorldOn ? P_DriveKind_SolidState : P_PathDriveKind(path); }
 function b32 TestWorld_ReadVolumeTree(Arena *arena, String root, u64 most, const P_CancelToken *cancel, P_VolumeTree *tree) { return !TestWorldOn && P_ReadVolumeTree(arena, root, most, cancel, tree); }
 function String TestWorld_TrashFolder(Arena *arena) { return TestWorldOn ? S(TestWorldHome "/Trash") : P_TrashFolder(arena); }
+function String TestWorld_TrashFolderOf(Arena *arena, String path) { return TestWorldOn ? S(TestWorldHome "/Trash") : P_TrashFolderOf(arena, path); }
+function b32 TestWorld_IsTrashFolder(String path) { return TestWorldOn ? StrIsEqual(path, S(TestWorldHome "/Trash")) : P_IsTrashFolder(path); }
 function b32 TestWorld_TrashHasItems(void) { return TestWorldOn || P_TrashHasItems(); }
-function P_ArrayTrashed TestWorld_ListTrash(Arena *arena, String path, const P_CancelToken *cancel) { return TestWorldOn ? (P_ArrayTrashed){0} : P_ListTrash(arena, path, cancel); }
+function P_ArrayTrashed TestWorld_ListTrash(Arena *arena, String path, const P_CancelToken *cancel) { return TestWorldOn ? TestWorldBin : P_ListTrash(arena, path, cancel); }
+function b32 TestWorld_WaitGone(const String *paths, u64 count, u32 milliseconds)
+{
+    if (!TestWorldOn) return P_WaitGone(paths, count, milliseconds);
+    return !TestWorld__Asked(NULL, "wait for", paths, count).code;
+}
 function String TestWorld_RunFolder(Arena *arena) { return TestWorldOn ? S(TestWorldHome "/Run") : P_RunFolder(arena); }
 
 // The system's choices.
@@ -363,21 +439,41 @@ function b32 TestWorld_ProgramFound(String name) { return TestWorldOn || P_Progr
 function b32 TestWorld_DirectoryWatchStart(P_DirectoryWatch *watch, String path, P_JobWakeCallback *wake, void *user) { return !TestWorldOn && P_DirectoryWatchStart(watch, path, wake, user); }
 function b32 TestWorld_DirectoryWatchStartTree(P_DirectoryWatch *watch, String path, P_JobWakeCallback *wake, void *user) { return !TestWorldOn && P_DirectoryWatchStartTree(watch, path, wake, user); }
 
+// What `program` answers when `word` is among its arguments, or what it says as it fails.
+typedef struct TestWorldAnswer { String program, word, answer; b32 fails; } TestWorldAnswer;
+// Answers before those below.
+global const TestWorldAnswer *TestWorldAnswers;
+global u32 TestWorldAnswerCount;
+
 // git and ffprobe answer, and ffmpeg, whose pictures TestWorld__Find knows; every other program fails.
-function b32 TestWorld__Run(Arena *arena, const String *arguments, u32 count, String *output)
+function b32 TestWorld__Run(Arena *arena, const String *arguments, u32 count, String *output, const P_CancelToken *cancel)
 {
     String all = {0};
     Scratch scratch = GetScratchEx(arena);
-    for (u32 i = 0; i < count; ++i) all = StrFormat(scratch.arena, "%S %S", all, arguments[i]);
-    local_persist const struct { String program, word, answer; } answers[] = {
-        { SInit("git"), SInit("rev-list"), SInit("1\t2\n") },
-        { SInit("git"), SInit("status"), SInit(" M index.html\0?? notes.txt\0A  src/new.c\0") },
-        { SInit("git"), SInit("diff"), SInit("README.md\0") },
-        { SInit("git"), SInit("for-each-ref"), SInit("design\nmain\n") },
+    // Without the options, which differ from system to system and from one folder's owner to another's.
+    String *words = ArenaPushArray(scratch.arena, Max(count, 1u), String);
+    u32 wordCount = 0;
+    for (u32 i = 0; i < count; ++i) {
+        all = StrFormat(scratch.arena, "%S %S", all, arguments[i]);
+        if (arguments[i].length && arguments[i].value[0] != '-' && !(i && StrIsEqual(arguments[i - 1], S("-c")))) words[wordCount++] = arguments[i];
+    }
+    TestWorld__Said(cancel, true, "run", words, wordCount);
+    for (u32 i = 0; i < TestWorldAnswerCount; ++i) {
+        const TestWorldAnswer *answer = &TestWorldAnswers[i];
+        if (!count || !StrIsEqual(arguments[0], answer->program) || !StrIndexStr(all, answer->word, SSF_None).exists) continue;
+        if (output) *output = answer->answer;
+        ReleaseScratch(scratch);
+        return !answer->fails;
+    }
+    local_persist const TestWorldAnswer answers[] = {
+        { SInit("git"), SInit("rev-list"), SInit("1\t2\n"), false },
+        { SInit("git"), SInit("status"), SInit(" M index.html\0?? notes.txt\0A  src/new.c\0"), false },
+        { SInit("git"), SInit("diff"), SInit("README.md\0"), false },
+        { SInit("git"), SInit("for-each-ref"), SInit("design\nmain\n"), false },
         { SInit("ffprobe"), SInit(".mp4"), SInit("codec_type=video|codec_name=h264|width=1920|height=1080|avg_frame_rate=30/1|disposition:attached_pic=0\n"
-                                                 "codec_type=audio|codec_name=aac|sample_rate=48000|channels=2|disposition:attached_pic=0\nduration=754.5|start_time=0|bit_rate=13660000\n") },
-        { SInit("ffprobe"), SInit(".mp3"), SInit("codec_type=audio|codec_name=mp3|sample_rate=44100|channels=2|disposition:attached_pic=0\nduration=209.7|start_time=0|bit_rate=320000\n") },
-        { SInit("ffmpeg"), SInit(".png"), SInit("") },
+                                                 "codec_type=audio|codec_name=aac|sample_rate=48000|channels=2|disposition:attached_pic=0\nduration=754.5|start_time=0|bit_rate=13660000\n"), false },
+        { SInit("ffprobe"), SInit(".mp3"), SInit("codec_type=audio|codec_name=mp3|sample_rate=44100|channels=2|disposition:attached_pic=0\nduration=209.7|start_time=0|bit_rate=320000\n"), false },
+        { SInit("ffmpeg"), SInit(".png"), SInit(""), false },
     };
     b32 result = false;
     for (u32 i = 0; i < CArrayCount(answers) && !result; ++i) {
@@ -390,13 +486,13 @@ function b32 TestWorld__Run(Arena *arena, const String *arguments, u32 count, St
 
 function b32 TestWorld_RunCommand(Arena *arena, String directory, const String *arguments, u32 count, u32 timeout, String *output, b32 errors)
 {
-    return TestWorldOn ? TestWorld__Run(arena, arguments, count, output) : P_RunCommand(arena, directory, arguments, count, timeout, output, errors);
+    return TestWorldOn ? TestWorld__Run(arena, arguments, count, output, NULL) : P_RunCommand(arena, directory, arguments, count, timeout, output, errors);
 }
 
 function b32 TestWorld_RunCommandWith(Arena *arena, String directory, const String *arguments, u32 count, const String *environment, u32 environmentCount, u32 timeout,
                                       String *output, b32 errors, const P_CancelToken *cancel)
 {
-    return TestWorldOn ? TestWorld__Run(arena, arguments, count, output)
+    return TestWorldOn ? TestWorld__Run(arena, arguments, count, output, cancel)
                        : P_RunCommandWith(arena, directory, arguments, count, environment, environmentCount, timeout, output, errors, cancel);
 }
 
@@ -407,7 +503,13 @@ function b32 TestWorld_RunCommandInput(Arena *arena, String directory, const Str
 
 function b32 TestWorld_RunCommandStream(String directory, const String *arguments, u32 count, b32 errors, P_CommandOutput *output, void *user, const P_CancelToken *cancel, P_Progress *progress)
 {
-    return !TestWorldOn && P_RunCommandStream(directory, arguments, count, errors, output, user, cancel, progress);
+    if (!TestWorldOn) return P_RunCommandStream(directory, arguments, count, errors, output, user, cancel, progress);
+    Scratch scratch = GetScratch();
+    String said = {0};
+    b32 result = TestWorld__Run(scratch.arena, arguments, count, &said, cancel) && TestWorldObeys;
+    if (said.length) output(user, said);
+    ReleaseScratch(scratch);
+    return result;
 }
 
 function P_Audio *TestWorld_AudioOpen(Arena *arena, u32 rate, u32 channels) { return TestWorldOn ? NULL : P_AudioOpen(arena, rate, channels); }
@@ -432,6 +534,7 @@ function b32 TestWorld__IsPicture(String path)
 function b32 TestWorld_LoadImageFile(Arena *arena, String path, i32 maxSide, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
     if (!TestWorldOn) return P_LoadImageFile(arena, path, maxSide, image, sourceWidth, sourceHeight);
+    TestWorld__Said(NULL, false, "picture", &path, 1);
     if (!TestWorld__IsPicture(path)) return false;
     *sourceWidth = 1600, *sourceHeight = 1000;
     i32 width = Min(1600, maxSide);
@@ -440,7 +543,10 @@ function b32 TestWorld_LoadImageFile(Arena *arena, String path, i32 maxSide, P_I
 
 function b32 TestWorld_LoadImageDraft(Arena *arena, String path, i32 side, P_Image *image, i32 *sourceWidth, i32 *sourceHeight)
 {
-    return !TestWorldOn && P_LoadImageDraft(arena, path, side, image, sourceWidth, sourceHeight);
+    if (!TestWorldOn) return P_LoadImageDraft(arena, path, side, image, sourceWidth, sourceHeight);
+    if (!TestWorldObeys || !TestWorld__IsPicture(path)) return false;
+    *sourceWidth = 1600, *sourceHeight = 1000;
+    return TestWorld__Picture(arena, path, side, side * 5 / 8, image);
 }
 
 function b32 TestWorld_LoadFileThumbnail(Arena *arena, String path, P_FileKind kind, i32 size, b32 thumbnailOnly, const P_CancelToken *cancel, P_Image *image)
@@ -541,61 +647,86 @@ function void TestWorld_ContextMenuPrepare(String directory, const String *names
 function void TestWorld_ContextMenuWarm(String directory, String name) { if (!TestWorldOn) P_ContextMenuWarm(directory, name); }
 function void TestWorld_ContextMenuClose(P_ContextMenu *menu) { if (!TestWorldOn) P_ContextMenuClose(menu); }
 
-// A transfer stands still halfway while TestWorldHolds, so that its card can be seen; TestWorldHeld counts those that do.
-global atomic_bool TestWorldHolds;
-global atomic_uint TestWorldHeld;
-
 function P_FileError TestWorld_TransferItems(Arena *arena, const String *paths, u64 count, String directory, b32 move, P_Progress *progress, ArrayStr *placed, const P_CancelToken *cancel)
 {
     if (!TestWorldOn) return P_TransferItems(arena, paths, count, directory, move, progress, placed, cancel);
-    if (atomic_load(&TestWorldHolds) && progress) {
+    if (atomic_load(&TestWorldStalls) && progress) {
         atomic_store(&progress->totalBytes, 1000000000);
         atomic_store(&progress->doneBytes, 400000000);
         atomic_store(&progress->totalItems, 5);
         atomic_store(&progress->doneItems, 2);
         P_ProgressName(progress, S("Mountains.mp4"));
-        atomic_fetch_add(&TestWorldHeld, 1);
-        while (atomic_load(&TestWorldHolds) && !P_IsCancelled(cancel)) P_Sleep(1);
-        atomic_fetch_sub(&TestWorldHeld, 1);
     }
-    return (P_FileError){ 1, S("Nothing changes in the tests' world.") };
+    String *words = ArenaPushArray(arena, count + 1, String);
+    words[0] = directory;
+    for (u64 i = 0; i < count; ++i) words[i + 1] = paths[i];
+    P_FileError result = TestWorld__Asked(cancel, move ? "move to" : "copy to", words, count + 1);
+    for (u64 i = 0; !result.code && placed && i < count; ++i) ArrayPush(arena, *placed, StrFormat(arena, "%S/%S", directory, Prog_EntryLeaf(paths[i])));
+    return result;
 }
 
-// What would change something, or start a program, does nothing here. What Lantern saves of its own is taken as saved.
-#define TestWorld__Refuses(name, parameters, ...) \
-    function P_FileError TestWorld_##name parameters { return TestWorldOn ? (P_FileError){ 1, S("Nothing changes in the tests' world.") } : P_##name(__VA_ARGS__); }
-TestWorld__Refuses(ExtractArchive, (Arena *arena, String archive, String inner, const String *names, u64 count, String directory, P_Progress *progress, const P_CancelToken *cancel),
-                   arena, archive, inner, names, count, directory, progress, cancel)
-TestWorld__Refuses(AddToArchive, (Arena *arena, String archive, String inner, const String *paths, u64 count, u32 level, P_Progress *progress, const P_CancelToken *cancel),
-                   arena, archive, inner, paths, count, level, progress, cancel)
-TestWorld__Refuses(OpenPath, (Arena *arena, String path, P_FileOrder order), arena, path, order)
-TestWorld__Refuses(OpenUrl, (Arena *arena, String url), arena, url)
-TestWorld__Refuses(OpenFileExplorer, (Arena *arena, String path), arena, path)
-TestWorld__Refuses(OpenWindow, (Arena *arena, String path, String option), arena, path, option)
-TestWorld__Refuses(OpenConsole, (Arena *arena, String directory), arena, directory)
-TestWorld__Refuses(Restart, (Arena *arena, String executable), arena, executable)
-TestWorld__Refuses(ReplaceExecutable, (Arena *arena, String executable, String replacement), arena, executable, replacement)
-TestWorld__Refuses(RenamePath, (Arena *arena, String directory, String from, String to), arena, directory, from, to)
-TestWorld__Refuses(SetMode, (Arena *arena, String path, u16 mode), arena, path, mode)
-TestWorld__Refuses(CreateItem, (Arena *arena, String directory, String name, b32 folder, String *created), arena, directory, name, folder, created)
-TestWorld__Refuses(CreateLink, (Arena *arena, String directory, String target, String *created), arena, directory, target, created)
-TestWorld__Refuses(TrashItems, (Arena *arena, const String *paths, u64 count), arena, paths, count)
-TestWorld__Refuses(EmptyTrash, (Arena *arena, b32 confirm), arena, confirm)
-TestWorld__Refuses(RestoreTrash, (Arena *arena, String bin, const String *paths, u64 count), arena, bin, paths, count)
-TestWorld__Refuses(DeleteItems, (Arena *arena, const String *paths, u64 count, b32 confirm, const P_CancelToken *cancel), arena, paths, count, confirm, cancel)
-TestWorld__Refuses(ReplaceFile, (Arena *arena, String from, String to), arena, from, to)
-TestWorld__Refuses(InstallApply, (Arena *arena, b32 desktopShortcut, b32 onPath, b32 setDefault, b32 contextMenu, P_MenuLabels labels), arena, desktopShortcut, onPath, setDefault, contextMenu, labels)
-TestWorld__Refuses(Uninstall, (Arena *arena), arena)
-TestWorld__Refuses(ContextMenuInvoke, (Arena *arena, P_ContextMenu *menu, u32 id), arena, menu, id)
-#undef TestWorld__Refuses
+// What would change something, or start a program, is only written down. What Lantern saves of its own is taken as saved.
+#define TestWorld__Notes(name, parameters, asked, ...) \
+    function P_FileError TestWorld_##name parameters { return TestWorldOn ? asked : P_##name(__VA_ARGS__); }
+TestWorld__Notes(ExtractArchive, (Arena *arena, String archive, String inner, const String *names, u64 count, String directory, P_Progress *progress, const P_CancelToken *cancel),
+                 TestWorld__Ask(cancel, "extract", archive, inner, count ? names[0] : (String){0}, directory), arena, archive, inner, names, count, directory, progress, cancel)
+TestWorld__Notes(AddToArchive, (Arena *arena, String archive, String inner, const String *paths, u64 count, u32 level, P_Progress *progress, const P_CancelToken *cancel),
+                 TestWorld__Ask(cancel, "pack", archive, inner, count ? paths[0] : (String){0}), arena, archive, inner, paths, count, level, progress, cancel)
+TestWorld__Notes(OpenPath, (Arena *arena, String path, P_FileOrder order), TestWorld__Ask(NULL, "open", path), arena, path, order)
+TestWorld__Notes(OpenUrl, (Arena *arena, String url), TestWorld__Ask(NULL, "open page", url), arena, url)
+TestWorld__Notes(OpenFileExplorer, (Arena *arena, String path), TestWorld__Ask(NULL, "open in explorer", path), arena, path)
+TestWorld__Notes(OpenWindow, (Arena *arena, String path, String option), TestWorld__Ask(NULL, "open window", path, option), arena, path, option)
+TestWorld__Notes(OpenConsole, (Arena *arena, String directory), TestWorld__Ask(NULL, "open console", directory), arena, directory)
+TestWorld__Notes(Restart, (Arena *arena, String executable), TestWorld__Ask(NULL, "restart", executable), arena, executable)
+TestWorld__Notes(ReplaceExecutable, (Arena *arena, String executable, String replacement), TestWorld__Ask(NULL, "replace", replacement), arena, executable, replacement)
+TestWorld__Notes(RenamePath, (Arena *arena, String directory, String from, String to), TestWorld__Ask(NULL, "rename", directory, from, to), arena, directory, from, to)
+TestWorld__Notes(SetMode, (Arena *arena, String path, u16 mode), TestWorld__Ask(NULL, "set mode", path), arena, path, mode)
+TestWorld__Notes(CreateItem, (Arena *arena, String directory, String name, b32 folder, String *created),
+                 (*created = StrCopy(arena, name), TestWorld__Ask(NULL, folder ? "make folder" : "make file", directory, name)), arena, directory, name, folder, created)
+TestWorld__Notes(CreateLink, (Arena *arena, String directory, String target, String *created),
+                 (*created = StrFormat(arena, "%S link", Prog_EntryLeaf(target)), TestWorld__Ask(NULL, "link", directory, target)), arena, directory, target, created)
+TestWorld__Notes(TrashItems, (Arena *arena, const String *paths, u64 count), TestWorld__Asked(NULL, "trash", paths, count), arena, paths, count)
+TestWorld__Notes(EmptyTrash, (Arena *arena, b32 confirm), TestWorld__Asked(NULL, "empty the bin", NULL, 0), arena, confirm)
+TestWorld__Notes(RestoreTrash, (Arena *arena, String bin, const String *paths, u64 count), TestWorld__Asked(NULL, count ? "restore" : "restore all", paths, count), arena, bin, paths, count)
+TestWorld__Notes(DeleteItems, (Arena *arena, const String *paths, u64 count, b32 confirm, const P_CancelToken *cancel), TestWorld__Asked(cancel, "delete", paths, count), arena, paths, count, confirm, cancel)
+TestWorld__Notes(ReplaceFile, (Arena *arena, String from, String to), TestWorld__Ask(NULL, "replace with", to, from), arena, from, to)
+TestWorld__Notes(InstallApply, (Arena *arena, b32 desktopShortcut, b32 onPath, b32 setDefault, b32 contextMenu, P_MenuLabels labels), TestWorld__Asked(NULL, "install", NULL, 0),
+                 arena, desktopShortcut, onPath, setDefault, contextMenu, labels)
+TestWorld__Notes(Uninstall, (Arena *arena), TestWorld__Asked(NULL, "uninstall", NULL, 0), arena)
+TestWorld__Notes(ContextMenuInvoke, (Arena *arena, P_ContextMenu *menu, u32 id), TestWorld__Asked(NULL, "run the menu's item", NULL, 0), arena, menu, id)
+#undef TestWorld__Notes
 
-function P_FileError TestWorld_WriteFile(Arena *arena, String path, String contents) { return TestWorldOn ? (P_FileError){0} : P_WriteFile(arena, path, contents); }
+function P_FileError TestWorld_WriteFile(Arena *arena, String path, String contents)
+{
+    if (!TestWorldOn) return P_WriteFile(arena, path, contents);
+    TestWorld__Said(NULL, true, "write", &path, 1);
+    return TestWorldFull ? (P_FileError){ 1, S("The disk of the tests' world is full.") } : (P_FileError){0};
+}
 function P_FileError TestWorld_AppendFile(Arena *arena, String path, String contents, b32 restart) { return TestWorldOn ? (P_FileError){0} : P_AppendFile(arena, path, contents, restart); }
 function b32 TestWorld_StartSelf(void) { return !TestWorldOn && P_StartSelf(); }
-function b32 TestWorld_SetLongPaths(b32 on) { return !TestWorldOn && P_SetLongPaths(on); }
+function b32 TestWorld_SetLongPaths(b32 on)
+{
+    if (!TestWorldOn) return P_SetLongPaths(on);
+    return !TestWorld__Asked(NULL, on ? "turn long paths on" : "turn long paths off", NULL, 0).code;
+}
+// A password of this world opens any archive, and no other does.
+function b32 TestWorld_ArchiveCheckPassword(String archive, String password, const P_CancelToken *cancel)
+{
+    return TestWorldOn ? StrIsEqual(password, S("sesame")) : P_ArchiveCheckPassword(archive, password, cancel);
+}
+function void TestWorld_ArchiveSetPassword(String archive, String password)
+{
+    if (!TestWorldOn) P_ArchiveSetPassword(archive, password);
+    else TestWorld__Said(NULL, true, "remember the password of", &archive, 1);
+}
 function b32 TestWorld_DragFiles(String directory, const String *names, u64 count) { return !TestWorldOn && P_DragFiles(directory, names, count); }
 function b32 TestWorld_ShowProperties(String directory, const String *names, u64 count) { return !TestWorldOn && P_ShowProperties(directory, names, count); }
-function String TestWorld_PickFile(Arena *arena, String title, String kind, String patterns) { return TestWorldOn ? (String){0} : P_PickFile(arena, title, kind, patterns); }
+function String TestWorld_PickFile(Arena *arena, String title, String kind, String patterns)
+{
+    if (!TestWorldOn) return P_PickFile(arena, title, kind, patterns);
+    TestWorld__Said(NULL, true, "ask for", &title, 1);
+    return TestWorldPicked;
+}
 function b32 TestWorld_RefreshInstallEntry(void) { return !TestWorldOn && P_RefreshInstallEntry(); }
 function void TestWorld_RemoveStaleRunFolders(void) { if (!TestWorldOn) P_RemoveStaleRunFolders(); }
 function P_ServerReply TestWorld_ServerConnect(Arena *arena, const P_ServerLogin *login, const P_CancelToken *cancel)
@@ -635,6 +766,9 @@ function u64 TestRealNow(void) { return PlatformNowMicroseconds(); }
 #define P_PathDriveKind TestWorld_PathDriveKind
 #define P_ReadVolumeTree TestWorld_ReadVolumeTree
 #define P_TrashFolder TestWorld_TrashFolder
+#define P_TrashFolderOf TestWorld_TrashFolderOf
+#define P_IsTrashFolder TestWorld_IsTrashFolder
+#define P_WaitGone TestWorld_WaitGone
 #define P_TrashHasItems TestWorld_TrashHasItems
 #define P_ListTrash TestWorld_ListTrash
 #define P_RunFolder TestWorld_RunFolder
@@ -700,6 +834,8 @@ function u64 TestRealNow(void) { return PlatformNowMicroseconds(); }
 #define P_AppendFile TestWorld_AppendFile
 #define P_StartSelf TestWorld_StartSelf
 #define P_SetLongPaths TestWorld_SetLongPaths
+#define P_ArchiveCheckPassword TestWorld_ArchiveCheckPassword
+#define P_ArchiveSetPassword TestWorld_ArchiveSetPassword
 #define P_DragFiles TestWorld_DragFiles
 #define P_ShowProperties TestWorld_ShowProperties
 #define P_PickFile TestWorld_PickFile

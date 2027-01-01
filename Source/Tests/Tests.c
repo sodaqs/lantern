@@ -57,6 +57,7 @@ global i32 CheckFailures;
 #include "Tests/Blp.c"
 #include "Tests/Sftp.c"
 #include "Tests/Screens.c"
+#include "Tests/Jobs.c"
 
 global u32 TestModalFrameCount;
 
@@ -810,6 +811,11 @@ int main(void)
         TestScreens();
         return TestEnd();
     }
+    // The background jobs alone (Tests/Jobs.c).
+    if (getenv("LANTERN_JOBS")) {
+        TestJobKinds();
+        return TestEnd();
+    }
     TestArena();
     TestBootstrap();
     TestScratch();
@@ -861,6 +867,7 @@ int main(void)
     TestServers();
     TestSftp();
     TestScreens();
+    TestJobKinds();
 
     return TestEnd();
 }

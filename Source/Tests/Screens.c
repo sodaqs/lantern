@@ -39,7 +39,7 @@ function b32 TestScreenIdle(Prog_State *state)
         for (P_Job *job = queues[i]->allFirst; job; job = job->allNext) running += job->state == P_JobState_Running;
         P_MutexUnlock(&queues[i]->mutex);
     }
-    return result && running == (atomic_load(&TestWorldHolds) ? atomic_load(&TestWorldHeld) : 0);
+    return result && running == (atomic_load(&TestWorldStalls) ? atomic_load(&TestWorldHeld) : 0);
 }
 
 // A frame as the window runs one.
@@ -47,7 +47,8 @@ function void TestScreenFrame(TestStage *t, PlatformEvent *events, u32 count)
 {
     Prog_State *state = t->state;
     PlatformEventList list = count ? TestUIEvents(events, count) : (PlatformEventList){0};
-    ArenaClear(&state->frameArena);
+    // A command queued between frames is in the frame's arena.
+    if (!state->commandFirst) ArenaClear(&state->frameArena);
     state->wakeAt = 0;
     Prog_TakeCompletions(state);
     state->monoFont = state->previewShown ? &t->mono : NULL;
@@ -596,7 +597,7 @@ function void TestScreensGoTo(TestStage *t)
 function void TestScreensWork(TestStage *t)
 {
     String paths[] = { S(TestWorldHome "/Videos/Mountains.mp4"), S(TestWorldHome "/Videos/Sea.mkv") };
-    atomic_store(&TestWorldHolds, true);
+    atomic_store(&TestWorldStalls, "copy to");
     PlatformClipboardSetFiles(paths, CArrayCount(paths), false);
     TestScreenOpen(t, S(TestWorldHome "/Documents"), S(""));
     TestScreenDo(t, Paste, 0);
@@ -605,7 +606,7 @@ function void TestScreensWork(TestStage *t)
     TestScreenShot(t, S("transfers"));
     TestScreenDo(t, ToggleQuickAccess, 0);
     TestScreenShot(t, S("transfers/without-sidebar"));
-    atomic_store(&TestWorldHolds, false);
+    atomic_store(&TestWorldStalls, NULL);
     TestScreenWait(t, 500);
     TestScreenShot(t, S("transfers/failed"));
     PlatformClipboardSetText(S(""));
@@ -721,6 +722,14 @@ function void TestScreensMotion(TestStage *t)
     TestScreenClose(t);
 }
 
+// A window's size and its fonts, for a state to be opened in.
+function TestStage TestStageMade(void)
+{
+    return (TestStage){ .width = 1440, .height = 900, .font = TestScreenFont(14), .details = TestScreenFont(13), .section = TestScreenFont(12), .title = TestScreenFont(24),
+                        .icons = TestScreenFont(16), .smallIcons = TestScreenFont(11), .mediumIcons = TestScreenFont(13.5f), .mono = TestScreenFont(14.5f),
+                        .setup = { TestScreenFont(27), TestScreenFont(19), TestScreenFont(15), TestScreenFont(40) } };
+}
+
 function void TestScreens(void)
 {
 #if defined(_WIN32)
@@ -728,9 +737,7 @@ function void TestScreens(void)
 #else
     String system = S("linux");
 #endif
-    TestStage t = { .width = 1440, .height = 900, .font = TestScreenFont(14), .details = TestScreenFont(13), .section = TestScreenFont(12), .title = TestScreenFont(24),
-                      .icons = TestScreenFont(16), .smallIcons = TestScreenFont(11), .mediumIcons = TestScreenFont(13.5f), .mono = TestScreenFont(14.5f),
-                      .setup = { TestScreenFont(27), TestScreenFont(19), TestScreenFont(15), TestScreenFont(40) } };
+    TestStage t = TestStageMade();
     const char *wish = getenv("LANTERN_SCREENS");
     t.accept = wish && !strcmp(wish, "accept");
     String folder = StrFromCStr(__FILE__), built = Prog_ParentPath(P_ExecutablePath(&t.arena));
