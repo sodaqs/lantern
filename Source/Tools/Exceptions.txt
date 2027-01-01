@@ -10,15 +10,15 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their jobs until step 5, and their commands until step 6.
-up Core Browser 297
-up Core Files 62
+up Core Browser 262
+up Core Files 61
 up Core Git 5
 up Core GoTo 38
 up Core Inspector 39
 up Core Menus 42
 up Core Notices 43
 up Core Servers 42
-up Core Settings 113
+up Core Settings 110
 up Core Sidebar 56
 up Core Torrents 8
 up Core Updates 13
@@ -37,7 +37,6 @@ long WinWindowProc
 long P_ContextMenuOpen
 long Prog_SyntaxLine
 long Prog_ProcessCommands
-long Prog_TakeCompletions
 long Prog_Header
 long Prog_List
 long Prog_TabStrip
@@ -59,7 +58,7 @@ long Prog_HandleInput
 long Prog_BuildUI
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
-call Browser Files 20
+call Browser Files 21
 call Browser Git 7
 call Browser GoTo 4
 call Browser Inspector 10

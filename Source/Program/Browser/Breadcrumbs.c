@@ -1,12 +1,12 @@
 // The shown path as crumbs, and the dropdown of a crumb's folders.
 
-// The folder dropdown's rows the search finds, by their places in its listing, in its order.
 // What a folder dropdown's item is shown and found by: its name, a drive's the one the system gives it.
 function String Prog_FilesItemName(const Prog_Entry *entry)
 {
     return entry->label.length ? entry->label : entry->file.name;
 }
 
+// The folder dropdown's rows the search finds, by their places in its listing, in its order.
 function u32 Prog_FilesMatches(const Prog_State *state, u32 *out)
 {
     String typed = Prog_EditText(&state->filesSearch);
@@ -33,6 +33,31 @@ function String Prog_CrumbFolder(String path, u64 end)
     return folder.length == 2 && folder.value[1] == ':' ? StrFromTo(path, 0, 3) : folder;
 }
 
+function b32 Prog__FilesDone(Prog_State *state, P_Job *job)
+{
+    const Prog__FilesInput *input = job->input;
+    if (state->filesJob == job) state->filesJob = NULL;
+    if (!job->result || !state->filesOpen || !StrIsEqual(input->folder, state->filesFolder) || P_IsCancelled(&job->cancelToken)) return false;
+    ArenaRelease(&state->filesListArena);
+    state->filesListArena = job->arena;
+    job->arena = (Arena){0};
+    const Prog__FilesListed *listed = job->result;
+    state->filesItems = listed->items;
+    state->filesCount = listed->count;
+    state->filesListed = true;
+    state->filesWidest = 0;
+    // The folder the path goes on into is lit, until something is typed.
+    for (u64 i = 0; state->filesChild.length && !Prog_EditText(&state->filesSearch).length && i < listed->count; ++i) {
+        if (StrIsEqual(listed->items[i].file.name, state->filesChild)) {
+            state->filesHighlight = (u32)i;
+            state->filesLit = state->filesReveal = true;
+        }
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_FilesJob = { .name = "FilesList", .queue = Prog_Queue_Quick, .run = Prog__FilesRun, .done = Prog__FilesDone };
+
 // Opens the folder dropdown of `folder`, listing it in a job, with its item `child` marked.
 function void Prog_OpenFilesFolder(Prog_State *state, String folder, String child)
 {
@@ -51,13 +76,11 @@ function void Prog_OpenFilesFolder(Prog_State *state, String folder, String chil
     ++state->filesSearch.version;
     state->filesHighlight = 0;
     state->filesLit = state->filesReveal = false;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_FilesList;
-    input->path = StrCopy(&job->arena, state->filesFolder);
+    P_Job *job = Prog_JobCreate(state, &Prog_FilesJob, Prog_JobOwner_Window);
+    Prog__FilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__FilesInput);
+    input->folder = StrCopy(&job->arena, state->filesFolder);
     input->showHidden = state->showHidden;
     input->showSystem = state->showSystem;
-    job->input = input;
     state->filesJob = job;
     P_JobSubmit(job);
 }

@@ -2,6 +2,48 @@
 
 function b32 Prog_PathOnline(const Prog_State *state, String path);
 
+// Which of the recents given are gone.
+function void Prog__RecentsCheckRun(P_Job *job)
+{
+    const ArrayStr *paths = job->input;
+    ArrayStr *gone = job->result = ArenaPushStruct(&job->arena, ArrayStr);
+    for (u64 i = 0; i < paths->header.count && !P_IsCancelled(&job->cancelToken); ++i) {
+        // One on a server is not looked for, which would have to connect to it.
+        if (!P_IsServerPath(paths->v[i]) && !P_PathExists(paths->v[i])) ArrayPush(&job->arena, *gone, paths->v[i]);
+    }
+}
+
+function b32 Prog__RecentsCheckDone(Prog_State *state, P_Job *job)
+{
+    b32 result = false;
+    if (state->recentsCheckJob == job) state->recentsCheckJob = NULL;
+    // The recents left out by path, as they may have changed since the check started.
+    const ArrayStr *gonePaths = job->result;
+    if (gonePaths && gonePaths->header.count) {
+        Scratch scratch = GetScratch();
+        u64 count = state->recents.header.count, kept = 0;
+        String *paths = ArenaPushArray(scratch.arena, Max(count, (u64)1), String);
+        Prog_RecentRank *ranks = ArenaPushArray(scratch.arena, Max(count, (u64)1), Prog_RecentRank);
+        for (u64 i = 0; i < count; ++i) {
+            b32 gone = false;
+            for (u64 g = 0; g < gonePaths->header.count && !gone; ++g) gone = StrIsEqual(state->recents.v[i], gonePaths->v[g]);
+            if (gone) continue;
+            paths[kept] = state->recents.v[i];
+            ranks[kept++] = state->recentRanks[i];
+        }
+        if (kept < count) {
+            Prog_SetRecents(state, paths, ranks, kept);
+            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
+            result = true;
+        }
+        ReleaseScratch(scratch);
+    }
+    if (state->recentsCheckAgain) Prog_CheckRecents(state);
+    return result;
+}
+
+global const Prog_JobType Prog_RecentsCheckJob = { .name = "RecentsCheck", .queue = Prog_Queue_Long, .run = Prog__RecentsCheckRun, .done = Prog__RecentsCheckDone };
+
 // Checks in a job that the recents are still there, dropping those that are gone. One on a share, or on a drive that is not there now,
 // is left alone, as it may only be out of reach for a while.
 function void Prog_CheckRecents(Prog_State *state)
@@ -9,19 +51,13 @@ function void Prog_CheckRecents(Prog_State *state)
     state->recentsCheckTime = PlatformNowMicroseconds();
     state->recentsCheckAgain = state->recentsCheckJob != NULL;
     if (state->recentsCheckJob || !state->recents.header.count) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_RecentsCheck;
-    u64 count = state->recents.header.count;
-    input->names = ArenaPushArray(&job->arena, count, String);
-    input->rows = ArenaPushArray(&job->arena, count, u64);
-    for (u64 i = 0; i < count; ++i) {
+    P_Job *job = Prog_JobCreate(state, &Prog_RecentsCheckJob, Prog_JobOwner_Window);
+    ArrayStr *paths = job->input = ArenaPushStruct(&job->arena, ArrayStr);
+    for (u64 i = 0; i < state->recents.header.count; ++i) {
         String path = state->recents.v[i];
         if (Prog_StartsAt(path, 0, S("//")) || !Prog_PathOnline(state, path)) continue;
-        input->names[input->rowCount] = StrCopy(&job->arena, path);
-        input->rows[input->rowCount++] = i;
+        ArrayPush(&job->arena, *paths, StrCopy(&job->arena, path));
     }
-    job->input = input;
     state->recentsCheckJob = job;
     P_JobSubmit(job);
 }

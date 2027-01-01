@@ -99,12 +99,9 @@ typedef struct Prog_JobType {
 typedef enum Prog_JobKind {
     Prog_JobKind_Icons,
     Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
-    Prog_JobKind_Measure,
     Prog_JobKind_UpdateCheck,
     Prog_JobKind_UpdateInstall,
     Prog_JobKind_Save,
-    Prog_JobKind_RecentsCheck,
-    Prog_JobKind_FilesList,
     Prog_JobKind_Fonts,
     Prog_JobKind_Mount,        // connects to the server `name` as `login` says
     Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty

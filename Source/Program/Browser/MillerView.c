@@ -1,6 +1,29 @@
 // Miller columns: the shown folder's parents and the folder in focus beside it.
 
-// Stops and frees what the current panel holds, leaving it empty.
+// A column's listing: the slot that asked for it takes it, unless another folder took the slot meanwhile.
+function b32 Prog__MillerDone(Prog_State *state, P_Job *job)
+{
+    for (u32 i = 0; state->millerColumns && i < Prog_MillerSlots; ++i) {
+        Prog_MillerColumn *column = &state->millerColumns->v[i];
+        if (column->job != job) continue;
+        column->job = NULL;
+        if (!job->result || P_IsCancelled(&job->cancelToken)) return false;
+        ArenaRelease(&column->arena);
+        column->arena = job->arena;
+        job->arena = (Arena){0};
+        const Prog__FilesListed *listed = job->result;
+        column->items = listed->items;
+        column->count = listed->count;
+        column->listed = true;
+        column->listedAt = PlatformNowMicroseconds();
+        if (!column->watch.native) P_DirectoryWatchStart(&column->watch, column->path, state->wake, state->wakeUser);
+        return true;
+    }
+    return false;
+}
+
+global const Prog_JobType Prog_MillerJob = { .name = "MillerList", .queue = Prog_Queue_Quick, .run = Prog__FilesRun, .done = Prog__MillerDone };
+
 // The current panel's Miller column listing `path` this frame. Its listing is asked for when there is none yet, or when it comes back into view
 // a while after the last; the items listed before stay until the new ones come. The one shown least recently is taken for a new folder.
 function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
@@ -27,15 +50,11 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
     if (back) column->revealed = false;
     if (!column->job && (!column->listed || column->stale || (back && now - Min(column->listedAt, now) > UINT64_C(2000000)))) {
         column->stale = false;
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_FilesList;
-        input->panel = Prog_PanelId(state);
-        input->miller = true;
-        input->path = StrCopy(&job->arena, path);
+        P_Job *job = Prog_JobCreate(state, &Prog_MillerJob, Prog_PanelId(state));
+        Prog__FilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__FilesInput);
+        input->folder = StrCopy(&job->arena, path);
         input->showHidden = state->showHidden;
         input->showSystem = state->showSystem;
-        job->input = input;
         column->job = job;
         P_JobSubmit(job);
     }

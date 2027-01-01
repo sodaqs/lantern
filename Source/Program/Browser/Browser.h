@@ -243,11 +243,16 @@ typedef enum Prog_LayoutAsk {
 
 #define Prog_MaxLayouts 64
 
-// A folder dropdown's listing: folders, then files, each by name.
-typedef struct Prog_FilesListed {
+// A folder listed for its dropdown or for a Miller column: folders, then files, each by name.
+typedef struct Prog__FilesInput {
+    String folder;
+    b32 showHidden, showSystem;
+} Prog__FilesInput;
+
+typedef struct Prog__FilesListed {
     Prog_Entry *items;
     u64 count;
-} Prog_FilesListed;
+} Prog__FilesListed;
 
 // A folder a Miller column lists beside the panel's own list: one of the shown folder's parents, or the folder the focus is on.
 typedef struct Prog_MillerColumn {
@@ -277,10 +282,15 @@ typedef struct Prog_SizeMap { MapHeader header; struct { String key; P_Directory
 // ponytail: the cache starts over past this many folders; evict the oldest if big trees make that common.
 #define Prog_MaxCachedSizes 50000
 
-typedef struct Prog_Measured {
-    P_DirectoryTotals *totals;  // for the first `count` rows of the job
+// Measures the folders `names` inside `folder`: the entries `rows` of its listing `listing`.
+typedef struct Prog__MeasureInput {
+    String folder;
+    u64 listing;
+    String *names;
+    u64 *rows;
     u64 count;
-} Prog_Measured;
+    Prog_TreeTotals *trees;  // each one's totals so far, which its row shows meanwhile
+} Prog__MeasureInput;
 
 // The deepest folder a tab has visited below the one it shows, whose crumbs go on past the shown folder's.
 typedef struct Prog_Trail {
@@ -457,6 +467,8 @@ typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; }
 #define Prog_IconNameLines 2
 
 // Listing.c
+function void Prog__FilesRun(P_Job *job);
+function b32 Prog_PanelsTick(Prog_State *state, u64 now);
 function b32 Prog_AnyWalking(const Prog_State *state);
 function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHistory, u64 historyAt);
 // A link whose target is gone, or that loops; Windows' listing reads the link itself, so there it never is.

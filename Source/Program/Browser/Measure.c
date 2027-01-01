@@ -242,6 +242,68 @@ function b32 Prog_MeasuresFolders(const Prog_State *state)
     }
 }
 
+typedef struct Prog__Measured {
+    P_DirectoryTotals *totals;  // for the first `count` of the folders asked for
+    u64 count;
+} Prog__Measured;
+
+function void Prog__MeasureRun(P_Job *job)
+{
+    const Prog__MeasureInput *input = job->input;
+    Prog__Measured *result = job->result = ArenaPushStruct(&job->arena, Prog__Measured);
+    result->totals = ArenaPushArray(&job->arena, Max(input->count, (u64)1), P_DirectoryTotals);
+    // All of them at once, so that small ones are done while a big one is still walked, and their rows show the totals so far meanwhile.
+    String *paths = ArenaPushArray(&job->arena, Max(input->count, (u64)1), String);
+    for (u64 i = 0; i < input->count; ++i) paths[i] = Prog_JoinPath(&job->arena, input->folder, input->names[i]);
+    b32 finished = false;
+    ProfileScope("MeasureTrees") finished = Prog_MeasureTrees(paths, input->count, input->trees, &job->cancelToken);
+    if (!finished) return;
+    for (u64 i = 0; i < input->count; ++i) result->totals[i] = Prog_TreeTotalsTaken(&input->trees[i], true);
+    result->count = input->count;
+}
+
+function b32 Prog__MeasureDone(Prog_State *state, P_Job *job)
+{
+    const Prog__MeasureInput *input = job->input;
+    const Prog__Measured *result = job->result;
+    if (state->measureJob == job) state->measureJob = NULL;
+    b32 took = result && StrIsEqual(input->folder, state->directory.path) && !P_IsCancelled(&job->cancelToken), refiltered = false;
+    if (took) {
+        // A refresh may have replaced the listing while the job ran.
+        b32 sameListing = input->listing == state->listing;
+        struct { MapHeader header; struct { String key; u64 value; } *v; } rows = {0};
+        if (!sameListing) {
+            for (u64 i = 0; i < state->directory.count; ++i) MapsPut(&state->frameArena, rows, state->directory.entries[i].file.name, i + 1);
+        }
+        for (u64 i = 0; i < result->count; ++i) {
+            u64 row = sameListing ? input->rows[i] : MapsGet(rows, u64, input->names[i]) - 1;
+            if (row >= state->directory.count || state->directory.entries[row].file.kind != P_FileKind_Directory) continue;
+            Prog_Entry *entry = &state->directory.entries[row];
+            entry->measured = true;
+            entry->remeasure = false;
+            entry->folders = result->totals[i].folders;
+            entry->files = result->totals[i].files;
+            entry->bytes = result->totals[i].bytes;
+            // Kept for the next time the folder is shown.
+            if (state->sizes.header.count >= Prog_MaxCachedSizes) {
+                ArenaClear(&state->sizeArena);
+                state->sizes = (Prog_SizeMap){0};
+            }
+            String path = Prog_JoinPath(&state->frameArena, input->folder, input->names[i]);
+            P_DirectoryTotals *known = MapsGetPtrNull(state->sizes, path);
+            if (known) *known = result->totals[i];
+            else MapsPut(&state->sizeArena, state->sizes, StrCopy(&state->sizeArena, path), result->totals[i]);
+        }
+        refiltered = Prog_SortByTotals(state);
+    }
+    Prog_MeasureFolders(state);
+    // Groups by the totals take the folders out of Unknown once all are measured, rather than moving rows at every batch, unless the sort just grouped them.
+    if (took && !state->measureJob && !refiltered) Prog_RegroupByTotals(state);
+    return took;
+}
+
+global const Prog_JobType Prog_MeasureJob = { .name = "Measure", .queue = Prog_Queue_Long, .run = Prog__MeasureRun, .done = Prog__MeasureDone };
+
 // Measures the shown folder's subfolders that have no totals yet, one job at a time; when the settings measure none, only those asked for again.
 function void Prog_MeasureFolders(Prog_State *state)
 {
@@ -257,11 +319,9 @@ function void Prog_MeasureFolders(Prog_State *state)
         count += entry->file.kind == P_FileKind_Directory && (all ? !entry->measured || entry->remeasure : entry->remeasure);
     }
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = Prog_JobKind_Measure;
-    input->path = StrCopy(&job->arena, state->directory.path);
+    P_Job *job = Prog_JobCreate(state, &Prog_MeasureJob, Prog_PanelId(state));
+    Prog__MeasureInput *input = job->input = ArenaPushStruct(&job->arena, Prog__MeasureInput);
+    input->folder = StrCopy(&job->arena, state->directory.path);
     input->listing = state->listing;
     input->trees = ArenaPushArray(&job->arena, count, Prog_TreeTotals);
     input->names = ArenaPushArray(&job->arena, count, String);
@@ -269,10 +329,9 @@ function void Prog_MeasureFolders(Prog_State *state)
     for (u64 i = 0; i < state->directory.count; ++i) {
         const Prog_Entry *entry = &state->directory.entries[i];
         if (entry->file.kind != P_FileKind_Directory || (all ? entry->measured && !entry->remeasure : !entry->remeasure)) continue;
-        input->names[input->rowCount] = StrCopy(&job->arena, entry->file.name);
-        input->rows[input->rowCount++] = i;
+        input->names[input->count] = StrCopy(&job->arena, entry->file.name);
+        input->rows[input->count++] = i;
     }
-    job->input = input;
     state->measureJob = job;
     P_JobSubmit(job);
 }

@@ -394,6 +394,34 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     P_JobSubmit(job);
 }
 
+// What the list would show of a folder, sorted as a list by name sorts it, folders first; This PC's drives in the system's order. The folder
+// dropdown and the Miller columns have types of their own for it.
+function void Prog__FilesRun(P_Job *job)
+{
+    const Prog__FilesInput *input = job->input;
+    Prog__FilesListed *result = job->result = ArenaPushStruct(&job->arena, Prog__FilesListed);
+    if (StrIsEqual(input->folder, Prog_ThisPC)) {
+        P_ArrayPlace drives = P_Drives(&job->arena, false);
+        result->items = ArenaPushArray(&job->arena, Max(drives.header.count, (u64)1), Prog_Entry);
+        for (u64 i = 0; i < drives.header.count; ++i) {
+            result->items[i] = (Prog_Entry){ .file = { .name = drives.v[i].path, .kind = P_FileKind_Directory }, .drive = true, .label = drives.v[i].name };
+        }
+        result->count = drives.header.count;
+        return;
+    }
+    String archive = {0}, inner = {0};
+    P_DirectoryResult listing = Prog_ResolveArchive(&job->arena, input->folder, &archive, &inner, &job->cancelToken) ? P_EnumerateArchive(&job->arena, archive, inner, &job->cancelToken)
+                                                                             : P_EnumerateDirectory(&job->arena, input->folder, &job->cancelToken);
+    u64 count = listing.files.header.count, kept = 0;
+    Prog_Entry *entries = ArenaPushArray(&job->arena, Max(count, (u64)1), Prog_Entry), *sorted = ArenaPushArrayNoZero(&job->arena, Max(count, (u64)1), Prog_Entry);
+    for (u64 i = 0; i < count; ++i) {
+        const P_File *file = &listing.files.v[i];
+        if ((input->showHidden || !file->hidden) && (input->showSystem || !file->system)) entries[kept++].file = *file;
+    }
+    result->items = Prog_SortEntries(entries, sorted, kept, Prog_Sort_Name, false, Prog_FolderSort_First, &job->cancelToken);
+    result->count = result->items ? kept : 0;
+}
+
 // Whether a panel walks the tree of an expanded listing.
 function b32 Prog_AnyWalking(const Prog_State *state)
 {
@@ -402,5 +430,66 @@ function b32 Prog_AnyWalking(const Prog_State *state)
         const P_Job *job = i != state->currentPanel ? state->panels[i].directoryJob : NULL;
         if (job) result |= ((const Prog_ListInput *)job->input)->expanded;
     }
+    return result;
+}
+
+// The rows an expanded listing found so far, while its walk goes on.
+function b32 Prog__TakeFoundSoFar(Prog_State *state)
+{
+    Prog_ListInput *walking = state->directoryJob ? state->directoryJob->input : NULL;
+    if (!walking || !walking->partial) return false;
+    Prog_Partial *partial = walking->partial;
+    P_MutexLock(&partial->mutex);
+    b32 ready = partial->ready;
+    Arena arena = partial->arena;
+    Prog_Directory listed = partial->directory;
+    partial->ready = false;
+    partial->arena = (Arena){0};
+    P_MutexUnlock(&partial->mutex);
+    if (ready) Prog_TakePartial(state, &listed, arena);
+    return ready;
+}
+
+// Sees what changed in the current panel's folder, and lists it again.
+function b32 Prog__WatchFolder(Prog_State *state, u64 now)
+{
+    b32 result = false;
+    if (P_DirectoryWatchTakeChanged(&state->watch)) state->watchDirty = true;
+    for (u32 i = 0; i < state->treeWatches.count; ++i) {
+        if (P_DirectoryWatchTakeChanged(&state->treeWatches.v[i])) state->watchDirty = true;
+    }
+    // A Miller column whose folder changed is listed again while it shows, else once it shows again.
+    for (u32 i = 0; state->millerColumns && i < Prog_MillerSlots; ++i) {
+        Prog_MillerColumn *column = &state->millerColumns->v[i];
+        if (P_DirectoryWatchTakeChanged(&column->watch)) {
+            column->stale = true;
+            result = true;
+        }
+    }
+    // A change while the folder is being listed reloads it once that is done, which wakes the window. A folder that keeps changing is
+    // left alone for four times as long as its last listing took, two seconds at most unless that took longer, so that a big one is not
+    // listed over and over.
+    if (state->watchDirty && !state->directoryJob) {
+        u64 next = state->listStarted + state->listTook + Min(state->listTook * 4, Max(state->listTook, (u64)2000000));
+        if (now >= next) {
+            state->watchDirty = false;
+            Prog_Reload(state);
+        } else {
+            Prog_WakeAt(state, next);
+        }
+    }
+    return result;
+}
+
+// Each frame: the folders the panels show follow what changes in them.
+function b32 Prog_PanelsTick(Prog_State *state, u64 now)
+{
+    b32 result = false;
+    for (u32 panel = 0; panel < state->panelCount; ++panel) {
+        Prog_UsePanel(state, panel);
+        result |= Prog__WatchFolder(state, now);
+        result |= Prog__TakeFoundSoFar(state);
+    }
+    Prog_UsePanel(state, state->activePanel);
     return result;
 }
