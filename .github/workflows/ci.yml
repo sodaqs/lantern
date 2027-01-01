@@ -37,7 +37,10 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
+      # With the history, for the commit before.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       # Ubuntu's own Clang is 18, older than #embed needs.
       - name: Install Clang and the libraries
         run: |
@@ -51,5 +54,29 @@ jobs:
           set -o pipefail
           CC=clang-20 ./Build.sh test 2>&1 | tee build.log || {
             { grep -E 'error:|check failed' build.log || tail -n 5 build.log; } | head -n 10 | sed 's/^/::error::/'
+            exit 1
+          }
+      # Only Windows' screens have their hashes in the repository (Source/Tests/Screens.c). A change that leaves those as they were has to draw
+      # Linux's as the commit before did, unless a commit says "Screens: changed on Linux"; any other has to draw them the same twice.
+      - name: Compare the screens
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -o pipefail
+          before=.
+          if git diff --quiet "$BEFORE" HEAD -- Source/Tests/Screens.windows.txt && ! git log --format=%B "$BEFORE"..HEAD | grep -q '^Screens: changed on Linux'; then
+            before=Bin/before
+            git worktree add --quiet --detach $before "$BEFORE"
+          fi
+          CC=clang-20 LANTERN_SCREENS=accept $before/Build.sh test > before.log 2>&1 || {
+            tail -n 5 before.log | sed 's/^/::error::/'
+            exit 1
+          }
+          if [ $before != . ]; then
+            cp $before/Source/Tests/Screens.linux.txt Source/Tests/
+            cp $before/Bin/debug/Screens.log Bin/debug/
+          fi
+          LANTERN_SCREENS=check Bin/debug/lantern-tests 2>&1 | tee screens.log || {
+            head -n 10 screens.log | sed 's/^/::error::/'
             exit 1
           }
