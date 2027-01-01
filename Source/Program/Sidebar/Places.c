@@ -78,7 +78,7 @@ function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives)
     }
 }
 
-function void Prog_OrderDrives(Prog_State *state, P_ArrayPlace *drives)
+function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives)
 {
     for (u64 i = 0; i < drives->header.count; ++i) {
         b32 seen = false;
@@ -88,7 +88,7 @@ function void Prog_OrderDrives(Prog_State *state, P_ArrayPlace *drives)
     Prog_SortDrives(&state->frameArena, state->drivesSeen, drives);
 }
 
-function void Prog_OrderPlaces(Prog_State *state)
+function void Prog__OrderPlaces(Prog_State *state)
 {
     u64 count = state->places.header.count, at = 0;
     if (!state->placesOrder.header.count || !count) return;

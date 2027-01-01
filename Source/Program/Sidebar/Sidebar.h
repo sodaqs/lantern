@@ -2,19 +2,6 @@
 
 // The sidebar: bookmarks, drives, places and the folders under them.
 
-typedef struct Prog_Places {
-    P_ArrayPlace places;
-    P_ArrayPlace drives;
-    ArrayStr roots;
-    ArrayStr searched;  // P_SearchPlaces
-    ArrayStr missing;   // the bookmarks whose folders are gone
-    P_ArrayPlace pinned; // P_PinnedFolders, when the job was asked to read them
-    b32 pinnedRead;
-    P_ArrayPlace clouds; // P_CloudPlaces, likewise
-    b32 cloudsRead;
-    u64 devicesHash;
-} Prog_Places;
-
 // Sidebar sections, in display order.
 typedef enum Prog_Group {
     Prog_Group_Recents,
@@ -74,8 +61,8 @@ function void Prog_ToggleBookmark(Prog_State *state, String path);
 function void Prog_PinBookmarks(Prog_State *state, const ArrayStr *paths, u64 at);
 function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives);
 function b32 Prog_PlaceHidden(const Prog_State *state, String path);
-function void Prog_OrderDrives(Prog_State *state, P_ArrayPlace *drives);
-function void Prog_OrderPlaces(Prog_State *state);
+function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives);
+function void Prog__OrderPlaces(Prog_State *state);
 function void Prog_TogglePlaceHidden(Prog_State *state, u64 index);
 function void Prog_MovePlace(Prog_State *state, u64 from, u64 before);
 function void Prog_RestorePlaces(Prog_State *state);
@@ -90,16 +77,13 @@ function String Prog_NewGroupName(Prog_State *state);
 function String Prog_ServerName(const Prog_State *state, String path);
 function const P_Place *Prog_PathDrive(const Prog_State *state, String path);
 function String Prog_PathName(const Prog_State *state, String path);
-function void Prog_RememberDevices(Arena *arena, const Prog_JobInput *input, Prog_Places *result);
-function void Prog_RequestShares(Prog_State *state);
-function void Prog_RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
-function void Prog_LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
+function void Prog_PlacesTick(Prog_State *state, u64 now);
 
 // Groups.c
 function b32 Prog_GroupOpen(const Prog_State *state, Prog_Group group);
 function u32 Prog_SidebarGroupCount(const Prog_State *state);
 function u32 Prog_SidebarGroupAt(const Prog_State *state, u32 n);
-function void Prog_SortNames(Arena *arena, String *names, u64 *marks, u64 count);
+function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count);
 function void Prog_MoveGroup(Prog_State *state, u32 group, u32 before);
 function void Prog_SetUserGroups(Prog_State *state, const Prog_UserGroup *groups, u32 count);
 function void Prog_LoadUserGroups(Prog_State *state);
@@ -115,8 +99,8 @@ function b32 Prog_GroupShown(const Prog_State *state, Prog_Group group);
 // FolderTree.c
 function b32 Prog_TreeFolder(String path);
 function u32 Prog_TreeNodeOf(Prog_State *state, String path, b32 make);
-function void Prog_TreeList(Prog_State *state, u32 node);
-function void Prog_TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count);
+function void Prog__TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count);
+function void Prog__TreeList(Prog_State *state, u32 node);
 function void Prog_SidebarTreeToggle(Prog_State *state, u32 node);
 function void Prog_TreeChanged(Prog_State *state, String path);
 function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here);

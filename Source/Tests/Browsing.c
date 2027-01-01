@@ -4158,7 +4158,7 @@ function void TestPlaces(TestFileFixture *fixture)
     state.places = (P_ArrayPlace){0};
     String listed[] = { S("This PC"), S("/new"), S("/a"), S("/b"), S("/c") };
     for (u32 i = 0; i < CArrayCount(listed); ++i) ArrayPush(&state.placesArena, state.places, ((P_Place){ .name = listed[i], .path = listed[i] }));
-    Prog_OrderPlaces(&state);
+    Prog__OrderPlaces(&state);
     Check(StrIsEqual(state.places.v[3].path, S("/c")) && StrIsEqual(state.places.v[4].path, S("/new")));
     Prog_TogglePlaceHidden(&state, 1);
     Check(Prog_PlaceHidden(&state, state.places.v[1].path) && state.placesHidden.header.count == 1);
@@ -4426,9 +4426,9 @@ function void TestTabs(TestFileFixture *fixture)
     // Tabs on a drive whose medium went away, such as an ejected disc, go where a new tab would, the hidden one in its slot.
     {
         P_Place lost = { .path = fixture->path, .totalBytes = 1 }, empty = { .path = fixture->path };
-        Prog_LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){0});
+        Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){0});
         Check(StrIsEqual(state.directory.path, fixture->path));
-        Prog_LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){ .header.count = 1, .v = &empty });
+        Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){ .header.count = 1, .v = &empty });
         Check(state.tabCount == 2 && state.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
         Check(StrIsEqual(Prog_TabPath(&state, 0), Prog_ThisPC));
         Prog_RequestDirectory(&state, fixture->path, true, 0);
@@ -6282,20 +6282,20 @@ function void TestSidebar(TestFileFixture *fixture)
     // The devices a full listing finds are kept for the next run's window to open with, and written again only once they change.
     {
         String kept = Prog_JoinPath(&arena, fixture->path, S("Devices.conf")), text = {0};
-        Prog_JobInput listing = { .name = kept }, opening = { .name = kept, .opening = true };
-        Prog_Places found = {0}, shown = {0}, gone = {0};
+        Prog__PlacesInput listing = { .devices = kept }, opening = { .devices = kept, .opening = true };
+        Prog__PlacesFound found = {0}, shown = {0}, gone = {0};
         ArrayPush(&arena, found.drives, ((P_Place){ .name = S("Disk"), .path = S("D:/") }));
         ArrayPush(&arena, found.drives, ((P_Place){ .name = S("My Phone"), .path = S("This PC/My Phone"), .type = S("Mobile Phone"), .device = true }));
-        Prog_RememberDevices(&arena, &listing, &found);
+        Prog__RememberDevices(&arena, &listing, &found);
         Check(P_ReadFile(&arena, kept, &text) && StrIsEqual(text, S("My Phone\tMobile Phone\n")));
-        Prog_RememberDevices(&arena, &opening, &shown);
+        Prog__RememberDevices(&arena, &opening, &shown);
         Check(shown.drives.header.count == 1 && shown.drives.v[0].device && StrIsEqual(shown.drives.v[0].name, S("My Phone")));
         Check(StrIsEqual(shown.drives.v[0].path, S("This PC/My Phone")) && StrIsEqual(shown.drives.v[0].type, S("Mobile Phone")) && shown.devicesHash == found.devicesHash);
         P_DeleteItems(&arena, &kept, 1, false, NULL);
         listing.devicesHash = found.devicesHash;
-        Prog_RememberDevices(&arena, &listing, &found);
+        Prog__RememberDevices(&arena, &listing, &found);
         Check(!P_PathExists(kept));
-        Prog_RememberDevices(&arena, &listing, &gone);
+        Prog__RememberDevices(&arena, &listing, &gone);
         Check(P_ReadFile(&arena, kept, &text) && !text.length && gone.devicesHash != found.devicesHash);
         P_DeleteItems(&arena, &kept, 1, false, NULL);
     }

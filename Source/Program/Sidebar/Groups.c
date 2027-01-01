@@ -13,7 +13,7 @@ function u32 Prog_SidebarGroupAt(const Prog_State *state, u32 n)
 }
 
 // Sorts `names` as the lists sort names, keeping `marks` in step: runs merged into ones twice as long, through room from `arena`.
-function void Prog_SortNames(Arena *arena, String *names, u64 *marks, u64 count)
+function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count)
 {
     String *nameTo = ArenaPushArrayNoZero(arena, Max(count, (u64)1), String);
     u64 *markTo = ArenaPushArrayNoZero(arena, Max(count, (u64)1), u64);

@@ -915,12 +915,12 @@ function void TestDriveOrder(void)
     P_ArrayPlace drives = {0};
     ArrayPush(&arena, drives, ((P_Place){ .path = S("/") }));
     ArrayPush(&arena, drives, ((P_Place){ .path = S("/run/media/disk") }));
-    Prog_OrderDrives(&state, &drives);
+    Prog__OrderDrives(&state, &drives);
     P_ArrayPlace later = {0};
     ArrayPush(&arena, later, ((P_Place){ .path = S("/") }));
     ArrayPush(&arena, later, ((P_Place){ .path = S("/run/media/stick") }));
     ArrayPush(&arena, later, ((P_Place){ .path = S("/run/media/disk") }));
-    Prog_OrderDrives(&state, &later);
+    Prog__OrderDrives(&state, &later);
     Check(StrIsEqual(later.v[0].path, S("/")) && StrIsEqual(later.v[1].path, S("/run/media/disk")) && StrIsEqual(later.v[2].path, S("/run/media/stick")));
     // This PC's listing sorts by the same order without adding to it, one not seen yet after the rest.
     P_ArrayPlace listed = {0};

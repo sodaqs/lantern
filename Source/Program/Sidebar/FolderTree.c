@@ -45,8 +45,53 @@ function u32 Prog_TreeNodeOf(Prog_State *state, String path, b32 make)
     return (u32)state->treeNodes.header.count - 1;
 }
 
+// The subfolders of a folder by name, with their hidden (1) and system (2) marks.
+typedef struct Prog__TreeFound {
+    String *names;
+    u64 *marks;
+    u64 count;
+} Prog__TreeFound;
+
+function void Prog__TreeRun(P_Job *job)
+{
+    const String *folder = job->input;
+    P_DirectoryResult listed = P_EnumerateDirectory(&job->arena, *folder, &job->cancelToken);
+    u64 total = listed.files.header.count;
+    if (listed.errorCode || listed.cancelled) return;
+    Prog__TreeFound *result = job->result = ArenaPushStruct(&job->arena, Prog__TreeFound);
+    result->names = ArenaPushArray(&job->arena, Max(total, (u64)1), String);
+    result->marks = ArenaPushArray(&job->arena, Max(total, (u64)1), u64);
+    for (u64 i = 0; i < total; ++i) {
+        const P_File *file = &listed.files.v[i];
+        if (file->kind != P_FileKind_Directory) continue;
+        result->names[result->count] = file->name;
+        result->marks[result->count++] = (file->hidden ? 1u : 0u) | (file->system ? 2u : 0u);
+    }
+    Prog__SortNames(&job->arena, result->names, result->marks, result->count);
+}
+
+function b32 Prog__TreeDone(Prog_State *state, P_Job *job)
+{
+    const String *folder = job->input;
+    const Prog__TreeFound *found = job->result;
+    // A listing that failed leaves the subfolders found before.
+    u32 node = Prog_TreeNodeOf(state, *folder, false);
+    if (state->treeListings) --state->treeListings;
+    if (node != UINT32_MAX) {
+        state->treeNodes.v[node].listing = false;
+        if (found) Prog__TreeTake(state, *folder, found->names, found->marks, found->count);
+        if (state->treeNodes.v[node].again) {
+            state->treeNodes.v[node].again = false;
+            Prog__TreeList(state, node);
+        }
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_TreeJob = { .name = "SidebarTree", .queue = Prog_Queue_Quick, .run = Prog__TreeRun, .done = Prog__TreeDone };
+
 // Lists the subfolders of the tree's folder `node` in a job; one asked for while its listing runs is listed again after it.
-function void Prog_TreeList(Prog_State *state, u32 node)
+function void Prog__TreeList(Prog_State *state, u32 node)
 {
     Prog_TreeNode *folder = &state->treeNodes.v[node];
     if (folder->listing) {
@@ -55,16 +100,14 @@ function void Prog_TreeList(Prog_State *state, u32 node)
     }
     folder->listing = true;
     ++state->treeListings;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_SidebarTree;
-    input->path = StrCopy(&job->arena, folder->path);
-    job->input = input;
+    P_Job *job = Prog_JobCreate(state, &Prog_TreeJob, Prog_JobOwner_Window);
+    String *path = job->input = ArenaPushStruct(&job->arena, String);
+    *path = StrCopy(&job->arena, folder->path);
     P_JobSubmit(job);
 }
 
 // The subfolders a listing of `path` found, sorted by name, with their hidden (1) and system (2) marks, for its node in the tree, in the room of the ones before when they fit.
-function void Prog_TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count)
+function void Prog__TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count)
 {
     u32 node = Prog_TreeNodeOf(state, path, false);
     if (node == UINT32_MAX) return;
@@ -93,14 +136,14 @@ function void Prog_SidebarTreeToggle(Prog_State *state, u32 node)
     Prog_TreeNode *folder = &state->treeNodes.v[node];
     folder->open = !folder->open;
     folder->easing = true;
-    if (folder->open) Prog_TreeList(state, node);
+    if (folder->open) Prog__TreeList(state, node);
 }
 
 // A folder whose items changed is listed again for the tree while it is unfolded or was listed there, so that one listed without subfolders gets its arrow when one comes.
 function void Prog_TreeChanged(Prog_State *state, String path)
 {
     u32 node = state->sidebarTree ? Prog_TreeNodeOf(state, path, false) : UINT32_MAX;
-    if (node != UINT32_MAX && (state->treeNodes.v[node].open || state->treeNodes.v[node].listed)) Prog_TreeList(state, node);
+    if (node != UINT32_MAX && (state->treeNodes.v[node].open || state->treeNodes.v[node].listed)) Prog__TreeList(state, node);
 }
 
 // A server says nothing of its changes, so the lists that show its folder `path`, in which something was changed from here, are told: those of
@@ -130,7 +173,7 @@ function void Prog_TreeListed(Prog_State *state)
     for (u32 i = 0; i < folder->childCount; ++i) {
         const Prog_TreeNode *child = &state->treeNodes.v[folder->children[i]];
         if ((child->hidden && !state->showHidden) || (child->system && !state->showSystem)) {
-            Prog_TreeList(state, node);
+            Prog__TreeList(state, node);
             return;
         }
     }
@@ -144,8 +187,8 @@ function void Prog_TreeListed(Prog_State *state)
         names[count] = file->name;
         marks[count++] = (file->hidden ? 1u : 0u) | (file->system ? 2u : 0u);
     }
-    Prog_SortNames(scratch.arena, names, marks, count);
-    Prog_TreeTake(state, state->directory.path, names, marks, count);
+    Prog__SortNames(scratch.arena, names, marks, count);
+    Prog__TreeTake(state, state->directory.path, names, marks, count);
     ReleaseScratch(scratch);
 }
 
@@ -211,7 +254,7 @@ function void Prog_TreeUpdate(Prog_State *state)
         if (!state->treeNodes.v[node].open) {
             state->treeNodes.v[node].open = true;
             state->treeNodes.v[node].easing = true;
-            Prog_TreeList(state, node);
+            Prog__TreeList(state, node);
         }
         String parent = Prog_ParentPath(folder);
         if (Prog_PathsEqual(folder, root) || StrIsEqual(parent, folder)) break;

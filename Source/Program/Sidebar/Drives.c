@@ -1,39 +1,46 @@
 // The drives and the network's shares, the disks that come and go among them.
 
-// Adds the last run's devices to a listing for the opening window, or keeps those a full one found, in the file `input->name`.
-function void Prog_RememberDevices(Arena *arena, const Prog_JobInput *input, Prog_Places *result)
+// The shares the servers `servers` have, but those among `mapped`, which network drives stand for.
+typedef struct Prog__SharesInput {
+    String *servers;
+    u64 serverCount;
+    String *mapped;
+    u64 mappedCount;
+} Prog__SharesInput;
+
+function void Prog__SharesRun(P_Job *job)
 {
-    result->devicesHash = input->devicesHash;
-    if (!input->name.length) return;
-    String text = {0};
-    if (input->opening) {
-        P_ReadFile(arena, input->name, &text);
-        for (String rest = text; rest.length;) {
-            Index end = StrIndexChar(rest, '\n', SSF_None);
-            String line = end.exists ? StrFromTo(rest, 0, (i64)end.value) : rest;
-            rest = end.exists ? StrFrom(rest, end.value + 1) : (String){0};
-            Index tab = StrIndexChar(line, '\t', SSF_None);
-            if (!tab.exists || !tab.value) continue;
-            String name = StrFromTo(line, 0, (i64)tab.value);
-            ArrayPush(arena, result->drives, ((P_Place){ .name = name, .path = StrFormat(arena, "%S/%S", Prog_ThisPC, name), .type = StrFrom(line, tab.value + 1), .device = true }));
+    const Prog__SharesInput *input = job->input;
+    // Each server's shares but those a network drive already stands for.
+    P_ArrayPlace *result = job->result = ArenaPushStruct(&job->arena, P_ArrayPlace);
+    ProfileScope("ListShares") {
+        for (u64 s = 0; s < input->serverCount && !P_IsCancelled(&job->cancelToken); ++s) {
+            P_ArrayPlace shares = P_ServerShares(&job->arena, input->servers[s], &job->cancelToken);
+            for (u64 i = 0; i < shares.header.count; ++i) {
+                b32 mapped = false;
+                for (u64 m = 0; m < input->mappedCount && !mapped; ++m) mapped = Prog_EqualFolded(input->mapped[m], shares.v[i].path);
+                if (!mapped) ArrayPush(&job->arena, *result, shares.v[i]);
+            }
         }
-        result->devicesHash = MapHashBytes(text.value, text.length);
-        return;
     }
-    StrBuilder devices = {0};
-    for (u64 i = 0; i < result->drives.header.count; ++i) {
-        const P_Place *drive = &result->drives.v[i];
-        // Only those of This PC, which Windows names; Linux's are read from the mounts at once.
-        if (drive->device && Prog_PathInside(drive->path, Prog_ThisPC)) StrBuildStr(arena, &devices, StrFormat(arena, "%S\t%S\n", drive->name, drive->type));
-    }
-    text = devices.buffer;
-    result->devicesHash = MapHashBytes(text.value, text.length);
-    if (result->devicesHash != input->devicesHash) P_WriteFile(arena, input->name, text);
 }
+
+function b32 Prog__SharesDone(Prog_State *state, P_Job *job)
+{
+    if (state->sharesJob == job) state->sharesJob = NULL;
+    if (!job->result || P_IsCancelled(&job->cancelToken)) return false;
+    ArenaRelease(&state->sharesArena);
+    state->sharesArena = job->arena;
+    job->arena = (Arena){0};
+    state->shares = *(P_ArrayPlace *)job->result;
+    return true;
+}
+
+global const Prog_JobType Prog_SharesJob = { .name = "Shares", .queue = Prog_Queue_Long, .run = Prog__SharesRun, .done = Prog__SharesDone };
 
 // Asks the known servers for their shares once they change, and every half minute while the sidebar keeps its places current; without any,
 // Storage lists none.
-function void Prog_RequestShares(Prog_State *state)
+function void Prog__RequestShares(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     ArrayStr paths = {0}, mapped = {0}, servers = {0};
@@ -58,16 +65,14 @@ function void Prog_RequestShares(Prog_State *state)
     } else if (!state->sharesJob && (key != state->sharesKey || now - state->sharesTime >= Millions(30))) {
         state->sharesKey = key;
         state->sharesTime = now;
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_Shares;
-        input->pathCount = servers.header.count;
-        input->paths = ArenaPushArray(&job->arena, input->pathCount, String);
-        for (u64 i = 0; i < input->pathCount; ++i) input->paths[i] = StrCopy(&job->arena, servers.v[i]);
-        input->rowCount = mapped.header.count;
-        input->names = ArenaPushArray(&job->arena, Max(input->rowCount, (u64)1), String);
-        for (u64 i = 0; i < input->rowCount; ++i) input->names[i] = StrCopy(&job->arena, mapped.v[i]);
-        job->input = input;
+        P_Job *job = Prog_JobCreate(state, &Prog_SharesJob, Prog_JobOwner_Window);
+        Prog__SharesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__SharesInput);
+        input->serverCount = servers.header.count;
+        input->servers = ArenaPushArray(&job->arena, input->serverCount, String);
+        for (u64 i = 0; i < input->serverCount; ++i) input->servers[i] = StrCopy(&job->arena, servers.v[i]);
+        input->mappedCount = mapped.header.count;
+        input->mapped = ArenaPushArray(&job->arena, Max(input->mappedCount, (u64)1), String);
+        for (u64 i = 0; i < input->mappedCount; ++i) input->mapped[i] = StrCopy(&job->arena, mapped.v[i]);
         state->sharesJob = job;
         P_JobSubmit(job);
     }
@@ -107,7 +112,7 @@ function String Prog_PathName(const Prog_State *state, String path)
 }
 
 // This PC is listed again in the panels that show it once a drive comes, goes, or changes its name, medium or state; free space alone, which changes all the time, waits for a reload.
-function void Prog_RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after)
+function void Prog__RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after)
 {
     b32 same = before.header.count == after.header.count;
     for (u64 i = 0; i < before.header.count && same; ++i) {
@@ -125,7 +130,7 @@ function void Prog_RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayP
 }
 
 // Tabs on drives that went away or have no medium, such as an ejected disc, go where a new tab would; there is nothing to show there.
-function void Prog_LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after)
+function void Prog__LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after)
 {
     // A listing that found no drives at all failed rather than saw them all go.
     if (!after.header.count) return;
@@ -152,4 +157,169 @@ function void Prog_LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_Arr
         }
     }
     Prog_UsePanel(state, panel);
+}
+
+// Devices.conf in the cache folder: the phones and cameras of the last full listing, a line each of a name and a type, a tab apart, for the
+// next run's window to open with, rather than have their rows come in a moment later and move those after them.
+#define Prog_DevicesFile S("Devices.conf")
+
+typedef struct Prog__PlacesInput {
+    b32 opening;        // for the window's first frame, with the last run's devices, as naming them is slow; they are listed right after
+    b32 pinned;         // the folders pinned to Explorer's Quick access are read too
+    b32 clouds;         // the cloud drives' folders are read too
+    String devices;     // Devices.conf
+    u64 devicesHash;    // of its lines as last read or written, which are written again once they change
+    String *bookmarks;  // looked for
+    u64 bookmarkCount;
+} Prog__PlacesInput;
+
+typedef struct Prog__PlacesFound {
+    P_ArrayPlace places;
+    P_ArrayPlace drives;
+    ArrayStr roots;
+    ArrayStr searched;    // P_SearchPlaces
+    ArrayStr missing;     // the bookmarks whose folders are gone
+    P_ArrayPlace pinned;  // P_PinnedFolders, when the job was asked to read them
+    b32 pinnedRead;
+    P_ArrayPlace clouds;  // P_CloudPlaces, likewise
+    b32 cloudsRead;
+    u64 devicesHash;
+} Prog__PlacesFound;
+
+// Adds the last run's devices to a listing for the opening window, or keeps those a full one found, in the file `input->devices`.
+function void Prog__RememberDevices(Arena *arena, const Prog__PlacesInput *input, Prog__PlacesFound *result)
+{
+    result->devicesHash = input->devicesHash;
+    if (!input->devices.length) return;
+    String text = {0};
+    if (input->opening) {
+        P_ReadFile(arena, input->devices, &text);
+        for (String rest = text; rest.length;) {
+            Index end = StrIndexChar(rest, '\n', SSF_None);
+            String line = end.exists ? StrFromTo(rest, 0, (i64)end.value) : rest;
+            rest = end.exists ? StrFrom(rest, end.value + 1) : (String){0};
+            Index tab = StrIndexChar(line, '\t', SSF_None);
+            if (!tab.exists || !tab.value) continue;
+            String name = StrFromTo(line, 0, (i64)tab.value);
+            ArrayPush(arena, result->drives, ((P_Place){ .name = name, .path = StrFormat(arena, "%S/%S", Prog_ThisPC, name), .type = StrFrom(line, tab.value + 1), .device = true }));
+        }
+        result->devicesHash = MapHashBytes(text.value, text.length);
+        return;
+    }
+    StrBuilder devices = {0};
+    for (u64 i = 0; i < result->drives.header.count; ++i) {
+        const P_Place *drive = &result->drives.v[i];
+        // Only those of This PC, which Windows names; Linux's are read from the mounts at once.
+        if (drive->device && Prog_PathInside(drive->path, Prog_ThisPC)) StrBuildStr(arena, &devices, StrFormat(arena, "%S\t%S\n", drive->name, drive->type));
+    }
+    text = devices.buffer;
+    result->devicesHash = MapHashBytes(text.value, text.length);
+    if (result->devicesHash != input->devicesHash) P_WriteFile(arena, input->devices, text);
+}
+
+function void Prog__PlacesRun(P_Job *job)
+{
+    const Prog__PlacesInput *input = job->input;
+    Prog__PlacesFound *result = job->result = ArenaPushStruct(&job->arena, Prog__PlacesFound);
+    ProfileScope("ListPlaces") {
+        ProfileScope("UserPlaces") result->places = P_UserPlaces(&job->arena);
+        ProfileScope("Drives") result->drives = P_Drives(&job->arena, input->opening);
+        Prog__RememberDevices(&job->arena, input, result);
+        ProfileScope("PathRoots") result->roots = P_PathRoots(&job->arena);
+        ProfileScope("SearchPlaces") result->searched = P_SearchPlaces(&job->arena);
+        if (input->pinned) ProfileScope("PinnedFolders") result->pinned = P_PinnedFolders(&job->arena), result->pinnedRead = true;
+        if (input->clouds) ProfileScope("CloudPlaces") result->clouds = P_CloudPlaces(&job->arena), result->cloudsRead = true;
+        for (u64 i = 0; i < input->bookmarkCount; ++i) if (!P_PathExists(input->bookmarks[i])) ArrayPush(&job->arena, result->missing, input->bookmarks[i]);
+    }
+}
+
+function b32 Prog__PlacesDone(Prog_State *state, P_Job *job)
+{
+    const Prog__PlacesInput *input = job->input;
+    if (state->placesJob == job) state->placesJob = NULL;
+    // The first listing left the devices out, for the window to open without them; they are asked for now.
+    if (input->opening) state->placesTime = 0;
+    state->devicesRemembered = input->opening;
+    Prog__PlacesFound *result = job->result;
+    if (!result) return false;
+    state->devicesHash = result->devicesHash;
+    Prog__LeaveLostDrives(state, state->drives, result->drives);
+    Prog__RelistDrives(state, state->drives, result->drives);
+    // A busy drive keeps the name it last had, which it may give only once it answers.
+    for (u64 i = 0; i < result->drives.header.count; ++i) {
+        P_Place *drive = &result->drives.v[i];
+        const P_Place *known = drive->busy ? Prog_PathDrive(state, drive->path) : NULL;
+        if (known && StrIsEqual(known->path, drive->path)) drive->name = StrCopy(&job->arena, known->name);
+    }
+    ArenaRelease(&state->placesArena);
+    state->placesArena = job->arena;
+    job->arena = (Arena){0};
+    // This PC leads the places, and the Network follows it.
+    state->places = (P_ArrayPlace){0};
+    ArrayPush(&state->placesArena, state->places, ((P_Place){ .name = Prog_ThisPC, .path = Prog_ThisPC }));
+    if (P_NetworkFolder().length) ArrayPush(&state->placesArena, state->places, ((P_Place){ .name = P_NetworkFolder(), .path = P_NetworkFolder() }));
+    if (result->cloudsRead) {
+        ArenaClear(&state->cloudArena);
+        state->clouds = (P_ArrayPlace){0};
+        for (u64 i = 0; i < result->clouds.header.count; ++i) {
+            P_Place place = result->clouds.v[i];
+            place.name = StrCopy(&state->cloudArena, place.name), place.path = StrCopy(&state->cloudArena, place.path);
+            ArrayPush(&state->cloudArena, state->clouds, place);
+        }
+    }
+    // The cloud drives' folders follow the home folder, as in Explorer, but for those among the places already.
+    for (u64 i = 0; i < result->places.header.count; ++i) {
+        ArrayPush(&state->placesArena, state->places, result->places.v[i]);
+        for (u64 c = 0; result->places.v[i].home && c < state->clouds.header.count; ++c) {
+            b32 known = false;
+            for (u64 k = 0; k < result->places.header.count && !known; ++k) known = Prog_EqualFolded(result->places.v[k].path, state->clouds.v[c].path);
+            if (!known) ArrayPush(&state->placesArena, state->places, state->clouds.v[c]);
+        }
+    }
+    // Explorer's pinned folders, which the bookmarks show after their own.
+    if (result->pinnedRead) {
+        ArenaClear(&state->pinnedArena);
+        state->pinned = (P_ArrayPlace){0};
+        for (u64 i = 0; i < result->pinned.header.count; ++i) {
+            P_Place place = result->pinned.v[i];
+            place.name = StrCopy(&state->pinnedArena, place.name), place.path = StrCopy(&state->pinnedArena, place.path);
+            ArrayPush(&state->pinnedArena, state->pinned, place);
+        }
+    }
+    Prog__OrderPlaces(state);
+    Prog__OrderDrives(state, &result->drives);
+    state->drives = result->drives;
+    state->pathRoots = result->roots;
+    for (u64 c = 0; c < state->clouds.header.count; ++c) ArrayPush(&state->placesArena, state->pathRoots, state->clouds.v[c].path);
+    state->searchPlaces = result->searched;
+    state->missingBookmarks = result->missing;
+    Prog__RequestShares(state);
+    return true;
+}
+
+global const Prog_JobType Prog_PlacesJob = { .name = "Places", .queue = Prog_Queue_Quick, .run = Prog__PlacesRun, .done = Prog__PlacesDone };
+
+// Drives are listed again every few seconds while the sidebar shows them, and at once when the system tells of one coming or going.
+function void Prog_PlacesTick(Prog_State *state, u64 now)
+{
+    if (state->placesJob || !(state->placesWanted || state->drivesChanged)) return;
+    if (!state->drivesChanged && state->placesTime && now - state->placesTime < Millions(5)) return;
+    b32 clouds = !state->cloudsRead || state->drivesChanged;
+    state->drivesChanged = false;
+    state->placesTime = now;
+    P_Job *job = Prog_JobCreate(state, &Prog_PlacesJob, Prog_JobOwner_Window);
+    Prog__PlacesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PlacesInput);
+    // The pinned folders are read less often, as asking the shell for them takes longer than listing the drives.
+    input->pinned = state->pinnedPlaces && (!state->pinnedTime || now - state->pinnedTime >= Prog_PinnedMicroseconds);
+    if (input->pinned) state->pinnedTime = now;
+    input->clouds = clouds;
+    input->opening = state->opening && !state->places.header.count;
+    if (state->cacheDirectory.length) input->devices = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_DevicesFile);
+    input->devicesHash = state->devicesHash;
+    state->cloudsRead = true;
+    input->bookmarkCount = state->bookmarks.header.count;
+    input->bookmarks = ArenaPushArray(&job->arena, Max(input->bookmarkCount, (u64)1), String);
+    for (u64 i = 0; i < input->bookmarkCount; ++i) input->bookmarks[i] = StrCopy(&job->arena, state->bookmarks.v[i]);
+    state->placesJob = job;
+    P_JobSubmit(job);
 }

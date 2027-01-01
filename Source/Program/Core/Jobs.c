@@ -1,9 +1,5 @@
 // The background jobs: what each kind does on its worker, and what becomes of its result on the main thread.
 
-// Devices.conf in the cache folder: the phones and cameras of the last full listing, a line each of a name and a type, a tab apart, for the
-// next run's window to open with, rather than have their rows come in a moment later and move those after them.
-#define Prog_DevicesFile S("Devices.conf")
-
 function void Prog__RunJob(P_Job *job)
 {
     const Prog_JobType *type = job->type;
@@ -134,22 +130,6 @@ function void Prog_DirectoryJob(P_Job *job)
         result->count = input->rowCount;
         return;
     }
-    if (input->kind == Prog_JobKind_SidebarTree) {
-        P_DirectoryResult listed = P_EnumerateDirectory(&job->arena, input->path, &job->cancelToken);
-        u64 total = listed.files.header.count, count = 0;
-        input->names = ArenaPushArray(&job->arena, Max(total, (u64)1), String);
-        input->rows = ArenaPushArray(&job->arena, Max(total, (u64)1), u64);
-        for (u64 i = 0; i < total; ++i) {
-            const P_File *file = &listed.files.v[i];
-            if (file->kind != P_FileKind_Directory) continue;
-            input->names[count] = file->name;
-            input->rows[count++] = (file->hidden ? 1u : 0u) | (file->system ? 2u : 0u);
-        }
-        Prog_SortNames(&job->arena, input->names, input->rows, count);
-        input->rowCount = count;
-        job->result = listed.errorCode || listed.cancelled ? NULL : input;
-        return;
-    }
     // Which of the recents at `names` are gone: kept first in `names` and `rows`, as many as `rowCount` then says.
     if (input->kind == Prog_JobKind_RecentsCheck) {
         u64 gone = 0;
@@ -159,21 +139,6 @@ function void Prog_DirectoryJob(P_Job *job)
         }
         input->rowCount = gone;
         job->result = input;
-        return;
-    }
-    if (input->kind == Prog_JobKind_Places) {
-        Prog_Places *result = ArenaPushStruct(&job->arena, Prog_Places);
-        ProfileScope("ListPlaces") {
-            ProfileScope("UserPlaces") result->places = P_UserPlaces(&job->arena);
-            ProfileScope("Drives") result->drives = P_Drives(&job->arena, input->opening);
-            Prog_RememberDevices(&job->arena, input, result);
-            ProfileScope("PathRoots") result->roots = P_PathRoots(&job->arena);
-            ProfileScope("SearchPlaces") result->searched = P_SearchPlaces(&job->arena);
-            if (input->pinned) ProfileScope("PinnedFolders") result->pinned = P_PinnedFolders(&job->arena), result->pinnedRead = true;
-            if (input->clouds) ProfileScope("CloudPlaces") result->clouds = P_CloudPlaces(&job->arena), result->cloudsRead = true;
-            for (u64 i = 0; i < input->pathCount; ++i) if (!P_PathExists(input->paths[i])) ArrayPush(&job->arena, result->missing, input->paths[i]);
-        }
-        job->result = result;
         return;
     }
     if (input->kind == Prog_JobKind_UpdateCheck) {
@@ -207,22 +172,6 @@ function void Prog_DirectoryJob(P_Job *job)
         if (!error->code && !P_PathExists(executable)) *error = (P_FileError){ 1, TrMark("The download holds no Lantern for this system.") };
         if (!error->code) *error = P_ReplaceExecutable(&job->arena, input->path, executable);
         job->result = error;
-        return;
-    }
-    if (input->kind == Prog_JobKind_Shares) {
-        // Each server's shares but those a network drive already stands for.
-        P_ArrayPlace *result = ArenaPushStruct(&job->arena, P_ArrayPlace);
-        ProfileScope("ListShares") {
-            for (u64 s = 0; s < input->pathCount && !P_IsCancelled(&job->cancelToken); ++s) {
-                P_ArrayPlace shares = P_ServerShares(&job->arena, input->paths[s], &job->cancelToken);
-                for (u64 i = 0; i < shares.header.count; ++i) {
-                    b32 mapped = false;
-                    for (u64 m = 0; m < input->rowCount && !mapped; ++m) mapped = Prog_EqualFolded(input->names[m], shares.v[i].path);
-                    if (!mapped) ArrayPush(&job->arena, *result, shares.v[i]);
-                }
-            }
-        }
-        job->result = result;
         return;
     }
     if (input->kind == Prog_JobKind_Save) {
@@ -335,30 +284,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         }
     }
     Prog_TreeUpdate(state);
-    // Drives are listed again every few seconds while the sidebar shows them, and at once when the system tells of one coming or going.
-    if ((state->placesWanted || state->drivesChanged) && !state->placesJob && (state->drivesChanged || !state->placesTime || now - state->placesTime >= Millions(5))) {
-        b32 clouds = !state->cloudsRead || state->drivesChanged;
-        state->drivesChanged = false;
-        state->placesTime = now;
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->panel = Prog_PanelId(state);
-        input->kind = Prog_JobKind_Places;
-        // The pinned folders are read less often, as asking the shell for them takes longer than listing the drives.
-        input->pinned = state->pinnedPlaces && (!state->pinnedTime || now - state->pinnedTime >= Prog_PinnedMicroseconds);
-        if (input->pinned) state->pinnedTime = now;
-        input->clouds = clouds;
-        input->opening = state->opening && !state->places.header.count;
-        if (state->cacheDirectory.length) input->name = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_DevicesFile);
-        input->devicesHash = state->devicesHash;
-        state->cloudsRead = true;
-        input->pathCount = state->bookmarks.header.count;
-        input->paths = ArenaPushArray(&job->arena, Max(input->pathCount, (u64)1), String);
-        for (u64 i = 0; i < input->pathCount; ++i) input->paths[i] = StrCopy(&job->arena, state->bookmarks.v[i]);
-        job->input = input;
-        state->placesJob = job;
-        P_JobSubmit(job);
-    }
+    Prog_PlacesTick(state, now);
     Prog_IndexTick(state, now);
     changed |= Prog_ServersTick(state, now);
     changed |= Prog_OpenedTick(state, now);
@@ -369,7 +295,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         }
         Prog_JobInput *input = job->input;
         // Results about a panel's folder go to that panel, and are dropped once it is closed.
-        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Places || input->kind == Prog_JobKind_SidebarTree || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_LongPaths ||
+        b32 windowWide = input->kind == Prog_JobKind_TorrentProgress || input->kind == Prog_JobKind_Icons || input->kind == Prog_JobKind_Save || input->kind == Prog_JobKind_LongPaths ||
                          (input->kind == Prog_JobKind_FilesList && !input->miller) || input->kind == Prog_JobKind_Fonts;
         u32 owner = windowWide || !input->panel ? state->activePanel : Prog_PanelIndex(state, input->panel);
         // What the window keeps of a job, a transfer card, the pull button or the fetch under way, lets go of it first.
@@ -383,19 +309,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         Prog_UsePanel(state, owner);
         if (input->kind == Prog_JobKind_Icons) {
             Prog__TakeIcons(state, job);
-            changed = true;
-        } else if (input->kind == Prog_JobKind_SidebarTree) {
-            // A listing that failed leaves the subfolders found before.
-            u32 node = Prog_TreeNodeOf(state, input->path, false);
-            if (state->treeListings) --state->treeListings;
-            if (node != UINT32_MAX) {
-                state->treeNodes.v[node].listing = false;
-                if (job->result) Prog_TreeTake(state, input->path, input->names, input->rows, input->rowCount);
-                if (state->treeNodes.v[node].again) {
-                    state->treeNodes.v[node].again = false;
-                    Prog_TreeList(state, node);
-                }
-            }
             changed = true;
         } else if (input->kind == Prog_JobKind_RecentsCheck) {
             if (state->recentsCheckJob == job) state->recentsCheckJob = NULL;
@@ -493,67 +406,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 }
                 changed = true;
             }
-        } else if (input->kind == Prog_JobKind_Places) {
-            if (state->placesJob == job) state->placesJob = NULL;
-            // The first listing left the devices out, for the window to open without them; they are asked for now.
-            if (input->opening) state->placesTime = 0;
-            state->devicesRemembered = input->opening;
-            if (job->result) state->devicesHash = ((Prog_Places *)job->result)->devicesHash;
-            if (job->result) {
-                Prog_Places *result = job->result;
-                Prog_LeaveLostDrives(state, state->drives, result->drives);
-                Prog_RelistDrives(state, state->drives, result->drives);
-                // A busy drive keeps the name it last had, which it may give only once it answers.
-                for (u64 i = 0; i < result->drives.header.count; ++i) {
-                    P_Place *drive = &result->drives.v[i];
-                    const P_Place *known = drive->busy ? Prog_PathDrive(state, drive->path) : NULL;
-                    if (known && StrIsEqual(known->path, drive->path)) drive->name = StrCopy(&job->arena, known->name);
-                }
-                ArenaRelease(&state->placesArena);
-                state->placesArena = job->arena;
-                job->arena = (Arena){0};
-                // This PC leads the places, and the Network follows it.
-                state->places = (P_ArrayPlace){0};
-                ArrayPush(&state->placesArena, state->places, ((P_Place){ .name = Prog_ThisPC, .path = Prog_ThisPC }));
-                if (P_NetworkFolder().length) ArrayPush(&state->placesArena, state->places, ((P_Place){ .name = P_NetworkFolder(), .path = P_NetworkFolder() }));
-                if (result->cloudsRead) {
-                    ArenaClear(&state->cloudArena);
-                    state->clouds = (P_ArrayPlace){0};
-                    for (u64 i = 0; i < result->clouds.header.count; ++i) {
-                        P_Place place = result->clouds.v[i];
-                        place.name = StrCopy(&state->cloudArena, place.name), place.path = StrCopy(&state->cloudArena, place.path);
-                        ArrayPush(&state->cloudArena, state->clouds, place);
-                    }
-                }
-                // The cloud drives' folders follow the home folder, as in Explorer, but for those among the places already.
-                for (u64 i = 0; i < result->places.header.count; ++i) {
-                    ArrayPush(&state->placesArena, state->places, result->places.v[i]);
-                    for (u64 c = 0; result->places.v[i].home && c < state->clouds.header.count; ++c) {
-                        b32 known = false;
-                        for (u64 k = 0; k < result->places.header.count && !known; ++k) known = Prog_EqualFolded(result->places.v[k].path, state->clouds.v[c].path);
-                        if (!known) ArrayPush(&state->placesArena, state->places, state->clouds.v[c]);
-                    }
-                }
-                // Explorer's pinned folders, which the bookmarks show after their own.
-                if (result->pinnedRead) {
-                    ArenaClear(&state->pinnedArena);
-                    state->pinned = (P_ArrayPlace){0};
-                    for (u64 i = 0; i < result->pinned.header.count; ++i) {
-                        P_Place place = result->pinned.v[i];
-                        place.name = StrCopy(&state->pinnedArena, place.name), place.path = StrCopy(&state->pinnedArena, place.path);
-                        ArrayPush(&state->pinnedArena, state->pinned, place);
-                    }
-                }
-                Prog_OrderPlaces(state);
-                Prog_OrderDrives(state, &result->drives);
-                state->drives = result->drives;
-                state->pathRoots = result->roots;
-                for (u64 c = 0; c < state->clouds.header.count; ++c) ArrayPush(&state->placesArena, state->pathRoots, state->clouds.v[c].path);
-                state->searchPlaces = result->searched;
-                state->missingBookmarks = result->missing;
-                Prog_RequestShares(state);
-                changed = true;
-            }
         } else if (input->kind == Prog_JobKind_UpdateCheck) {
             if (state->updateJob == job) state->updateJob = NULL;
             Prog_LatestRelease *release = job->result;
@@ -590,15 +442,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't update Lantern"), error ? Prog_Tr(error->message) : (String){0});
             }
             changed = true;
-        } else if (input->kind == Prog_JobKind_Shares) {
-            if (state->sharesJob == job) state->sharesJob = NULL;
-            if (job->result && !P_IsCancelled(&job->cancelToken)) {
-                ArenaRelease(&state->sharesArena);
-                state->sharesArena = job->arena;
-                job->arena = (Arena){0};
-                state->shares = *(P_ArrayPlace *)job->result;
-                changed = true;
-            }
         } else if (input->kind == Prog_JobKind_Save) {
             P_FileError *error = job->result;
             if (error && error->code) {
