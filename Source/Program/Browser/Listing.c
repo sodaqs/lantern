@@ -1,0 +1,357 @@
+// A folder's listing: asked for, read in a job, and its rows taken as they are found.
+
+function String Prog_EntryModified(Arena *arena, const Prog_Entry *entry)
+{
+    // A time not known, as of a folder an archive only implies by the paths inside it, shows as the other unknown values do; one still loading is blank.
+    if (!entry->file.metadataValid) return (String){0};
+    return entry->file.modifiedTimeUnix ? P_FormatFileTime(arena, entry->file.modifiedTimeUnix) : S("--");
+}
+
+function b32 Prog_EntryBrokenLink(const Prog_Entry *entry)
+{
+    return entry->file.linkBroken;
+}
+
+// Lists the folder `input` names into `result`, whose rows are kept in `arena`; what the listing is made from, several times their size, goes
+// into `drafts`.
+function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel)
+{
+    P_DirectoryResult listing = {0};
+    // A folder inside an archive is listed from the archive, or from the copy taken out of one inside another.
+    String archive = {0}, inner = {0};
+    result->archive = Prog_ResolveArchive(arena, input->path, &archive, &inner, cancel);
+    ProfileScope("EnumerateDirectory") listing = result->archive ? P_EnumerateArchive(drafts, archive, inner, cancel)
+                                                                 : P_EnumerateDirectory(drafts, input->path, cancel);
+    result->error = (P_FileError){ listing.errorCode, StrCopy(arena, listing.errorString) };
+    result->cancelled = listing.cancelled;
+    result->hidden = listing.hidden;
+    result->locked = listing.locked;
+    // A folder that is gone, deleted or moved away, lists the nearest folder above it that is still there instead: a tab's, one listed again
+    // or one gone back or forward to. One newly gone to shows that it is not there, and the panel stays where it was.
+    if (result->error.code && !result->cancelled && !result->archive && !input->expanded && !input->addHistory &&
+        result->error.code != P_ServerOffline && !P_PathExists(input->path)) {
+        // Not out of the drive it was on, which is gone with it when it was taken away, until the drives are listed again and its tabs go
+        // where a new tab would.
+        for (String up = Prog_UpPath(input->path); up.length && !StrIsEqual(up, Prog_ThisPC) && !P_IsCancelled(cancel); up = Prog_UpPath(up)) {
+            if (input->driveRoot.length && !Prog__IsUnder(up, input->driveRoot)) break;
+            if (!P_IsDirectory(up)) continue;
+            listing = P_EnumerateDirectory(drafts, up, cancel);
+            if (listing.errorCode) break;
+            result->path = StrCopy(arena, up);
+            result->driveKind = (u8)P_PathDriveKind(up);
+            result->error = (P_FileError){0};
+            result->cancelled = listing.cancelled;
+            result->hidden = listing.hidden;
+            break;
+        }
+        result->gone = result->error.code != 0;
+    }
+    if (result->error.code || result->cancelled) return;
+    P_FileArray files = listing.files;
+    Prog__CountFound(input, files.v, files.header.count);
+    if (input->tree && input->treeOpenCount) ProfileScope("TreeFolders") {
+        // A tree lists its unfolded folders too, their items named by their path from the listed folder; one gone since is left out.
+        P_FileArray all = {0};
+        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(drafts, all, files.v[i]);
+        // A folder unfolded with all inside it has its subfolders listed after it as they are found, which the result names.
+        // A folder found that is unfolded already is listed once; the subfolders added stop at a number that keeps the list and its lookups quick.
+        ArrayStr folders = {0};
+        struct { MapHeader header; struct { String key; b32 value; } *v; } listed = {0};
+        for (u64 o = 0; o < input->treeOpenCount; ++o) {
+            ArrayPush(drafts, folders, input->treeOpen[o]);
+            MapsPut(drafts, listed, input->treeOpen[o], true);
+        }
+        for (u64 o = 0; o < folders.header.count && !P_IsCancelled(cancel); ++o) {
+            String folder = folders.v[o];
+            P_DirectoryResult inside = result->archive ? P_EnumerateArchive(drafts, archive, inner.length ? Prog_JoinPath(drafts, inner, folder) : folder, cancel)
+                                                       : P_EnumerateDirectory(drafts, Prog_JoinPath(drafts, input->path, folder), cancel);
+            if (inside.errorCode || inside.cancelled) continue;
+            b32 everything = false;
+            for (u64 a = 0; a < input->treeAllCount && !everything; ++a) everything = Prog__PathInside(folder, input->treeAll[a]);
+            for (u64 i = 0; i < inside.files.header.count; ++i) {
+                P_File file = inside.files.v[i];
+                file.name = StrFormat(drafts, "%S/%S", folder, file.name);
+                ArrayPush(drafts, all, file);
+                if (everything && file.kind == P_FileKind_Directory && !file.symbolicLink && (!file.hidden || input->showHidden) && !MapsGet(listed, b32, file.name) &&
+                    result->treeAdded.header.count < 1000) {
+                    ArrayPush(drafts, folders, file.name);
+                    ArrayPush(arena, result->treeAdded, StrCopy(arena, file.name));
+                    MapsPut(drafts, listed, file.name, true);
+                }
+            }
+        }
+        files = all;
+    }
+    if (input->expanded) ProfileScope("ExpandDirectory") {
+        // Lanes on threads of their own list folders from one shared stack, keeping what they find apart; links are not followed and
+        // unreadable folders are skipped.
+        Prog__Walk walk = { .input = input, .cancel = cancel, .top = files, .base = result, .nextPartial = PlatformNowMicroseconds() + UINT64_C(150000) };
+        if (!P_MutexInit(&walk.mutex)) {
+            result->cancelled = true;
+            return;
+        }
+        if (!P_ConditionInit(&walk.condition)) {
+            P_MutexRelease(&walk.mutex);
+            result->cancelled = true;
+            return;
+        }
+        for (u64 i = 0; i < files.header.count; ++i) {
+            const P_File *folder = &files.v[i];
+            if (folder->kind == P_FileKind_Directory && !folder->symbolicLink && (!folder->hidden || input->showHidden)) ArrayPush(&walk.arena, walk.pending, folder->name);
+        }
+        u32 lanes = Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes));
+        P_RunLanes(lanes, Prog__WalkLane, &walk);
+        P_ConditionRelease(&walk.condition);
+        P_MutexRelease(&walk.mutex);
+        u64 total = files.header.count;
+        for (u32 i = 0; i < lanes; ++i) total += walk.lanes[i].found.header.count;
+        P_FileArray all = {0};
+        ArrayReserve(drafts, all, total);
+        for (u64 i = 0; i < files.header.count; ++i) ArrayPush(drafts, all, files.v[i]);
+        for (u32 i = 0; i < lanes; ++i) {
+            for (u64 j = 0; j < walk.lanes[i].found.header.count; ++j) {
+                P_File file = walk.lanes[i].found.v[j];
+                file.name = StrCopy(drafts, file.name);
+                ArrayPush(drafts, all, file);
+            }
+            ArenaRelease(&walk.lanes[i].arena);
+        }
+        ArenaRelease(&walk.arena);
+        if (P_IsCancelled(cancel)) {
+            result->cancelled = true;
+            return;
+        }
+        files = all;
+    }
+    Prog__FillListing(arena, drafts, input, files, result, cancel);
+}
+
+// The rows of `files` in `result`: the shown ones with their type names, an expanded listing's folder totals, sorted.
+// They are made in `drafts` and end in `arena` alone, with only their own names, so that a big folder takes no more than its rows.
+function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel)
+{
+    Prog_Entry *rows = ArenaPushArray(drafts, Max(files.header.count, (u64)1), Prog_Entry);
+    // The walk keeps each folder's items together, so that a folder is a run of them.
+    String *parents = input->expanded ? ArenaPushArrayNoZero(drafts, Max(files.header.count, (u64)1), String) : NULL;
+    // Type names repeat per type, so each is asked of the system once per listing.
+    struct { MapHeader header; struct { String key; String value; } *v; } types = {0};
+    // The keys are made in scratch, and only a type seen for the first time keeps a copy.
+    Scratch keys = GetScratchEx(arena);
+    ProfileScope("ListEntries") for (u64 i = 0; i < files.header.count; ++i) {
+        if (P_IsCancelled(cancel)) {
+            result->cancelled = true;
+            result->count = 0;
+            ReleaseScratch(keys);
+            return;
+        }
+        P_File file = files.v[i];
+        if (file.kind == P_FileKind_Directory) ++result->totalFolders;
+        else ++result->totalFiles;
+        if ((file.hidden && !input->showHidden) || (file.system && !input->showSystem)) continue;
+        Prog_Entry *entry = &rows[result->count++];
+        entry->file = file;
+        for (u32 r = 0; r < input->recentCount && !entry->recent; ++r) entry->recent = (b8)StrIsEqual(file.name, input->recentNames[r]);
+        entry->recentFirst = (b8)(entry->recent && input->sortRecents);
+        result->recentCount += entry->recent ? 1 : 0;
+        result->folderCount += file.kind == P_FileKind_Directory;
+        if (parents) {
+            String parent = Prog_EntryParent(file.name);
+            if (!result->parentCount || !StrIsEqual(parents[result->parentCount - 1], parent)) parents[result->parentCount++] = parent;
+            entry->parent = result->parentCount - 1;
+        }
+        u64 mark = ArenaPos(keys.arena);
+        String typeKey = P_FileTypeKey(keys.arena, file.name, file.kind);
+        String *type = MapsGetPtrNull(types, typeKey);
+        if (type) {
+            entry->type = *type;
+        } else {
+            entry->type = P_FileTypeName(arena, file.name, file.kind);
+            MapsPut(drafts, types, StrCopy(drafts, typeKey), entry->type);
+        }
+        ArenaPopTo(keys.arena, mark);
+        if (file.symbolicLink) entry->type = Prog_EntryBrokenLink(entry) ? TrMark("Broken link") : file.kind == P_FileKind_Directory ? TrMark("Folder link") : TrMark("Link");
+    }
+    ReleaseScratch(keys);
+    if (input->expanded) ProfileScope("FolderTotals") {
+        // The walk saw everything below each folder, so folder totals come from the listing instead of measure jobs.
+        // Hidden items count only when they are shown.
+        struct { MapHeader header; struct { String key; u64 value; } *v; } folders = {0};
+        for (u64 i = 0; i < result->count; ++i) {
+            Prog_Entry *entry = &rows[i];
+            if (entry->file.kind != P_FileKind_Directory) continue;
+            entry->measured = true;
+            MapsPut(drafts, folders, entry->file.name, i + 1);
+        }
+        for (u64 i = 0; i < result->count; ++i) {
+            const Prog_Entry *entry = &rows[i];
+            for (String parent = Prog_EntryParent(entry->file.name); parent.length; parent = Prog_EntryParent(parent)) {
+                u64 at = MapsGet(folders, u64, parent);
+                if (!at) break;
+                Prog_Entry *owner = &rows[at - 1];
+                if (entry->file.kind == P_FileKind_Directory) {
+                    ++owner->folders;
+                } else {
+                    ++owner->files;
+                    owner->bytes += entry->file.size;
+                }
+            }
+        }
+    }
+    result->entries = ArenaPushArrayNoZero(arena, Max(result->count, (u64)1), Prog_Entry);
+    Prog_Entry *sorted = NULL;
+    ProfileScope("SortEntries") sorted = Prog__SortEntries(rows, result->entries, result->count, input->sort, input->descending, input->folderSort, cancel);
+    result->tree = input->tree;
+    if (!sorted) {
+        result->cancelled = true;
+        result->count = result->parentCount = 0;
+        return;
+    }
+    if (input->tree) result->count = Prog__TreeOrder(result->entries, result->count);
+    for (u64 i = 0; i < result->count; ++i) result->entries[i].file.name = StrCopy(arena, result->entries[i].file.name);
+    if (result->parentCount) {
+        result->parents = ArenaPushArrayNoZero(arena, result->parentCount, String);
+        for (u32 i = 0; i < result->parentCount; ++i) result->parents[i] = StrCopy(arena, parents[i]);
+    }
+}
+
+function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHistory, u64 historyAt)
+{
+    // A partition not mounted is listed among the drives by its device, and opening it, or its device typed, mounts it, then goes to where it
+    // was mounted; folders in /dev, such as /dev/shm, are listed.
+    b32 device = false;
+    for (u64 i = 0; i < state->drives.header.count && !device; ++i) device = StrIsEqual(state->drives.v[i].path, path);
+    b32 inDev = StrIsEqual(StrFromTo(path, 0, 5), S("/dev/"));
+    if (inDev && (device || (P_PathExists(path) && !P_IsDirectory(path)))) {
+        Prog_OpenServer(state, path, (String){0}, false);
+        return;
+    }
+    if (Prog_IsServerAddress(path)) {
+        // A server is connected to first, and its folder opens once it is; the folders a run starts with show meanwhile, as they come back on
+        // their own. An address without a folder opens the one the server starts in, which only connecting tells.
+        b32 bare = path.length == Prog_ServerRoot(path).length, first = !state->directory.path.length;
+        if (!P_IsServerPath(path) || bare || (addHistory && !first && P_ServerStateOf(path) != P_ServerState_On)) {
+            // The path may be the server's own text, which connecting makes anew.
+            path = StrCopy(&state->frameArena, path);
+            if (first) Prog_RequestDirectory(state, Prog_ThisPC, addHistory, historyAt);
+            Prog_OpenServer(state, path, (String){0}, false);
+            return;
+        }
+    }
+    Prog__FollowTrail(state, path);
+    // Going to a folder that holds the shown one, by Up, Back or the path, selects the folder it came from; This PC
+    // selects the drive.
+    String from = state->directory.path, child = {0};
+    if (StrIsEqual(path, Prog_ThisPC) && StrIsEqual(Prog_UpPath(from), Prog_ThisPC)) child = from;
+    else if (!StrIsEqual(from, path) && Prog__IsUnder(from, path)) {
+        child = StrFrom(from, path.length + (path.value[path.length - 1] == '/' ? 0 : 1));
+        Index slash = StrIndexChar(child, '/', SSF_None);
+        if (slash.exists) child = StrFromTo(child, 0, (i64)slash.value);
+    }
+    if (child.length && !state->selectLength) Prog_SelectNext(state, child);
+    // Another folder brings its kept view, or the panel's own back; a reload keeps what is shown.
+    if (!StrIsEqual(path, state->directory.path)) Prog__ApplyFolderView(state, path);
+    if (state->directoryJob) P_RequestCancel(&state->directoryJob->cancelToken);
+    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
+    input->panel = Prog__PanelId(state);
+    input->path = StrCopy(&job->arena, path);
+    input->generation = ++state->generation;
+    input->sort = state->sort;
+    input->descending = state->descending;
+    input->folderSort = state->folderSort;
+    input->showSystem = state->showSystem;
+    // Another folder starts flat unless the filter is pinned.
+    if (state->directory.path.length && !StrIsEqual(path, state->directory.path) && !state->filterSticky) state->expanded = false;
+    // A tree starts folded in another folder.
+    if (state->directory.path.length && !StrIsEqual(path, state->directory.path)) {
+        Prog__SetList(&state->treeArena, &state->treeOpen, NULL, 0);
+        Prog__SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
+        Prog__SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
+        // The groupings only the bin or This PC have end with leaving them.
+        if (!Prog_GroupingApplies(path, (Prog_GroupBy)state->groupBy)) state->groupBy = Prog_GroupBy_None;
+    }
+    input->showHidden = state->showHidden;
+    input->expanded = state->expanded;
+    input->tree = state->tree && !state->expanded;
+    // Only the unfolded folders whose folders above are unfolded too show; the rest wait, kept unfolded, for those to be.
+    if (input->tree && state->treeOpen.header.count) {
+        input->treeOpen = ArenaPushArray(&job->arena, state->treeOpen.header.count, String);
+        input->treeOpenCount = Prog__TreeShownFolders(&job->arena, state, input->treeOpen);
+    }
+    if (input->tree && state->treeAll.header.count) {
+        input->treeAllCount = state->treeAll.header.count;
+        input->treeAll = ArenaPushArray(&job->arena, input->treeAllCount, String);
+        for (u64 i = 0; i < input->treeAllCount; ++i) input->treeAll[i] = StrCopy(&job->arena, state->treeAll.v[i]);
+    }
+    if (input->expanded) {
+        input->partial = ArenaPushStruct(&job->arena, Prog_Partial);
+        if (!P_MutexInit(&input->partial->mutex)) input->partial = NULL;
+    }
+    input->addHistory = addHistory;
+    input->historyAt = historyAt;
+    // The innermost drive's: the system's root holds them all.
+    for (u64 i = 0; i < state->drives.header.count; ++i) {
+        String root = state->drives.v[i].path;
+        if (root.length > input->driveRoot.length && Prog__IsUnder(path, root) && Prog_UpPath(root).length && !StrIsEqual(Prog_UpPath(root), Prog_ThisPC)) {
+            input->driveRoot = StrCopy(&job->arena, root);
+        }
+    }
+    if (StrIsEqual(path, Prog_ThisPC)) {
+        for (u64 i = 0; i < state->drivesSeen.header.count; ++i) ArrayPush(&job->arena, input->drivesSeen, StrCopy(&job->arena, state->drivesSeen.v[i]));
+    }
+    input->passing = state->requestPassing;
+    state->requestPassing = false;
+    // The recents inside the folder, by name, for the listing to mark and sort first.
+    if (state->showRecents || state->sortRecents) {
+        input->recentNames = ArenaPushArray(&job->arena, Max(state->recents.header.count, (u64)1), String);
+        for (u64 i = 0; i < state->recents.header.count; ++i) {
+            String recent = state->recents.v[i];
+            if (StrIsEqual(Prog_UpPath(recent), path)) input->recentNames[input->recentCount++] = StrCopy(&job->arena, Prog_EntryLeaf(recent));
+        }
+        input->sortRecents = state->sortRecents;
+    }
+    job->input = input;
+    state->directoryJob = job;
+    state->listStarted = PlatformNowMicroseconds();
+    // A walk through the whole tree counts the folders itself, so counting them at the same time would only slow it down.
+    if (input->expanded && state->measureJob) {
+        P_RequestCancel(&state->measureJob->cancelToken);
+        state->measureJob = NULL;
+    }
+    // Refreshing the shown folder keeps its rows usable until the new listing replaces them.
+    state->loading = !StrIsEqual(path, state->directory.path);
+    ArenaClear(&state->errorArena);
+    state->error = (String){0};
+    P_JobSubmit(job);
+}
+
+// Shows the rows an expanded listing has found so far in place of the shown ones, keeping the focus and the selection by name.
+function void Prog__TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena)
+{
+    if (!StrIsEqual(state->directory.path, listed->path)) {
+        ArenaRelease(&arena);
+        return;
+    }
+    String focus = state->hasFocus && state->focusedRow < state->directory.count ? state->directory.entries[state->focusedRow].file.name : (String){0};
+    String anchor = state->hasAnchor && state->anchorRow < state->directory.count ? state->directory.entries[state->anchorRow].file.name : (String){0};
+    struct { MapHeader header; struct { String key; b32 value; } *v; } selected = {0};
+    for (u64 i = 0; i < state->directory.count; ++i) {
+        if (state->directory.entries[i].selected) MapsPut(&state->frameArena, selected, state->directory.entries[i].file.name, true);
+    }
+    state->hasFocus = state->hasAnchor = false;
+    state->selectedCount = 0;
+    for (u64 i = 0; i < listed->count; ++i) {
+        Prog_Entry *entry = &listed->entries[i];
+        entry->selected = selected.header.count && MapsGet(selected, b32, entry->file.name);
+        state->selectedCount += entry->selected != 0;
+        if (focus.length && StrIsEqual(focus, entry->file.name)) { state->hasFocus = true; state->focusedRow = i; }
+        if (anchor.length && StrIsEqual(anchor, entry->file.name)) { state->hasAnchor = true; state->anchorRow = i; }
+    }
+    // The menu's rows index the listing being replaced; Lantern's own menus have none.
+    if (!state->menuCommands) Prog_CloseMenu(state);
+    ArenaRelease(&state->directoryArena);
+    state->directoryArena = arena;
+    state->directory = *listed;
+    ++state->listing;
+    Prog_ApplyFilter(state, false);
+}

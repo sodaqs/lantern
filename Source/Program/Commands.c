@@ -1,27 +1,3 @@
-function void Prog_Reload(Prog_State *state)
-{
-    String path = state->directory.path;
-    b32 addHistory = false, passing = false;
-    u64 historyAt = state->historyAt;
-    if (state->directoryJob) {
-        Prog_JobInput *input = state->directoryJob->input;
-        path = input->path;
-        addHistory = input->addHistory;
-        historyAt = input->historyAt;
-        passing = input->passing;
-    }
-    if (!path.length) return;
-    state->requestPassing = passing;
-    Prog_RequestDirectory(state, path, addHistory, historyAt);
-}
-
-// Goes to `path` by Up or a crumb, passing through the folder on the way somewhere rather than opening it, which the recents do not count.
-function void Prog__PassToDirectory(Prog_State *state, String path)
-{
-    state->requestPassing = true;
-    Prog_RequestDirectory(state, path, true, 0);
-}
-
 function void Prog_CloseMenu(Prog_State *state)
 {
     if (state->menuOpen) P_ContextMenuClose(&state->menu);
@@ -660,23 +636,6 @@ function u32 Prog_PaletteMatches(const Prog_State *state, Prog_PaletteRow *out)
     return count;
 }
 
-// The tabs the palette's text finds in its tab mode, best first: folder names holding it as typed, then paths that do, then names holding its letters in order.
-// `out` has room for Prog_MaxTabs; returns how many it holds.
-// The saved layouts the palette's text finds: those whose names hold it, then those whose names have its letters in order.
-function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
-{
-    String text = Prog_EditText(&state->palette);
-    u32 count = 0;
-    for (u32 tier = 0; tier < 2; ++tier) {
-        for (u32 i = 0; i < state->layoutNames.header.count && i < Prog_MaxLayouts; ++i) {
-            String name = state->layoutNames.v[i];
-            b32 named = Prog__ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
-            if ((tier == 0 && named) || (tier == 1 && letters)) out[count++] = i;
-        }
-    }
-    return count;
-}
-
 // The family an option's font is drawn in without one of the settings' own, as the system matches the default.
 function String Prog__FontDefault(const Prog_State *state, Prog_Option option)
 {
@@ -701,22 +660,6 @@ function u32 Prog_FontMatches(const Prog_State *state, u32 *out)
             String name = state->fontNames[i];
             b32 named = Prog__ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
             if ((tier == 0 && named) || (tier == 1 && letters)) out[count++] = (u32)i;
-        }
-    }
-    return count;
-}
-
-function u32 Prog_TabMatches(const Prog_State *state, u32 *out)
-{
-    String text = Prog_EditText(&state->palette);
-    u32 count = 0;
-    for (u32 tier = 0; tier < 3; ++tier) {
-        for (u32 i = 0; i < state->tabCount && i < Prog_MaxTabs; ++i) {
-            String path = Prog_TabPath(state, i), name = Prog_PathName(state, path);
-            b32 named = Prog__ContainsFolded(name, text);
-            b32 within = !named && Prog__ContainsFolded(path, text);
-            b32 letters = !named && !within && Prog_FilterMatch(name, text, NULL);
-            if ((tier == 0 && named) || (tier == 1 && within) || (tier == 2 && letters)) out[count++] = i;
         }
     }
     return count;
@@ -2369,19 +2312,6 @@ function void Prog__InvokeMenu(Prog_State *state, u32 index)
     Prog_CloseMenu(state);
 }
 
-// Full paths of the selected rows, or of the focused row when nothing is selected.
-function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths)
-{
-    u64 count = state->selectedCount ? state->selectedCount : state->hasFocus ? 1 : 0;
-    *paths = ArenaPushArray(arena, Max(count, (u64)1), String);
-    u64 at = 0;
-    for (u64 i = 0; i < state->directory.count && at < count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
-        if (state->selectedCount ? entry->selected : i == state->focusedRow) (*paths)[at++] = Prog_JoinPath(arena, state->directory.path, entry->file.name);
-    }
-    return at;
-}
-
 // Whether `path` is named as a picture is that can take a while to read.
 function b32 Prog__IsPhoto(String path)
 {
@@ -2817,27 +2747,6 @@ function String Prog__FreeName(Arena *arena, String directory, String stem, Stri
     return name;
 }
 
-// Lantern's own file commands; Windows context menus run the shell's versions instead.
-// A press on row `row` of Miller column `slot` goes to that column's folder with the item selected, as a press on it there would; a double
-// press opens the item.
-function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
-{
-    if (!state->millerColumns || slot >= Prog_MillerSlots || row >= state->millerColumns->v[slot].count || state->renaming) return;
-    const Prog_MillerColumn *column = &state->millerColumns->v[slot];
-    const Prog_Entry *entry = &column->items[row];
-    String path = Prog_JoinPath(&state->frameArena, column->path, entry->file.name), name = StrCopy(&state->frameArena, entry->file.name);
-    String folder = StrCopy(&state->frameArena, column->path);
-    b32 opensAsFolder = entry->file.kind == P_FileKind_Directory || (Prog_IsArchiveName(name) && !P_OpensInApp(path));
-    if (open && opensAsFolder) {
-        Prog_RequestDirectory(state, path, true, 0);
-    } else if (open) {
-        Prog__AddRecent(state, path, true, entry->file.hidden);
-        Prog_OpenFile(state, path);
-    } else if (Prog_SelectNext(state, name)) {
-        Prog_RequestDirectory(state, folder, true, 0);
-    }
-}
-
 // The font dropdown for `option`, over the Settings screen, on the family it has; the families are listed in a job the first time.
 function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option)
 {
@@ -2967,75 +2876,6 @@ function void Prog__OpenSchemes(Prog_State *state, Prog_Option option)
     }
     state->schemesOpen = (u8)(option + 1);
     state->schemesHighlight = (u32)Prog_OptionValue(state, option);
-}
-
-// Asks about the layout named `name` before going on.
-function void Prog__LayoutAsk(Prog_State *state, Prog_LayoutAsk ask, String name)
-{
-    state->layoutAsk = (u8)ask;
-    state->layoutAskLength = (u32)Min(name.length, (u64)sizeof(state->layoutAskName));
-    MemCopy(state->layoutAskName, name.value, state->layoutAskLength);
-}
-
-function b32 Prog__LayoutNamed(const Prog_State *state, String name)
-{
-    for (u64 i = 0; i < state->layoutNames.header.count; ++i) if (Prog__EqualFolded(state->layoutNames.v[i], name)) return true;
-    return false;
-}
-
-// The Save Layout box's buttons: Save keeps the layout under the typed name, asking first where a layout has it, Update overwrites the one
-// that has it, and Cancel closes the box.
-function void Prog__LayoutSaveButton(Prog_State *state, u32 button)
-{
-    String name = Prog__TrimSpaces(Prog_EditText(&state->layoutName));
-    if (button == 2) {
-        state->layoutSaving = false;
-        state->nameFor = 0;
-        return;
-    }
-    // A name edited in its sidebar row, a group's or a folder's, which an empty one leaves as it was; a tab would split a group's line in
-    // Groups.conf.
-    if (state->nameFor) {
-        u8 naming = state->nameFor;
-        state->layoutSaving = false;
-        state->nameFor = 0;
-        if (!name.length) return;
-        if (naming == 2) {
-            Prog__RenamePath(state, state->namePath, name);
-            return;
-        }
-        name = StrCopy(&state->frameArena, name);
-        for (u64 i = 0; i < name.length; ++i) if (name.value[i] == '\t') ((char *)name.value)[i] = ' ';
-        Prog_UserGroupRename(state, state->nameGroup, name);
-        return;
-    }
-    b32 taken = Prog__LayoutNamed(state, name);
-    if (!name.length || (button == 1 && !taken)) return;
-    if (button == 0 && taken) {
-        Prog__LayoutAsk(state, Prog_LayoutAsk_Overwrite, name);
-        return;
-    }
-    Prog_SetLayout(state, StrCopy(&state->frameArena, name), Prog_LayoutText(&state->frameArena, state), false);
-    state->layoutSaving = false;
-}
-
-function void Prog__LayoutAnswer(Prog_State *state, b32 yes)
-{
-    String name = StrCopy(&state->frameArena, StrMake((const char *)state->layoutAskName, state->layoutAskLength));
-    Prog_LayoutAsk ask = (Prog_LayoutAsk)state->layoutAsk;
-    state->layoutAsk = Prog_LayoutAsk_None;
-    if (!yes) return;
-    if (ask == Prog_LayoutAsk_Overwrite) {
-        Prog_SetLayout(state, name, Prog_LayoutText(&state->frameArena, state), false);
-        state->layoutSaving = false;
-    }
-    if (ask == Prog_LayoutAsk_Delete) Prog_SetLayout(state, name, (String){0}, true);
-    if (ask == Prog_LayoutAsk_SwitchBranch) Prog_SwitchBranch(state, name);
-    // A deleted scheme that was shown gives way to the default one.
-    if (ask == Prog_LayoutAsk_DeleteScheme) {
-        Prog_SetScheme(state, name, (String){0}, true);
-        if (Prog__EqualFolded(StrMake(state->schemeName.text, state->schemeName.length), name)) Prog_SetOptionText(state, Prog_Option_ColorScheme, S(Prog_DefaultScheme));
-    }
 }
 
 // `paths` as the system writes them, a line each, those a command line would split or misread in quotes.
@@ -3503,74 +3343,6 @@ function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, Stri
     return text->length > 0;
 }
 
-// The folder dropdown's rows the search finds, by their places in its listing, in its order.
-// What a folder dropdown's item is shown and found by: its name, a drive's the one the system gives it.
-function String Prog_FilesItemName(const Prog_Entry *entry)
-{
-    return entry->label.length ? entry->label : entry->file.name;
-}
-
-function u32 Prog_FilesMatches(const Prog_State *state, u32 *out)
-{
-    String typed = Prog_EditText(&state->filesSearch);
-    u32 count = 0;
-    for (u64 i = 0; i < state->filesCount && i < UINT32_MAX; ++i) {
-        if (!typed.length || Prog_FuzzyScore(Prog_FilesItemName(&state->filesItems[i]), (String){0}, typed, NULL, NULL) > 0) out[count++] = (u32)i;
-    }
-    return count;
-}
-
-function void Prog__CloseFilesPopup(Prog_State *state)
-{
-    state->filesOpen = false;
-    if (state->filesJob) P_RequestCancel(&state->filesJob->cancelToken);
-    state->filesJob = NULL;
-}
-
-// The folder of the crumb ending at `end` of the crumbs' `path`: a drive's crumb is its root.
-function String Prog__CrumbFolder(String path, u64 end)
-{
-    String folder = StrFromTo(path, 0, (i64)end);
-    // A server's root ends with a slash, as a drive's does.
-    if (P_IsServerPath(path) && end == Prog_ServerRoot(path).length) return StrFromTo(path, 0, (i64)Min(end + 1, path.length));
-    return folder.length == 2 && folder.value[1] == ':' ? StrFromTo(path, 0, 3) : folder;
-}
-
-// Opens the folder dropdown of `folder`, listing it in a job, with its item `child` marked.
-function void Prog__OpenFilesFolder(Prog_State *state, String folder, String child)
-{
-    Prog_CloseMenu(state);
-    state->typesOpen = false;
-    Prog__CloseFilesPopup(state);
-    ArenaClear(&state->filesArena);
-    state->filesFolder = StrCopy(&state->filesArena, folder);
-    state->filesChild = StrCopy(&state->filesArena, child);
-    state->filesOpen = true;
-    state->filesListed = false;
-    state->filesItems = NULL;
-    state->filesCount = 0;
-    state->filesWidest = 0;
-    state->filesSearch.length = state->filesSearch.cursor = state->filesSearch.anchor = 0;
-    ++state->filesSearch.version;
-    state->filesHighlight = 0;
-    state->filesLit = state->filesReveal = false;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_FilesList;
-    input->path = StrCopy(&job->arena, state->filesFolder);
-    input->showHidden = state->showHidden;
-    input->showSystem = state->showSystem;
-    job->input = input;
-    state->filesJob = job;
-    P_JobSubmit(job);
-}
-
-// Opens the dropdown of crumb `at` of the `count` ending at `ends` in `path`, with the next crumb's folder marked.
-function void Prog__OpenFilesPopup(Prog_State *state, String path, const u64 *ends, u32 count, u32 at)
-{
-    Prog__OpenFilesFolder(state, Prog__CrumbFolder(path, ends[at]), at + 1 < count ? StrFromTo(path, ends[at] + 1, (i64)ends[at + 1]) : (String){0});
-}
-
 // Shows `folder` with `item` in it selected, when there is one: in the tab of a panel that shows it, the active ones first, or else in the
 // active tab. With `inspect`, the inspector opens on it, as for a torrent, whose files it lists with how far each has come.
 function void Prog__Reveal(Prog_State *state, String folder, String item, b32 inspect)
@@ -3592,62 +3364,6 @@ function void Prog__Reveal(Prog_State *state, String folder, String item, b32 in
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
     else if (!Prog__SamePath(Prog_TabPath(state, state->activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
     if (inspect) state->previewShown = true;
-}
-
-// The types of the shown listing for the Types popup, in the order its items first show them, gathered again once it is another listing.
-// ponytail: compares each item's type with those found so far, which is quick for the few types a folder has.
-function void Prog_GatherTypes(Prog_State *state)
-{
-    u64 listing = (u64)(uintptr_t)state->directory.entries ^ state->directory.count ^ (state->listing << 40);
-    if (state->typesListing == listing && state->typeNames) return;
-    state->typesListing = listing;
-    ArenaClear(&state->typesArena);
-    u64 capacity = Max(Min(state->directory.count, (u64)4096), (u64)1);
-    state->typeNames = ArenaPushArray(&state->typesArena, capacity, String);
-    state->typeCounts = ArenaPushArray(&state->typesArena, capacity, u64);
-    state->typeFirsts = ArenaPushArray(&state->typesArena, capacity, u64);
-    state->typeCount = 0;
-    u32 last = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        String type = state->directory.entries[i].type;
-        // Items of a type often come together, so the last one found is tried first.
-        u32 at = last < state->typeCount && StrIsEqual(state->typeNames[last], type) ? last : UINT32_MAX;
-        for (u32 t = 0; t < state->typeCount && at == UINT32_MAX; ++t) if (StrIsEqual(state->typeNames[t], type)) at = t;
-        if (at == UINT32_MAX && state->typeCount < capacity) {
-            at = state->typeCount++;
-            state->typeNames[at] = StrCopy(&state->typesArena, type);
-            state->typeFirsts[at] = i;
-        }
-        if (at != UINT32_MAX) state->typeCounts[at] += 1, last = at;
-    }
-}
-
-// The types the Types popup lists for what is typed in its box, by their place among Prog_State.typeNames, into `out`; returns how many.
-function u32 Prog_TypeMatches(const Prog_State *state, u32 *out)
-{
-    String typed = Prog_EditText(&state->typesSearch);
-    u32 count = 0;
-    for (u32 t = 0; t < state->typeCount; ++t) {
-        if (!typed.length || Prog_FuzzyScore(state->typeNames[t], (String){0}, typed, NULL, NULL) > 0) out[count++] = t;
-    }
-    return count;
-}
-
-// What a text box types rather than hands to the hotkeys: a character key, and Space or '/' without modifiers.
-function b32 Prog__TypesInBox(Key key, KeyMods mods)
-{
-    mods &= KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super;
-    return Prog_IsCharacterKey(key, mods) || ((key == Key_Space || key == Key_Slash) && !mods);
-}
-
-// Select Typed Item: adds `codepoint` to what was typed, which starts over after a pause, and queues the selection of the item it begins.
-function void Prog__TypeToSelect(Prog_State *state, rune codepoint, u64 order)
-{
-    u64 now = PlatformNowMicroseconds();
-    if (now - Min(state->typedTime, now) > 1000000) state->typed.length = state->typed.cursor = state->typed.anchor = 0;
-    state->typedTime = now;
-    Prog__EditInsert(&state->typed, codepoint);
-    Prog_QueueCommand(state, Prog_CommandKind_SelectTyped, 0, 0, order);
 }
 
 // The index of the panel whose inspector holds the point, or UINT32_MAX.
