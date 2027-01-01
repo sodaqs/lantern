@@ -524,7 +524,7 @@ int main(int argc, char **argv)
         }
         Codegen_CollectStrings(&arena, text, &strings, &plurals);
         // The names the 3D models' files have inside look like text, and the MCP server answers agents in English.
-        const String exempt[] = { S("Program/Models"), S("Program/Mcp") };
+        const String exempt[] = { S("Formats/Model/"), S("Program/Mcp") };
         b32 checked = true;
         for (u32 e = 0; e < CArrayCount(exempt); ++e) if (StrIsEqual(StrFromTo(sources.v[i], 0, (i64)Min(exempt[e].length, sources.v[i].length)), exempt[e])) checked = false;
         if (!checked) continue;
