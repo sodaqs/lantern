@@ -337,9 +337,7 @@ function void TestJobsTransfers(TestStage *t)
     TestJobsStall("copy to");
     TestScreenDo(t, Paste, 0);
     Check(state->transfers[0].job && StrIsEqual(StrMake((const char *)state->transfers[0].target, state->transfers[0].targetLength), S("Documents")));
-    TestWorldObeys = false;
     TestScreenDo(t, TransferCancel, 0);
-    TestWorldObeys = true;
     TestJobsGoOn(t);
     TestNoticed(state, "");
     Check(!TestJobsTransferring(state) && state->undo.header.count == 1);
@@ -763,10 +761,12 @@ function void TestJobsWindow(TestStage *t)
     TestScreenDo(t, ServerPickKey, 0);
     Check(!state->serverKeyJob);
     TestWorldPicked = (String){0};
-    // The drives in the dropdown of This PC's crumb.
+#if defined(_WIN32)
+    // The drives in the dropdown of This PC's crumb, which comes before a drive's letter.
     Prog_OpenFilesFolder(state, Prog_ThisPC, (String){0});
     TestScreenSettle(t);
     Check(state->filesListed && state->filesCount == state->drives.header.count && state->filesItems[0].drive);
+#endif
     TestScreenClose(t);
 
     // What is deleted leaves the disk usage shown.

@@ -208,7 +208,8 @@ function void TestWorld__Said(const P_CancelToken *cancel, b32 note, const char 
 function P_FileError TestWorld__Asked(const P_CancelToken *cancel, const char *what, const String *words, u64 count)
 {
     TestWorld__Said(cancel, true, what, words, count);
-    return TestWorldObeys ? (P_FileError){0} : (P_FileError){ 1, S("Nothing changes in the tests' world.") };
+    // One stopped while it stood still changes nothing either.
+    return TestWorldObeys && !P_IsCancelled(cancel) ? (P_FileError){0} : (P_FileError){ 1, S("Nothing changes in the tests' world.") };
 }
 #define TestWorld__Ask(cancel, what, ...) TestWorld__Asked((cancel), (what), (String[]){ __VA_ARGS__ }, CArrayCount(((String[]){ __VA_ARGS__ })))
 
