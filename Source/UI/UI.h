@@ -102,6 +102,7 @@ struct UI_Block {
     UI_Block *hashNext;
     UI_Key key;
     UI_Flags flags;
+    u32 childCount;  // kept with the block until it is built again, while children without a key go with their frame
     u64 lastFrameTouched, drawOrder;
     UI_Properties props;
     R_Rect rect, clipRect;

@@ -61,8 +61,7 @@ function UI_Block *Prog__GroupBody(Prog_State *state, Prog_Group group, const Pr
     // Its keys are kept only while it runs, so that it ends for good and frees them.
     UI_Key cascadeKey = UI_KeyFromStr(key, S("Cascade")), sinceKey = UI_KeyFromStr(key, S("Since"));
     if (open && (UI_Kept(cascadeKey) > 0 || (opening && UI->animate))) {
-        u32 rows = 0;
-        for (UI_Block *row = last ? last->first : NULL; row; row = row->next) ++rows;
+        u32 rows = last ? last->childCount : 0;
         f32 seconds = (f32)(UI->nowMicroseconds - Min(UI->nowMicroseconds, UI_SinceStart(sinceKey))) / 1e6f + 1e-6f;
         if (seconds < UI_CascadeSeconds(rows)) {
             UI_Animate(cascadeKey, 1, 1);

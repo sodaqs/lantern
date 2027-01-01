@@ -373,7 +373,9 @@ function void TestUILayout(void)
     TestUIRect(flex, 100, 10, 210, 90);
     Check(context.parent == context.root);
 
+    // What a block held is known in the next frame, until it is built again.
     TestUIBegin(&context, &frame, (PlatformEventList){0}, 1);
+    Check(UI_Find(1)->childCount == 3);
     UI_SetNextChildrenPadding((UI_Padding){10, 10, 10, 10});
     UI_Block *vertical = TestUIBlock(1, 0, UI_Pixels(100), UI_Pixels(180));
     UI_Block *flexA, *flexB;

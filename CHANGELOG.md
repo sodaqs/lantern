@@ -8,6 +8,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - Hiding places in the sidebar one right after another, or moving them or your own groups as quickly, keeps what you chose: the last change
   could be lost, with the bookmarks written in its place.
+- Opening a group in the sidebar could crash Lantern while its items eased in.
 
 ### Layouts
 

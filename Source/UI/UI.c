@@ -361,12 +361,14 @@ function UI_Block *UI_AddBlockFromKey(UI_Key key, UI_Flags flags)
     block->flags = flags;
     block->parent = UI->parent;
     block->first = block->last = block->next = NULL;
+    block->childCount = 0;
     block->props = UI->next;
     if (!UI->nextFontSet) block->props.font = UI->defaultFont;
     if (!UI->nextColorsSet) block->props.colors = UI->defaultColors;
     block->props.text = StrCopy(UI->frameArena, block->props.text);
     if (UI->nextScrollSet) block->scrollOffset = block->scrollShown = UI->nextScroll;
     QueuePush(UI->parent->first, UI->parent->last, block);
+    ++UI->parent->childCount;
     UI__ResetNext();
     if (UI->activeKey == key && key && !FlagExists(flags, UI__ButtonFlags[UI->activeButton])) UI_CancelActive();
     return block;
