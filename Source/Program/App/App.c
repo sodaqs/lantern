@@ -249,6 +249,8 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->iconArena);
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state->thumbnailSlots[i].arena);
     ArenaRelease(&state->folderPictureArena);
+    // The jobs of the connections still being made lie in the queues' arenas.
+    Prog_ReleaseServers(state);
     for (u32 i = 0; i < Prog_Queue_Count; ++i) ArenaRelease(&state->queueArenas[i]);
     ArenaRelease(&state->bulkArena);
     R_TextureRelease(state->bulkCover);
@@ -261,7 +263,6 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->sharesArena);
     ArenaRelease(&state->placesHiddenArena);
     ArenaRelease(&state->placesOrderArena);
-    Prog_ReleaseServers(state);
     ArenaRelease(&state->openedArena);
     ArenaRelease(&state->userGroupsArena);
     ArenaRelease(&state->settingsArena);

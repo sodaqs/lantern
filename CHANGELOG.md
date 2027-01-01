@@ -13,6 +13,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - Loading a saved layout no longer crashes Lantern while an item is selected.
 
+### Servers
+
+- Closing Lantern while it connects to a server no longer ends in a crash.
+
 ## [0.4.0] - 2026-12-30
 
 Folders on servers open over SFTP on Windows as on Linux, and their files are edited in your own programs. SVGs look as they do in a browser
