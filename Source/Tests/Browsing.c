@@ -405,7 +405,7 @@ function void TestSortKeys(void)
     for (u32 s = 0; s < CArrayCount(sorts); ++s) {
         for (u32 d = 0; d < 2; ++d) {
             Prog_FolderSort folders = d ? Prog_FolderSort_Mixed : Prog_FolderSort_First;
-            Prog_Entry *sorted = Prog__SortEntries(entries, buffer, count, sorts[s], d != 0, folders, NULL);
+            Prog_Entry *sorted = Prog_SortEntries(entries, buffer, count, sorts[s], d != 0, folders, NULL);
             Check(sorted != NULL);
             b32 ordered = true;
             for (u64 i = 1; sorted && i < count; ++i) {
@@ -487,8 +487,8 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         {
             String line = S("codec_name=h264|codec_type=video|width=640|avg_frame_rate=30000/1001");
             Check(StrIsEqual(Prog__MediaField(line, S("codec_type")), S("video")) && !Prog__MediaField(line, S("codec")).length);
-            f64 fps = Prog__MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
-            Check(fps > 29.96 && fps < 29.98 && Prog__MediaNumber(S("5.250000")) == 5.25 && Prog__MediaNumber(S("0/0")) == 0);
+            f64 fps = Prog_MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
+            Check(fps > 29.96 && fps < 29.98 && Prog_MediaNumber(S("5.250000")) == 5.25 && Prog_MediaNumber(S("0/0")) == 0);
             Check(Prog_IsAudio(S("a/Song.FLAC")) && Prog_IsVideo(S("clip.mkv")) && !Prog_IsAudio(S("clip.mkv")) && !Prog_IsVideo(S("notes")));
             Check(!Prog_IsVideo(S("src/index.ts")) && Prog_IsVideo(S("00001.MTS")) && !Prog_IsAudio(S("board.dts")));
             // ffmpeg's -progress lines, however they are cut, move a compression's milliseconds on after those of the videos before, and
@@ -498,7 +498,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Prog__Encoding encoding = { .progress = &progress, .base = 4000, .name = S("clip.mkv") };
             Prog__EncodingOutput(&encoding, S("frame=10\nout_time_us=15"));
             Prog__EncodingOutput(&encoding, S("00000\r\nspeed= 2.5x\nNo such filter\n"));
-            Check(atomic_load(&progress.doneBytes) == 5500 && StrIsEqual(Prog__TransferName(&quiet.frameArena, &progress), S("clip.mkv \u00B7 2.5x")));
+            Check(atomic_load(&progress.doneBytes) == 5500 && StrIsEqual(Prog_TransferName(&quiet.frameArena, &progress), S("clip.mkv \u00B7 2.5x")));
             Check(StrIsEqual(StrMake(encoding.message, encoding.messageLength), S("No such filter")));
             // yt-dlp's marked lines: a playlist's count, the title, how far a part is with its name holding spaces, the finished files and
             // errors; only web addresses are downloaded.
@@ -519,7 +519,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Prog__TorrentOutput(&torrent, S("[#9cb939 30.0MiB/263.0MiB(11%) CN:31 DL:22.0MiB ETA:1m10s]\r\n10/23 10:00:01 [notice] Download complete: C:/t/Big Buck Bunny.torrent\n"
                                             "10/23 10:00:02 [error] Worse\n10/23 10:00:03 [notice] Download 9cb9390000000001 failed: Bad\n"));
             Check(atomic_load(&seeded.totalBytes) == (UINT64_C(263) << 20) && atomic_load(&seeded.doneBytes) == (UINT64_C(30) << 20));
-            Check(StrIsEqual(Prog__TransferName(&quiet.frameArena, &seeded), S("bbb \u00B7 22 MB/s \u00B7 1:10 \u00B7 31 peers")));
+            Check(StrIsEqual(Prog_TransferName(&quiet.frameArena, &seeded), S("bbb \u00B7 22 MB/s \u00B7 1:10 \u00B7 31 peers")));
             Check(StrIsEqual(StrMake(torrent.done, torrent.doneLength), S("C:/t/Big Buck Bunny.torrent")) && StrIsEqual(StrMake(torrent.message, torrent.messageLength), S("Bad")));
             Check(Prog__TorrentBytes(S("1.5KiB")) == 1536 && !Prog__TorrentBytes(S("0B")) && !Prog__TorrentBytes(S("99999999999999999999999MiB")));
             Prog__TorrentOutput(&torrent, S("Exception caught: Unknown option\n"));
@@ -598,15 +598,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
 #endif
             // The downloads noted to be started again, a line each with the files they chose, replaced when noted again and dropped once over.
             Prog_State notes = {0};
-            Prog__NoteTorrent(&notes, S("C:/t/a.torrent"), S("1,3"), true);
-            Prog__NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, true);
-            Prog__NoteTorrent(&notes, S("C:/t/a.torrent"), S("2"), true);
-            Check(notes.torrents.header.count == 2 && StrIsEqual(Prog__SavedSelection(&notes, S("C:/t/a.torrent")), S("2")));
-            Prog__NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, false);
-            Check(notes.torrents.header.count == 1 && !Prog__SavedSelection(&notes, S("C:/t/b.torrent")).length);
+            Prog_NoteTorrent(&notes, S("C:/t/a.torrent"), S("1,3"), true);
+            Prog_NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, true);
+            Prog_NoteTorrent(&notes, S("C:/t/a.torrent"), S("2"), true);
+            Check(notes.torrents.header.count == 2 && StrIsEqual(Prog_SavedSelection(&notes, S("C:/t/a.torrent")), S("2")));
+            Prog_NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, false);
+            Check(notes.torrents.header.count == 1 && !Prog_SavedSelection(&notes, S("C:/t/b.torrent")).length);
             // A torrent downloads in one of the torrents' own slots, after the others', and one noted without a slot waits at its place in the list.
             String a = S("C:/t/a.torrent"), c = S("C:/t/c.torrent");
-            Prog__NoteTorrent(&notes, c, S("2"), true);
+            Prog_NoteTorrent(&notes, c, S("2"), true);
             notes.transfers[Prog_MaxTransfers + 1] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(a.value, a.length) };
             notes.transfers[0] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(c.value, c.length) };
             Check(Prog_TorrentSlot(&notes, a) == Prog_MaxTransfers + 1 && Prog_TorrentWaiting(&notes, a) == UINT64_MAX);
@@ -656,7 +656,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             // The menu items kept by their text follow the language shown, and are saved in English.
             {
                 String pins[] = { S("Open"), S("Unknown Shell Item") };
-                Prog__SetList(&quiet.menuPinArena, &quiet.menuPins, pins, CArrayCount(pins));
+                Prog_SetList(&quiet.menuPinArena, &quiet.menuPins, pins, CArrayCount(pins));
                 Prog_UseLanguage(&quiet, S("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"));
                 Check(StrIsEqual(quiet.menuPins.v[0], Tr("Open")) && !StrIsEqual(quiet.menuPins.v[0], S("Open")) && StrIsEqual(quiet.menuPins.v[1], S("Unknown Shell Item")));
                 Check(StrIsEqual(Prog_Untr(quiet.menuPins.v[0]), S("Open")));
@@ -664,7 +664,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
                 Check(StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1,5 \u041A\u0411")));
                 Prog_UseLanguage(&quiet, (String){0});
                 Check(StrIsEqual(quiet.menuPins.v[0], S("Open")) && StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1.5 kB")));
-                Prog__SetList(&quiet.menuPinArena, &quiet.menuPins, NULL, 0);
+                Prog_SetList(&quiet.menuPinArena, &quiet.menuPins, NULL, 0);
             }
 #if !defined(_WIN32)
             // The system's language is the first of the variables gettext reads, by its two letters.
@@ -706,7 +706,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Prog_UseLanguage(&quiet, S("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"));
             Check(StrIsEqual(Tr("Done"), S("\u0413\u043E\u0442\u043E\u0432\u043E")) && !StrIsEqual(Tr("Language"), S("Language")));
             String made = Prog_LanguageTemplate(&quiet.frameArena, S("Mine"));
-            Check(TestEndsWith(StrFromTo(made, 0, (i64)StrIndexChar(made, '\n', SSF_None).value), S("Mine")) && Prog__ContainsFolded(made, S("Done\n= \u0413\u043E\u0442\u043E\u0432\u043E\n")));
+            Check(TestEndsWith(StrFromTo(made, 0, (i64)StrIndexChar(made, '\n', SSF_None).value), S("Mine")) && Prog_ContainsFolded(made, S("Done\n= \u0413\u043E\u0442\u043E\u0432\u043E\n")));
             Prog_UseLanguage(&quiet, (String){0});
         }
         // A slider takes arithmetic typed into it, worked out and rounded; what does not read keeps it typing.
@@ -720,20 +720,20 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_BeginSliderEdit(&quiet, Prog_Option_Spacing);
         Check(quiet.sliderOption == Prog_Option_Spacing + 1 && StrIsEqual(Prog_EditText(&quiet.sliderEdit), S("4")));
         quiet.sliderEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&quiet.sliderEdit, (const u8 *)"oops", 4);
+        Prog_EditReplace(&quiet.sliderEdit, (const u8 *)"oops", 4);
         Check(!Prog_EndSliderEdit(&quiet, true) && quiet.sliderInvalid && quiet.sliderOption);
         quiet.sliderEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&quiet.sliderEdit, (const u8 *)"3*2.4", 5);
+        Prog_EditReplace(&quiet.sliderEdit, (const u8 *)"3*2.4", 5);
         Check(Prog_EndSliderEdit(&quiet, true) && !quiet.sliderOption && Prog_OptionValue(&quiet, Prog_Option_Spacing) == 7);
         // A muted kind does not show, whatever its text; an error too, once its kind is in the list by hand.
         Prog_State muted = {0};
         String names[] = { S("undo.nothing"), S("copy.failed") };
-        Prog__SetList(&muted.mutedArena, &muted.mutedNotices, names, CArrayCount(names));
+        Prog_SetList(&muted.mutedArena, &muted.mutedNotices, names, CArrayCount(names));
         Prog_Notify(&muted, Prog_NoticeKind_Info, S("undo.nothing"), S("Nothing to redo"), (String){0});
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("move.failed"), S("Move failed"), S("Access is denied."));
         Check(muted.noticeCount == 1 && StrIsEqual(StrMake((const char *)muted.notices[0].key, muted.notices[0].keyLength), S("move.failed")));
-        Check(StrIsEqual(Prog__NoticeKey(&muted.frameArena, S("Paste shortcut")), S("pasteshortcut.failed")));
+        Check(StrIsEqual(Prog_NoticeKey(&muted.frameArena, S("Paste shortcut")), S("pasteshortcut.failed")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("rename.failed")), S("Rename failed")) && StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("undo.nothing")), S("Nothing to undo or redo")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("custom")), S("custom")));
         ArenaRelease(&muted.frameArena);
@@ -845,7 +845,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         };
         for (u32 o = 0; o < CArrayCount(orders); ++o) {
             Prog_Entry copy[3] = { made[0], made[1], made[2] };
-            Prog_Entry *sorted = Prog__SortEntries(copy, buffer, 3, orders[o].sort, false, Prog_FolderSort_Mixed, NULL);
+            Prog_Entry *sorted = Prog_SortEntries(copy, buffer, 3, orders[o].sort, false, Prog_FolderSort_Mixed, NULL);
             Check(sorted && sorted[0].file.name.value[0] == orders[o].order[0] && sorted[1].file.name.value[0] == orders[o].order[1] && sorted[2].file.name.value[0] == orders[o].order[2]);
         }
     }
@@ -915,7 +915,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(TestWaitDirectory(&state));
         // Kept with its subfolders, the view goes into Empty too, and what changes there is kept for the whole tree. A drive's root keeps the folders below it.
         Check(StrIsEqual(Prog__FolderViewTree(S("C:/*")), S("C:/")) && StrIsEqual(Prog__FolderViewTree(S("/*")), S("/")) && StrIsEqual(Prog__FolderViewTree(S("/a/b/*")), S("/a/b")));
-        Check(Prog__PathInside(S("C:/Games"), S("C:/")) && Prog__PathInside(S("/a/b/c"), S("/a/b")) && !Prog__PathInside(S("/a/bc"), S("/a/b")));
+        Check(Prog_PathInside(S("C:/Games"), S("C:/")) && Prog_PathInside(S("/a/b/c"), S("/a/b")) && !Prog_PathInside(S("/a/bc"), S("/a/b")));
         // This PC, which joins a name as the name alone, kept with its subfolders keeps its name.
         String computer = Prog__FolderViewTreeKey(&kept, Prog_ThisPC);
         Check(!StrIsEqual(computer, S("*")) && StrIsEqual(Prog__FolderViewTree(computer), Prog_ThisPC) && StrIsEqual(Prog__FolderViewTreeKey(&kept, S("C:/")), S("C:/*")));
@@ -938,15 +938,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(Prog_ParseColumns(Prog_ColumnsText(&kept, written), &read) && read.count == 3 && read.kinds[2] == Prog_ColumnKind_Created && read.shares[1] == 0.125f);
         Check(!Prog_ParseColumns(S("size,type"), &read) && !Prog_ParseColumns(S("name,bogus"), &read));
         String old = S("2 3 1 C:/Old Folder");
-        Prog__SetList(&state.folderViewArena, &state.folderViews, &old, 1);
+        Prog_SetList(&state.folderViewArena, &state.folderViews, &old, 1);
         Check(Prog_FolderView(&state, S("C:/Old Folder"), &view) && view.zoom == Prog_ZoomColumns && view.columns.count == 0 && !view.groupBy);
         // A grouping is written before the columns only when there is one.
         String grouped = S("2 3 1 1 3 name C:/Grouped Folder"), plainLine = S("2 3 1 1 name C:/Plain Folder");
-        Prog__SetList(&state.folderViewArena, &state.folderViews, &grouped, 1);
+        Prog_SetList(&state.folderViewArena, &state.folderViews, &grouped, 1);
         Check(Prog_FolderView(&state, S("C:/Grouped Folder"), &view) && view.groupBy == Prog_GroupBy_Size && view.folders == Prog_FolderSort_Last && view.columns.count == 1);
-        Prog__SetList(&state.folderViewArena, &state.folderViews, &plainLine, 1);
+        Prog_SetList(&state.folderViewArena, &state.folderViews, &plainLine, 1);
         Check(Prog_FolderView(&state, S("C:/Plain Folder"), &view) && !view.groupBy && view.columns.count == 1);
-        Prog__SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
+        Prog_SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
         // A column added from the menu in a folder without a lock locks it with that column, and the panel's own view goes without it; one
         // taken away again stays away in the lock.
         Prog_ColumnSet ownColumns = state.columnSet;
@@ -961,7 +961,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Git);
         Check(Prog_FolderView(&state, here, &view) && !Prog_ShowsGit(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
-        Prog__SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
+        Prog_SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
         ArenaRelease(&kept);
         // Going away and back left nothing selected.
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
@@ -1252,7 +1252,7 @@ function void TestFileIcons(TestFileFixture *fixture)
     // A torrent's download takes it whole when its selection chooses every file but the padding.
     String torrent = Prog_JoinPath(&arena, fixture->path, S("set.torrent"));
     Check(!P_WriteFile(&arena, torrent, S("d4:infod5:filesld6:lengthi40e4:pathl6:Season5:a.mkveed4:attr1:p6:lengthi24e4:pathl4:.pad2:24eed6:lengthi50e4:pathl5:b.txteee4:name3:Setee")).code);
-    Check(Prog__TorrentWhole(torrent, (String){0}) && Prog__TorrentWhole(torrent, S("1,3")) && !Prog__TorrentWhole(torrent, S("3")) && !Prog__TorrentWhole(S("nowhere.torrent"), (String){0}));
+    Check(Prog_TorrentWhole(torrent, (String){0}) && Prog_TorrentWhole(torrent, S("1,3")) && !Prog_TorrentWhole(torrent, S("3")) && !Prog_TorrentWhole(S("nowhere.torrent"), (String){0}));
     // One stopped from its card takes its files, what is kept of it and their emptied folders with it, leaving what else is there; finished, with
     // nothing kept, or with files that were there before it began, it keeps them.
     {
@@ -1404,8 +1404,8 @@ function void TestFileIcons(TestFileFixture *fixture)
         Check(StrIndexStr(said, S("lantern-test-editor"), SSF_None).exists);
         // Git runs without asking: ssh in BatchMode, unless a program of the user's own takes no ssh options.
         String quiet[Prog_GitQuietCount], batch = S(" -o BatchMode=yes");
-        Check(Prog__GitQuiet(&arena, fixture->path, false, quiet) == 3 && StrIsEqual(quiet[2], S("GIT_ASKPASS=")));
-        u32 quietCount = Prog__GitQuiet(&arena, fixture->path, true, quiet);
+        Check(Prog_GitQuiet(&arena, fixture->path, false, quiet) == 3 && StrIsEqual(quiet[2], S("GIT_ASKPASS=")));
+        u32 quietCount = Prog_GitQuiet(&arena, fixture->path, true, quiet);
         Check(quietCount >= 3 && StrIsEqual(quiet[0], S("GIT_TERMINAL_PROMPT=0")));
         Check(quietCount == 3 || (quiet[3].length > batch.length && StrIsEqual(StrFrom(quiet[3], quiet[3].length - batch.length), batch)));
         Check(P_EnvironmentValue(&arena, S("PATH")).length && !P_EnvironmentValue(&arena, S("LANTERN_TEST_UNSET_VARIABLE")).length);
@@ -1651,7 +1651,7 @@ function void TestFileIcons(TestFileFixture *fixture)
         Check(!P_CreateItem(&arena, fixture->path, S("Out2"), true, &moved).code);
         Prog_JobInput transfer = { .kind = Prog_JobKind_Transfer, .paths = &from, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2")) };
         ArrayStr placed = {0};
-        Check(!Prog__Transfer(&arena, &transfer, &placed, NULL).code);
+        Check(!Prog_RunTransfer(&arena, &transfer, &placed, NULL).code);
         Check(P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
         // What it took out is where it was placed, which is selected afterwards.
         Check(placed.header.count == 1 && StrIsEqual(placed.v[0], Prog_JoinPath(&arena, transfer.path, S("note.txt"))));
@@ -1675,9 +1675,9 @@ function void TestFileIcons(TestFileFixture *fixture)
             String made = {0};
             Check(!P_CreateItem(&arena, transfer.path, S("Taken"), true, &made).code);
             ArrayStr took = {0};
-            Check(!Prog__Transfer(&arena, &out3, &took, NULL).code && P_ReadFile(&arena, Prog_JoinPath(&arena, out3.path, S("deep.txt")), &contents) && StrIsEqual(contents, S("deep")));
+            Check(!Prog_RunTransfer(&arena, &out3, &took, NULL).code && P_ReadFile(&arena, Prog_JoinPath(&arena, out3.path, S("deep.txt")), &contents) && StrIsEqual(contents, S("deep")));
             Prog_JobInput in = { .kind = Prog_JobKind_Transfer, .paths = &deep, .pathCount = 1, .path = docs };
-            Check(Prog__Transfer(&arena, &in, &took, NULL).code);
+            Check(Prog_RunTransfer(&arena, &in, &took, NULL).code);
             Check(P__TestRemovePath(fixture, S("Out2/Taken/deep.txt"), false) && P__TestRemovePath(fixture, S("Out2/Taken"), true));
             Check(P__TestRemovePath(fixture, S("Out2/outer.zip"), false) && P__TestRemovePath(fixture, S("Out2/inner.zip"), false) && P__TestRemovePath(fixture, S("Out2/deep.txt"), false));
         }
@@ -1686,14 +1686,14 @@ function void TestFileIcons(TestFileFixture *fixture)
             String packed[2] = { Prog_JoinPath(&arena, out, S("a.txt")), Prog_JoinPath(&arena, out, S("note.txt")) };
             Prog_JobInput pack = { .kind = Prog_JobKind_Transfer, .transferOp = Prog_TransferOp_Pack, .paths = packed, .pathCount = 2, .path = transfer.path, .name = S("pack2.zip") };
             ArrayStr made = {0};
-            Check(!Prog__Transfer(&arena, &pack, &made, NULL).code && made.header.count == 1);
+            Check(!Prog_RunTransfer(&arena, &pack, &made, NULL).code && made.header.count == 1);
             String archive2 = made.header.count ? made.v[0] : (String){0};
             Check(P_EnumerateArchive(&arena, archive2, (String){0}, NULL).files.header.count == 2);
             Prog_JobInput unpack = { .kind = Prog_JobKind_Transfer, .transferOp = Prog_TransferOp_ExtractToFolder, .paths = &archive2, .pathCount = 1, .path = transfer.path, .name = S("pack2") };
             ArrayStr taken = {0};
-            Check(!Prog__Transfer(&arena, &unpack, &taken, NULL).code && taken.header.count == 1);
+            Check(!Prog_RunTransfer(&arena, &unpack, &taken, NULL).code && taken.header.count == 1);
             Check(taken.header.count && P_ReadFile(&arena, Prog_JoinPath(&arena, taken.v[0], S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
-            Check(Prog__NameStem(S("box.tar.gz")).length == 3 && StrIsEqual(Prog__NameStem(S("notes.txt")), S("notes")) && StrIsEqual(Prog__NameStem(S("README")), S("README")));
+            Check(Prog_NameStem(S("box.tar.gz")).length == 3 && StrIsEqual(Prog_NameStem(S("notes.txt")), S("notes")) && StrIsEqual(Prog_NameStem(S("README")), S("README")));
             Check(P__TestRemovePath(fixture, S("Out2/pack2/a.txt"), false) && P__TestRemovePath(fixture, S("Out2/pack2/note.txt"), false) && P__TestRemovePath(fixture, S("Out2/pack2"), true));
             Check(P__TestRemovePath(fixture, S("Out2/pack2.zip"), false));
             // Level 0 stores; 9 squeezes a text that repeats into far less.
@@ -1705,7 +1705,7 @@ function void TestFileIcons(TestFileFixture *fixture)
             Prog_JobInput tight = loose;
             tight.archiveLevel = 9, tight.name = S("squeezed.zip");
             ArrayStr unused = {0};
-            Check(!Prog__Transfer(&arena, &loose, &unused, NULL).code && !Prog__Transfer(&arena, &tight, &unused, NULL).code);
+            Check(!Prog_RunTransfer(&arena, &loose, &unused, NULL).code && !Prog_RunTransfer(&arena, &tight, &unused, NULL).code);
             Check(P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("stored.zip")), &stored) && P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("squeezed.zip")), &squeezed));
             Check(stored.length > repeated.buffer.length && squeezed.length * 10 < stored.length);
             Check(P__TestRemovePath(fixture, S("Out2/text.txt"), false) && P__TestRemovePath(fixture, S("Out2/stored.zip"), false) && P__TestRemovePath(fixture, S("Out2/squeezed.zip"), false));
@@ -2094,7 +2094,7 @@ function void TestFilter(TestFileFixture *fixture)
     u64 found[4];
     Check(Prog_FindMatches(S("Abc abC aaa"), S("abc"), found) == 2 && found[0] == 0 && found[1] == 4 && Prog_FindMatches(S("aaaa"), S("aa"), NULL) == 2);
     Check(Prog_FindMatches(S("Мои Документы, документы"), S("ДОКУМЕНТЫ"), found) == 2 && Prog_FindMatches(S("abc"), S(""), NULL) == 0);
-    Check(Prog__ContainsFolded(S("Мои Документы"), S("документы")) && !Prog__ContainsFolded(S("abc"), S("д")) && !Prog__ContainsFolded(S("appdata"), S("фзз")) && Prog__StartsFolded(S("AppData"), S("app")));
+    Check(Prog_ContainsFolded(S("Мои Документы"), S("документы")) && !Prog_ContainsFolded(S("abc"), S("д")) && !Prog_ContainsFolded(S("appdata"), S("фзз")) && Prog_StartsFolded(S("AppData"), S("app")));
 
     // The counts toggles leave out folders or files; totals include hidden items.
     Check(state.directory.totalFolders == 3 && state.directory.totalFiles == state.directory.count - 3 + 1);
@@ -2124,7 +2124,7 @@ function void TestFilter(TestFileFixture *fixture)
         Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, third, 1, 0)->mods = KeyMod_Control;
         Prog_ProcessCommands(&state);
         String *paths = NULL;
-        u64 picked = Prog__SelectedPaths(&state, &state.frameArena, &paths);
+        u64 picked = Prog_SelectedPaths(&state, &state.frameArena, &paths);
         Check(state.selectedCount == 2 && picked == 2 && state.directory.entries[first].selected && state.directory.entries[third].selected);
         TestRenameKey(&state, Key_A, KeyMod_Control);
         TestRenameType(&state, S("folder2"));
@@ -2236,7 +2236,7 @@ function Prog_Theme TestSystemTheme(void)
 {
     if (P_PrefersDarkColors()) return Prog_ThemeCustom;
     u32 groups[Prog_ColorGroupCount];
-    Prog__BuiltInScheme(S("light"), groups);
+    Prog_BuiltInScheme(S("light"), groups);
     return Prog__ThemeFromScheme(groups);
 }
 
@@ -2290,18 +2290,18 @@ function void TestGitFetchLimit(TestFileFixture *fixture)
     Check(Prog_Init(&state, Prog_ThisPC, NULL, NULL) && state.jobs.initialized);
     Arena arena = {0};
     String first = Prog_JoinPath(&arena, fixture->path, S("No repository")), second = Prog_JoinPath(&arena, fixture->path, S("No other repository"));
-    Prog__FetchGit(&state, first);
+    Prog_FetchGit(&state, first);
     Check(!state.gitFetchJob);
     state.gitFetch = true;
-    Prog__FetchGit(&state, first);
+    Prog_FetchGit(&state, first);
     P_Job *fetching = state.gitFetchJob;
-    Prog__FetchGit(&state, second);
+    Prog_FetchGit(&state, second);
     Check(fetching && state.gitFetchJob == fetching);
     for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
     Check(!state.gitFetchJob);
-    Prog__FetchGit(&state, first);
+    Prog_FetchGit(&state, first);
     Check(!state.gitFetchJob);
-    Prog__FetchGit(&state, second);
+    Prog_FetchGit(&state, second);
     Check(state.gitFetchJob != NULL);
     for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
     ArenaRelease(&arena);
@@ -2384,7 +2384,7 @@ function void TestTextIndex(TestFileFixture *fixture)
     u32 *starts = NULL;
     u8 *states = NULL;
     Check(Prog_TextLines(&arena, S("a\n/* b\nc */\nd"), Prog_Syntax_C, 0, &starts, &states) == 4 && starts[1] == 2 && starts[4] == 13 && !states[1] && states[2] && !states[3]);
-    Check(StrIsEqual(Prog__WholeLines(S("one\ntwo\nthr"), false), S("one\ntwo\n")) && StrIsEqual(Prog__WholeLines(S("one\ntwo"), true), S("one\ntwo")));
+    Check(StrIsEqual(Prog_WholeLines(S("one\ntwo\nthr"), false), S("one\ntwo\n")) && StrIsEqual(Prog_WholeLines(S("one\ntwo"), true), S("one\ntwo")));
     // 40 bytes a line: a comment opens at line 70000, past the third step's start, and closes at 90000.
     StrBuilder text = {0};
     for (u32 i = 0; i < 100000; ++i) {
@@ -2401,7 +2401,7 @@ function void TestTextIndex(TestFileFixture *fixture)
     state.previewWindowed = true;
     state.previewPath = state.textReadPath = path;
     state.previewSize = text.buffer.length;
-    Prog__RequestTextIndex(&state);
+    Prog_RequestTextIndex(&state);
     for (u64 start = PlatformNowMicroseconds(); state.textIndexJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_TakeCompletions(&state);
     const Prog_TextIndex *index = &state.textIndex;
     Check(index->done && index->lines == 100000 && index->count == 4);
@@ -2631,13 +2631,13 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     // Enter opens the first folder it found, as the last build laid the sidebar out, and clears it.
     Arena arena = {0};
     String folder = Prog_JoinPath(&arena, fixture->path, S("Folder2"));
-    Prog__SetList(&state.bookmarkArena, &state.bookmarks, &folder, 1);
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, &folder, 1);
     Prog_SidebarStop stops[] = { { .group = Prog_Group_Bookmarks, .title = true, .node = UINT32_MAX }, { .group = Prog_Group_Bookmarks, .index = 0, .node = UINT32_MAX, .depth = 1 } };
     state.sidebarStops = stops;
     state.sidebarStopCount = CArrayCount(stops);
     // The list's Ctrl+J and Ctrl+K move through the sidebar as the arrows do.
     state.sidebarKeys = true;
-    Prog__SidebarGo(&state, 0);
+    Prog_SidebarGo(&state, 0);
     TestRenameKey(&state, Key_J, KeyMod_Control);
     Check(Prog__SidebarAt(&state) == 1);
     TestRenameKey(&state, Key_K, KeyMod_Control);
@@ -2659,7 +2659,7 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     state.sidebarKeys = true;
     // Escape from a folder found hands the keyboard back and clears the filter.
     state.sidebarFilter = (Prog_TextEdit){0};
-    Prog__EditInsert(&state.sidebarFilter, 'f');
+    Prog_EditInsert(&state.sidebarFilter, 'f');
     TestRenameKey(&state, Key_Escape, 0);
     Check(!state.sidebarKeys && !state.sidebarFilter.length);
     TestBrowsingCommand(&state, Prog_CommandKind_StartQuickAccessFilter, 0);
@@ -2670,7 +2670,7 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     Check(state.sidebarPending == 1);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(TestWaitDirectory(&state) && Prog__PathsEqual(state.directory.path, folder) && !state.sidebarFiltering && !state.sidebarFilter.length);
+    Check(TestWaitDirectory(&state) && Prog_PathsEqual(state.directory.path, folder) && !state.sidebarFiltering && !state.sidebarFilter.length);
     state.sidebarStops = NULL;
     state.sidebarStopCount = 0;
     ArenaRelease(&arena);
@@ -2688,14 +2688,14 @@ function void TestPasteLinkAndQuick(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     String quick[] = { S("Refresh"), S("TabNew") };
-    Prog__SetList(&state.quickArena, &state.quickCommands, quick, CArrayCount(quick));
+    Prog_SetList(&state.quickArena, &state.quickCommands, quick, CArrayCount(quick));
     state.paletteQuick = true;
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
     u32 count = Prog_PaletteMatches(&state, rows);
     Check(count == 2 && rows[0].kind == Prog_CommandKind_Refresh && rows[1].kind == Prog_CommandKind_TabNew);
     // A command whose label is what is typed comes first, however far apart the letters lie in its description.
     state.paletteQuick = false;
-    Prog__EditReplace(&state.palette, (const u8 *)"hide ui", 7);
+    Prog_EditReplace(&state.palette, (const u8 *)"hide ui", 7);
     count = Prog_PaletteMatches(&state, rows);
     Check(count && rows[0].kind == Prog_CommandKind_ToggleHideUI);
     state.palette = (Prog_TextEdit){0};
@@ -2723,7 +2723,7 @@ function void TestEvenPanels(TestFileFixture *fixture)
     state.splits[0].ratio = 0.7f;
     TestBrowsingCommand(&state, Prog_CommandKind_PanelEvenSiblings, 0);
     // The active panel is in the column, which is evened alone.
-    u32 row = state.splits[0].second, column = Prog__SplitParent(&state, Prog__SplitOf(&state, state.panels[state.activePanel].id));
+    u32 row = state.splits[0].second, column = Prog_SplitParent(&state, Prog_SplitOf(&state, state.panels[state.activePanel].id));
     Check(state.splits[0].ratio == 0.7f && state.splits[column].kind == Prog_SplitKind_Vertical && state.splits[column].ratio == 0.5f);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectPrev, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectPrev, 0);
@@ -2733,7 +2733,7 @@ function void TestEvenPanels(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_PanelEvenAll, 0);
     Check(fabsf(state.splits[0].ratio - 1.0f / 3.0f) < 1e-5f && state.splits[column].ratio == 0.5f);
     // The current panel's share of its split grows a step and shrinks back, and the sidebar widens a step.
-    u32 leaf = Prog__SplitOf(&state, state.panels[state.activePanel].id), parent = Prog__SplitParent(&state, leaf);
+    u32 leaf = Prog_SplitOf(&state, state.panels[state.activePanel].id), parent = Prog_SplitParent(&state, leaf);
     f32 share = state.splits[parent].ratio > 0 ? state.splits[parent].ratio : 0.5f;
     TestBrowsingCommand(&state, Prog_CommandKind_PanelIncreaseViewport, 0);
     Check(fabsf((state.splits[parent].first == leaf ? state.splits[parent].ratio - share : share - state.splits[parent].ratio) - 0.05f) < 1e-5f);
@@ -2925,8 +2925,8 @@ function void TestWatch(TestFileFixture *fixture)
 function void TestMeasure(TestFileFixture *fixture)
 {
     Arena arena = {0};
-    Check(StrIsEqual(Prog__FormatCount(&arena, 999), S("999")) && StrIsEqual(Prog__FormatCount(&arena, 1599), S("1.5K")));
-    Check(StrIsEqual(Prog__FormatCount(&arena, 250000), S("250K")) && StrIsEqual(Prog__FormatCount(&arena, 3210000), S("3.2M")));
+    Check(StrIsEqual(Prog_FormatCount(&arena, 999), S("999")) && StrIsEqual(Prog_FormatCount(&arena, 1599), S("1.5K")));
+    Check(StrIsEqual(Prog_FormatCount(&arena, 250000), S("250K")) && StrIsEqual(Prog_FormatCount(&arena, 3210000), S("3.2M")));
 #if defined(__linux__)
     // A walk of the root counts /proc as a folder but stays out of it, a file system of its own; a plain folder it goes into.
     {
@@ -3044,7 +3044,7 @@ function void TestMeasure(TestFileFixture *fixture)
     Check(StrIsEqual(Prog_FormatSize(&arena, 1010), S("1010 B")));
     Check(StrIsEqual(Prog_FormatSize(&arena, 1024), S("1 kB")));
     // A size counting up keeps its tenths, so that it holds its width.
-    Check(StrIsEqual(Prog__FormatSize(&arena, 1024, true), S("1.0 kB")) && StrIsEqual(Prog__FormatSize(&arena, 1010, true), S("1010 B")));
+    Check(StrIsEqual(Prog_FormatSizeTenths(&arena, 1024, true), S("1.0 kB")) && StrIsEqual(Prog_FormatSizeTenths(&arena, 1010, true), S("1010 B")));
     Check(StrIsEqual(Prog_FormatSize(&arena, 1200), S("1.1 kB")));
     Check(StrIsEqual(Prog_FormatSize(&arena, 1842), S("1.8 kB")));
     Check(StrIsEqual(Prog_FormatSize(&arena, 2047), S("1.9 kB")));
@@ -3210,7 +3210,7 @@ function void TestMeasure(TestFileFixture *fixture)
             // A folder measured after the listing moves into place.
             state.directory.entries[0].measured = true;
             state.directory.entries[0].files = 9;
-            Prog__SortByTotals(&state);
+            Prog_SortByTotals(&state);
             Check(state.directory.entries[2].files == 9 && state.directory.entries[state.focusedRow].selected);
         }
     }
@@ -3307,7 +3307,7 @@ function void TestFileOperations(TestFileFixture *fixture)
         Check(!P_TransferItems(&arena, &plain, 1, ops, false, &progress, NULL, &token).code && TestListing(&arena, fixture, S("Ops")).header.count == 6);
         Check(atomic_load(&progress.doneItems) == 1 && atomic_load(&progress.doneBytes) == atomic_load(&progress.totalBytes));
         // It names the file it copied last, under the source's name rather than the free one it was copied to first.
-        Check(StrIsEqual(Prog__TransferName(&arena, &progress), S("plain.txt")) && !(atomic_load(&progress.nameVersion) & 1));
+        Check(StrIsEqual(Prog_TransferName(&arena, &progress), S("plain.txt")) && !(atomic_load(&progress.nameVersion) & 1));
         // A file is written under a hidden name, and the one an earlier copy cut off left is kept.
         Check(!P_CreateItem(&arena, fixture->path, S("Parts"), true, &created).code);
         String parts = Prog_JoinPath(&arena, fixture->path, S("Parts")), leftover = Prog_JoinPath(&arena, parts, S(".plain.txt.part")), contents = {0};
@@ -3557,8 +3557,8 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     // The path menu's Copy Path copies the crumb it opened on, a folder above the shown one too; This PC has no path to copy.
     {
         u64 shownEnd = 0;
-        String crumbs = Prog__CrumbsPath(&state, &shownEnd), parent = Prog_ParentPath(state.directory.path);
-        Check(StrIsEqual(Prog__CrumbTarget(&state, shownEnd), state.directory.path) && StrIsEqual(Prog__CrumbTarget(&state, 0), Prog_ThisPC));
+        String crumbs = Prog_CrumbsPath(&state, &shownEnd), parent = Prog_ParentPath(state.directory.path);
+        Check(StrIsEqual(Prog_CrumbTarget(&state, shownEnd), state.directory.path) && StrIsEqual(Prog_CrumbTarget(&state, 0), Prog_ThisPC));
         TestBrowsingCommand(&state, Prog_CommandKind_PathCopy, parent.length);
         Check(crumbs.length && StrIsEqual(TestClipboard, P_NativePath(&arena, parent)));
         PlatformClipboardSetText(S("kept"));
@@ -3717,7 +3717,7 @@ function void TestSidebarTree(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     u32 inner = Prog_TreeNodeOf(&state, shown, false);
     Check(inner != UINT32_MAX && state.treeNodes.v[inner].listed && !state.treeNodes.v[inner].childCount);
-    Check(StrIsEqual(Prog__SidebarPath(&state, Prog_Group_Tree, inner | ((u64)2 << 32)), shown) && !Prog__SidebarRenamable(Prog_Group_Tree, shown));
+    Check(StrIsEqual(Prog_SidebarPath(&state, Prog_Group_Tree, inner | ((u64)2 << 32)), shown) && !Prog_SidebarRenamable(Prog_Group_Tree, shown));
     // A folder made in it is there once the tree hears of the change.
     Check(!P_CreateItem(&arena, root, S("a1"), true, &created).code);
     Prog_TreeChanged(&state, root);
@@ -3774,14 +3774,14 @@ function void TestUpdates(TestFileFixture *fixture)
     state.cacheDirectory = fixture->path;
     String file = Prog_JoinPath(&arena, fixture->path, Prog_UpdateFile);
     Prog_LatestRelease later = { S("999.0.0"), S("https://example.com/page"), S("https://example.com/a.zip"), true, false };
-    Check(!P_WriteFile(&arena, file, Prog__UpdateText(&arena, 1234, &later, S("999.0.0"))).code);
-    Prog__ReadUpdate(&state);
+    Check(!P_WriteFile(&arena, file, Prog_UpdateText(&arena, 1234, &later, S("999.0.0"))).code);
+    Prog_ReadUpdate(&state);
     // Without the project's repository, nothing is read back.
     if (!Prog_HasRepository) Check(!state.updateChecked && !state.update.version.length);
     else Check(state.updateChecked == 1234 && StrIsEqual(state.update.version, S("999.0.0")) && StrIsEqual(state.update.asset, S("https://example.com/a.zip")) && StrIsEqual(state.updateShown, S("999.0.0")));
     Prog_LatestRelease old = { S("0.0.1"), S("p"), S("a"), true, false };
-    Check(!P_WriteFile(&arena, file, Prog__UpdateText(&arena, 5, &old, S("0.0.1"))).code);
-    Prog__ReadUpdate(&state);
+    Check(!P_WriteFile(&arena, file, Prog_UpdateText(&arena, 5, &old, S("0.0.1"))).code);
+    Prog_ReadUpdate(&state);
     Check(!state.update.version.length && (!Prog_HasRepository || StrIsEqual(state.updateShown, S("0.0.1"))));
     ArenaRelease(&state.updateArena);
     P__TestRemovePath(fixture, Prog_UpdateFile, false);
@@ -3845,13 +3845,13 @@ function void TestIndexPatch(void)
     Prog_IndexAdd(&index, S("Old"), 1, 0);
     Prog_IndexAdd(&index, S("inside.txt"), 3, Prog_IndexFlag_File);
     Prog_IndexLink(&index);
-    Check(Prog__IndexFind(&index, S("C:/")) == 0 && Prog__IndexFind(&index, S("c:/work")) == 1 && Prog__IndexFind(&index, S("C:/Work/Old")) == 3);
-    Check(Prog__IndexFind(&index, S("C:/Work/notes.txt")) == UINT32_MAX && Prog__IndexFind(&index, S("C:/Missing")) == UINT32_MAX);
+    Check(Prog_IndexFind(&index, S("C:/")) == 0 && Prog_IndexFind(&index, S("c:/work")) == 1 && Prog_IndexFind(&index, S("C:/Work/Old")) == 3);
+    Check(Prog_IndexFind(&index, S("C:/Work/notes.txt")) == UINT32_MAX && Prog_IndexFind(&index, S("C:/Missing")) == UINT32_MAX);
     P_File listed[] = { { .name = SInit("NOTES.TXT"), .kind = P_FileKind_File }, { .name = SInit("New"), .kind = P_FileKind_Directory, .hidden = true } };
     Prog_IndexApply(&index, 1, listed, CArrayCount(listed));
     Check(index.count == 6 && StrIsEqual(Prog_IndexName(&index, 5), S("New")) && index.parents[5] == 1 && index.flags[5] == Prog_IndexFlag_Hidden);
     Check(!Prog_IndexGone(&index, 2) && Prog_IndexGone(&index, 3) && Prog_IndexGone(&index, 4) && !Prog_IndexGone(&index, 5));
-    Check(Prog__IndexFind(&index, S("C:/Work/Old")) == UINT32_MAX && Prog__IndexFind(&index, S("C:/Work/New")) == 5);
+    Check(Prog_IndexFind(&index, S("C:/Work/Old")) == UINT32_MAX && Prog_IndexFind(&index, S("C:/Work/New")) == 5);
     // Listed again as it is, nothing changes.
     Prog_IndexApply(&index, 1, listed, CArrayCount(listed));
     Check(index.count == 6);
@@ -3864,7 +3864,7 @@ function void TestIndexPatch(void)
 function b32 TestSidebarKey(Prog_State *state, Key key, KeyMods mods)
 {
     PlatformEvent event = { .kind = PlatformEventKind_KeyDown, .key = key, .mods = mods };
-    return Prog__SidebarKey(state, &event, 0);
+    return Prog_SidebarKey(state, &event, 0);
 }
 
 // The keyboard in the sidebar goes through the rows the build laid out, and Alt with Up or Down moves a bookmark past the next one shown.
@@ -3872,7 +3872,7 @@ function void TestSidebarKeys(void)
 {
     Prog_State state = {0};
     String marks[] = { S("/a"), S("/b"), S("/c") };
-    Prog__SetList(&state.bookmarkArena, &state.bookmarks, marks, 3);
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, 3);
     Prog_SidebarStop stops[] = {
         { .group = Prog_Group_Bookmarks, .title = true, .node = UINT32_MAX, .depth = 0 },
         { .group = Prog_Group_Bookmarks, .index = 0, .node = UINT32_MAX, .depth = 1, .path = S("/a") },
@@ -3886,15 +3886,15 @@ function void TestSidebarKeys(void)
     state.sidebarAtGroup = UINT32_MAX;
     // It starts on the first item, and stops at the ends.
     Check(Prog__SidebarAt(&state) == 1);
-    Prog__SidebarGo(&state, 1);
+    Prog_SidebarGo(&state, 1);
     Check(TestSidebarKey(&state, Key_Down, 0) && TestSidebarKey(&state, Key_Down, 0) && Prog__SidebarAt(&state) == 3 && StrIsEqual(state.sidebarAtPath, S("/c")));
     Check(TestSidebarKey(&state, Key_End, 0) && Prog__SidebarAt(&state) == 4 && TestSidebarKey(&state, Key_Down, 0) && Prog__SidebarAt(&state) == 4);
     Check(TestSidebarKey(&state, Key_Home, 0) && Prog__SidebarAt(&state) == 0);
     // Left from an item goes up to its group's title.
-    Prog__SidebarGo(&state, 2);
+    Prog_SidebarGo(&state, 2);
     Check(TestSidebarKey(&state, Key_Left, 0) && Prog__SidebarAt(&state) == 0);
     // The last bookmark goes up past the one before it, and the keyboard goes with it; the first goes no higher, nor the last lower.
-    Prog__SidebarGo(&state, 3);
+    Prog_SidebarGo(&state, 3);
     state.commandFirst = NULL;
     Check(TestSidebarKey(&state, Key_Up, KeyMod_Alt) && state.commandFirst && state.commandFirst->kind == Prog_CommandKind_BookmarkMove);
     Check(state.commandFirst->row == 2 && state.commandFirst->target == 1 && StrIsEqual(state.sidebarAtPath, S("/c")));
@@ -3903,12 +3903,12 @@ function void TestSidebarKeys(void)
     Prog_PinBookmarks(&state, &one, state.commandFirst->target);
     Check(StrIsEqual(state.bookmarks.v[1], S("/c")) && StrIsEqual(state.bookmarks.v[2], S("/b")));
     state.commandFirst = NULL;
-    Prog__SidebarGo(&state, 1);
+    Prog_SidebarGo(&state, 1);
     Check(TestSidebarKey(&state, Key_Up, KeyMod_Alt) && !state.commandFirst);
-    Prog__SidebarGo(&state, 3);
+    Prog_SidebarGo(&state, 3);
     Check(TestSidebarKey(&state, Key_Down, KeyMod_Alt) && !state.commandFirst);
     // The last bookmark gone, the keyboard stays in its group, on the one before it, rather than going on to the next group's title.
-    Prog__SidebarGo(&state, 3);
+    Prog_SidebarGo(&state, 3);
     state.sidebarStopCount = 4;
     stops[3] = stops[4];
     Check(Prog__SidebarAt(&state) == 2);
@@ -3945,7 +3945,7 @@ function void TestUserGroups(TestFileFixture *fixture)
     Prog_UserGroupRename(&state, 1, S("Play"));
     Prog_UserGroupFold(&state, 1);
     Check(StrIsEqual(state.userGroups[1].name, S("Play")) && state.userGroups[1].closed && !Prog_GroupOpen(&state, (Prog_Group)(Prog_Group_Count + 1)) && Prog_GroupOpen(&state, (Prog_Group)Prog_Group_Count));
-    Check(StrIsEqual(Prog__SidebarPath(&state, (Prog_Group)Prog_Group_Count, 1), S("/c")));
+    Check(StrIsEqual(Prog_SidebarPath(&state, (Prog_Group)Prog_Group_Count, 1), S("/c")));
     // A group moved up keeps its place when another is deleted, and the numbers after the deleted one move down.
     Prog_MoveGroup(&state, Prog_Group_Count + 1, Prog_Group_Count);
     Check(state.groupsOrdered && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count + 1);
@@ -3959,7 +3959,7 @@ function void TestUserGroups(TestFileFixture *fixture)
     String file = Prog_JoinPath(&arena, fixture->path, S("Groups.conf"));
     Check(!P_WriteFile(&arena, file, S("0\tWork\t/a\t/b\n1\tEmpty\nLonely\n")).code);
     state.configDirectory = fixture->path;
-    Prog__LoadUserGroups(&state);
+    Prog_LoadUserGroups(&state);
     Check(state.userGroupCount == 2 && StrIsEqual(state.userGroups[0].name, S("Work")) && state.userGroups[0].folders.header.count == 2 && state.userGroups[1].closed);
     // The order kept from before has each group once, the one more read in last.
     Check(Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count && Prog_SidebarGroupAt(&state, Prog_Group_Count + 1) == Prog_Group_Count + 1);
@@ -3972,7 +3972,7 @@ function void TestUserGroups(TestFileFixture *fixture)
     state.gotoGroupsFolded = 1;
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered == 0 && Prog_GoToFolded(&state, Prog_GoToSection_Count));
-    Prog__EditReplace(&state.palette, (const u8 *)"b", 1);
+    Prog_EditReplace(&state.palette, (const u8 *)"b", 1);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, S("/b")));
     P__TestRemovePath(fixture, S("Groups.conf"), false);
@@ -3995,13 +3995,13 @@ function void TestSidebarNames(TestFileFixture *fixture)
     Check(!state.layoutSaving && !state.nameFor && StrIsEqual(state.userGroups[0].name, S("New group")));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
     Check(state.userGroupCount == 2 && StrIsEqual(state.userGroups[1].name, S("New group (2)")) && state.nameGroup == 1);
-    Prog__EditReplace(&state.layoutName, (const u8 *)"Work", 4);
+    Prog_EditReplace(&state.layoutName, (const u8 *)"Work", 4);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     Check(!state.layoutSaving && StrIsEqual(state.userGroups[1].name, S("Work")));
     // Its title's Rename edits it again, and an empty name leaves it as it was.
     TestBrowsingCommand(&state, Prog_CommandKind_GroupRename, Prog_Group_Count + 1);
     Check(state.layoutSaving && state.nameFor == 1 && StrIsEqual(Prog_EditText(&state.layoutName), S("Work")));
-    Prog__EditReplace(&state.layoutName, (const u8 *)"", 0);
+    Prog_EditReplace(&state.layoutName, (const u8 *)"", 0);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     Check(StrIsEqual(state.userGroups[1].name, S("Work")));
     String made = {0};
@@ -4011,7 +4011,7 @@ function void TestSidebarNames(TestFileFixture *fixture)
     Prog_UserGroupAdd(&state, 1, &folders, UINT64_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_SidebarRename, Prog_Group_Count + 1);
     Check(state.layoutSaving && state.nameFor == 2 && StrIsEqual(Prog_EditText(&state.layoutName), S("Renamable")) && state.layoutName.cursor == 9 && !state.layoutName.anchor);
-    Prog__EditReplace(&state.layoutName, (const u8 *)"Renamed", 7);
+    Prog_EditReplace(&state.layoutName, (const u8 *)"Renamed", 7);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     String renamed = Prog_JoinPath(&arena, fixture->path, S("Renamed"));
     b32 followed = false;
@@ -4158,7 +4158,7 @@ function void TestPlaces(TestFileFixture *fixture)
     state.places = (P_ArrayPlace){0};
     String listed[] = { S("This PC"), S("/new"), S("/a"), S("/b"), S("/c") };
     for (u32 i = 0; i < CArrayCount(listed); ++i) ArrayPush(&state.placesArena, state.places, ((P_Place){ .name = listed[i], .path = listed[i] }));
-    Prog__OrderPlaces(&state);
+    Prog_OrderPlaces(&state);
     Check(StrIsEqual(state.places.v[3].path, S("/c")) && StrIsEqual(state.places.v[4].path, S("/new")));
     Prog_TogglePlaceHidden(&state, 1);
     Check(Prog_PlaceHidden(&state, state.places.v[1].path) && state.placesHidden.header.count == 1);
@@ -4178,9 +4178,9 @@ function void TestPlaces(TestFileFixture *fixture)
     Prog_Entry program = { .file = { .name = S("Setup.EXE"), .kind = P_FileKind_File } }, notes = { .file = { .name = S("notes.txt"), .kind = P_FileKind_File } };
     Prog_Entry named = { .file = { .name = S("tools.cmd"), .kind = P_FileKind_Directory } };
 #if defined(_WIN32)
-    Check(Prog__RunsDropped(&program) && !Prog__RunsDropped(&notes) && !Prog__RunsDropped(&named));
+    Check(Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
 #else
-    Check(!Prog__RunsDropped(&program) && !Prog__RunsDropped(&notes) && !Prog__RunsDropped(&named));
+    Check(!Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
 #endif
 #if defined(__linux__)
     {
@@ -4272,12 +4272,12 @@ function void TestMcp(TestFileFixture *fixture)
     Check(!Prog__HoldsFolded(S("Reload the current folder."), S("tree")) && !Prog__HoldsFolded(S("tre"), S("tree")));
     const char *text = "\"caf\\u00e9 \\ud83d\\ude00 \\\"q\\\"\"";
     const char *at = text;
-    Prog__Json *word = Prog__JsonValue(&arena, &at, text + strlen(text), 0);
+    Prog_Json *word = Prog_JsonValue(&arena, &at, text + strlen(text), 0);
     Check(word && StrIsEqual(Prog_JsonText(&arena, word), S("caf\xC3\xA9 \xF0\x9F\x98\x80 \"q\"")));
     // Half of a pair alone is the replacement character.
     const char *lone = "\"a\\ud83db\"";
     at = lone;
-    word = Prog__JsonValue(&arena, &at, lone + strlen(lone), 0);
+    word = Prog_JsonValue(&arena, &at, lone + strlen(lone), 0);
     Check(word && StrIsEqual(Prog_JsonText(&arena, word), S("a\xEF\xBF\xBD" "b")));
     // The server answers the handshake and the tools' list alone, says nothing to a notification, and turns down what it does not know.
     String nowhere = Prog_JoinPath(&arena, fixture->path, S("NoSettings"));
@@ -4363,8 +4363,8 @@ function void TestTabs(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_TabList, 0);
     u32 tabMatches[Prog_MaxTabs];
     Check(state.paletteOpen && state.paletteMode == Prog_PaletteMode_Tabs && Prog_TabMatches(&state, tabMatches) == 2);
-    Prog__EditInsert(&state.palette, 'm');
-    Prog__EditInsert(&state.palette, 'p');
+    Prog_EditInsert(&state.palette, 'm');
+    Prog_EditInsert(&state.palette, 'p');
     Check(Prog_TabMatches(&state, tabMatches) >= 1 && tabMatches[0] == 0);
     TestBrowsingCommand(&state, Prog_CommandKind_TabSelectNext, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
@@ -4426,9 +4426,9 @@ function void TestTabs(TestFileFixture *fixture)
     // Tabs on a drive whose medium went away, such as an ejected disc, go where a new tab would, the hidden one in its slot.
     {
         P_Place lost = { .path = fixture->path, .totalBytes = 1 }, empty = { .path = fixture->path };
-        Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){0});
+        Prog_LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){0});
         Check(StrIsEqual(state.directory.path, fixture->path));
-        Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){ .header.count = 1, .v = &empty });
+        Prog_LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){ .header.count = 1, .v = &empty });
         Check(state.tabCount == 2 && state.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
         Check(StrIsEqual(Prog_TabPath(&state, 0), Prog_ThisPC));
         Prog_RequestDirectory(&state, fixture->path, true, 0);
@@ -4453,15 +4453,15 @@ function void TestTabs(TestFileFixture *fixture)
         String variable = S("${HOME}");
 #endif
         String expected = P_ExpandVariables(&state.frameArena, variable, true);
-        Prog__EditReplace(&state.palette, (const u8 *)variable.value, (u32)variable.length);
+        Prog_EditReplace(&state.palette, (const u8 *)variable.value, (u32)variable.length);
         Prog__GoToExpandVariables(&state);
         Check(StrIsEqual(Prog_EditText(&state.palette), expected) && expected.length && !StrIsEqual(expected, variable));
         state.palette.anchor = 0;
         state.palette.cursor = state.palette.length;
-        Prog__EditReplace(&state.palette, NULL, 0);
+        Prog_EditReplace(&state.palette, NULL, 0);
     }
     String typed = StrFormat(&state.frameArena, "%S/em", fixture->path);
-    Prog__EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
     u32 offered;
     String folder;
     Prog_GoToMatches(&state, &offered, &folder);
@@ -4479,32 +4479,32 @@ function void TestTabs(TestFileFixture *fixture)
         Check(Prog_GoToMatches(&state, &again, &folder) == found && again == offered && StrIsEqual(state.gotoRowsLeaf, S("em")));
         state.palette.anchor = state.palette.length - 2;
         state.palette.cursor = state.palette.length;
-        Prog__EditReplace(&state.palette, NULL, 0);
+        Prog_EditReplace(&state.palette, NULL, 0);
         found = Prog_GoToMatches(&state, &again, &folder);
         Check(again == state.gotoListing.count && again > offered);
         for (u32 i = 0; i < again; ++i) {
             Check(StrIsEqual(found[i].path, state.gotoListing.files[i].path) && StrIsEqual(Prog_ParentPath(found[i].path), fixture->path));
         }
-        Prog__EditReplace(&state.palette, (const u8 *)"r", 1);
+        Prog_EditReplace(&state.palette, (const u8 *)"r", 1);
         found = Prog_GoToMatches(&state, &again, &folder);
         b32 holding = false;
         u32 expected = 0;
-        for (u64 i = 0; i < state.gotoListing.count; ++i) expected += Prog__ContainsFolded(Prog__FolderName(state.gotoListing.files[i].path), S("r")) ? 1 : 0;
+        for (u64 i = 0; i < state.gotoListing.count; ++i) expected += Prog_ContainsFolded(Prog_FolderName(state.gotoListing.files[i].path), S("r")) ? 1 : 0;
         for (u32 i = 0; i < again; ++i) {
-            b32 starts = Prog__StartsFolded(Prog__FolderName(found[i].path), S("r"));
+            b32 starts = Prog_StartsFolded(Prog_FolderName(found[i].path), S("r"));
             Check(!(starts && holding));
             holding |= !starts;
         }
         Check(again >= expected && holding);
         state.palette.anchor = state.palette.length - 1;
-        Prog__EditReplace(&state.palette, (const u8 *)"em", 2);
+        Prog_EditReplace(&state.palette, (const u8 *)"em", 2);
     }
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
     Check(!state.paletteOpen && TestEndsWith(state.directory.path, S("/Empty")));
     // Ctrl+Enter shows the folder picked in its parent, selected there.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = StrFormat(&state.frameArena, "%S/em", fixture->path);
-    Prog__EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 1, 0)->mods = KeyMod_Control;
     Check(Prog_ProcessCommands(&state));
@@ -4512,15 +4512,15 @@ function void TestTabs(TestFileFixture *fixture)
     u64 shownEmpty = TestEntryIndex(&state, S("Empty"));
     Check(StrIsEqual(state.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.directory.entries[shownEmpty].selected);
     // The folder listed for it is let go of once it has been closed a while, and not before.
-    Prog__DropUnseen(&state);
+    Prog_DropUnseen(&state);
     Check(state.gotoListed && state.gotoUnseen);
     state.gotoUnseen -= Prog_UnseenMicroseconds;
-    Prog__DropUnseen(&state);
+    Prog_DropUnseen(&state);
     Check(!state.gotoListed && !state.gotoRows && !state.gotoListing.count && !state.gotoUnseen);
     // A folder's path pasted whole, ending in a separator, highlights nothing, so that Enter goes to that folder rather than into the first in it.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2/")));
-    Prog__EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
     Prog__KeepHighlight(&state);
     Check(state.paletteHighlight == UINT32_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
@@ -4636,7 +4636,7 @@ function void TestTabs(TestFileFixture *fixture)
         // when that line is short.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupBySize, 0);
         Check(state.groups[0].count == 3 && state.groups[1].count >= 2);
-        Check(Prog__GroupedLineStep(&state, 1, 2, true) == 2 && Prog__GroupedLineStep(&state, 2, 2, true) == 3 && Prog__GroupedLineStep(&state, 4, 2, false) == 2);
+        Check(Prog_GroupedLineStep(&state, 1, 2, true) == 2 && Prog_GroupedLineStep(&state, 2, 2, true) == 3 && Prog_GroupedLineStep(&state, 4, 2, false) == 2);
         // The grouping and the sort shown are checked, and only they.
         Check(Prog_CommandChecked(&state, Prog_CommandKind_GroupBySize) && !Prog_CommandChecked(&state, Prog_CommandKind_GroupByType));
         Check(Prog_CommandChecked(&state, Prog_CommandKind_SortByName) == (state.sort == Prog_Sort_Name) && !Prog_CommandChecked(&state, Prog_CommandKind_Refresh));
@@ -4660,24 +4660,24 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         // From Lantern a folder opens in the shown tab, with nothing to bring forward.
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
         Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs && TestRaises == raises);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         Check(StrIsEqual(state.directory.path, home));
         // From another program it brings Lantern forward with the folder in a tab of its own, and the one shown already as it is.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
         Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs + 1 && TestRaises == raises + 1);
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog__EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
         Check(state.tabCount == tabs + 1 && TestRaises == raises + 2);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         // Ctrl shows a file in its folder there; the folder is the shown one's, so its tab is another.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog__EditReplace(&state.palette, (const u8 *)file.value, (u32)file.length);
+        Prog_EditReplace(&state.palette, (const u8 *)file.value, (u32)file.length);
         Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, 0)->mods = KeyMod_Control;
         Prog_ProcessCommands(&state);
         Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, home) && state.tabCount == tabs + 1 && TestRaises == raises + 3);
@@ -4718,7 +4718,7 @@ function void TestTabs(TestFileFixture *fixture)
     } while ((!state.indexDone || state.indexJob || state.indexLoadJob) && PlatformNowMicroseconds() - start < Millions(5));
     Check(state.indexStarted && state.indexDone && !state.indexJob && state.index.count >= 2);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)"mpt", 3);
+    Prog_EditReplace(&state.palette, (const u8 *)"mpt", 3);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && TestEndsWith(found[0].path, S("/Empty")) && !found[0].file);
     // The drive itself is not searched: a file the walk found is offered only once it is among the recents, files being kept there too.
@@ -4732,7 +4732,7 @@ function void TestTabs(TestFileFixture *fixture)
     }
     Check(fileName.length);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
+    Prog_EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     b32 offeredFile = false;
     for (u32 i = 0; i < offered; ++i) offeredFile |= StrIsEqual(found[i].path, filePath);
@@ -4747,28 +4747,28 @@ function void TestTabs(TestFileFixture *fixture)
     for (u32 i = 0; i < offered; ++i) offeredFile |= StrIsEqual(found[i].path, filePath);
     Check(offeredFile && !state.gotoSearching);
     state.gotoDrives = false;
-    Prog__AddRecent(&state, filePath, true, false);
+    Prog_AddRecent(&state, filePath, true, false);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
+    Prog_EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && found[0].file && StrIsEqual(found[0].path, filePath));
     // A folder the system names, such as AppData's, is searched though the places do not show it.
     ArrayPush(&driveArena, state.searchPlaces, cache);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)created.value, (u32)created.length);
+    Prog_EditReplace(&state.palette, (const u8 *)created.value, (u32)created.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, cache));
     state.searchPlaces = (ArrayStr){0};
     // A drive is found by the name it is shown by, which its folder does not have.
     state.drives.v[0].name = S("Samsung Test Drive");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)"samsung test", 12);
+    Prog_EditReplace(&state.palette, (const u8 *)"samsung test", 12);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")));
     // And by its volume's UUID, pasted from a disk tool, which its folder is not named by here.
     state.drives.v[0].id = S("0008C21B08C21018");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
+    Prog_EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")) && found[0].drive == &state.drives.v[0]);
     // Ahead of a folder named after it, as GVfs keeps them.
@@ -4777,16 +4777,16 @@ function void TestTabs(TestFileFixture *fixture)
     String *marks = ArenaPushArray(&driveArena, marked + 1, String);
     for (u64 i = 0; i < marked; ++i) marks[i] = StrCopy(&driveArena, state.bookmarks.v[i]);
     marks[marked] = named;
-    Prog__SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog__EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
+    Prog_EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 2 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[1].path, named));
     // The rows found keep their paths when the bookmarks are written anew under the same count, as following a rename does.
-    Prog__SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 2 && StrIsEqual(found[1].path, named));
-    Prog__SetList(&state.bookmarkArena, &state.bookmarks, marks, marked);
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked);
     // What the walk wrote reads back as the same entries, once its last step has put it in place.
     String saved = Prog_JoinPath(&driveArena, cache, Prog_IndexFile), contents = {0};
     start = PlatformNowMicroseconds();
@@ -4794,13 +4794,13 @@ function void TestTabs(TestFileFixture *fixture)
     P_Job load = {0};
     Prog_JobInput loadInput = { .kind = Prog_JobKind_IndexLoad, .name = saved };
     load.input = &loadInput;
-    Prog__DirectoryJob(&load);
+    Prog_DirectoryJob(&load);
     const Prog_Indexed *loaded = load.result;
     // Just written whole, it serves as the index without another walk.
     Check(loaded && loaded->count == state.index.count && loaded->fresh);
     // The index it makes is whole and linked, which the app takes as its own.
     Prog_Index whole = loaded ? loaded->whole : (Prog_Index){0};
-    Check(whole.count == state.index.count && whole.firstChild && Prog__IndexFind(&whole, Prog_IndexName(&whole, 0)) == 0);
+    Check(whole.count == state.index.count && whole.firstChild && Prog_IndexFind(&whole, Prog_IndexName(&whole, 0)) == 0);
     for (u64 i = 0; i < whole.count; ++i) {
         Check(StrIsEqual(Prog_IndexName(&whole, i), Prog_IndexName(&state.index, i)) && whole.parents[i] == state.index.parents[i] && whole.flags[i] == state.index.flags[i]);
     }
@@ -4813,7 +4813,7 @@ function void TestTabs(TestFileFixture *fixture)
         P_Job cut = {0};
         Prog_JobInput cutInput = { .kind = Prog_JobKind_IndexLoad, .name = cutShort };
         cut.input = &cutInput;
-        Prog__DirectoryJob(&cut);
+        Prog_DirectoryJob(&cut);
         const Prog_Indexed *rest = cut.result;
         Check(rest && !rest->fresh && !rest->whole.count && rest->count + 1 == state.index.count);
         for (u64 i = 0; rest && i < rest->count; ++i) Check(StrIsEqual(Prog__PackedName(rest->packed[i]), Prog_IndexName(&state.index, i)) && rest->parents[i] == state.index.parents[i]);
@@ -4894,14 +4894,14 @@ function void TestTabs(TestFileFixture *fixture)
         // which are lit for a moment.
         TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
         Check(state.settingsOpen && !state.paletteOpen);
-        Prog__EditReplace(&state.settingsSearch, (const u8 *)"anim", 4);
+        Prog_EditReplace(&state.settingsSearch, (const u8 *)"anim", 4);
         u32 found[6];
         Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
         TestBrowsingCommand(&state, Prog_CommandKind_SettingsGo, found[0]);
         Check(state.settingsTab == Prog_SettingsTab_Appearance && state.settingsJump == Prog_Option_Animations + 1 && state.settingsMarked == Prog_Option_Animations + 1);
         // Commands are found too, on Shortcuts, after the settings.
         state.settingsSearch = (Prog_TextEdit){0};
-        Prog__EditReplace(&state.settingsSearch, (const u8 *)"Command Palette", 15);
+        Prog_EditReplace(&state.settingsSearch, (const u8 *)"Command Palette", 15);
         u32 shown = Prog_SettingsFind(&state, found, CArrayCount(found));
         b32 command = false;
         for (u32 i = 0; i < shown; ++i) command |= found[i] == Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette;
@@ -4912,7 +4912,7 @@ function void TestTabs(TestFileFixture *fixture)
         const char *typings[] = { "Sidebar Folder Tree", "Lhtdj gfgjr yf ,jrjdjq gfytkb", "дерево" };
         for (u32 t = 0; t < CArrayCount(typings); ++t) {
             state.settingsSearch = (Prog_TextEdit){0};
-            Prog__EditReplace(&state.settingsSearch, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
+            Prog_EditReplace(&state.settingsSearch, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
             u32 count = Prog_SettingsFind(&state, found, CArrayCount(found));
             b32 hit = false;
             for (u32 i = 0; i < count; ++i) hit |= found[i] == Prog_Option_SidebarTree;
@@ -5038,7 +5038,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
     // The one after Name, and one between two others, each dragged both ways.
     for (u32 c = 0; c < 2; ++c) {
         for (i32 way = -1; way <= 1; way += 2) {
-            UI_Block *edge = UI__Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
+            UI_Block *edge = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
             Check(edge != NULL);
             if (!edge) continue;
             f32 x = (edge->rect.x0 + edge->rect.x1) * 0.5f, y = (edge->rect.y0 + edge->rect.y1) * 0.5f, to = x + 30.0f * (f32)way;
@@ -5051,7 +5051,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
             TestWindowFrame(&state, release, 1, now++);
             TestWindowFrame(&state, NULL, 0, now++);
             TestWindowFrame(&state, NULL, 0, now++);
-            edge = UI__Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
+            edge = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
             f32 at = edge ? (edge->rect.x0 + edge->rect.x1) * 0.5f : 0;
             Check(!state.columnDrag && at > to - 2 && at < to + 2);
         }
@@ -5061,11 +5061,11 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
     TestWindowWidth = 2400;
     for (u32 i = 0; i < 4; ++i) TestWindowFrame(&state, NULL, 0, now++);
     {
-        UI_Block *edge = UI__Find(UI_KeyFromStr(seed, S("HeaderEdge/1")));
+        UI_Block *edge = UI_Find(UI_KeyFromStr(seed, S("HeaderEdge/1")));
         Check(edge != NULL);
         if (edge) {
             f32 x = (edge->rect.x0 + edge->rect.x1) * 0.5f, y = (edge->rect.y0 + edge->rect.y1) * 0.5f;
-            UI_Block *nameEdge = UI__Find(UI_KeyFromStr(seed, S("HeaderEdge/0")));
+            UI_Block *nameEdge = UI_Find(UI_KeyFromStr(seed, S("HeaderEdge/0")));
             f32 name = nameEdge ? nameEdge->rect.x0 : 0;
             PlatformEvent press[] = { { .kind = PlatformEventKind_MouseMove, .x = x, .y = y }, { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = x, .y = y } };
             PlatformEvent past[] = { { .kind = PlatformEventKind_MouseMove, .x = x + 2000, .y = y } };
@@ -5074,7 +5074,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
             for (u32 i = 0; i < 20; ++i) TestWindowFrame(&state, past, 1, now++);
             TestWindowFrame(&state, release, 1, now++);
             TestWindowFrame(&state, NULL, 0, now++);
-            nameEdge = UI__Find(UI_KeyFromStr(seed, S("HeaderEdge/0")));
+            nameEdge = UI_Find(UI_KeyFromStr(seed, S("HeaderEdge/0")));
             Check(name > 0 && nameEdge && nameEdge->rect.x0 == name);
         }
     }
@@ -5087,12 +5087,12 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
     {
         f32 kept[3] = {0};
         for (u32 c = 0; c < 3; ++c) {
-            UI_Block *e = UI__Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
+            UI_Block *e = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
             kept[c] = e ? e->rect.x0 : -1;
         }
         UI_Block *edge = NULL;
         // The last edge, before the last column.
-        for (i32 c = 7; c >= 3 && !edge; --c) edge = UI__Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%d", c)));
+        for (i32 c = 7; c >= 3 && !edge; --c) edge = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%d", c)));
         Check(edge != NULL);
         f32 x = edge ? (edge->rect.x0 + edge->rect.x1) * 0.5f : 0, y = edge ? (edge->rect.y0 + edge->rect.y1) * 0.5f : 0;
         PlatformEvent press[] = { { .kind = PlatformEventKind_MouseMove, .x = x, .y = y }, { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = x, .y = y } };
@@ -5105,7 +5105,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
         TestWindowFrame(&state, release, 1, now++);
         b32 still = true;
         for (u32 c = 0; c < 3; ++c) {
-            UI_Block *e = UI__Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
+            UI_Block *e = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
             still &= e && e->rect.x0 == kept[c];
         }
         Check(still);
@@ -5166,7 +5166,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
         PlatformEvent all[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_A, .mods = KeyMod_Control } };
         TestWindowFrame(&state, all, 1, now++);
         Check(Prog_InspectorSelection(&state, &arena, &selected) && StrIsEqual(selected, note.buffer));
-        Prog__EditReplace(&state.inspectorFilter, (const u8 *)"second", 6);
+        Prog_EditReplace(&state.inspectorFilter, (const u8 *)"second", 6);
         TestWindowFrame(&state, NULL, 0, now++);
         TestWindowFrame(&state, copy, 1, now++);
         Check(StrIsEqual(TestClipboard, S("second line\n")));
@@ -5255,10 +5255,10 @@ function void TestLongLine(TestFileFixture *fixture)
         for (u32 pass = 0; pass < 4; ++pass) {
             // Shown as it is, wrapped, filtered, and as it is again.
             state.inspectorWrap = pass == 1;
-            if (pass == 2) Prog__EditReplace(&state.inspectorFilter, (const u8 *)"ret", 3);
+            if (pass == 2) Prog_EditReplace(&state.inspectorFilter, (const u8 *)"ret", 3);
             if (pass == 3) {
                 state.inspectorFilter.anchor = 0;
-                Prog__EditReplace(&state.inspectorFilter, NULL, 0);
+                Prog_EditReplace(&state.inspectorFilter, NULL, 0);
             }
             for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
             const Prog_LongLine *line = NULL;
@@ -5278,7 +5278,7 @@ function void TestLongLine(TestFileFixture *fixture)
         state.previewShown = false;
         for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
         for (u32 i = 0; i < Prog_LongLines; ++i) if (state.longLines[i].unseen) state.longLines[i].unseen -= Prog_UnseenMicroseconds;
-        Prog__DropUnseen(&state);
+        Prog_DropUnseen(&state);
         for (u32 i = 0; i < Prog_LongLines; ++i) Check(!state.longLines[i].text && !state.longLines[i].look.tokens);
     }
     Prog_Release(&state);
@@ -5355,12 +5355,12 @@ function void TestVideoStrip(TestFileFixture *fixture)
         state.previewShown = true;
         Prog_SelectRow(&state, 0, 0);
         UI_Key seekKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("VideoSeek"));
-        for (u64 start = PlatformNowMicroseconds(); (!state.previewImage || state.previewJob || !UI__Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
+        for (u64 start = PlatformNowMicroseconds(); (!state.previewImage || state.previewJob || !UI_Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now += 20000);
             Prog_TakeCompletions(&state);
         }
         TestWindowFrame(&state, NULL, 0, now += 20000);
-        UI_Block *bar = UI__Find(seekKey);
+        UI_Block *bar = UI_Find(seekKey);
         Check(bar && bar->rect.x1 - bar->rect.x0 > 50);
         Check(!state.strip.hash);
         if (bar) {
@@ -5383,7 +5383,7 @@ function void TestVideoStrip(TestFileFixture *fixture)
             Check(state.scrubbing && !state.videoJob && !state.videoTexture.u64[0]);
             TestWindowFrame(&state, &release, 1, now += 20000);
             Check(!state.scrubbing && state.videoJob && state.videoWaiting && state.videoClock > 14500 && state.videoClock < 15700 && !state.videoTexture.u64[0]);
-            Prog__StopPlayer(&state);
+            Prog_StopPlayer(&state);
             // Another item's strip is another.
             Prog_SelectRow(&state, 1, 0);
             TestWindowFrame(&state, NULL, 0, now += 20000);
@@ -5483,10 +5483,10 @@ function void TestDraft(TestFileFixture *fixture)
             if (pass == 0) Prog_SelectRow(&state, 0, 0);
             if (pass == 2) {
                 state.previewShown = false;
-                Prog__DropUnseen(&state);
+                Prog_DropUnseen(&state);
                 Check(state.previewUnseen);
                 state.previewUnseen -= Prog_UnseenMicroseconds;
-                Prog__DropUnseen(&state);
+                Prog_DropUnseen(&state);
                 Check(state.previewDropped && !state.previewTexture.u64[0]);
                 state.previewShown = true;
             }
@@ -5566,7 +5566,7 @@ function void TestUnseen(TestFileFixture *fixture)
             Check(state.previewTexture.u64[0] && !state.previewDropped && !state.previewJob && state.previewHeld == (u64)width * (u64)height * 4);
             if (pass) Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 3 && state.imagePan.x == 5);
             state.imageScaleMode = Prog_ImageScale_Custom, state.imageScale = 3, state.imagePan.x = 5;
-            Prog__DropUnseen(&state);
+            Prog_DropUnseen(&state);
             Check(!state.previewUnseen);
             u64 *since = &state.previewUnseen;
             const R_TextureHandle *texture = &state.previewTexture;
@@ -5580,27 +5580,27 @@ function void TestUnseen(TestFileFixture *fixture)
             } else {
                 break;
             }
-            Prog__DropUnseen(&state);
+            Prog_DropUnseen(&state);
             Check(*since && texture->u64[0] && state.wakeAt);
             *since -= Prog_UnseenMicroseconds;
-            Prog__DropUnseen(&state);
+            Prog_DropUnseen(&state);
             Check(!*since && !texture->u64[0] && *dropped);
             if (pass == 0) state.previewShown = true;
             else TestBrowsingCommand(&state, Prog_CommandKind_TabSelectPrev, 0);
         }
         // Small, it stays.
         state.previewHeld = 4096, state.previewShown = false;
-        Prog__DropUnseen(&state);
+        Prog_DropUnseen(&state);
         Check(!state.previewUnseen && state.previewTexture.u64[0]);
 
         Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(&state, 256);
-        Prog__DropUnseen(&state);
+        Prog_DropUnseen(&state);
         Check(slot->atlas.size == 256 && !slot->unseen);
         state.ui.frameIndex += 2;
-        Prog__DropUnseen(&state);
+        Prog_DropUnseen(&state);
         Check(slot->atlas.size == 256 && slot->unseen);
         slot->unseen -= Prog_UnseenMicroseconds;
-        Prog__DropUnseen(&state);
+        Prog_DropUnseen(&state);
         Check(!slot->atlas.size && !slot->unseen);
     }
     Prog_Release(&state);
@@ -5815,10 +5815,10 @@ function void TestPanels(TestFileFixture *fixture)
         Check(state.paletteOpen && Prog__PaletteFolding(&state, Prog_CommandGroup_Quick) && Prog_PaletteMatches(&state, matches) > groups);
         state.paletteEaseStart = 0;
         Check(Prog_PaletteMatches(&state, matches) == groups);
-        for (const char *c = "split b"; *c; ++c) Prog__EditInsert(&state.palette, (rune)*c);
+        for (const char *c = "split b"; *c; ++c) Prog_EditInsert(&state.palette, (rune)*c);
         Check(Prog_PaletteMatches(&state, matches) >= 1 && matches[0].kind == Prog_CommandKind_SplitBottom);
         state.palette = (Prog_TextEdit){0};
-        for (const char *c = "split r"; *c; ++c) Prog__EditInsert(&state.palette, (rune)*c);
+        for (const char *c = "split r"; *c; ++c) Prog_EditInsert(&state.palette, (rune)*c);
         u32 found = Prog_PaletteMatches(&state, matches);
         Check(found >= 1 && matches[0].kind == Prog_CommandKind_SplitRight);
         u32 panels = state.panelCount;
@@ -5918,7 +5918,7 @@ function void TestPanels(TestFileFixture *fixture)
         state.tree = true;
         state.groupBy = Prog_GroupBy_Size;
         String unfolded[] = { S("Folder2"), S("Folder2/a b") };
-        Prog__SetList(&state.treeArena, &state.treeOpen, unfolded, CArrayCount(unfolded));
+        Prog_SetList(&state.treeArena, &state.treeOpen, unfolded, CArrayCount(unfolded));
         // And the inspector, open in the shown tab and not in the other.
         state.previewShown = true;
         // A last tab closed above would have taken the window, which a test goes on past.
@@ -5976,7 +5976,7 @@ function void TestSettings(void)
         options.singleClick = true;
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups) == mouse + 1);
         String muted[] = { S("undo.nothing") };
-        Prog__SetList(&options.mutedArena, &options.mutedNotices, muted, 1);
+        Prog_SetList(&options.mutedArena, &options.mutedNotices, muted, 1);
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_General, rows, groups) == general + 1);
         ArenaRelease(&options.mutedArena);
         // Every option is on one tab, once, but those the themes' cards stand for and the theme's colors, which follow Theme Colors.
@@ -6000,8 +6000,8 @@ function void TestSettings(void)
         u32 crumbs = Prog_CrumbEnds(&options, &options.frameArena, &path, &shownEnd, &ends);
         Check(crumbs >= 200 && ends[crumbs - 1] == path.length);
         // Paths that differ only in case are the same where the system says so, and two on Linux.
-        Check(Prog__SamePath(S("/home/Music/"), S("/home/music")) == P_PathsIgnoreCase() && Prog__SamePath(S("/home/Music/"), S("/home/Music")));
-        Check(Prog__PathsEqual(S("Music"), S("music")) == P_PathsIgnoreCase() && Prog__PathsEqual(S("Music"), S("Music")));
+        Check(Prog_SamePath(S("/home/Music/"), S("/home/music")) == P_PathsIgnoreCase() && Prog_SamePath(S("/home/Music/"), S("/home/Music")));
+        Check(Prog_PathsEqual(S("Music"), S("music")) == P_PathsIgnoreCase() && Prog_PathsEqual(S("Music"), S("Music")));
         ArenaRelease(&options.frameArena);
     }
     // A playing video shows the last of the frames decoded whose time has come, those before it being late, and none before the first's.
@@ -6083,20 +6083,20 @@ function void TestSettings(void)
         // The number boxes: a hue typed in changes the color at once, a red past 255 stops there, and six hex digits set it all.
         look.pickerField = 1;
         look.pickerEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&look.pickerEdit, (const u8 *)"120", 3);
+        Prog_EditReplace(&look.pickerEdit, (const u8 *)"120", 3);
         Prog_PickerTyped(&look);
         Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x00FF00 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("120")));
         look.pickerField = 4;
         look.pickerEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&look.pickerEdit, (const u8 *)"999", 3);
+        Prog_EditReplace(&look.pickerEdit, (const u8 *)"999", 3);
         Prog_PickerTyped(&look);
         Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
         look.pickerField = 7;
         look.pickerEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&look.pickerEdit, (const u8 *)"4A9C", 4);
+        Prog_EditReplace(&look.pickerEdit, (const u8 *)"4A9C", 4);
         Prog_PickerTyped(&look);
         Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
-        Prog__EditReplace(&look.pickerEdit, (const u8 *)"C4", 2);
+        Prog_EditReplace(&look.pickerEdit, (const u8 *)"C4", 2);
         Prog_PickerTyped(&look);
         Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x4A9CC4 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("200")));
         Prog_PickHex(&look, 0xFF0000);
@@ -6106,12 +6106,12 @@ function void TestSettings(void)
         // A group's hex box sets the group, saved too, from six digits only; fewer leave it as it was.
         look.hexOption = Prog_Option_ColorText;
         look.hexEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&look.hexEdit, (const u8 *)"12AB", 4);
+        Prog_EditReplace(&look.hexEdit, (const u8 *)"12AB", 4);
         Prog_EndHexEdit(&look, true);
         Check(!look.hexOption && look.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] != 0x12AB);
         look.hexOption = Prog_Option_ColorText;
         look.hexEdit = (Prog_TextEdit){0};
-        Prog__EditReplace(&look.hexEdit, (const u8 *)"12AB34", 6);
+        Prog_EditReplace(&look.hexEdit, (const u8 *)"12AB34", 6);
         Prog_EndHexEdit(&look, true);
         Check(look.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0x12AB34 && StrIndexStr(look.schemeTexts.v[1], S("#12AB34"), SSF_None).exists);
         // The pointer's options and their defaults.
@@ -6196,7 +6196,7 @@ function void TestUndo(TestFileFixture *fixture)
     String created = {0};
     Check(!P_CreateItem(&arena, fixture->path, S("UndoTarget"), true, &created).code);
     String plain = Prog_JoinPath(&arena, fixture->path, S("plain.txt"));
-    Prog__FileJob(&state, Prog_JobKind_Transfer, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true, (String){0});
+    Prog_FileJob(&state, Prog_JobKind_Transfer, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true, (String){0});
     u64 start = PlatformNowMicroseconds();
     while (!state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_TakeCompletions(&state);
@@ -6244,7 +6244,7 @@ function void TestSidebar(TestFileFixture *fixture)
 {
     Arena arena = {0};
     P_ArrayPlace places = P_UserPlaces(&arena);
-    Check(places.header.count >= 1 && places.v[0].home && StrIsEqual(places.v[0].name, Prog__FolderName(places.v[0].path)) && places.v[0].path.length);
+    Check(places.header.count >= 1 && places.v[0].home && StrIsEqual(places.v[0].name, Prog_FolderName(places.v[0].path)) && places.v[0].path.length);
     // The devices a full listing finds are kept for the next run's window to open with, and written again only once they change.
     {
         String kept = Prog_JoinPath(&arena, fixture->path, S("Devices.conf")), text = {0};
@@ -6252,16 +6252,16 @@ function void TestSidebar(TestFileFixture *fixture)
         Prog_Places found = {0}, shown = {0}, gone = {0};
         ArrayPush(&arena, found.drives, ((P_Place){ .name = S("Disk"), .path = S("D:/") }));
         ArrayPush(&arena, found.drives, ((P_Place){ .name = S("My Phone"), .path = S("This PC/My Phone"), .type = S("Mobile Phone"), .device = true }));
-        Prog__RememberDevices(&arena, &listing, &found);
+        Prog_RememberDevices(&arena, &listing, &found);
         Check(P_ReadFile(&arena, kept, &text) && StrIsEqual(text, S("My Phone\tMobile Phone\n")));
-        Prog__RememberDevices(&arena, &opening, &shown);
+        Prog_RememberDevices(&arena, &opening, &shown);
         Check(shown.drives.header.count == 1 && shown.drives.v[0].device && StrIsEqual(shown.drives.v[0].name, S("My Phone")));
         Check(StrIsEqual(shown.drives.v[0].path, S("This PC/My Phone")) && StrIsEqual(shown.drives.v[0].type, S("Mobile Phone")) && shown.devicesHash == found.devicesHash);
         P_DeleteItems(&arena, &kept, 1, false, NULL);
         listing.devicesHash = found.devicesHash;
-        Prog__RememberDevices(&arena, &listing, &found);
+        Prog_RememberDevices(&arena, &listing, &found);
         Check(!P_PathExists(kept));
-        Prog__RememberDevices(&arena, &listing, &gone);
+        Prog_RememberDevices(&arena, &listing, &gone);
         Check(P_ReadFile(&arena, kept, &text) && !text.length && gone.devicesHash != found.devicesHash);
         P_DeleteItems(&arena, &kept, 1, false, NULL);
     }
@@ -6290,10 +6290,10 @@ function void TestSidebar(TestFileFixture *fixture)
         Prog_State moved = {0};
         String marks[] = { S("/a/Downloads"), S("/a/Other"), S("/a/DownloadsX") }, recent[] = { S("/a/Downloads/file.txt"), S("/a/Downloadsy") };
         Prog_RecentRank ranks[2] = { { .score = 2, .ordinal = 2 }, { .score = 1, .ordinal = 1 } };
-        Prog__SetList(&moved.bookmarkArena, &moved.bookmarks, marks, 3);
-        Prog__SetRecents(&moved, recent, ranks, 2);
+        Prog_SetList(&moved.bookmarkArena, &moved.bookmarks, marks, 3);
+        Prog_SetRecents(&moved, recent, ranks, 2);
         String from = S("/a/Downloads"), to = S("/a/Downloads1");
-        Prog__FollowMoved(&moved, &from, &to, 1);
+        Prog_FollowMoved(&moved, &from, &to, 1);
         Check(StrIsEqual(moved.bookmarks.v[0], S("/a/Downloads1")) && StrIsEqual(moved.bookmarks.v[1], S("/a/Other")) && StrIsEqual(moved.bookmarks.v[2], S("/a/DownloadsX")));
         Check(StrIsEqual(moved.recents.v[0], S("/a/Downloads1/file.txt")) && StrIsEqual(moved.recents.v[1], S("/a/Downloadsy")));
         ArenaRelease(&moved.bookmarkArena);
@@ -6360,7 +6360,7 @@ function void TestSidebar(TestFileFixture *fixture)
         Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
         Check(TestEndsWith(state.recents.v[0], S("/Empty")) && StrIsEqual(state.recents.v[1], fixture->path) && state.recentRanks[1].score == Prog_RecentScoreNew);
         // A recent folder that is gone is dropped by the next check, and the others stay.
-        Prog__AddRecent(&state, Prog_JoinPath(&arena, fixture->path, S("Gone")), false, false);
+        Prog_AddRecent(&state, Prog_JoinPath(&arena, fixture->path, S("Gone")), false, false);
         u64 before = state.recents.header.count;
         Prog_CheckRecents(&state);
         for (u64 start = PlatformNowMicroseconds(); state.recentsCheckJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);

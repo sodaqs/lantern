@@ -13,13 +13,13 @@ function u32 Prog_BranchMatches(const Prog_State *state, u32 *found)
 
 // The dropdown of git branches under the branch in a panel's path bar: a search row over the repository's local branches, with the one
 // checked out checked.
-function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
+function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->branchesOpen) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Arena *frame = &state->frameArena;
-    UI_Block *anchorBlock = UI__Find(state->branchesAnchor);
+    UI_Block *anchorBlock = UI_Find(state->branchesAnchor);
     if (!anchorBlock || anchorBlock->rect.x1 <= anchorBlock->rect.x0) return;
     R_Rect anchor = anchorBlock->rect;
     // A press anywhere else closes it.
@@ -33,17 +33,17 @@ function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 s = m->scale, line = m->separator, pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line, radius = floorf(6.4f * s + 0.5f), gap = floorf(0.8f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("BranchesReveal"))), opacity = Prog__FadeIn(UI_KeyFromStr(0, S("BranchesReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("BranchesReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("BranchesReveal")));
     row = floorf(row * grow + 0.5f);
     f32 width = MaxF32(anchor.x1 - anchor.x0, floorf(240.0f * s + 0.5f));
-    f32 x = UI__Clamp(anchor.x1 - view.x0 - width, 0, MaxF32(0, view.x1 - view.x0 - width));
-    u32 visible = (u32)UI__Clamp(floorf((view.y1 - anchor.y1 - gap - field - line - 2 * pad + line) / row), 1, 12);
+    f32 x = UI_Clamp(anchor.x1 - view.x0 - width, 0, MaxF32(0, view.x1 - view.x0 - width));
+    u32 visible = (u32)UI_Clamp(floorf((view.y1 - anchor.y1 - gap - field - line - 2 * pad + line) / row), 1, 12);
     if (state->branchesHighlight < state->branchesScroll) state->branchesScroll = state->branchesHighlight;
     if (state->branchesHighlight >= state->branchesScroll + visible) state->branchesScroll = state->branchesHighlight - visible + 1;
     state->branchesScroll = count > visible ? Min(state->branchesScroll, count - visible) : 0;
     u32 first = state->branchesScroll, shown = Min(count - Min(first, count), visible);
     f32 listHeight = (f32)Max(shown, 1u) * row - line + 2 * pad, height = field + line + listHeight, y = anchor.y1 - view.y0 + gap;
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextOpacity(opacity);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -51,14 +51,14 @@ function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(line);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Branches")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
         UI_SetNextChildrenPadding((UI_Padding){ floorf(10.4f * s + 0.5f), 0, inset, 0 });
-        UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(box) {
-            Prog__SearchIcon(floorf(20.8f * s + 0.5f), field, theme->textDim, 0, 0, m);
+            Prog_SearchIcon(floorf(20.8f * s + 0.5f), field, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
@@ -71,14 +71,14 @@ function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(Tr("Switch branch..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog__EditContents(&state->branchesSearch, 0, textTop, true, m);
+                Prog_EditContents(&state->branchesSearch, 0, textTop, true, m);
             }
         }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ inset, pad, inset, pad });
-        UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
+        UI_Block *list = Prog_Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(list) {
-            if (!count) Prog__Label(state->branchesJob ? Tr("Listing the branches...") : Tr("No branch has that name"), UI_Flex(), row - line, floorf(8.0f * s + 0.5f), theme->textDim, 0);
+            if (!count) Prog_Label(state->branchesJob ? Tr("Listing the branches...") : Tr("No branch has that name"), UI_Flex(), row - line, floorf(8.0f * s + 0.5f), theme->textDim, 0);
             for (u32 i = first; i < first + shown; ++i) {
                 String name = state->branches.v[matches[i]];
                 b32 current = StrIsEqual(name, state->git.branch);
@@ -106,11 +106,11 @@ function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextChildrenLayout(UI_Layout_Vertical);
                     UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((face - m->line) * 0.5f), 0, 0 });
                     UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
-                    UI_Parent(texts) Prog__MarkedText(name, marks, m->font, m->line, ink);
+                    UI_Parent(texts) Prog_MarkedText(name, marks, m->font, m->line, ink);
                     // The branch checked out.
-                    if (current) Prog__Icon(Icon_Check, floorf(24.0f * s + 0.5f), face, ink, 0.5f, m);
+                    if (current) Prog_IconBlock(Icon_Check, floorf(24.0f * s + 0.5f), face, ink, 0.5f, m);
                 }
-                if (i + 1 < first + shown) Prog__Spacer(UI_Flex(), UI_Pixels(line));
+                if (i + 1 < first + shown) Prog_Spacer(UI_Flex(), UI_Pixels(line));
             }
         }
     }

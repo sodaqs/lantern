@@ -10,7 +10,7 @@ function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
     for (u32 tier = 0; tier < 2; ++tier) {
         for (u32 i = 0; i < state->layoutNames.header.count && i < Prog_MaxLayouts; ++i) {
             String name = state->layoutNames.v[i];
-            b32 named = Prog__ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
+            b32 named = Prog_ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
             if ((tier == 0 && named) || (tier == 1 && letters)) out[count++] = i;
         }
     }
@@ -18,7 +18,7 @@ function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
 }
 
 // Asks about the layout named `name` before going on.
-function void Prog__LayoutAsk(Prog_State *state, Prog_LayoutAsk ask, String name)
+function void Prog_AskLayout(Prog_State *state, Prog_LayoutAsk ask, String name)
 {
     state->layoutAsk = (u8)ask;
     state->layoutAskLength = (u32)Min(name.length, (u64)sizeof(state->layoutAskName));
@@ -27,15 +27,15 @@ function void Prog__LayoutAsk(Prog_State *state, Prog_LayoutAsk ask, String name
 
 function b32 Prog__LayoutNamed(const Prog_State *state, String name)
 {
-    for (u64 i = 0; i < state->layoutNames.header.count; ++i) if (Prog__EqualFolded(state->layoutNames.v[i], name)) return true;
+    for (u64 i = 0; i < state->layoutNames.header.count; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], name)) return true;
     return false;
 }
 
 // The Save Layout box's buttons: Save keeps the layout under the typed name, asking first where a layout has it, Update overwrites the one
 // that has it, and Cancel closes the box.
-function void Prog__LayoutSaveButton(Prog_State *state, u32 button)
+function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
 {
-    String name = Prog__TrimSpaces(Prog_EditText(&state->layoutName));
+    String name = Prog_TrimSpaces(Prog_EditText(&state->layoutName));
     if (button == 2) {
         state->layoutSaving = false;
         state->nameFor = 0;
@@ -49,7 +49,7 @@ function void Prog__LayoutSaveButton(Prog_State *state, u32 button)
         state->nameFor = 0;
         if (!name.length) return;
         if (naming == 2) {
-            Prog__RenamePath(state, state->namePath, name);
+            Prog_RenamePath(state, state->namePath, name);
             return;
         }
         name = StrCopy(&state->frameArena, name);
@@ -60,14 +60,14 @@ function void Prog__LayoutSaveButton(Prog_State *state, u32 button)
     b32 taken = Prog__LayoutNamed(state, name);
     if (!name.length || (button == 1 && !taken)) return;
     if (button == 0 && taken) {
-        Prog__LayoutAsk(state, Prog_LayoutAsk_Overwrite, name);
+        Prog_AskLayout(state, Prog_LayoutAsk_Overwrite, name);
         return;
     }
     Prog_SetLayout(state, StrCopy(&state->frameArena, name), Prog_LayoutText(&state->frameArena, state), false);
     state->layoutSaving = false;
 }
 
-function void Prog__LayoutAnswer(Prog_State *state, b32 yes)
+function void Prog_LayoutAnswer(Prog_State *state, b32 yes)
 {
     String name = StrCopy(&state->frameArena, StrMake((const char *)state->layoutAskName, state->layoutAskLength));
     Prog_LayoutAsk ask = (Prog_LayoutAsk)state->layoutAsk;
@@ -82,6 +82,6 @@ function void Prog__LayoutAnswer(Prog_State *state, b32 yes)
     // A deleted scheme that was shown gives way to the default one.
     if (ask == Prog_LayoutAsk_DeleteScheme) {
         Prog_SetScheme(state, name, (String){0}, true);
-        if (Prog__EqualFolded(StrMake(state->schemeName.text, state->schemeName.length), name)) Prog_SetOptionText(state, Prog_Option_ColorScheme, S(Prog_DefaultScheme));
+        if (Prog_EqualFolded(StrMake(state->schemeName.text, state->schemeName.length), name)) Prog_SetOptionText(state, Prog_Option_ColorScheme, S(Prog_DefaultScheme));
     }
 }

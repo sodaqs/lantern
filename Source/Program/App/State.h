@@ -136,7 +136,7 @@ typedef struct Prog_TreeWatches {
 } Prog_TreeWatches;
 
 // The Prog_State fields each panel has its own of, besides its tabs' (Prog_TabFields).
-// The current panel's live in Prog_State; Prog__UsePanel swaps them with the panel's slot, so every panel keeps its own listing, jobs, watch and layout.
+// The current panel's live in Prog_State; Prog_UsePanel swaps them with the panel's slot, so every panel keeps its own listing, jobs, watch and layout.
 //   error: the last failure, in errorArena; directoryJob, generation, loading: the listing on its way
 //   revealFocus, centerFocus, resetScroll, restoreScroll: scroll changes the next build makes; revealHeight: the list's height a reveal was made in, which
 //   reveals again while it changes; pageRows: lines visible in the last layout, for Page Up/Down
@@ -613,7 +613,7 @@ typedef struct Prog_State {
     Prog_GoToItem *gotoRows;
     u32 gotoRowCount;
     String gotoRowsLeaf;
-    u64 gotoUnseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog__DropUnseen)
+    u64 gotoUnseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog_DropUnseen)
     b32 gotoFolded[Prog_GoToSection_Folder];
     // The folder a shell location typed in Go To names, as shell:Downloads, resolved once for the text gotoShellText, in gotoShellArena.
     Arena gotoShellArena;
@@ -639,7 +639,7 @@ typedef struct Prog_State {
     b32 indexStarted;
     b32 indexDone;
     // A whole index that is also in its file goes once Go To has not searched it for a while, since indexIdle, and is read again as it next does
-    // (Prog__RestIndex); the folders brought up to date in it since it was walked, indexTouched, are then listed again, as the file has them as
+    // (Prog_RestIndex); the folders brought up to date in it since it was walked, indexTouched, are then listed again, as the file has them as
     // they were. indexKnown: it has been whole in this run.
     b32 indexSaved, indexKnown;
     u64 indexIdle;

@@ -12,9 +12,9 @@ function void Prog_OpenFile(Prog_State *state, String path)
         Prog_DownloadTorrentFile(state, path);
         return;
     }
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Open;
     input->generation = state->generation;
     input->sort = state->directory.sort;
@@ -42,14 +42,14 @@ function void Prog_OpenRow(Prog_State *state, u64 row)
     if (entry->file.kind == P_FileKind_Directory || (Prog_IsArchiveName(entry->file.name) && !P_IsServerPath(path) && !P_OpensInApp(path))) {
         Prog_RequestDirectory(state, path, true, 0);
     } else {
-        Prog__AddRecent(state, path, true, entry->file.hidden);
+        Prog_AddRecent(state, path, true, entry->file.hidden);
         Prog_OpenFile(state, path);
     }
 }
 
 // Shows `folder` with `item` in it selected, when there is one: in the tab of a panel that shows it, the active ones first, or else in the
 // active tab. With `inspect`, the inspector opens on it, as for a torrent, whose files it lists with how far each has come.
-function void Prog__Reveal(Prog_State *state, String folder, String item, b32 inspect)
+function void Prog_Reveal(Prog_State *state, String folder, String item, b32 inspect)
 {
     folder = StrCopy(&state->frameArena, folder);
     item = StrCopy(&state->frameArena, item);
@@ -57,15 +57,15 @@ function void Prog__Reveal(Prog_State *state, String folder, String item, b32 in
     for (u32 n = 0; n < state->panelCount && panel == UINT32_MAX; ++n) {
         u32 p = (state->activePanel + n) % state->panelCount;
         if (state->panels[p].inspectorOf) continue;
-        Prog__UsePanel(state, p);
+        Prog_UsePanel(state, p);
         for (u32 t = 0; t < state->tabCount && panel == UINT32_MAX; ++t) {
             u32 at = (state->activeTab + t) % state->tabCount;
-            if (Prog__SamePath(Prog_TabPath(state, at), folder)) panel = p, tab = at;
+            if (Prog_SamePath(Prog_TabPath(state, at), folder)) panel = p, tab = at;
         }
     }
-    Prog__ActivatePanel(state, panel != UINT32_MAX ? panel : state->activePanel);
+    Prog_ActivatePanel(state, panel != UINT32_MAX ? panel : state->activePanel);
     if (panel != UINT32_MAX) Prog_SelectTab(state, tab);
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
-    else if (!Prog__SamePath(Prog_TabPath(state, state->activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
+    else if (!Prog_SamePath(Prog_TabPath(state, state->activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
     if (inspect) state->previewShown = true;
 }

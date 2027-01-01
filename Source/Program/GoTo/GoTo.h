@@ -121,83 +121,83 @@ typedef struct Prog_GoToListed {
 
 // A slice of the drive index's walk: the lanes take the slice's folders in turn until its time is up, each listing into its own arena,
 // so that every folder taken is listed and the ones listed are the first ones, in the order the index takes what they hold.
-typedef struct Prog__IndexSlice {
+typedef struct Prog_IndexSlice {
     const Prog_JobInput *input;
     const P_CancelToken *cancel;
     u64 until;
     atomic_uint_fast64_t next;
     P_DirectoryResult *listings;
     Arena lanes[Prog_WalkLanes];
-} Prog__IndexSlice;
+} Prog_IndexSlice;
 
 // Go To's search ranks matches by score; ranks of Prog_GoToRanks and above tie, which only long texts of several words reach.
 // The drive index's matches rank after all of the short list's, by their own scores.
 enum { Prog_GoToShortRanks = 8192, Prog_GoToRanks = 2 * Prog_GoToShortRanks, Prog_GoToPool = 2048 };
 
-typedef struct Prog__GoToFound {
+typedef struct Prog_GoToFound {
     u32 entry;
     i32 score;
-} Prog__GoToFound;
+} Prog_GoToFound;
 
 enum { Prog_GoToBlock = 2048 };
 
 // A frame's look through the drive index: the lanes take blocks of its entries in turn until the time is up, so that a block costly to
 // look through holds up no other lane, and the blocks taken are the first ones.
-typedef struct Prog__GoToLook {
+typedef struct Prog_GoToLook {
     const Prog_State *state;
     const Prog_Index *index;
     String text, other;  // the text typed with the other keyboard layout on, empty when that is the same
     u64 first, count, until;
     u32 floor;
     atomic_uint_fast64_t next;  // the next block to take
-    Prog__GoToFound *found;     // per block, from its first entry's place on
+    Prog_GoToFound *found;     // per block, from its first entry's place on
     u32 *foundCount;            // per block
-} Prog__GoToLook;
+} Prog_GoToLook;
 
 // Index.c
 
 // The searched index's entry `entry` as a whole path, in `arena`.
 function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry);
 function String Prog_IndexName(const Prog_Index *index, u64 entry);
-function void Prog__IndexAddPacked(Prog_Index *index, const u8 *packed, u32 parent, u8 flags);
+function void Prog_IndexAddPacked(Prog_Index *index, const u8 *packed, u32 parent, u8 flags);
 function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags);
 function void Prog_IndexLink(Prog_Index *index);
 function b32 Prog_IndexGone(const Prog_Index *index, u32 entry);
-function u32 Prog__IndexFind(const Prog_Index *index, String path);
+function u32 Prog_IndexFind(const Prog_Index *index, String path);
 function void Prog_IndexApply(Prog_Index *index, u32 folder, const P_File *files, u64 count);
 function void Prog_IndexRelease(Prog_Index *index);
 function String Prog__IndexPathTo(char *text, u64 room, const Prog_Index *index, u32 entry);
-function void Prog__IndexLane(void *user, u32 lane);
+function void Prog_IndexLane(void *user, u32 lane);
 function void Prog_IndexRefresh(Prog_State *state, String path);
-function b32 Prog__GoToShows(const Prog_State *state);
-function void Prog__RestIndex(Prog_State *state, u64 now);
+function b32 Prog_GoToShows(const Prog_State *state);
+function void Prog_RestIndex(Prog_State *state, u64 now);
 
 // Search.c
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder);
-function String Prog__GoToResolved(Prog_State *state, String path);
-function String Prog__GoToPath(Prog_State *state, String typed);
-function i32 Prog__GoToScore(const Prog_State *state, String name, String path, String typed, String other);
-function void Prog__GoToLane(void *user, u32 lane);
+function String Prog_GoToResolved(Prog_State *state, String path);
+function String Prog_GoToPath(Prog_State *state, String typed);
+function i32 Prog_GoToScore(const Prog_State *state, String name, String path, String typed, String other);
+function void Prog_GoToLane(void *user, u32 lane);
 function u32 Prog_GoToSectionAt(const Prog_State *state, u32 n);
 function b32 Prog_GoToFolded(const Prog_State *state, u32 section);
 function u32 Prog__GoToFirstRow(const Prog_State *state);
 function void Prog__GoToExpandVariables(Prog_State *state);
-function void Prog__GoToSetText(Prog_State *state, String text, b32 remember);
-function void Prog__GoToExpand(Prog_State *state, String path);
-function void Prog__GoToOpen(Prog_State *state, Prog_GoToItem item);
+function void Prog_GoToSetText(Prog_State *state, String text, b32 remember);
+function void Prog_GoToExpand(Prog_State *state, String path);
+function void Prog_GoToOpen(Prog_State *state, Prog_GoToItem item);
 
 // Palette.c
 function void Prog_HandleGoToInput(Prog_State *state, PlatformEventList events);
 function u32 Prog_PaletteMatches(const Prog_State *state, Prog_PaletteRow *out);
-function void Prog__PaletteFold(Prog_State *state, u32 group, b32 open);
-function Prog_CommandKind Prog__CommandNamed(String name);
+function void Prog_PaletteFold(Prog_State *state, u32 group, b32 open);
+function Prog_CommandKind Prog_CommandNamed(String name);
 function b32 Prog_IsQuick(const Prog_State *state, Prog_CommandKind kind);
-function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 order);
+function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 order);
 
 // PaletteView.c
-function f32 Prog__PaletteWidth(f32 view, f32 margin, f32 s);
-function void Prog__PaletteHints(const char *const *keys, const String *words, u32 count, f32 height, R_Color background, f32 radius, const Prog_Metrics *m);
-function void Prog__Palette(Prog_State *state, const Prog_Metrics *m);
+function f32 Prog_PaletteWidth(f32 view, f32 margin, f32 s);
+function void Prog_PaletteHints(const char *const *keys, const String *words, u32 count, f32 height, R_Color background, f32 radius, const Prog_Metrics *m);
+function void Prog_Palette(Prog_State *state, const Prog_Metrics *m);
 
 // GoToView.c
 function void Prog_BuildGoTo(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);

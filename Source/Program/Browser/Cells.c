@@ -7,7 +7,7 @@ function void Prog__NameRuns(String name, u64 start, u64 end, const u8 *marks, R
         b32 match = marks && marks[at];
         while (at < end && (marks && marks[at]) == match) ++at;
         if (font) UI_SetNextFont(font);
-        Prog__Label(StrFromTo(name, start, (i64)at), UI_TextContent(), height, 0, match ? matched : color, 0);
+        Prog_Label(StrFromTo(name, start, (i64)at), UI_TextContent(), height, 0, match ? matched : color, 0);
     }
 }
 
@@ -24,7 +24,7 @@ function void Prog__NameLabel(String name, u64 prefix, const u8 *marks, UI_Size 
     UI_Parent(cell) {
         Prog__NameRuns(name, prefix, name.length, marks, color, matched, NULL, height, m);
         if (prefix > 1) {
-            Prog__Icon(Icon_ChevronRight, floorf(24.0f * m->scale + 0.5f), height, dim, 0.6f, m);
+            Prog_IconBlock(Icon_ChevronRight, floorf(24.0f * m->scale + 0.5f), height, dim, 0.6f, m);
             Prog__NameRuns(name, 0, prefix - 1, marks, dim, matched, m->detail, height, m);
         }
     }
@@ -89,8 +89,8 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
         b32 counting = !entry->measured && Prog__LiveTotals(state, entry, &live);
         u64 folderCount = counting ? live.folders : entry->folders, fileCount = counting ? live.files : entry->files, bytes = counting ? live.bytes : entry->bytes;
         if (entry->measured || counting) {
-            if (folderCount) folders = Prog__FormatCount(frame, folderCount);
-            if (fileCount) files = Prog__FormatCount(frame, fileCount);
+            if (folderCount) folders = Prog_FormatCount(frame, folderCount);
+            if (fileCount) files = Prog_FormatCount(frame, fileCount);
             size = fileCount ? Prog_FormatSize(frame, bytes) : none;
         } else if (Prog_Distant(state)) {
             // An archive's folders are not measured, so their totals stay unknown.
@@ -121,13 +121,13 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
 
 // The color of a name git marks, as code editors show them: new in green, changed in amber and conflicting in red, darker on a light
 // scheme.
-function R_Color Prog__GitInk(Prog_GitMark mark)
+function R_Color Prog_GitInk(Prog_GitMark mark)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     b32 light = theme->background.r + theme->background.g + theme->background.b > 1.5f;
     local_persist const u32 dark[Prog_GitMark_Count] = { 0, 0x73C991, 0x81B88B, 0xE2C08D, 0xE4676B };
     local_persist const u32 bright[Prog_GitMark_Count] = { 0, 0x2F8F3A, 0x3C7D45, 0x9A6B00, 0xC03030 };
-    return Prog__HexColor((light ? bright : dark)[mark]);
+    return Prog_HexColor((light ? bright : dark)[mark]);
 }
 
 function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry);
@@ -142,7 +142,7 @@ function R_Color Prog__ItemInk(const Prog_State *state, const Prog_Entry *entry,
     if (hot) return theme->contentHover;
     if (!name || Prog__EntryFaded(entry) || Prog__EntryCut(state, entry)) return theme->textDim;
     Prog_GitMark mark = state->git.marks.header.count ? (Prog_GitMark)MapsGet(state->git.marks, u8, entry->file.name) : Prog_GitMark_None;
-    if (mark) return Prog__GitInk(mark);
+    if (mark) return Prog_GitInk(mark);
     // A file anyone may run, where the system says, in the scheme's green, its code strings' color, as terminals color them.
     if (entry->file.kind == P_FileKind_File && (entry->file.mode & 0111)) return theme->codeString;
     return entry->file.kind == P_FileKind_Directory ? theme->folder : theme->file;
@@ -154,7 +154,7 @@ function R_Color Prog__ItemMatch(const Prog_Entry *entry, b32 hot)
     return entry->selected ? theme->matchSelection : hot ? theme->matchHover : theme->textMatch;
 }
 
-function Prog_ItemLook Prog__ItemLook(b32 selected, b32 hot, b32 focused)
+function Prog_ItemLook Prog_ItemLookOf(b32 selected, b32 hot, b32 focused)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Prog_ItemLook result = { .fill = theme->selection, .border = hot ? theme->selection : theme->focus };
@@ -183,7 +183,7 @@ function void Prog__ItemBox(Prog_ItemLook look, UI_Size width, const Prog_Metric
     UI_SetNextFloatingOffset((UI_Vec2){ 0, m->row - line });
     UI_SetNextPrefWidth(width);
     UI_SetNextPrefHeight(UI_Pixels(line));
-    UI_SetNextColors((UI_Colors){ .background = Prog__DropWashed(Prog_CurrentTheme()->separator, look.wash) });
+    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(Prog_CurrentTheme()->separator, look.wash) });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
 }
 
@@ -221,7 +221,7 @@ function void Prog__Pencil(Prog_State *state, const Prog_Entry *entry, f32 at, f
         UI_SetNextPrefHeight(UI_Pixels(height));
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
         UI_SetNextFont(m->iconsSmall);
-        UI_SetNextColors((UI_Colors){ .text = mark == 2 ? Prog__GitInk(Prog_GitMark_Modified) : Prog_CurrentTheme()->textDim });
+        UI_SetNextColors((UI_Colors){ .text = mark == 2 ? Prog_GitInk(Prog_GitMark_Modified) : Prog_CurrentTheme()->textDim });
         UI_SetNextText(Icon_Pencil);
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
     }
@@ -247,14 +247,14 @@ function void Prog__ItemIcon(Prog_State *state, const Prog_Entry *entry, f32 siz
     if (thumbnail && !icon) icon = Prog_ThumbnailStandIn(state, state->directory.path, entry, (i32)size);
     if (!thumbnail) Prog_WarmThumbnail(state, state->directory.path, entry);
     if (thumbnail && !icon) {
-        Prog__Spacer(UI_Pixels(width), UI_Pixels(height));
+        Prog_Spacer(UI_Pixels(width), UI_Pixels(height));
     } else if (icon) {
         // A wide picture takes the room its cell has across, as long as it stays no taller than the icon size and its pixels go.
         R_Rect uv = icon->uv;
         UI_Vec2 drawn = { size, size };
         if (thumbnail && !spinner && icon->aspect > 1) {
             f32 room = width - 2 * floorf(8.0f * m->scale + 0.5f);
-            drawn.x = floorf(MaxF32(size, MinF32(MinF32(room, size * icon->aspect), (f32)Prog__ThumbnailTier((i32)size))));
+            drawn.x = floorf(MaxF32(size, MinF32(MinF32(room, size * icon->aspect), (f32)Prog_ThumbnailTier((i32)size))));
             drawn.y = floorf(drawn.x / icon->aspect + 0.5f);
             uv = icon->pictureUv;
         }
@@ -265,8 +265,8 @@ function void Prog__ItemIcon(Prog_State *state, const Prog_Entry *entry, f32 siz
         UI_SetNextImage(icon->texture, uv, drawn, spinner ? theme->icon : (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
         UI_AddBlock(UI_Flag_DrawImage);
     } else {
-        Prog__Icon(entry->file.kind == P_FileKind_Directory ? Icon_FolderFilled : Icon_File, width, height,
-                   highlighted ? theme->text : faded ? theme->iconDisabled : theme->icon, alignX, m);
+        Prog_IconBlock(entry->file.kind == P_FileKind_Directory ? Icon_FolderFilled : Icon_File, width, height,
+                       highlighted ? theme->text : faded ? theme->iconDisabled : theme->icon, alignX, m);
     }
 }
 
@@ -281,7 +281,7 @@ function void Prog__RepoTag(Prog_State *state, const Prog_Repo *repo, UI_Block *
     String texts[7] = { Icon_GitBranch, repo->branch, count, ahead.length ? Icon_ArrowUp : (String){0}, ahead, behind.length ? Icon_ArrowDown : (String){0}, behind };
     const R_Font *fonts[7] = { m->iconsSmall, m->detail, m->detail, m->iconsSmall, m->detail, m->iconsSmall, m->detail };
     R_Color match = Prog_CurrentTheme()->textMatch;
-    R_Color inks[7] = { ink, ink, Prog__GitInk(Prog_GitMark_Modified), match, match, match, match };
+    R_Color inks[7] = { ink, ink, Prog_GitInk(Prog_GitMark_Modified), match, match, match, match };
     f32 snug = floorf(3.2f * m->scale + 0.5f), apart = floorf(6.4f * m->scale + 0.5f);
     f32 befores[7] = { 0, snug, apart, apart, 0, apart, 0 }, widths[7], others = 0;
     for (u32 i = 0; i < 7; ++i) {
@@ -291,7 +291,7 @@ function void Prog__RepoTag(Prog_State *state, const Prog_Repo *repo, UI_Block *
     f32 room = limit - x - others - befores[1];
     if (!repo->branch.length || room <= 0) return;
     if (widths[1] > room) {
-        texts[1] = Prog__Ellipsize(frame, m->detail, texts[1], room);
+        texts[1] = Prog_Ellipsize(frame, m->detail, texts[1], room);
         widths[1] = R_TextWidth(m->detail, texts[1]);
     }
     UI_Parent(cell) {
@@ -317,9 +317,9 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
 {
     Prog_Entry *entry = &state->directory.entries[index];
     if (state->hasFocus && state->focusedRow == index) state->focusedRowRect = block->rect;
-    if (UI->hotKey == key && !state->loading && Prog__PanelId(state) != state->closingPanel) {
+    if (UI->hotKey == key && !state->loading && Prog_PanelId(state) != state->closingPanel) {
         state->hoverRow = index;
-        state->hoverPanel = Prog__PanelId(state);
+        state->hoverPanel = Prog_PanelId(state);
         state->hasHoverRow = true;
     }
     UI_Interaction interaction = UI_InteractionFromBlock(block);
@@ -337,13 +337,13 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
     if (interaction.clicked && interaction.button == MouseButton_Left && state->listSlowRow == index + 1 && state->marqueeKey != key) {
         state->listRenameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
         state->listRenamePress = UI->lastPressTime;
-        state->listRenamePanel = Prog__PanelId(state);
+        state->listRenamePanel = Prog_PanelId(state);
         state->listRenameListing = state->listing;
         state->listRenameRow = index;
         state->listSlowRow = 0;
     }
     // Clicks inside the name being edited stay in the box instead of reopening or dragging the item.
-    if (renaming && UI__Contains(state->renameRect, UI->mouse)) {
+    if (renaming && UI_Contains(state->renameRect, UI->mouse)) {
     } else if (!state->loading && interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_QueueCommand(state, Prog_CommandKind_ContextMenuAt, index, interaction.pressCount, interaction.pressOrder);
     } else if (!state->loading && state->singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
@@ -371,7 +371,7 @@ function b32 Prog__ItemRenaming(const Prog_State *state, const Prog_Entry *entry
 }
 
 // A usage column's cell: a thin bar filled to the percent `value` holds, and the percent after it.
-function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32 right, R_Color color, const Prog_Metrics *m)
+function void Prog_UsageBarCell(String value, f32 width, f32 height, f32 left, f32 right, R_Color color, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 percent = 0;
@@ -399,15 +399,15 @@ function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
                 if (percent > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+            Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
         }
         UI_SetNextFont(m->detail);
-        Prog__LabelPadded(value, UI_Flex(), height, 0, 0, color, 1);
+        Prog_LabelPadded(value, UI_Flex(), height, 0, 0, color, 1);
     }
 }
 
 // A drive's fullness in This PC: an outlined bar as wide as the column, filled to the percent `value` holds, with the percent at the fill's end.
-function void Prog__FullnessCell(String value, f32 width, f32 height, f32 left, const Prog_Metrics *m)
+function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 percent = 0, fraction = 0;
@@ -460,7 +460,7 @@ function void Prog__FullnessCell(String value, f32 width, f32 height, f32 left, 
             UI_Block *end = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(end) {
                 UI_SetNextFont(m->detail);
-                Prog__LabelPadded(value, UI_TextContent(), tall, 0, 0, inside ? Prog__OnAccent() : theme->text, 1);
+                Prog_LabelPadded(value, UI_TextContent(), tall, 0, 0, inside ? Prog_OnAccent() : theme->text, 1);
             }
         }
     }
@@ -508,7 +508,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextCornerRadius(m->radius);
-    UI_SetNextColors((UI_Colors){ .background = Prog__DropWashed(theme->alternateRow, state->listWash) });
+    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->listWash) });
     UI_Block *row = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     b32 renaming = Prog__ItemRenaming(state, entry);
     // A tree's item stands in by its depth, after an arrow that unfolds a folder; the name shows without the folders it is in.
@@ -526,13 +526,13 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     P_DirectoryTotals live;
     b32 counting = entry->file.kind == P_FileKind_Directory && !entry->measured && Prog__LiveTotals(state, entry, &live) && !live.complete;
     UI_Parent(row) {
-        Prog_ItemLook look = Prog__ItemLook(entry->selected, hot, focused);
+        Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
         look.wash = state->listWash;
         Prog__ItemBox(look, UI_Percent(1), m);
         // Paths copied flash the items they came from.
-        if (entry->selected) Prog__CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Percent(1), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
-        if (Prog__MarksRecents(state) && entry->recent) Prog__Icon(Icon_Clock, Prog__RecentGutter(m->scale), height, theme->text, 0.5f, m);
-        else if (Prog__MarksRecents(state)) Prog__Spacer(UI_Pixels(Prog__RecentGutter(m->scale)), UI_Pixels(height));
+        if (entry->selected) Prog_CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Percent(1), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
+        if (Prog__MarksRecents(state) && entry->recent) Prog_IconBlock(Icon_Clock, Prog__RecentGutter(m->scale), height, theme->text, 0.5f, m);
+        else if (Prog__MarksRecents(state)) Prog_Spacer(UI_Pixels(Prog__RecentGutter(m->scale)), UI_Pixels(height));
         if (tree) {
             // A line down from each folder it is in, under that folder's arrow, so that where a folder's items end shows.
             f32 gutter = Prog__MarksRecents(state) ? Prog__RecentGutter(m->scale) : 0, step = floorf(16.0f * m->scale + 0.5f);
@@ -543,7 +543,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            Prog__Spacer(UI_Pixels(treeIndent - arrow), UI_Pixels(height));
+            Prog_Spacer(UI_Pixels(treeIndent - arrow), UI_Pixels(height));
             if (entry->file.kind == P_FileKind_Directory) {
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TreeArrow/%S", entry->file.name));
                 UI_SetNextPrefWidth(UI_Pixels(arrow));
@@ -551,11 +551,11 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
                 UI_SetNextFont(m->iconsSmall);
                 UI_SetNextColors((UI_Colors){ .text = UI->hotKey == key ? theme->text : theme->icon });
-                UI_SetNextText(Prog__FoldGlyph(key, Prog_TreeIsOpen(state, entry->file.name)));
+                UI_SetNextText(Prog_FoldGlyph(key, Prog_TreeIsOpen(state, entry->file.name)));
                 UI_Interaction unfold = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
                 if (unfold.clicked) Prog_QueueCommand(state, Prog_CommandKind_TreeToggle, index, 0, unfold.clickOrder);
             } else {
-                Prog__Spacer(UI_Pixels(arrow), UI_Pixels(height));
+                Prog_Spacer(UI_Pixels(arrow), UI_Pixels(height));
             }
         }
         if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
@@ -568,7 +568,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
             f32 columnWidth = i == Prog_ColumnId_Name ? MaxF32(0, column->width - (m->iconSlot - m->gap) - treeIndent) : column->width;
             UI_Size width = column->width > 0 && !nameOnly ? UI_Pixels(columnWidth) : UI_Flex();
             if (i == Prog_ColumnId_Name && renaming) {
-                Prog__RenameBox(state, width, false, m);
+                Prog_RenameBox(state, width, false, m);
                 continue;
             }
             R_Color color = Prog__ItemInk(state, entry, hot, i == Prog_ColumnId_Name);
@@ -594,24 +594,24 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
             Index space = StrIndexChar(value, ' ', SSF_None);
             if (date && column->width > 0 && space.exists && R_TextWidth(m->detail, value) > columnWidth - left - right) value = StrFromTo(value, 0, (i64)space.value);
             f32 pencil = i == Prog_ColumnId_Name ? Prog__PencilRoom(state, entry, m) : 0;
-            if (column->width > 0 && !nameOnly) value = Prog__Ellipsize(&state->frameArena, i == Prog_ColumnId_Name ? m->font : m->detail, value, MaxF32(0, columnWidth - left - right - pencil));
+            if (column->width > 0 && !nameOnly) value = Prog_Ellipsize(&state->frameArena, i == Prog_ColumnId_Name ? m->font : m->detail, value, MaxF32(0, columnWidth - left - right - pencil));
             if (i != Prog_ColumnId_Name) UI_SetNextFont(m->detail);
             // A usage is a bar filled to its share, before the percent; a drive's fullness is a tall bar with the percent in it.
             if (i == Prog_ColumnId_FolderUsage || i == Prog_ColumnId_VolumeUsage) {
-                Prog__UsageCell(value, column->width, height, left, right, color, m);
+                Prog_UsageBarCell(value, column->width, height, left, right, color, m);
                 continue;
             }
             if (i == Prog_ColumnId_PercentFull) {
-                Prog__FullnessCell(values[i], column->width, height, Prog__ColumnLeft(i, m), m);
+                Prog_FullnessCell(values[i], column->width, height, Prog__ColumnLeft(i, m), m);
                 continue;
             }
             if (i == Prog_ColumnId_Git) {
-                Prog__LabelPadded((String){0}, width, height, left, right, color, 0);
+                Prog_LabelPadded((String){0}, width, height, left, right, color, 0);
                 const Prog_Repo *repo = state->repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->repos, entry->file.name) : NULL;
                 if (repo) Prog__RepoTag(state, repo, UI->parent->last, 0, columnWidth - left - right, height, color, m);
                 continue;
             }
-            Prog__LabelPadded(value, width, height, left, right, color, column->alignX);
+            Prog_LabelPadded(value, width, height, left, right, color, column->alignX);
             if (pencil > 0) Prog__Pencil(state, entry, R_TextWidth(m->font, value), height, m);
             // In single-click mode names are links: underlined under the pointer, or all of them when asked.
             if (i == Prog_ColumnId_Name && state->singleClick && (hot || state->underlineAlways) &&
@@ -659,19 +659,19 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextCornerRadius(m->radius);
-    UI_SetNextColors((UI_Colors){ .background = Prog__DropWashed(theme->alternateRow, state->listWash) });
+    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->listWash) });
     UI_Block *cell = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     b32 renaming = Prog__ItemRenaming(state, entry);
     b32 onName = UI->pressOrigin.x < cell->rect.x0 + m->iconSlot + R_TextWidth(m->font, entry->file.name) + m->gap;
     b32 result = Prog__ItemInput(state, index, cell, key, onName, renaming);
     UI_Parent(cell) {
-        Prog_ItemLook look = Prog__ItemLook(entry->selected, hot, focused);
+        Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
         look.wash = state->listWash;
         Prog__ItemBox(look, UI_Pixels(width), m);
-        if (entry->selected) Prog__CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
+        if (entry->selected) Prog_CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
         if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
-        if (renaming) Prog__RenameBox(state, UI_Flex(), false, m);
-        else Prog__Label(Prog_EntryName(state, entry), UI_Flex(), height, m->gap, Prog__ItemInk(state, entry, hot, true), 0);
+        if (renaming) Prog_RenameBox(state, UI_Flex(), false, m);
+        else Prog_Label(Prog_EntryName(state, entry), UI_Flex(), height, m->gap, Prog__ItemInk(state, entry, hot, true), 0);
         if (!renaming) Prog__Pencil(state, entry, R_TextWidth(m->font, Prog_EntryName(state, entry)), height, m);
     }
     return result;

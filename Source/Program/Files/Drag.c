@@ -1,7 +1,7 @@
 // Items dragged out of a listing, and dropped on a tab.
 
 // Opens `row`, or the selection or focused row when it is UINT64_MAX, in new tabs behind the shown one: folders themselves and files' containing folders.
-function void Prog__OpenInTabs(Prog_State *state, u64 row)
+function void Prog_OpenInTabs(Prog_State *state, u64 row)
 {
     if (state->loading) return;
     Arena *frame = &state->frameArena;
@@ -18,7 +18,7 @@ function void Prog__OpenInTabs(Prog_State *state, u64 row)
 }
 
 // Whether `path` is one of the items Lantern's own drag carries.
-function b32 Prog__Dragged(const Prog_State *state, String path)
+function b32 Prog_Dragged(const Prog_State *state, String path)
 {
     for (u64 i = 0; state->dragging && i < state->draggedCount; ++i) {
         if (StrIsEqual(state->draggedPaths[i], path)) return true;
@@ -46,7 +46,7 @@ function void Prog_DragSelection(Prog_State *state)
     // A bookmark's folder, from the sidebar.
     if (state->dragPlace.length) {
         Scratch scratch = GetScratch();
-        String path = StrCopy(scratch.arena, state->dragPlace), name = Prog__FolderName(path);
+        String path = StrCopy(scratch.arena, state->dragPlace), name = Prog_FolderName(path);
         state->dragPlace = (String){0};
         Prog__DragNames(state, Prog_ParentPath(path), &name, 1, (String){0}, (String){0});
         UI_CancelActive();
@@ -61,7 +61,7 @@ function void Prog_DragSelection(Prog_State *state)
     for (u64 i = 0; i < state->directory.count && count < state->selectedCount; ++i) {
         if (state->directory.entries[i].selected) rows[count++] = i;
     }
-    String folder = Prog__RowsFolder(state, scratch.arena, rows, &count, names), archive = {0}, inner = {0};
+    String folder = Prog_RowsFolder(state, scratch.arena, rows, &count, names), archive = {0}, inner = {0};
     if (!state->directory.archive || !Prog_ArchiveSplit(folder, &archive, &inner)) archive = inner = (String){0};
     Prog__DragNames(state, folder, names, count, archive, inner);
     // The system's drag loop took the button release.

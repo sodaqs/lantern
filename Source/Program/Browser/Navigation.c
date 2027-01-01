@@ -1,7 +1,7 @@
 // From folder to folder: up, back, the trail to where one was, and where the focus lands.
 
 // The focused item by its path, or the folder shown with a slash after it when nothing is focused.
-function String Prog__FocusedPath(const Prog_State *state, Arena *arena)
+function String Prog_FocusedPath(const Prog_State *state, Arena *arena)
 {
     b32 focused = state->hasFocus && state->focusedRow < state->directory.count;
     return focused ? Prog_JoinPath(arena, state->directory.path, state->directory.entries[state->focusedRow].file.name) : StrFormat(arena, "%S/", state->directory.path);
@@ -9,10 +9,10 @@ function String Prog__FocusedPath(const Prog_State *state, Arena *arena)
 
 // Whether the user went on to another item since a transfer started with `focusedAtStart` focused: that item is still listed and the
 // keyboard is on another. Nothing focused then, or the item gone, as a listing then puts the keyboard on a row by itself, is not that.
-function b32 Prog__WentOn(const Prog_State *state, Arena *arena, String focusedAtStart)
+function b32 Prog_WentOn(const Prog_State *state, Arena *arena, String focusedAtStart)
 {
     if (!focusedAtStart.length || focusedAtStart.value[focusedAtStart.length - 1] == '/') return false;
-    if (StrIsEqual(Prog__FocusedPath(state, arena), focusedAtStart)) return false;
+    if (StrIsEqual(Prog_FocusedPath(state, arena), focusedAtStart)) return false;
     for (u64 i = 0; i < state->directory.count; ++i) {
         if (StrIsEqual(Prog_JoinPath(arena, state->directory.path, state->directory.entries[i].file.name), focusedAtStart)) return true;
     }
@@ -26,7 +26,7 @@ function u64 Prog_ViewPosition(const Prog_State *state, u64 row)
 }
 
 // The last component of a folder path, or the whole path for a root such as "C:/" or "/".
-function String Prog__FolderName(String path)
+function String Prog_FolderName(String path)
 {
     String trimmed = path;
     while (trimmed.length > 1 && trimmed.value[trimmed.length - 1] == '/' && trimmed.value[trimmed.length - 2] != ':') --trimmed.length;
@@ -108,17 +108,17 @@ function b32 Prog_SelectNext(Prog_State *state, String name)
     if (name.length > sizeof(state->selectText)) return false;
     MemCopy(state->selectText, name.value, name.length);
     state->selectLength = (u32)name.length;
-    state->selectPanel = Prog__PanelId(state);
+    state->selectPanel = Prog_PanelId(state);
     return true;
 }
 
 // The name an item `leaf` placed into `folder` is listed by: itself in the shown folder, its path from there in a folder its tree unfolds;
 // empty where it is not listed.
-function String Prog__ListedName(Arena *arena, const Prog_State *state, String folder, String leaf)
+function String Prog_ListedName(Arena *arena, const Prog_State *state, String folder, String leaf)
 {
     String shown = state->directory.path;
     if (StrIsEqual(folder, shown)) return leaf;
-    if (!state->directory.tree || !shown.length || !Prog__IsUnder(folder, shown) || folder.length == shown.length) return (String){0};
+    if (!state->directory.tree || !shown.length || !Prog_IsUnder(folder, shown) || folder.length == shown.length) return (String){0};
     String inner = StrFrom(folder, shown.length + (shown.value[shown.length - 1] == '/' ? 0 : 1));
     return Prog_TreeIsOpen(state, inner) ? Prog_JoinPath(arena, inner, leaf) : (String){0};
 }
@@ -141,7 +141,7 @@ function void Prog_Reload(Prog_State *state)
 }
 
 // Goes to `path` by Up or a crumb, passing through the folder on the way somewhere rather than opening it, which the recents do not count.
-function void Prog__PassToDirectory(Prog_State *state, String path)
+function void Prog_PassToDirectory(Prog_State *state, String path)
 {
     state->requestPassing = true;
     Prog_RequestDirectory(state, path, true, 0);

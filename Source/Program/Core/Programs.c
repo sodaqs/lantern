@@ -5,7 +5,7 @@ function void Prog_LookUpPrograms(Prog_State *state)
 {
     if (state->programsAsked || state->opening || !state->jobs.initialized) return;
     state->programsAsked = true;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Programs;
     job->input = input;

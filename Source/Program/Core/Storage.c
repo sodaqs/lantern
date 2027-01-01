@@ -9,7 +9,7 @@ function u32 Prog__SaveSlot(String file)
 }
 
 // Replaces `list` with copies of the `count` strings at `items`, in a fresh arena.
-function void Prog__SetList(Arena *arena, ArrayStr *list, const String *items, u64 count)
+function void Prog_SetList(Arena *arena, ArrayStr *list, const String *items, u64 count)
 {
     Arena fresh = {0};
     ArrayStr result = {0};
@@ -19,7 +19,7 @@ function void Prog__SetList(Arena *arena, ArrayStr *list, const String *items, u
     *list = result;
 }
 
-function String Prog__ListText(Arena *arena, ArrayStr list)
+function String Prog_ListText(Arena *arena, ArrayStr list)
 {
     StrBuilder text = {0};
     for (u64 i = 0; i < list.header.count; ++i) {
@@ -29,7 +29,7 @@ function String Prog__ListText(Arena *arena, ArrayStr list)
     return text.buffer;
 }
 
-function void Prog__SaveList(Prog_State *state, String file, ArrayStr list)
+function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
 {
     if (!state->configDirectory.length) return;
     u32 which = Prog__SaveSlot(file);
@@ -38,9 +38,9 @@ function void Prog__SaveList(Prog_State *state, String file, ArrayStr list)
         return;
     }
     state->saving[which] = true;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Save;
     input->path = Prog_JoinPath(&job->arena, state->configDirectory, file);
     // The menu items are saved by their English text, which any language finds.
@@ -49,13 +49,13 @@ function void Prog__SaveList(Prog_State *state, String file, ArrayStr list)
         for (u64 i = 0; i < list.header.count; ++i) english[i] = Prog_Untr(list.v[i]);
         list.v = english;
     }
-    input->name = which == 1 ? Prog__RecentsText(&job->arena, state) : Prog__ListText(&job->arena, list);
+    input->name = which == 1 ? Prog_RecentsText(&job->arena, state) : Prog_ListText(&job->arena, list);
     job->input = input;
     P_JobSubmit(job);
 }
 
 // The files chosen for the download of the .torrent at `path` when it last started, empty for all of them or for one not noted.
-function String Prog__SavedSelection(const Prog_State *state, String path)
+function String Prog_SavedSelection(const Prog_State *state, String path)
 {
     for (u64 i = 0; i < state->torrents.header.count; ++i) {
         String line = state->torrents.v[i];
@@ -65,7 +65,7 @@ function String Prog__SavedSelection(const Prog_State *state, String path)
     return (String){0};
 }
 
-function void Prog__LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found)
+function void Prog_LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found)
 {
     Scratch scratch = GetScratch();
     String text = {0};
@@ -77,17 +77,17 @@ function void Prog__LoadList(Prog_State *state, String file, Arena *arena, Array
         if (line.length && line.value[line.length - 1] == '\r') --line.length;
         if (line.length) lines.v[kept++] = line;
     }
-    Prog__SetList(arena, list, lines.v, kept);
+    Prog_SetList(arena, list, lines.v, kept);
     ReleaseScratch(scratch);
 }
 
 // The palette's Quick group before anything is starred: the most used commands.
-function void Prog__DefaultQuick(Prog_State *state)
+function void Prog_DefaultQuick(Prog_State *state)
 {
     local_persist const String quick[] = {
         SInit("ToggleExpandFolder"), SInit("TogglePreview"), SInit("SplitRight"), SInit("SplitBottom"), SInit("TabNew"), SInit("TabClose"), SInit("OpenOptions"), SInit("ToggleHidden"),
     };
-    Prog__SetList(&state->quickArena, &state->quickCommands, quick, CArrayCount(quick));
+    Prog_SetList(&state->quickArena, &state->quickCommands, quick, CArrayCount(quick));
 }
 
 function u64 Prog__HashText(u64 hash, String text)
@@ -98,7 +98,7 @@ function u64 Prog__HashText(u64 hash, String text)
 
 // What Settings.conf, the custom schemes' files and the chosen language's file hold, as a hash, which tells whether any has changed since they
 // were applied, as when Matugen renders a scheme again for a new wallpaper.
-function u64 Prog__SettingsHash(Prog_State *state, String *settings, Arena *arena)
+function u64 Prog_SettingsHash(Prog_State *state, String *settings, Arena *arena)
 {
     *settings = (String){0};
     u64 hash = UINT64_C(14695981039346656037);
@@ -109,7 +109,7 @@ function u64 Prog__SettingsHash(Prog_State *state, String *settings, Arena *aren
     u64 extension = Prog_SchemeExtension.length;
     for (u64 i = 0; i < listing.files.header.count; ++i) {
         String file = listing.files.v[i].name, text = {0};
-        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog__EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
+        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog_EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
         P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, file), &text);
         hash = Prog__HashText(Prog__HashText(hash, file), text);
     }

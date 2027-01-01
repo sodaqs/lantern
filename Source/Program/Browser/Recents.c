@@ -9,7 +9,7 @@ function void Prog_CheckRecents(Prog_State *state)
     state->recentsCheckTime = PlatformNowMicroseconds();
     state->recentsCheckAgain = state->recentsCheckJob != NULL;
     if (state->recentsCheckJob || !state->recents.header.count) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_RecentsCheck;
     u64 count = state->recents.header.count;
@@ -17,7 +17,7 @@ function void Prog_CheckRecents(Prog_State *state)
     input->rows = ArenaPushArray(&job->arena, count, u64);
     for (u64 i = 0; i < count; ++i) {
         String path = state->recents.v[i];
-        if (Prog__StartsAt(path, 0, S("//")) || !Prog_PathOnline(state, path)) continue;
+        if (Prog_StartsAt(path, 0, S("//")) || !Prog_PathOnline(state, path)) continue;
         input->names[input->rowCount] = StrCopy(&job->arena, path);
         input->rows[input->rowCount++] = i;
     }
@@ -32,7 +32,7 @@ function void Prog_CheckRecents(Prog_State *state)
 #define Prog_RecentScoreNew 6
 
 // A line each of a recent's path, then after a tab its score, decay, ordinal, whether it is a file and whether it is hidden.
-function String Prog__RecentsText(Arena *arena, const Prog_State *state)
+function String Prog_RecentsText(Arena *arena, const Prog_State *state)
 {
     StrBuilder text = {0};
     for (u64 i = 0; i < state->recents.header.count; ++i) {
@@ -43,7 +43,7 @@ function String Prog__RecentsText(Arena *arena, const Prog_State *state)
 }
 
 // Replaces the recents with copies of the `count` at `paths` and `ranks`, ordered best first and cut to the most kept.
-function void Prog__SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count)
+function void Prog_SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count)
 {
     Scratch scratch = GetScratch();
     u64 *order = ArenaPushArray(scratch.arena, Max(count, (u64)1), u64);
@@ -77,7 +77,7 @@ function void Prog__SetRecents(Prog_State *state, const String *paths, const Pro
 // Whether the recent at `index` is dimmed as the list dims hidden items; one kept from before that was saved still is by its name.
 function b32 Prog_RecentFaded(const Prog_State *state, u64 index)
 {
-    String name = Prog__FolderName(state->recents.v[index]);
+    String name = Prog_FolderName(state->recents.v[index]);
     return state->recentRanks[index].hidden || (name.length && name.value[0] == '.');
 }
 
@@ -87,13 +87,13 @@ function b32 Prog_RecentFaded(const Prog_State *state, u64 index)
 function b32 Prog_PathOnline(const Prog_State *state, String path)
 {
     b32 lettered = path.length >= 2 && path.value[1] == ':';
-    b32 removable = Prog__StartsAt(path, 0, S("/media/")) || Prog__StartsAt(path, 0, S("/run/media/")) || Prog__StartsAt(path, 0, S("/mnt/"));
+    b32 removable = Prog_StartsAt(path, 0, S("/media/")) || Prog_StartsAt(path, 0, S("/run/media/")) || Prog_StartsAt(path, 0, S("/mnt/"));
     if (!state->drives.header.count || !(lettered || removable)) return true;
     for (u64 i = 0; i < state->drives.header.count; ++i) {
         String root = state->drives.v[i].path;
         while (root.length && root.value[root.length - 1] == '/') --root.length;
         // A drive's letter has no case anywhere.
-        if (path.length >= root.length && (lettered ? Prog__EqualFolded : Prog__PathsEqual)(StrFromTo(path, 0, (i64)root.length), root) && (path.length == root.length || path.value[root.length] == '/')) return true;
+        if (path.length >= root.length && (lettered ? Prog_EqualFolded : Prog_PathsEqual)(StrFromTo(path, 0, (i64)root.length), root) && (path.length == root.length || path.value[root.length] == '/')) return true;
     }
     return false;
 }
@@ -132,13 +132,13 @@ function u32 Prog_ShownRecents(const Prog_State *state, u64 *indices)
 }
 
 // Lines without a rank, from before the recents had one, keep their order as the most opened.
-function void Prog__LoadRecents(Prog_State *state)
+function void Prog_LoadRecents(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     Arena lines = {0};
     ArrayStr paths = {0};
     b32 found = false;
-    Prog__LoadList(state, Prog_RecentsFile, &lines, &paths, &found);
+    Prog_LoadList(state, Prog_RecentsFile, &lines, &paths, &found);
     u64 count = paths.header.count;
     Prog_RecentRank *ranks = ArenaPushArray(scratch.arena, Max(count, (u64)1), Prog_RecentRank);
     for (u64 i = 0; i < count; ++i) {
@@ -149,18 +149,18 @@ function void Prog__LoadRecents(Prog_State *state)
         paths.v[i] = StrFromTo(line, 0, (i64)tab.value);
         String numbers = StrFrom(line, tab.value + 1);
         u64 values[5] = {0};
-        for (u32 n = 0; n < 5 && Prog__TakeNumber(&numbers, &values[n]); ++n) {}
+        for (u32 n = 0; n < 5 && Prog_TakeNumber(&numbers, &values[n]); ++n) {}
         ranks[i] = (Prog_RecentRank){ .ordinal = (u32)values[2], .score = (u8)Min(values[0], (u64)Prog_RecentScoreMax), .decay = (u8)Min(values[1], (u64)10),
                                       .file = values[3] != 0, .hidden = values[4] != 0 };
     }
     state->recentOrdinal = 0;
-    Prog__SetRecents(state, paths.v, ranks, count);
+    Prog_SetRecents(state, paths.v, ranks, count);
     ArenaRelease(&lines);
     ReleaseScratch(scratch);
 }
 
 // Counts `path` opened among the recents, and saves them when they are kept across runs.
-function void Prog__AddRecent(Prog_State *state, String path, b32 file, b32 hidden)
+function void Prog_AddRecent(Prog_State *state, String path, b32 file, b32 hidden)
 {
     if (state->storeRecents == Prog_StoreRecents_Never) return;
     Scratch scratch = GetScratch();
@@ -184,13 +184,13 @@ function void Prog__AddRecent(Prog_State *state, String path, b32 file, b32 hidd
     if (ranks[at].ordinal % 10 == 0) {
         for (u64 i = 0; i < count; ++i) if (i != at && ranks[i].score) --ranks[i].score;
     }
-    Prog__SetRecents(state, paths, ranks, count);
+    Prog_SetRecents(state, paths, ranks, count);
     ReleaseScratch(scratch);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog__SaveList(state, Prog_RecentsFile, state->recents);
+    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
 }
 
 // The recents right inside `folder` were shown there without being opened, but for `from`, the one just left.
-function void Prog__DecayRecents(Prog_State *state, String folder, String from)
+function void Prog_DecayRecents(Prog_State *state, String folder, String from)
 {
     b32 changed = false;
     for (u64 i = 0; i < state->recents.header.count; ++i) {
@@ -202,6 +202,6 @@ function void Prog__DecayRecents(Prog_State *state, String folder, String from)
         changed = true;
     }
     if (!changed) return;
-    Prog__SetRecents(state, state->recents.v, state->recentRanks, state->recents.header.count);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog__SaveList(state, Prog_RecentsFile, state->recents);
+    Prog_SetRecents(state, state->recents.v, state->recentRanks, state->recents.header.count);
+    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
 }

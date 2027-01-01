@@ -413,7 +413,7 @@ function ArrayStr Codegen_UntranslatedStrings(Arena *arena, String text)
                 String call = Codegen__EnclosingCall(before);
                 b32 made = StrIsEqual(call, S("S")) || StrIsEqual(call, S("SInit"));
                 String outer = made ? Codegen__EnclosingCall(StrFromTo(before, 0, (i64)(before.length - call.length - 1))) : (String){0};
-                b32 compared = StrIsEqual(outer, S("UI_KeyFromStr")) || StrIsEqual(outer, S("StrIsEqual")) || StrIsEqual(outer, S("Prog__EqualFolded")) || StrIsEqual(outer, S("StrIndexStr"));
+                b32 compared = StrIsEqual(outer, S("UI_KeyFromStr")) || StrIsEqual(outer, S("StrIsEqual")) || StrIsEqual(outer, S("Prog_EqualFolded")) || StrIsEqual(outer, S("StrIndexStr"));
                 if (made && !compared) ArrayPush(arena, result, StrFormat(arena, "%u: %S", (u32)number, literal));
                 continue;
             }

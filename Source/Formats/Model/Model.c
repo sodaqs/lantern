@@ -6,10 +6,10 @@ function Prog_ModelKind Prog_ModelKindOf(String path)
     // Blender's backups, "scene.blend1" and on, are .blend files too.
     String backup = path;
     while (backup.length > 6 && backup.value[backup.length - 1] >= '0' && backup.value[backup.length - 1] <= '9') --backup.length;
-    if (backup.length < path.length && Prog__EqualFolded(StrFrom(backup, backup.length - 6), S(".blend"))) return Prog_ModelKind_Blend;
+    if (backup.length < path.length && Prog_EqualFolded(StrFrom(backup, backup.length - 6), S(".blend"))) return Prog_ModelKind_Blend;
     for (u32 i = 1; i < Prog_ModelKind_Count; ++i) {
         String tail = path.length >= extensions[i].length ? StrFrom(path, path.length - extensions[i].length) : (String){0};
-        if (Prog__EqualFolded(tail, extensions[i])) return (Prog_ModelKind)i;
+        if (Prog_EqualFolded(tail, extensions[i])) return (Prog_ModelKind)i;
     }
     return Prog_ModelKind_None;
 }

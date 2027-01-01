@@ -33,7 +33,7 @@ function const Prog_Hotkey *Prog_FindHotkey(const Prog_State *state, Prog_Hotkey
 }
 
 // Whether `key` starts a sequence in `scope`, such as the first G of "G G".
-function b32 Prog__HotkeyLeads(const Prog_State *state, Prog_HotkeyScope scope, Key key)
+function b32 Prog_HotkeyLeads(const Prog_State *state, Prog_HotkeyScope scope, Key key)
 {
     for (u64 i = 0; i < state->userHotkeyCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
         b32 user = i < state->userHotkeyCount;
@@ -79,14 +79,14 @@ function b32 Prog_ParseHotkey(String text, Prog_Hotkey *hotkey)
         b32 last = at > text.length;
         if (!part.length) return false;
         if (!last) {
-            if (Prog__EqualFolded(part, S("Ctrl")) || Prog__EqualFolded(part, S("Control"))) *mods |= KeyMod_Control;
-            else if (Prog__EqualFolded(part, S("Shift"))) *mods |= KeyMod_Shift;
-            else if (Prog__EqualFolded(part, S("Alt"))) *mods |= KeyMod_Alt;
-            else if (Prog__EqualFolded(part, S("Super")) || Prog__EqualFolded(part, S("Win")) || Prog__EqualFolded(part, S("Meta"))) *mods |= KeyMod_Super;
+            if (Prog_EqualFolded(part, S("Ctrl")) || Prog_EqualFolded(part, S("Control"))) *mods |= KeyMod_Control;
+            else if (Prog_EqualFolded(part, S("Shift"))) *mods |= KeyMod_Shift;
+            else if (Prog_EqualFolded(part, S("Alt"))) *mods |= KeyMod_Alt;
+            else if (Prog_EqualFolded(part, S("Super")) || Prog_EqualFolded(part, S("Win")) || Prog_EqualFolded(part, S("Meta"))) *mods |= KeyMod_Super;
             else return false;
             continue;
         }
-        u8 c = Prog__FoldAscii((u8)part.value[0]);
+        u8 c = Prog_FoldAscii((u8)part.value[0]);
         if (part.length == 1 && c >= 'a' && c <= 'z') *key = (Key)(Key_A + (c - 'a'));
         else if (part.length == 1 && c >= '0' && c <= '9') *key = (Key)(Key_0 + (c - '0'));
         else if (part.length >= 2 && c == 'f' && part.value[1] >= '1' && part.value[1] <= '9') {
@@ -95,7 +95,7 @@ function b32 Prog_ParseHotkey(String text, Prog_Hotkey *hotkey)
             if (part.length <= 3 && number >= 1 && number <= 12) *key = (Key)(Key_F1 + number - 1);
         } else {
             for (u32 k = 0; k < Key_Count && *key == Key_None; ++k) {
-                if ((Prog_KeyNames[k] && Prog__EqualFolded(part, StrFromCStr(Prog_KeyNames[k]))) || (Prog_KeyShortNames[k] && Prog__EqualFolded(part, StrFromCStr(Prog_KeyShortNames[k])))) *key = (Key)k;
+                if ((Prog_KeyNames[k] && Prog_EqualFolded(part, StrFromCStr(Prog_KeyNames[k]))) || (Prog_KeyShortNames[k] && Prog_EqualFolded(part, StrFromCStr(Prog_KeyShortNames[k])))) *key = (Key)k;
             }
         }
     }
@@ -222,7 +222,7 @@ function b32 Prog_HotkeyConflicts(const Prog_State *state, const Prog_Hotkey *ho
 }
 
 // Whether a key with `mods` can be a hotkey of `kind`, whose chip waits for another when it cannot.
-function b32 Prog__KeyBinds(Prog_CommandKind kind, KeyMods mods) { return Prog_Commands[kind].scope != Prog_HotkeyScope_Global || Prog_GlobalKeyFits(mods); }
+function b32 Prog_KeyBinds(Prog_CommandKind kind, KeyMods mods) { return Prog_Commands[kind].scope != Prog_HotkeyScope_Global || Prog_GlobalKeyFits(mods); }
 
 // Whether another program has hotkey `slot` of `kind`, a global one.
 function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u32 slot)
@@ -231,7 +231,7 @@ function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u3
 }
 
 // The main window holds Go To From Any Program's hotkeys, but while a chip is being rebound, whose key they would take.
-function void Prog__HoldGlobalKeys(Prog_State *state)
+function void Prog_HoldGlobalKeys(Prog_State *state)
 {
     const Prog_Hotkey *hotkeys[PlatformHotkeySlots];
     u32 count = state->separateWindow || state->hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
@@ -272,7 +272,7 @@ function String Prog_HotkeyText(Arena *arena, const Prog_State *state, Prog_Comm
 }
 
 // The commands that work over the Settings screen, from their hotkeys and the palette: the window's own, rather than the panels' it hides.
-function b32 Prog__SettingsHotkey(Prog_CommandKind kind)
+function b32 Prog_SettingsHotkey(Prog_CommandKind kind)
 {
     switch (kind) {
         case Prog_CommandKind_OpenOptions: case Prog_CommandKind_CommandPalette: case Prog_CommandKind_QuickCommandsOpen: case Prog_CommandKind_ToggleQuickAccess:

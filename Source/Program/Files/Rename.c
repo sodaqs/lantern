@@ -30,7 +30,7 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     state->revealFocus = true;
 }
 
-function void Prog__EndRename(Prog_State *state, b32 commit)
+function void Prog_EndRename(Prog_State *state, b32 commit)
 {
     if (!state->renaming) return;
     state->renaming = false;
@@ -38,9 +38,9 @@ function void Prog__EndRename(Prog_State *state, b32 commit)
     String from = Prog_EntryLeaf(listed), prefix = Prog_EntryParent(listed);
     String to = Prog_EditText(&state->rename);
     if (!commit || !to.length || StrIsEqual(from, to) || state->loading) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Rename;
     input->path = prefix.length ? Prog_JoinPath(&job->arena, state->directory.path, prefix) : StrCopy(&job->arena, state->directory.path);
     input->prefix = StrCopy(&job->arena, prefix);
@@ -51,13 +51,13 @@ function void Prog__EndRename(Prog_State *state, b32 commit)
 }
 
 // Renames the folder at `path`, a sidebar's, to `name` in a job, as the list's rename does.
-function void Prog__RenamePath(Prog_State *state, String path, String name)
+function void Prog_RenamePath(Prog_State *state, String path, String name)
 {
-    String from = Prog__FolderName(path);
+    String from = Prog_FolderName(path);
     if (!name.length || StrIsEqual(from, name)) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Rename;
     input->path = StrCopy(&job->arena, Prog_ParentPath(path));
     input->name = StrCopy(&job->arena, from);
@@ -67,7 +67,7 @@ function void Prog__RenamePath(Prog_State *state, String path, String name)
 }
 
 // Puts at the rename box's caret the date asked for, or the smallest number from 1 up that makes a name no other item in the folder has.
-function void Prog__RenameInsert(Prog_State *state, Prog_CommandKind kind)
+function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
 {
     if (!state->renaming) return;
     Arena *frame = &state->frameArena;
@@ -91,23 +91,23 @@ function void Prog__RenameInsert(Prog_State *state, Prog_CommandKind kind)
             b32 taken = false;
             for (u64 i = 0; i < state->directory.count && !taken; ++i) {
                 String name = state->directory.entries[i].file.name;
-                taken = name.length == candidate.length && Prog__PathsEqual(name, candidate) && !StrIsEqual(name, renamed);
+                taken = name.length == candidate.length && Prog_PathsEqual(name, candidate) && !StrIsEqual(name, renamed);
             }
             if (!taken) text = number;
         }
     }
-    if (text.length) Prog__EditReplace(&state->rename, (const u8 *)text.value, (u32)text.length);
+    if (text.length) Prog_EditReplace(&state->rename, (const u8 *)text.value, (u32)text.length);
 }
 
 // The name being edited, with its selection and caret, in place of the name label: in a row's cell at its left, or in an icon view's
 // cell, `width` pixels wide, in the middle, its text where the name's was.
-function void Prog__RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m)
+function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     String text = Prog_EditText(&state->rename);
     f32 pad = floorf(m->gap * 0.5f);
     f32 height = m->line + pad, above = floorf((height - m->line) * 0.5f);
-    f32 boxWidth = R_TextWidth(m->font, text) + 2 * pad + Prog__CaretWidth(m);
+    f32 boxWidth = R_TextWidth(m->font, text) + 2 * pad + Prog_CaretWidth(m);
     UI_SetNextPrefWidth(width);
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     if (icons) {
@@ -135,7 +135,7 @@ function void Prog__RenameBox(Prog_State *state, UI_Size width, b32 icons, const
         UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->focus });
         UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("RenameBox")), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
         state->renameRect = box->rect;
-        Prog__EditMouse(state, box, &state->rename, pad, Prog_CommandKind_RenameCaret, m);
-        UI_Parent(box) Prog__EditContents(&state->rename, pad, above, true, m);
+        Prog_EditMouse(state, box, &state->rename, pad, Prog_CommandKind_RenameCaret, m);
+        UI_Parent(box) Prog_EditContents(&state->rename, pad, above, true, m);
     }
 }

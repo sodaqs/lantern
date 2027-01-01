@@ -4,7 +4,7 @@
 function void Prog_SetLongPaths(Prog_State *state, b32 on)
 {
     if (state->longPathsSetting || on == state->longPaths) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_LongPaths;
     input->confirm = on;
@@ -506,7 +506,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_SortRecents: return state->sortRecents;
         case Prog_Option_LoadOnStartup: {
             String layout = StrMake((const char *)state->startupLayout, state->startupLayoutLength);
-            for (u64 i = 0; layout.length && i < state->layoutNames.header.count; ++i) if (Prog__EqualFolded(state->layoutNames.v[i], layout)) return Prog_Startup_Count + (i32)i;
+            for (u64 i = 0; layout.length && i < state->layoutNames.header.count; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], layout)) return Prog_Startup_Count + (i32)i;
             return state->startup;
         }
         case Prog_Option_NewTabShow: return state->newTab;
@@ -544,7 +544,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
 
 // Sets `name = value` in Settings.conf, over the line that sets it or that names it commented out, else at its end, and applies the file.
 // Without a config folder the lines set this run stand in for the file, so that each keeps the ones before it.
-function void Prog__WriteSetting(Prog_State *state, String name, String value)
+function void Prog_WriteSetting(Prog_State *state, String name, String value)
 {
     Scratch scratch = GetScratch();
     b32 file = state->configDirectory.length != 0;
@@ -601,7 +601,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;
-    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog__ApplyTheme(state);
+    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog_ApplyTheme(state);
     if (option == Prog_Option_Spacing) state->spacingShift = value - 4;
     if (option == Prog_Option_InactiveOpacity) state->inactiveShift = value - 60;
 }
@@ -630,7 +630,7 @@ function void Prog_BeginSliderEdit(Prog_State *state, Prog_Option option)
     state->sliderInvalid = false;
     state->sliderEdit = (Prog_TextEdit){0};
     String text = StrFormat(&state->frameArena, "%d", Prog_OptionValue(state, option));
-    Prog__EditReplace(&state->sliderEdit, (const u8 *)text.value, (u32)text.length);
+    Prog_EditReplace(&state->sliderEdit, (const u8 *)text.value, (u32)text.length);
     state->sliderEdit.anchor = 0;
 }
 
@@ -658,7 +658,7 @@ function void Prog_PickerTyped(Prog_State *state)
     u32 value = 0;
     u32 base = state->pickerField == 7 ? 16 : 10;
     for (u64 i = 0; i < text.length; ++i) {
-        u32 digit = (u32)Prog__Hex(text.value[i]);
+        u32 digit = (u32)Prog_HexDigit(text.value[i]);
         if (digit >= base) return;
         value = value * base + digit;
     }
@@ -676,7 +676,7 @@ function void Prog_SetOptionText(Prog_State *state, Prog_Option option, String t
 {
     if (option >= Prog_Option_Count) return;
     const Prog_OptionDesc *desc = &Prog_Options[option];
-    Prog__WriteSetting(state, desc->setting, text);
+    Prog_WriteSetting(state, desc->setting, text);
 }
 
 function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
@@ -692,7 +692,7 @@ function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
         String shown = {0};
         u8 scheme = Prog_ShownScheme(state, &shown);
         if (!shown.length) shown = scheme < Prog_BuiltInSchemes ? Prog_OptionSchemes[scheme] : S(Prog_DefaultScheme);
-        Prog__WriteSetting(state, S("theme"), value ? (String){0} : shown);
+        Prog_WriteSetting(state, S("theme"), value ? (String){0} : shown);
         return;
     }
     const Prog_OptionDesc *desc = &Prog_Options[option];
@@ -702,7 +702,7 @@ function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
     i32 least = choices ? 0 : desc->least, most = choices ? (i32)choiceCount - 1 : desc->most;
     value = Min(Max(value, least), most);
     String text = choices ? choices[value] : option == Prog_Option_FontSize ? StrFormat(scratch.arena, "%.4f", (f64)value / Prog_FontPixels) : StrFormat(scratch.arena, "%d", value);
-    Prog__WriteSetting(state, desc->setting, text);
+    Prog_WriteSetting(state, desc->setting, text);
     ReleaseScratch(scratch);
     // What the folder lists, marks or measures changes with these, so it is listed again; applying the hidden files' does that itself.
     if (option == Prog_Option_ShowSystemFiles || option == Prog_Option_ShowRecents || option == Prog_Option_SortRecents ||
@@ -776,14 +776,14 @@ function void Prog_SetHotkeys(Prog_State *state, Prog_CommandKind kind, const Pr
 {
     Scratch scratch = GetScratch();
     String name = StrFormat(scratch.arena, "hotkey.%S", Prog_Commands[kind].name), value = Prog_HotkeyListSetting(scratch.arena, hotkeys, count);
-    Prog__WriteSetting(state, name, value);
+    Prog_WriteSetting(state, name, value);
     ReleaseScratch(scratch);
 }
 
 function void Prog_SetTransparent(Prog_State *state, b32 transparent)
 {
     state->transparent = transparent;
-    Prog__ApplyTheme(state);
+    Prog_ApplyTheme(state);
 }
 
 // Queues `option` set to `value`, as its controls do; `preview` shows it without saving it yet.

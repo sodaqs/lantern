@@ -59,14 +59,14 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    f32 s = m->scale, pad = floorf(5.0f * s + 0.5f), rowHeight = Prog__Roomy(m->font, 34.0f, 2.3f, s), radius = floorf(10.0f * s + 0.5f);
+    f32 s = m->scale, pad = floorf(5.0f * s + 0.5f), rowHeight = Prog_Roomy(m->font, 34.0f, 2.3f, s), radius = floorf(10.0f * s + 0.5f);
     u32 found[6];
     u32 count = Prog_SettingsFind(state, found, CArrayCount(found));
     state->settingsHighlight = count ? Min(state->settingsHighlight, count - 1) : 0;
     f32 height = 2 * pad + (count ? (f32)count * rowHeight : rowHeight);
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("SettingsResults")));
+    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("SettingsResults")));
     // In the page, which its offsets are from.
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextFloatingOffset((UI_Vec2){ x, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -75,12 +75,12 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SettingsResults")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     state->settingsSearchRect.y1 = MaxF32(state->settingsSearchRect.y1, box->rect.y1);
     UI_Parent(box) {
-        if (!count) Prog__Label(Tr("No settings found"), UI_Flex(), rowHeight, floorf(10.0f * s + 0.5f), theme->textDim, 0);
+        if (!count) Prog_Label(Tr("No settings found"), UI_Flex(), rowHeight, floorf(10.0f * s + 0.5f), theme->textDim, 0);
         String typed = Prog_EditText(&state->settingsSearch), other = Prog_OtherLayout(frame, typed);
         for (u32 i = 0; i < count; ++i) {
             u32 row = found[i], group = 0, tab = Prog_SettingsRowTab(row, &group);
@@ -97,7 +97,7 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
             UI_Interaction go = UI_InteractionFromBlock(entry);
             if (go.clicked) Prog_QueueCommand(state, Prog_CommandKind_SettingsGo, row, 0, go.clickOrder);
             UI_Parent(entry) {
-                Prog__Icon(Prog_SettingsTabIcon(tab), floorf(26.0f * s + 0.5f), rowHeight, lit ? theme->text : theme->icon, 0, m);
+                Prog_IconBlock(Prog_SettingsTabIcon(tab), floorf(26.0f * s + 0.5f), rowHeight, lit ? theme->text : theme->icon, 0, m);
                 String label, tooltip;
                 Prog_SettingsRowText(row, false, &label, &tooltip);
                 String where = StrFormat(frame, "%S  \xE2\x80\xBA  %S", Prog_Tr(Prog_SettingsTabNames[tab]), Prog_SettingsGroupName(group));
@@ -108,9 +108,9 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
                 UI_SetNextPrefHeight(UI_Pixels(rowHeight));
                 UI_SetNextChildrenLayout(UI_Layout_Vertical);
                 UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((rowHeight - m->line) * 0.5f), 0, 0 });
-                UI_Parent(UI_AddBlock(UI_Flag_Clip)) Prog__MarkedText(label, marks, m->font, m->line, lit ? theme->contentSelection : theme->text);
+                UI_Parent(UI_AddBlock(UI_Flag_Clip)) Prog_MarkedText(label, marks, m->font, m->line, lit ? theme->contentSelection : theme->text);
                 UI_SetNextFont(m->detail);
-                Prog__Label(Prog__Ellipsize(frame, m->detail, where, whereWidth), UI_Pixels(whereWidth), rowHeight, 0, lit ? theme->text : theme->textDim, 1);
+                Prog_Label(Prog_Ellipsize(frame, m->detail, where, whereWidth), UI_Pixels(whereWidth), rowHeight, 0, lit ? theme->text : theme->textDim, 1);
             }
         }
     }
@@ -118,16 +118,16 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
 
 // The Settings screen in `area`, the room right of the sidebar: the active panel's tab strip with the Settings tab shown, and under it
 // the page, its header with the search box and the tabs over the shown tab's rows, which scroll under it.
-function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m)
+function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     R_Rect view = UI->root->rect;
     f32 s = scale, width = area.x1 - area.x0;
     UI->keySeed = 0;
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     state->optionHovered = 0;
-    f32 pageTop = area.y0 + m->separator + Prog__TitleStripHeight(m), pageHeight = MaxF32(0, area.y1 - pageTop);
+    f32 pageTop = area.y0 + m->separator + Prog_TitleStripHeight(m), pageHeight = MaxF32(0, area.y1 - pageTop);
     UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, area.y0 - view.y0 });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(area.y1 - area.y0));
@@ -135,17 +135,17 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
     UI_Block *holder = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
     UI_Parent(holder) {
         // The window's top border over the strip, which keeps clear of the sidebar's toggle at the window's left edge.
-        Prog__Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
-        Prog__TabStrip(state, width, true, MaxF32(0, Prog__ToggleRoom(m) - (area.x0 - view.x0)), true, state->sheetCorner, scale, m);
+        Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_TabStrip(state, width, true, MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - view.x0)), true, state->sheetCorner, scale, m);
         // The page is the sheet, in the background color; over a see-through window the sheet's tint is under it already.
-        b32 tinted = Prog__SheetTint(state).a > 0;
+        b32 tinted = Prog_SheetTint(state).a > 0;
         UI_SetNextPrefWidth(UI_Pixels(width));
         UI_SetNextPrefHeight(UI_Pixels(pageHeight));
         UI_SetNextColors((UI_Colors){ .background = theme->background });
         UI_Block *page = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SettingsPage")), UI_Flag_Clip | (tinted ? 0 : UI_Flag_DrawBackground));
         UI_Parent(page) {
             // The header: the search box, then the tabs in a pill, centered.
-            f32 field = Prog__Roomy(m->font, 36.0f, 2.4f, s), tabHeight = Prog__Roomy(m->detail, 28.0f, 2.0f, s), pillPad = floorf(3.0f * s + 0.5f);
+            f32 field = Prog_Roomy(m->font, 36.0f, 2.4f, s), tabHeight = Prog_Roomy(m->detail, 28.0f, 2.0f, s), pillPad = floorf(3.0f * s + 0.5f);
             f32 line = MaxF32(1, floorf(s + 0.5f)), pill = tabHeight + 2 * (pillPad + line);
             f32 headTop = floorf(24.0f * s + 0.5f), headGap = floorf(10.0f * s + 0.5f), header = headTop + field + headGap + pill + floorf(14.0f * s + 0.5f);
             Prog__SettingsLayout layout = Prog__SettingsLayOut(state, width, m);
@@ -158,7 +158,7 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                 break;
             }
             state->settingsJump = 0;
-            state->settingsScroll = UI__Clamp(state->settingsScroll, 0, state->settingsScrollMax);
+            state->settingsScroll = UI_Clamp(state->settingsScroll, 0, state->settingsScrollMax);
             f32 scroll = floorf(UI_Animate(UI_KeyFromStr(0, StrFormat(frame, "SettingsScroll/%u", (u32)state->settingsTab)), state->settingsScroll, state->settingsScroll) + 0.5f);
             // The rows, under the header.
             UI_SetNextFloatingOffset((UI_Vec2){ 0, header });
@@ -219,7 +219,7 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                 // It shows while the page scrolls, and while the pointer is at the page's right edge.
                 R_Rect lane = state->settingsPageRect;
                 lane.x0 = lane.x1 - 2 * bar;
-                b32 reached = active || UI->hotKey == key || (!UI->activeKey && !UI->hotKey && UI->mouseKnown && UI__Contains(lane, UI->mouse));
+                b32 reached = active || UI->hotKey == key || (!UI->activeKey && !UI->hotKey && UI->mouseKnown && UI_Contains(lane, UI->mouse));
                 UI_SetNextOpacity(UI_ScrollBarShown(key, scroll, layout.height, reached));
                 UI_SetNextFloatingOffset((UI_Vec2){ width - 2 * bar, header + bar + floorf((track - thumb) * scroll / state->settingsScrollMax) });
                 UI_SetNextPrefWidth(UI_Pixels(bar));
@@ -229,7 +229,7 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                 UI_Interaction drag = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_LeftMouseClickable));
                 if (drag.pressed) state->settingsGrab = state->settingsScroll;
                 if (drag.active && track > thumb) {
-                    state->settingsScroll = UI__Clamp(state->settingsGrab + (UI->mouse.y - UI->pressOrigin.y) * state->settingsScrollMax / (track - thumb), 0, state->settingsScrollMax);
+                    state->settingsScroll = UI_Clamp(state->settingsGrab + (UI->mouse.y - UI->pressOrigin.y) * state->settingsScrollMax / (track - thumb), 0, state->settingsScrollMax);
                 }
             }
             // The header, over the rows' room: the search box, which a press types in, Ctrl+F's chip in it, and the tabs under it.
@@ -249,7 +249,7 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
             UI_Interaction typeIn = UI_InteractionFromBlock(box);
             if (typeIn.pressed) Prog_QueueCommand(state, Prog_CommandKind_SettingsType, 1, 0, typeIn.pressOrder);
             UI_Parent(box) {
-                Prog__SearchIcon(floorf(24.0f * s + 0.5f), field, theme->textDim, 0, 0, m);
+                Prog_SearchIcon(floorf(24.0f * s + 0.5f), field, theme->textDim, 0, 0, m);
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(field));
                 UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
@@ -260,9 +260,9 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                         UI_SetNextText(Tr("Search settings"));
                         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                     }
-                    Prog__EditContents(&state->settingsSearch, 0, floorf((field - m->line) * 0.5f + 0.5f), state->settingsTyping, m);
+                    Prog_EditContents(&state->settingsSearch, 0, floorf((field - m->line) * 0.5f + 0.5f), state->settingsTyping, m);
                 }
-                Prog__Chip(NoTr("Ctrl F"), field, false, false, m);
+                Prog_Chip(NoTr("Ctrl F"), field, false, false, m);
             }
             // The tabs, each its icon and name, the shown one lit; where they do not fit, the others keep only their icons.
             f32 iconWidth = floorf(22.0f * s + 0.5f), tabPad = floorf(11.0f * s + 0.5f), gap = floorf(2.0f * s + 0.5f);
@@ -289,7 +289,7 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
             UI_SetNextColors((UI_Colors){ .background = theme->caption, .border = theme->outline });
             UI_Block *tabs = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
             UI_Parent(tabs) for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) {
-                if (t) Prog__Spacer(UI_Pixels(gap), UI_Pixels(tabHeight));
+                if (t) Prog_Spacer(UI_Pixels(gap), UI_Pixels(tabHeight));
                 UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SettingsTab/%u", t));
                 b32 shown = t == state->settingsTab, hot = UI->hotKey == key;
                 UI_SetNextPrefWidth(UI_Pixels(widths[t]));
@@ -305,13 +305,13 @@ function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, co
                 R_Color ink = shown ? theme->contentSelection : hot ? theme->text : theme->textDim;
                 UI_Parent(button) {
                     UI_SetNextFont(m->iconsMedium);
-                    Prog__Label(Prog_SettingsTabIcon(t), UI_Pixels(iconWidth), tabHeight, 0, ink, 0);
+                    Prog_Label(Prog_SettingsTabIcon(t), UI_Pixels(iconWidth), tabHeight, 0, ink, 0);
                     if (!compact || shown) {
                         UI_SetNextFont(m->detail);
-                        Prog__Label(Prog_Tr(Prog_SettingsTabNames[t]), UI_Flex(), tabHeight, 0, ink, 0);
+                        Prog_Label(Prog_Tr(Prog_SettingsTabNames[t]), UI_Flex(), tabHeight, 0, ink, 0);
                     }
                 }
-                if (compact && !shown) Prog__DescribeTooltip(state, Prog_CommandKind_None, Prog_Tr(Prog_SettingsTabNames[t]));
+                if (compact && !shown) Prog_DescribeTooltip(state, Prog_CommandKind_None, Prog_Tr(Prog_SettingsTabNames[t]));
             }
             // What the search finds, over the rest, while it is typed in.
             if (state->settingsTyping && state->settingsSearch.length) Prog__SettingsResults(state, boxX, headTop + field + floorf(4.0f * s + 0.5f), boxWidth, m);

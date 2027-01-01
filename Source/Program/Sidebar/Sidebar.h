@@ -74,37 +74,37 @@ typedef struct Prog_SidebarStop {
 function b32 Prog_IsBookmarked(const Prog_State *state, String path);
 function void Prog_ToggleBookmark(Prog_State *state, String path);
 function void Prog_PinBookmarks(Prog_State *state, const ArrayStr *paths, u64 at);
-function void Prog__SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives);
+function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives);
 function b32 Prog_PlaceHidden(const Prog_State *state, String path);
-function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives);
-function void Prog__OrderPlaces(Prog_State *state);
+function void Prog_OrderDrives(Prog_State *state, P_ArrayPlace *drives);
+function void Prog_OrderPlaces(Prog_State *state);
 function void Prog_TogglePlaceHidden(Prog_State *state, u64 index);
 function void Prog_MovePlace(Prog_State *state, u64 from, u64 before);
 function void Prog_RestorePlaces(Prog_State *state);
 function const P_Place *Prog__PinnedBookmark(const Prog_State *state, u64 index);
-function b32 Prog__PinnedRow(const Prog_State *state, Prog_Group group, u64 index);
-function String Prog__SidebarPath(const Prog_State *state, Prog_Group group, u64 index);
-function b32 Prog__SidebarRenamable(Prog_Group group, String path);
-function void Prog__BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path);
-function String Prog__NewGroupName(Prog_State *state);
+function b32 Prog_PinnedRow(const Prog_State *state, Prog_Group group, u64 index);
+function String Prog_SidebarPath(const Prog_State *state, Prog_Group group, u64 index);
+function b32 Prog_SidebarRenamable(Prog_Group group, String path);
+function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path);
+function String Prog_NewGroupName(Prog_State *state);
 
 // Drives.c
 function String Prog_ServerName(const Prog_State *state, String path);
 function const P_Place *Prog_PathDrive(const Prog_State *state, String path);
 function String Prog_PathName(const Prog_State *state, String path);
-function void Prog__RememberDevices(Arena *arena, const Prog_JobInput *input, Prog_Places *result);
-function void Prog__RequestShares(Prog_State *state);
-function void Prog__RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
-function void Prog__LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
+function void Prog_RememberDevices(Arena *arena, const Prog_JobInput *input, Prog_Places *result);
+function void Prog_RequestShares(Prog_State *state);
+function void Prog_RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
+function void Prog_LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after);
 
 // Groups.c
 function b32 Prog_GroupOpen(const Prog_State *state, Prog_Group group);
 function u32 Prog_SidebarGroupCount(const Prog_State *state);
 function u32 Prog_SidebarGroupAt(const Prog_State *state, u32 n);
-function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count);
+function void Prog_SortNames(Arena *arena, String *names, u64 *marks, u64 count);
 function void Prog_MoveGroup(Prog_State *state, u32 group, u32 before);
-function void Prog__SetUserGroups(Prog_State *state, const Prog_UserGroup *groups, u32 count);
-function void Prog__LoadUserGroups(Prog_State *state);
+function void Prog_SetUserGroups(Prog_State *state, const Prog_UserGroup *groups, u32 count);
+function void Prog_LoadUserGroups(Prog_State *state);
 function void Prog_UserGroupNew(Prog_State *state, String name);
 function void Prog_UserGroupRename(Prog_State *state, u32 group, String name);
 function void Prog_UserGroupDelete(Prog_State *state, u32 group);
@@ -117,13 +117,13 @@ function b32 Prog_GroupShown(const Prog_State *state, Prog_Group group);
 // FolderTree.c
 function b32 Prog_TreeFolder(String path);
 function u32 Prog_TreeNodeOf(Prog_State *state, String path, b32 make);
-function void Prog__TreeList(Prog_State *state, u32 node);
-function void Prog__TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count);
+function void Prog_TreeList(Prog_State *state, u32 node);
+function void Prog_TreeTake(Prog_State *state, String path, const String *names, const u64 *marks, u64 count);
 function void Prog_SidebarTreeToggle(Prog_State *state, u32 node);
 function void Prog_TreeChanged(Prog_State *state, String path);
-function void Prog__ServerListsChanged(Prog_State *state, String path, b32 here);
-function void Prog__TreeListed(Prog_State *state);
-function void Prog__TreeUpdate(Prog_State *state);
+function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here);
+function void Prog_TreeListed(Prog_State *state);
+function void Prog_TreeUpdate(Prog_State *state);
 function b32 Prog__TreeShows(const Prog_State *state, const Prog_TreeNode *folder);
 function b32 Prog__TreeHasRows(const Prog_State *state, u32 node);
 function u32 Prog__TreeRows(Prog_State *state, u32 node);
@@ -133,9 +133,9 @@ function f32 Prog__TreeBodyHeight(Prog_State *state, u32 node, u32 depth, f32 ro
 // Keys.c
 function u32 Prog__SidebarAt(const Prog_State *state);
 function void Prog__SidebarHold(Prog_State *state, u32 at);
-function void Prog__SidebarGo(Prog_State *state, u32 at);
+function void Prog_SidebarGo(Prog_State *state, u32 at);
 function void Prog__SidebarSettlePending(Prog_State *state);
-function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 order);
 
 // SidebarRow.c
 function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title, const Prog_Metrics *m);
@@ -143,5 +143,5 @@ function f32 Prog__SidebarRowGap(const Prog_Metrics *m);
 function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, String name, String path, const P_Place *drive, b32 faded, const Prog_Metrics *m);
 
 // Sidebar.c
-function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m);
-function void Prog__SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y1, f32 scale, const Prog_Metrics *m);
+function void Prog_SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m);
+function void Prog_SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y1, f32 scale, const Prog_Metrics *m);

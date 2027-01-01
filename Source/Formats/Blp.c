@@ -4,7 +4,7 @@
 
 #define Prog_BlpMaxBytes Megabytes(64)
 
-function b32 Prog_IsBlp(String path) { return path.length >= 4 && Prog__EqualFolded(StrFrom(path, path.length - 4), S(".blp")); }
+function b32 Prog_IsBlp(String path) { return path.length >= 4 && Prog_EqualFolded(StrFrom(path, path.length - 4), S(".blp")); }
 
 function u32 Prog__BlpRead32(const u8 *at) { return (u32)at[0] | (u32)at[1] << 8 | (u32)at[2] << 16 | (u32)at[3] << 24; }
 

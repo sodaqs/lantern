@@ -230,7 +230,7 @@ typedef struct Prog_ThumbnailSlot {
 // Commands.c
 function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kind, u64 row, u32 pressCount, u64 inputOrder);
 function b32 Prog_ProcessCommands(Prog_State *state);
-function u64 Prog__PanelId(const Prog_State *state);
+function u64 Prog_PanelId(const Prog_State *state);
 function String Prog_CommandLabel(Prog_CommandKind kind);
 function String Prog_CommandTooltip(Prog_CommandKind kind);
 function b32 Prog_CommandApplies(Prog_CommandKind kind);
@@ -241,28 +241,28 @@ function String Prog_HotkeyText(Arena *arena, const Prog_State *state, Prog_Comm
 function const Prog_Hotkey *Prog_FindHotkey(const Prog_State *state, Prog_HotkeyScope scope, Key lead, Key key, KeyMods mods);
 function b32 Prog_ParseHotkey(String text, Prog_Hotkey *hotkey);
 function b32 Prog_IsCharacterKey(Key key, KeyMods mods);
-function b32 Prog__HotkeyLeads(const Prog_State *state, Prog_HotkeyScope scope, Key key);
+function b32 Prog_HotkeyLeads(const Prog_State *state, Prog_HotkeyScope scope, Key key);
 function u32 Prog_CommandHotkeys(const Prog_State *state, Prog_CommandKind kind, const Prog_Hotkey **out, u32 max);
 function u32 Prog_HotkeyTexts(Arena *arena, const Prog_State *state, Prog_CommandKind kind, String *out, b8 *idle, u32 max);
 function String Prog_HotkeyListSetting(Arena *arena, const Prog_Hotkey *hotkeys, u32 count);
 function String Prog_HotkeysSetting(Arena *arena, const Prog_State *state, Prog_CommandKind kind);
 function u32 Prog_DefaultHotkeysOf(Prog_CommandKind kind, Prog_Hotkey *out, u32 max);
 function b32 Prog_HotkeysChanged(const Prog_State *state, Prog_CommandKind kind);
-function b32 Prog__KeyBinds(Prog_CommandKind kind, KeyMods mods);
+function b32 Prog_KeyBinds(Prog_CommandKind kind, KeyMods mods);
 function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u32 slot);
-function void Prog__HoldGlobalKeys(Prog_State *state);
+function void Prog_HoldGlobalKeys(Prog_State *state);
 function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_CommandKind kind, Prog_HotkeyChip *out, u32 max);
-function b32 Prog__SettingsHotkey(Prog_CommandKind kind);
+function b32 Prog_SettingsHotkey(Prog_CommandKind kind);
 
 // Storage.c
-function void Prog__SetList(Arena *arena, ArrayStr *list, const String *items, u64 count);
+function void Prog_SetList(Arena *arena, ArrayStr *list, const String *items, u64 count);
 function u32 Prog__SaveSlot(String file);
-function String Prog__ListText(Arena *arena, ArrayStr list);
-function void Prog__SaveList(Prog_State *state, String file, ArrayStr list);
-function String Prog__SavedSelection(const Prog_State *state, String path);
-function void Prog__LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found);
-function void Prog__DefaultQuick(Prog_State *state);
-function u64 Prog__SettingsHash(Prog_State *state, String *settings, Arena *arena);
+function String Prog_ListText(Arena *arena, ArrayStr list);
+function void Prog_SaveList(Prog_State *state, String file, ArrayStr list);
+function String Prog_SavedSelection(const Prog_State *state, String path);
+function void Prog_LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found);
+function void Prog_DefaultQuick(Prog_State *state);
+function u64 Prog_SettingsHash(Prog_State *state, String *settings, Arena *arena);
 
 // Language.c
 function void Prog_UseLanguage(Prog_State *state, String name);
@@ -293,11 +293,11 @@ function b32 Prog_ShowsThumbnails(const Prog_State *state);
 function u32 *Prog_ResizeIcon(Arena *arena, P_Image source, i32 size);
 function const Prog_Icon *Prog_ImageIcon(Prog_State *state, P_Image image);
 function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicroseconds);
-function i32 Prog__ThumbnailTier(i32 size);
-function void Prog__ResetIcons(Prog_State *state, i32 size);
+function i32 Prog_ThumbnailTier(i32 size);
+function void Prog_ResetIcons(Prog_State *state, i32 size);
 function void Prog__TakeIcons(Prog_State *state, P_Job *job);
 
 // Jobs.c
 function b32 Prog_TakeCompletions(Prog_State *state);
-function void Prog__DirectoryJob(P_Job *job);
+function void Prog_DirectoryJob(P_Job *job);
 function void Prog_WakeAt(Prog_State *state, u64 at);

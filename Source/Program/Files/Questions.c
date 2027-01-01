@@ -1,7 +1,7 @@
 // The questions before deleting and for an archive's password.
 
 // The password typed in `typed` as it is shown: a dot a character, with its caret and selection where they are in it.
-function const Prog_TextEdit *Prog__SecretEdit(Prog_State *state, const Prog_TextEdit *typed)
+function const Prog_TextEdit *Prog_SecretEdit(Prog_State *state, const Prog_TextEdit *typed)
 {
     Prog_TextEdit *shown = &state->passwordShown;
     u32 dots = 0, cursor = 0, anchor = 0;
@@ -22,7 +22,7 @@ function const Prog_TextEdit *Prog__SecretEdit(Prog_State *state, const Prog_Tex
 
 // The box asking for an encrypted archive's password: its title, the password typed shown as dots, a line when the last one tried was
 // wrong, and Open and Cancel.
-function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
+function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->passwordArchive.length) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -36,27 +36,27 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
     f32 head = floorf(32.0f * s + 0.5f), field = floorf(36.8f * s + 0.5f), band = floorf(43.2f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     f32 note = state->passwordWrong ? m->row : 0;
     // It opens as the menus do, growing into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("PasswordReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("PasswordReveal")));
     head = floorf(head * grow + 0.5f), field = floorf(field * grow + 0.5f), band = floorf(band * grow + 0.5f);
     f32 width = floorf(MinF32(view.x1 - view.x0 - 2 * m->inset, 400.0f * s) * grow), height = head + line + field + note + line + band;
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("PasswordReveal")));
-    Prog__DropShadow(x, top, width, height, radius, opacity, m);
-    const Prog_TextEdit *typed = &state->password, *shown = Prog__SecretEdit(state, typed);
+    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("PasswordReveal")));
+    Prog_DropShadow(x, top, width, height, radius, opacity, m);
+    const Prog_TextEdit *typed = &state->password, *shown = Prog_SecretEdit(state, typed);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, top });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextOpacity(opacity);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextColors((UI_Colors){ .background = theme->background.a < 1 ? Prog__ReadableFill() : theme->background });
+    UI_SetNextColors((UI_Colors){ .background = theme->background.a < 1 ? Prog_ReadableFill() : theme->background });
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Password")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
-        UI_Block *title = Prog__Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog__ReadableFill(), 0);
-        UI_Parent(title) Prog__Label(StrFormat(&state->frameArena, TrF("Password for %S"), Prog__FolderName(state->passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        UI_Block *title = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog_ReadableFill(), 0);
+        UI_Parent(title) Prog_Label(StrFormat(&state->frameArena, TrF("Password for %S"), Prog_FolderName(state->passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, floorf(8.8f * s + 0.5f), 0 });
-        UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
+        UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
         f32 textTop = floorf((field - m->line) * 0.5f + 0.5f);
         UI_Parent(box) {
             if (!shown->length) {
@@ -66,22 +66,22 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextText(Tr("Type the archive's password..."));
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
             }
-            Prog__EditContents(shown, 0, textTop, !state->passwordTrying, m);
+            Prog_EditContents(shown, 0, textTop, !state->passwordTrying, m);
         }
         if (note > 0) {
             UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, 0, 0 });
-            UI_Block *wrong = Prog__Box(UI_Flex(), UI_Pixels(note), UI_Layout_Horizontal, theme->inner, 0);
-            UI_Parent(wrong) Prog__Label(Tr("That password does not open it."), UI_Flex(), note, 0, theme->danger, 0);
+            UI_Block *wrong = Prog_Box(UI_Flex(), UI_Pixels(note), UI_Layout_Horizontal, theme->inner, 0);
+            UI_Parent(wrong) Prog_Label(Tr("That password does not open it."), UI_Flex(), note, 0, theme->danger, 0);
         }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ 0, 0, floorf(11.2f * s + 0.5f), 0 });
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-        UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(band), UI_Layout_Horizontal, theme->background, 0);
+        UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(band), UI_Layout_Horizontal, theme->background, 0);
         UI_Parent(buttons) {
-            Prog__Spacer(UI_Flex(), UI_Pixels(band));
-            if (Prog__LayoutButton(state, S("PasswordOpen"), Tr("Open"), typed->length && !state->passwordTrying, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, 0);
-            Prog__Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(band));
-            if (Prog__LayoutButton(state, S("PasswordCancel"), Tr("Cancel"), true, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, 0);
+            Prog_Spacer(UI_Flex(), UI_Pixels(band));
+            if (Prog_LayoutButton(state, S("PasswordOpen"), Tr("Open"), typed->length && !state->passwordTrying, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, 0);
+            Prog_Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(band));
+            if (Prog_LayoutButton(state, S("PasswordCancel"), Tr("Cancel"), true, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, 0);
         }
     }
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -95,7 +95,7 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
 }
 
 // Asks before a permanent delete, counting the items it deletes and naming the first few.
-function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
+function void Prog_DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->confirmingDelete) return;
     Arena *frame = &state->frameArena;
@@ -112,7 +112,7 @@ function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
         String line = {0};
         for (u64 n = 1; n <= Min(count, (u64)3); ++n) {
             StrBuilder names = {0};
-            for (u64 i = 0; i < n; ++i) StrBuildF(frame, &names, "%s%S", i ? ", " : "", Prog__FolderName(state->confirmPaths[i]));
+            for (u64 i = 0; i < n; ++i) StrBuildF(frame, &names, "%s%S", i ? ", " : "", Prog_FolderName(state->confirmPaths[i]));
             String tail = count > n ? StrFormat(frame, TrF("and %u more"), (u32)(count - n)) : (String){0};
             String candidate = tail.length ? StrFormat(frame, "%S %S", names.buffer, tail) : names.buffer;
             if (n > 1 && R_TextWidth(m->font, candidate) > room) break;
@@ -120,13 +120,13 @@ function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
         }
         if (named == 1 && R_TextWidth(m->font, line) > room) {
             String tail = count > 1 ? StrFormat(frame, TrF("and %u more"), (u32)(count - 1)) : (String){0};
-            String first = Prog__EllipsizeMiddle(frame, m->font, Prog__FolderName(state->confirmPaths[0]), room - (tail.length ? R_TextWidth(m->font, StrFormat(frame, " %S", tail)) : 0));
+            String first = Prog_EllipsizeMiddle(frame, m->font, Prog_FolderName(state->confirmPaths[0]), room - (tail.length ? R_TextWidth(m->font, StrFormat(frame, " %S", tail)) : 0));
             line = tail.length ? StrFormat(frame, "%S %S", first, tail) : first;
         }
         details[detailCount++] = line;
     }
-    Prog__Answer answer = Prog__Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
-                                         P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so this cannot be undone.") : Tr("This cannot be undone."), (String){0}, (String){0},
-                                         Tr("Delete"), Prog_CurrentTheme()->danger, m);
+    Prog_Answer answer = Prog_Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
+                                       P_IsServerPath(state->confirmPaths[0]) ? Tr("The server has no bin, so this cannot be undone.") : Tr("This cannot be undone."), (String){0}, (String){0},
+                                       Tr("Delete"), Prog_CurrentTheme()->danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }

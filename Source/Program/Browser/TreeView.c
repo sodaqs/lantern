@@ -58,7 +58,7 @@ function u64 Prog__TreeShownFolders(Arena *arena, const Prog_State *state, Strin
     return count;
 }
 
-function void Prog__StartTreeWatches(Prog_State *state)
+function void Prog_StartTreeWatches(Prog_State *state)
 {
     Prog__StopTreeWatches(state);
     if (!state->directory.tree || state->directory.archive) return;
@@ -116,12 +116,12 @@ function void Prog_TreeCommand(Prog_State *state, Prog_CommandKind kind)
         String target = folder && Prog_TreeIsOpen(state, name) ? name : Prog_EntryParent(name);
         if (!target.length) continue;
         u64 left = 0;
-        for (u64 k = 0; k < count; ++k) if (!StrIsEqual(kept[k], target) && !(all && Prog__PathInside(kept[k], target))) kept[left++] = kept[k];
+        for (u64 k = 0; k < count; ++k) if (!StrIsEqual(kept[k], target) && !(all && Prog_PathInside(kept[k], target))) kept[left++] = kept[k];
         count = left;
     }
     if (opening) state->tree = true;
-    Prog__SetList(&state->treeArena, &state->treeOpen, kept, count);
-    Prog__SetList(&state->treeAllArena, &state->treeAll, everything, everythingCount);
+    Prog_SetList(&state->treeArena, &state->treeOpen, kept, count);
+    Prog_SetList(&state->treeAllArena, &state->treeAll, everything, everythingCount);
     ReleaseScratch(scratch);
     Prog_Reload(state);
 }
@@ -139,12 +139,12 @@ function void Prog_TreeToggle(Prog_State *state, String name)
         if (!(open && (StrIsEqual(folder, name) || within))) kept[count++] = StrCopy(scratch.arena, folder);
     }
     if (!open) kept[count++] = StrCopy(scratch.arena, name);
-    Prog__SetList(&state->treeArena, &state->treeOpen, kept, count);
+    Prog_SetList(&state->treeArena, &state->treeOpen, kept, count);
     ReleaseScratch(scratch);
     if (name.length < sizeof(state->treeEaseName)) {
         MemCopy(state->treeEaseName, name.value, name.length);
         state->treeEaseNameLength = (u32)name.length;
-        state->treeEasePanel = Prog__PanelId(state);
+        state->treeEasePanel = Prog_PanelId(state);
         state->treeEaseBefore = state->viewCount;
         state->treeEaseOpening = !open;
         state->treeEasePending = !open;

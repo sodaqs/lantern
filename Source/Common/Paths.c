@@ -35,12 +35,12 @@ function String Prog_EntryParent(String name)
 }
 
 // The scheme's length with its "://", or 0 for a path or anything else without one.
-function u64 Prog__SchemeLength(String text)
+function u64 Prog_SchemeLength(String text)
 {
     Index scheme = StrIndexStr(text, S("://"), SSF_None);
     if (!scheme.exists || scheme.value < 2) return 0;
     for (u64 i = 0; i < scheme.value; ++i) {
-        u8 c = Prog__FoldAscii((u8)text.value[i]);
+        u8 c = Prog_FoldAscii((u8)text.value[i]);
         if (!((c >= 'a' && c <= 'z') || (i && ((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.')))) return 0;
     }
     return scheme.value + 3;
@@ -49,7 +49,7 @@ function u64 Prog__SchemeLength(String text)
 // The part of a server's address, or of a path on it, that names the server; the whole of any other path.
 function String Prog_ServerRoot(String address)
 {
-    u64 scheme = Prog__SchemeLength(address);
+    u64 scheme = Prog_SchemeLength(address);
     if (!scheme) return address;
     return StrFromTo(address, 0, (i64)(scheme + StrIndexChar(StrFrom(address, scheme), '/', SSF_CountOnFail).value));
 }
@@ -65,7 +65,7 @@ function String Prog_ParentPath(String path)
         if (path.length >= 4 && path.value[2] == '?' && path.value[3] == '/') {
             start = 4;
             components = 1;
-            if (path.length >= 8 && Prog__FoldAscii((u8)path.value[4]) == 'u' && Prog__FoldAscii((u8)path.value[5]) == 'n' && Prog__FoldAscii((u8)path.value[6]) == 'c' && path.value[7] == '/') {
+            if (path.length >= 8 && Prog_FoldAscii((u8)path.value[4]) == 'u' && Prog_FoldAscii((u8)path.value[5]) == 'n' && Prog_FoldAscii((u8)path.value[6]) == 'c' && path.value[7] == '/') {
                 start = 8;
                 components = 2;
             }
@@ -88,7 +88,7 @@ function String Prog_ParentPath(String path)
 }
 
 // Whether `path` is `root` or inside it.
-function b32 Prog__IsUnder(String path, String root)
+function b32 Prog_IsUnder(String path, String root)
 {
     if (!root.length || path.length < root.length || !StrIsEqual(StrFromTo(path, 0, (i64)root.length), root)) return false;
     return path.length == root.length || root.value[root.length - 1] == '/' || path.value[root.length] == '/';
@@ -106,18 +106,18 @@ function String Prog_HomePath(Arena *arena)
 }
 
 // Whether `path` is `folder` or inside it.
-function b32 Prog__PathInside(String path, String folder)
+function b32 Prog_PathInside(String path, String folder)
 {
     if (!folder.length || path.length < folder.length || !StrIsEqual(StrFromTo(path, 0, (i64)folder.length), folder)) return false;
     return path.length == folder.length || folder.value[folder.length - 1] == '/' || path.value[folder.length] == '/';
 }
 
 // `name` without its extension, and an archive's both of .tar.gz and the like.
-function String Prog__NameStem(String name)
+function String Prog_NameStem(String name)
 {
     Index dot = StrIndexChar(name, '.', SSF_SearchBackwards);
     if (!dot.exists || !dot.value) return name;
     String stem = StrFromTo(name, 0, (i64)dot.value);
-    if (stem.length > 4 && Prog__EqualFolded(StrFrom(stem, stem.length - 4), S(".tar"))) stem.length -= 4;
+    if (stem.length > 4 && Prog_EqualFolded(StrFrom(stem, stem.length - 4), S(".tar"))) stem.length -= 4;
     return stem;
 }

@@ -37,7 +37,7 @@ function void Prog_PushUndo(Prog_State *state, Prog_UndoKind kind, const String 
 
 // Puts the way back of a step an undo or a redo reversed on the other stack.
 // With a new step made while it ran, an undo's is dropped, as Redo was cleared for it, and a redo's goes under the new steps.
-function void Prog__PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count)
+function void Prog_PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count)
 {
     if (!redo) {
         if (!overtaken) Prog__PushStep(&state->redoArena, &state->redo, kind, from, to, count);
@@ -55,7 +55,7 @@ function void Prog__PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64
 }
 
 // Whether `a` and `b` name the same place, whichever separators they use, and ignoring case where the system does.
-function b32 Prog__SamePath(String a, String b)
+function b32 Prog_SamePath(String a, String b)
 {
     while (a.length > 1 && (a.value[a.length - 1] == '/' || a.value[a.length - 1] == '\\')) --a.length;
     while (b.length > 1 && (b.value[b.length - 1] == '/' || b.value[b.length - 1] == '\\')) --b.length;
@@ -72,7 +72,7 @@ function b32 Prog__SamePath(String a, String b)
 }
 
 // Reverses the newest step of the undo or the redo stack in a job; once it is done, the step back again goes on the other one.
-function void Prog__ReverseLast(Prog_State *state, b32 redo)
+function void Prog_ReverseLast(Prog_State *state, b32 redo)
 {
     ArenaClear(&state->errorArena);
     state->error = (String){0};
@@ -90,10 +90,10 @@ function void Prog__ReverseLast(Prog_State *state, b32 redo)
         return;
     }
     Prog_Undo undo = stack->v[--stack->header.count];
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Undo;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->redo = redo;
     input->undo = (Prog_Undo){ .kind = undo.kind, .count = undo.count, .to = ArenaPushArray(&job->arena, undo.count, String) };
     if (undo.from) input->undo.from = ArenaPushArray(&job->arena, undo.count, String);
@@ -113,10 +113,10 @@ function void Prog__ReverseLast(Prog_State *state, b32 redo)
 
 function void Prog_UndoLast(Prog_State *state)
 {
-    Prog__ReverseLast(state, false);
+    Prog_ReverseLast(state, false);
 }
 
 function void Prog_RedoLast(Prog_State *state)
 {
-    Prog__ReverseLast(state, true);
+    Prog_ReverseLast(state, true);
 }

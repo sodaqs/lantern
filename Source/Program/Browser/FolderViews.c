@@ -37,12 +37,12 @@ function u32 Prog_ZoomFromSaved(u64 value)
 function b32 Prog__ParseFolderView(String line, Prog_ViewSettings *view, String *path)
 {
     u64 a = 0, b = 0, c = 0, d = 0, e = 0;
-    if (!Prog__TakeNumber(&line, &a) || !Prog__TakeNumber(&line, &b) || !Prog__TakeNumber(&line, &c)) return false;
+    if (!Prog_TakeNumber(&line, &a) || !Prog_TakeNumber(&line, &b) || !Prog_TakeNumber(&line, &c)) return false;
     *view = (Prog_ViewSettings){ Prog_ZoomFromSaved(a), (u8)Min(b, (u64)Prog_Sort_Count - 1), c != 0, Prog_FolderSort_First, {0}, Prog_GroupBy_None };
     String rest = line;
-    if (Prog__TakeNumber(&rest, &d)) {
+    if (Prog_TakeNumber(&rest, &d)) {
         // The columns' text starts with a letter or a dash, so a number before it is the grouping.
-        if (Prog__TakeNumber(&rest, &e)) view->groupBy = (u8)Min(e, (u64)Prog_GroupBy_Count - 1);
+        if (Prog_TakeNumber(&rest, &e)) view->groupBy = (u8)Min(e, (u64)Prog_GroupBy_Count - 1);
         Index space = StrIndexChar(rest, ' ', SSF_None);
         if (!space.exists || !Prog_ParseColumns(StrFromTo(rest, 0, (i64)space.value), &view->columns)) return false;
         view->folders = (u8)Min(d, (u64)Prog_FolderSort_Count - 1);
@@ -85,7 +85,7 @@ function Prog_ViewScope Prog_FolderViewScope(const Prog_State *state, String pat
             return Prog_ViewScope_Folder;
         }
         String tree = Prog__FolderViewTree(at);
-        if (tree.length >= Max(nearest, (u64)1) && Prog__PathInside(path, tree)) {
+        if (tree.length >= Max(nearest, (u64)1) && Prog_PathInside(path, tree)) {
             nearest = tree.length;
             *view = found;
             if (key) *key = at;
@@ -136,8 +136,8 @@ function void Prog__SetFolderViewKey(Prog_State *state, String key, String also,
         lines[kept++] = StrFormat(scratch.arena, "%u %u %u %u %S%S %S", view->zoom, (u32)view->sort, view->descending ? 1u : 0u, (u32)view->folders, groupBy,
                                   Prog_ColumnsText(scratch.arena, view->columns), path);
     }
-    Prog__SetList(&state->folderViewArena, &state->folderViews, lines, kept);
-    Prog__SaveList(state, Prog_FolderViewsFile, state->folderViews);
+    Prog_SetList(&state->folderViewArena, &state->folderViews, lines, kept);
+    Prog_SaveList(state, Prog_FolderViewsFile, state->folderViews);
     ReleaseScratch(scratch);
 }
 
@@ -215,7 +215,7 @@ function void Prog_ToggleFolderView(Prog_State *state)
 
 function void Prog_ClearFolderViews(Prog_State *state)
 {
-    Prog__SetList(&state->folderViewArena, &state->folderViews, NULL, 0);
-    Prog__SaveList(state, Prog_FolderViewsFile, state->folderViews);
+    Prog_SetList(&state->folderViewArena, &state->folderViews, NULL, 0);
+    Prog_SaveList(state, Prog_FolderViewsFile, state->folderViews);
     Prog__RestoreOwnView(state);
 }

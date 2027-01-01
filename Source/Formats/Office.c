@@ -335,13 +335,13 @@ function String Prog__XlsxText(Arena *arena, String path, u64 size)
 
 function b32 Prog_IsOffice(String path)
 {
-    return path.length >= 5 && (Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog__EqualFolded(StrFrom(path, path.length - 5), S(".xlsx")) ||
-                                Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docm")) || Prog__EqualFolded(StrFrom(path, path.length - 5), S(".xlsm")));
+    return path.length >= 5 && (Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog_EqualFolded(StrFrom(path, path.length - 5), S(".xlsx")) ||
+                                Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docm")) || Prog_EqualFolded(StrFrom(path, path.length - 5), S(".xlsm")));
 }
 
 function String Prog_OfficeText(Arena *arena, String path, u64 size)
 {
-    b32 word = Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docm"));
+    b32 word = Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docm"));
     if (!word) return Prog__XlsxText(arena, path, size);
     Scratch scratch = GetScratchEx(arena);
     String result = Prog__DocxText(arena, Prog__ZipEntry(scratch.arena, path, size, S("word/document.xml")));

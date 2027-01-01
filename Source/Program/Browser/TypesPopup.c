@@ -4,7 +4,7 @@
 // Details, List, Columns and M Icons are a row apart; the icon sizes above them spread along the slider by their percentage.
 // The Types popup under the Type column's header: a box that finds types, with buttons that check and clear them all, over a row for each of
 // the listing's types with how many items have it and a box that shows it. A click on a box toggles it; elsewhere on its row, it also closes.
-function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
+function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->typesOpen) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -22,7 +22,7 @@ function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
     if (state->typesHighlight >= count) state->typesHighlight = count ? count - 1 : 0;
     f32 width = floorf(270.4f * s + 0.5f), pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("TypesPopupReveal"))), opacity = Prog__FadeIn(UI_KeyFromStr(0, S("TypesPopupReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("TypesPopupReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("TypesPopupReveal")));
     pitch = floorf(pitch * grow + 0.5f);
     f32 line = MaxF32(1, floorf(0.8f * s + 0.5f)), radius = floorf(8.0f * s + 0.5f), button = floorf(28.0f * s + 0.5f);
     u32 visible = Min(Max(count, 1u), 12u);
@@ -31,22 +31,22 @@ function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
     R_Rect anchor = state->typesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : floorf((view.x0 + view.x1 - width) * 0.5f), y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(3.2f * s + 0.5f) : view.y0 + m->bar * 2;
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad)), y = MinF32(y, view.y1 - height - pad);
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextOpacity(opacity);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, y - view.y0 });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TypesPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
     UI_Parent(box) {
-        UI_Block *field = Prog__Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {
-            Prog__Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
-            Prog__SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
+            Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
@@ -59,25 +59,25 @@ function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(StrFormat(frame, TrF("Filter %u types..."), state->typeCount));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog__EditContents(&state->typesSearch, 0, top, true, m);
+                Prog_EditContents(&state->typesSearch, 0, top, true, m);
             }
             // Checking every type shows them all as a filter would, and clearing them shows them all without one.
-            UI_Interaction all = Prog__TextButton(S("TypesToggleAll"), Icon_SquareCheck, m->icons, UI_Pixels(button), fieldHeight, 0, theme->icon, theme->text, theme->iconDisabled,
-                                                  toggled < state->typeCount, m);
+            UI_Interaction all = Prog_TextButton(S("TypesToggleAll"), Icon_SquareCheck, m->icons, UI_Pixels(button), fieldHeight, 0, theme->icon, theme->text, theme->iconDisabled,
+                                                 toggled < state->typeCount, m);
             if (all.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesToggleAll, 0, 0, all.clickOrder);
-            Prog__NoteTooltip(state, Prog_CommandKind_TypesToggleAll, Tr("Toggle All"));
-            UI_Interaction none = Prog__TextButton(S("TypesUntoggleAll"), Icon_SquareX, m->icons, UI_Pixels(button), fieldHeight, 0, theme->icon, theme->text, theme->iconDisabled,
-                                                   toggled > 0, m);
+            Prog_NoteTooltip(state, Prog_CommandKind_TypesToggleAll, Tr("Toggle All"));
+            UI_Interaction none = Prog_TextButton(S("TypesUntoggleAll"), Icon_SquareX, m->icons, UI_Pixels(button), fieldHeight, 0, theme->icon, theme->text, theme->iconDisabled,
+                                                  toggled > 0, m);
             if (none.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesUntoggleAll, 0, 0, none.clickOrder);
-            Prog__NoteTooltip(state, Prog_CommandKind_TypesUntoggleAll, Tr("Untoggle All"));
-            Prog__Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
-            Prog__Box(UI_Pixels(line), UI_Pixels(floorf(m->line * 1.15f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
-            Prog__Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
-            UI_Interaction close = Prog__CloseButton(S("TypesClose"), m);
+            Prog_NoteTooltip(state, Prog_CommandKind_TypesUntoggleAll, Tr("Untoggle All"));
+            Prog_Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_Box(UI_Pixels(line), UI_Pixels(floorf(m->line * 1.15f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
+            Prog_Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            UI_Interaction close = Prog_CloseButton(S("TypesClose"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesPopupClose, 0, 0, close.clickOrder);
-            Prog__Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
         }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ pad, above, pad, pad });
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(listHeight + above + pad));
@@ -88,7 +88,7 @@ function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
         UI_Parent(list) for (u32 i = 0; i < count; ++i) {
             u32 t = rows[i];
             UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Types/%S", state->typeNames[t])), checkKey = UI_KeyFromStr(rowKey, S("Check"));
-            if ((UI->hotKey == rowKey || UI->hotKey == checkKey) && UI__Contains(list->rect, UI->mouse)) state->typesHighlight = i;
+            if ((UI->hotKey == rowKey || UI->hotKey == checkKey) && UI_Contains(list->rect, UI->mouse)) state->typesHighlight = i;
             b32 lit = i == state->typesHighlight, on = state->types.length && Prog_TypeShown(&state->types, state->typeNames[t]);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(pitch));
@@ -117,9 +117,9 @@ function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextChildrenLayout(UI_Layout_Vertical);
                 UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((pitch - m->line) * 0.5f), 0, 0 });
                 UI_Block *name = UI_AddBlock(UI_Flag_Clip);
-                UI_Parent(name) Prog__MarkedText(state->typeNames[t], marks, m->font, m->line, theme->text);
-                Prog__Label(StrFormat(frame, "%" PRIu64, state->typeCounts[t]), UI_TextContent(), pitch, 0, lit ? theme->text : theme->textDim, 1);
-                Prog__Spacer(UI_Pixels(floorf(12.0f * s + 0.5f)), UI_Pixels(pitch));
+                UI_Parent(name) Prog_MarkedText(state->typeNames[t], marks, m->font, m->line, theme->text);
+                Prog_Label(StrFormat(frame, "%" PRIu64, state->typeCounts[t]), UI_TextContent(), pitch, 0, lit ? theme->text : theme->textDim, 1);
+                Prog_Spacer(UI_Pixels(floorf(12.0f * s + 0.5f)), UI_Pixels(pitch));
                 UI_SetNextPrefWidth(UI_Pixels(box16));
                 UI_SetNextPrefHeight(UI_Pixels(box16));
                 UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });

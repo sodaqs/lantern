@@ -15,7 +15,7 @@ function u32 Prog__3mfColor(String text)
     if ((text.length != 7 && text.length != 9) || text.value[0] != '#') return 0;
     u32 bytes[4] = { 0, 0, 0, 255 };
     for (u32 i = 0; i < (u32)(text.length - 1) / 2; ++i) {
-        i32 high = Prog__Hex(text.value[1 + i * 2]), low = Prog__Hex(text.value[2 + i * 2]);
+        i32 high = Prog_HexDigit(text.value[1 + i * 2]), low = Prog_HexDigit(text.value[2 + i * 2]);
         if (high < 0 || low < 0) return 0;
         bytes[i] = (u32)(high * 16 + low);
     }

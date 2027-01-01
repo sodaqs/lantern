@@ -13,7 +13,7 @@ function String Prog_IndexName(const Prog_Index *index, u64 entry)
 }
 
 // Adds an entry whose name is packed already, in memory the index keeps.
-function void Prog__IndexAddPacked(Prog_Index *index, const u8 *packed, u32 parent, u8 flags)
+function void Prog_IndexAddPacked(Prog_Index *index, const u8 *packed, u32 parent, u8 flags)
 {
     if (index->count >= Prog_MaxIndexed) return;
     if (!index->names) {
@@ -44,7 +44,7 @@ function void Prog_IndexAdd(Prog_Index *index, String name, u32 parent, u8 flags
     u8 *packed = _ArenaPush(&index->arena, sizeof(length) + (u64)length, 1, 0);
     MemCopy(packed, &length, sizeof(length));
     MemCopy(packed + sizeof(length), name.value, length);
-    Prog__IndexAddPacked(index, packed, parent, flags);
+    Prog_IndexAddPacked(index, packed, parent, flags);
 }
 
 // Links each entry to its folder's other items, once the index is whole, so that a folder listed again can bring them up to date.
@@ -73,13 +73,13 @@ function b32 Prog_IndexGone(const Prog_Index *index, u32 entry)
 function b32 Prog__IndexNameIs(String a, String b)
 {
     if (a.length != b.length) return false;
-    for (u64 i = 0; i < a.length; ++i) if (Prog__FoldAscii((u8)a.value[i]) != Prog__FoldAscii((u8)b.value[i])) return false;
+    for (u64 i = 0; i < a.length; ++i) if (Prog_FoldAscii((u8)a.value[i]) != Prog_FoldAscii((u8)b.value[i])) return false;
     return true;
 }
 
 // The entry of the folder at `path` in a linked index, from the root that starts it down through the folders' items; UINT32_MAX when it
 // is not there.
-function u32 Prog__IndexFind(const Prog_Index *index, String path)
+function u32 Prog_IndexFind(const Prog_Index *index, String path)
 {
     if (!index->firstChild) return UINT32_MAX;
     u32 at = UINT32_MAX;
@@ -119,7 +119,7 @@ function void Prog_IndexApply(Prog_Index *index, u32 folder, const P_File *files
     b8 *kept = ArenaPushArray(scratch.arena, Max(count, (u64)1), b8);
     for (u64 i = 0; i < count; ++i) {
         u64 hash = UINT64_C(1469598103934665603);
-        for (u64 k = 0; k < files[i].name.length; ++k) hash = (hash ^ Prog__FoldAscii((u8)files[i].name.value[k])) * UINT64_C(1099511628211);
+        for (u64 k = 0; k < files[i].name.length; ++k) hash = (hash ^ Prog_FoldAscii((u8)files[i].name.value[k])) * UINT64_C(1099511628211);
         u64 at = hash & (slots - 1);
         while (listed[at]) at = (at + 1) & (slots - 1);
         listed[at] = (u32)i + 1;
@@ -128,7 +128,7 @@ function void Prog_IndexApply(Prog_Index *index, u32 folder, const P_File *files
         if (index->flags[child] & Prog_IndexFlag_Gone) continue;
         String name = Prog_IndexName(index, child);
         u64 hash = UINT64_C(1469598103934665603);
-        for (u64 k = 0; k < name.length; ++k) hash = (hash ^ Prog__FoldAscii((u8)name.value[k])) * UINT64_C(1099511628211);
+        for (u64 k = 0; k < name.length; ++k) hash = (hash ^ Prog_FoldAscii((u8)name.value[k])) * UINT64_C(1099511628211);
         u32 match = 0;
         for (u64 at = hash & (slots - 1); listed[at] && !match; at = (at + 1) & (slots - 1)) {
             if (Prog__IndexNameIs(files[listed[at] - 1].name, name)) match = listed[at];
@@ -176,9 +176,9 @@ function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry)
     return Prog__IndexPathTo(ArenaPushArray(arena, Max(length, (u64)1), char), Max(length, (u64)1), index, entry);
 }
 
-function void Prog__IndexLane(void *user, u32 lane)
+function void Prog_IndexLane(void *user, u32 lane)
 {
-    Prog__IndexSlice *slice = user;
+    Prog_IndexSlice *slice = user;
     while (PlatformNowMicroseconds() < slice->until && !P_IsCancelled(slice->cancel)) {
         u64 at = atomic_fetch_add(&slice->next, 1);
         if (at >= slice->input->pathCount) break;
@@ -207,7 +207,7 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
         ArrayPush(&state->indexTouchedArena, state->indexTouched, StrCopy(&state->indexTouchedArena, path));
     }
     if (!state->indexDone || !state->index.firstChild) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_IndexRefresh;
     input->path = StrCopy(&job->arena, path);
@@ -216,16 +216,16 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
 }
 
 // Whether Go To shows, over the window or in its own.
-function b32 Prog__GoToShows(const Prog_State *state)
+function b32 Prog_GoToShows(const Prog_State *state)
 {
     return state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo);
 }
 
 // Lets go of the drive index once it has not been searched for a while, when it can be read back from its file: a few million items take a couple
 // of hundred megabytes. An agent's searches find what is in it without waiting for it, so it stays while they can come.
-function void Prog__RestIndex(Prog_State *state, u64 now)
+function void Prog_RestIndex(Prog_State *state, u64 now)
 {
-    b32 rests = state->indexDone && state->indexSaved && !state->indexJob && !state->indexLoadJob && !state->mcpWanted && !(state->gotoDrives && Prog__GoToShows(state));
+    b32 rests = state->indexDone && state->indexSaved && !state->indexJob && !state->indexLoadJob && !state->mcpWanted && !(state->gotoDrives && Prog_GoToShows(state));
     if (!rests) {
         state->indexIdle = 0;
         return;

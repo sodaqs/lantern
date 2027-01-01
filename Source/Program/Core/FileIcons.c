@@ -61,11 +61,11 @@ function u32 *Prog_ResizeIcon(Arena *arena, P_Image source, i32 size)
     return result;
 }
 
-function b32 Prog_IsSvg(String path) { return path.length >= 4 && Prog__EqualFolded(StrFrom(path, path.length - 4), S(".svg")); }
+function b32 Prog_IsSvg(String path) { return path.length >= 4 && Prog_EqualFolded(StrFrom(path, path.length - 4), S(".svg")); }
 
 function b32 Prog__IsOwnPicture(String path)
 {
-    return path.length >= 4 && (Prog__EqualFolded(StrFrom(path, path.length - 4), S(".tga")) || Prog__EqualFolded(StrFrom(path, path.length - 4), S(".psd")) || Prog_IsSvg(path));
+    return path.length >= 4 && (Prog_EqualFolded(StrFrom(path, path.length - 4), S(".tga")) || Prog_EqualFolded(StrFrom(path, path.length - 4), S(".psd")) || Prog_IsSvg(path));
 }
 
 function void Prog__IconJob(P_Job *job)
@@ -230,7 +230,7 @@ function void Prog__ResetThumbnails(Prog_ThumbnailSlot *slot, i32 size)
 
 // The size thumbnails load at for `size`: the next of a few tiers, each half again the last, so that what is drawn is never scaled down by
 // more than that and a zoom step rarely crosses into another.
-function i32 Prog__ThumbnailTier(i32 size)
+function i32 Prog_ThumbnailTier(i32 size)
 {
     local_persist const i32 tiers[] = { 64, 96, 128, 192, 256, 384, 512, 768, 1024 };
     for (u32 i = 0; i < CArrayCount(tiers); ++i) if (size <= tiers[i]) return tiers[i];
@@ -243,7 +243,7 @@ function i32 Prog__ThumbnailTier(i32 size)
 function Prog_ThumbnailSlot *Prog__ThumbnailSlot(Prog_State *state, i32 tier)
 {
     // Requests of the list icons' size are told from thumbnails by it.
-    if (tier == state->iconSize) tier = Prog__ThumbnailTier(tier + 1);
+    if (tier == state->iconSize) tier = Prog_ThumbnailTier(tier + 1);
     Prog_ThumbnailSlot *result = NULL, *oldest = &state->thumbnailSlots[0];
     for (u32 i = 0; i < Prog_ThumbnailSlots && !result; ++i) {
         Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
@@ -295,7 +295,7 @@ function const Prog_Icon *Prog__ThumbnailElsewhere(Prog_State *state, const Prog
 }
 
 // Drops every cached icon, e.g. when the display scale changes the icon size.
-function void Prog__ResetIcons(Prog_State *state, i32 size)
+function void Prog_ResetIcons(Prog_State *state, i32 size)
 {
     state->icons = (Prog_IconMap){0};
     state->iconRequests = (Prog_ArrayIconRequest){0};
@@ -316,7 +316,7 @@ function const Prog_Icon *Prog_ThumbnailIcon(Prog_State *state, String directory
 {
     // A file only in the cloud would be downloaded to draw it.
     if (state->iconSize <= 0 || size <= 0 || entry->file.online) return NULL;
-    Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog__ThumbnailTier(size));
+    Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog_ThumbnailTier(size));
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     P_FileKind kind = entry->drive ? P_FileKind_Drive : entry->file.kind;
     // A file that changes, such as a screenshot shown while it is still being written, gets its picture again.
@@ -367,7 +367,7 @@ function const Prog_Icon *Prog_FolderPicture(Prog_State *state, String path, i32
 function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String directory, const Prog_Entry *entry, i32 size)
 {
     if (state->iconSize <= 0 || size <= 0) return NULL;
-    Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog__ThumbnailTier(size));
+    Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog_ThumbnailTier(size));
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     P_FileKind kind = entry->drive ? P_FileKind_Drive : entry->file.kind;
     String key = StrFormat(&state->frameArena, "type:%S", P_FileIconKey(&state->frameArena, path, kind));
@@ -636,11 +636,11 @@ function void Prog__DrawSpinners(Prog_State *state)
                 for (u32 ray = 0; ray < 8; ++ray) {
                     f32 angle = turn + (f32)ray * (pi / 4), dx = cosf(angle), dy = sinf(angle);
                     // Distance to the ray's segment, which runs from `inner` to `outer` along its direction.
-                    f32 along = UI__Clamp(px * dx + py * dy, inner, outer);
+                    f32 along = UI_Clamp(px * dx + py * dy, inner, outer);
                     f32 ex = px - dx * along, ey = py - dy * along;
                     nearest = MinF32(nearest, sqrtf(ex * ex + ey * ey));
                 }
-                f32 coverage = UI__Clamp(half + 0.5f - nearest, 0, 1);
+                f32 coverage = UI_Clamp(half + 0.5f - nearest, 0, 1);
                 pixels[y * size + x] = ((u32)(coverage * 255.0f + 0.5f) << 24) | 0xFFFFFFu;
             }
         }
@@ -733,7 +733,7 @@ function u32 *Prog_ModelThumbnail(Arena *arena, String path, i32 size, const P_C
     u32 *result = NULL;
     // One byte past the most read, to tell a file that is too large from one that fits.
     if (P_ReadFileStart(scratch.arena, path, Prog_ModelMaxBytes + 1, &data) && data.length && data.length <= Prog_ModelMaxBytes && !P_IsCancelled(cancel) &&
-        Prog_ReadModel(scratch.arena, kind, path, data, cancel, &mesh) && Prog__ModelShape(scratch.arena, &mesh, &shape)) {
+        Prog_ReadModel(scratch.arena, kind, path, data, cancel, &mesh) && Prog_ShapeModel(scratch.arena, &mesh, &shape)) {
         result = Prog_DrawMesh(arena, &shape, size, cancel);
     }
     ReleaseScratch(scratch);

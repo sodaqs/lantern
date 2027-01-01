@@ -31,7 +31,7 @@ function void Prog__SidebarHold(Prog_State *state, u32 at)
 }
 
 // Puts the keyboard on the sidebar's row `at`, scrolling it into sight.
-function void Prog__SidebarGo(Prog_State *state, u32 at)
+function void Prog_SidebarGo(Prog_State *state, u32 at)
 {
     if (at >= state->sidebarStopCount) return;
     Prog__SidebarHold(state, at);
@@ -84,7 +84,7 @@ function void Prog__SidebarMoveRow(Prog_State *state, u32 at, b32 up, u64 order)
 }
 
 // A key while the keyboard is in the sidebar; whether the sidebar used it, which keys that type are, for the filter their text starts.
-function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64 order)
+function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 order)
 {
     KeyMods mods = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
     b32 plain = !mods;
@@ -102,14 +102,14 @@ function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64
     if (at == UINT32_MAX) {
         Key key = event->key;
         return key == Key_Up || key == Key_Down || key == Key_Left || key == Key_Right || key == Key_Home || key == Key_End || key == Key_PageUp ||
-               key == Key_PageDown || key == Key_Enter || key == Key_Delete || key == Key_F2 || key == Key_ContextMenu || Prog__TypesInBox(event->key, event->mods);
+               key == Key_PageDown || key == Key_Enter || key == Key_Delete || key == Key_F2 || key == Key_ContextMenu || Prog_TypesInBox(event->key, event->mods);
     }
     const Prog_SidebarStop *stop = &state->sidebarStops[at];
     b32 own = stop->group >= Prog_Group_Count && stop->group != Prog_Group_Tree;
     b32 treeOpen = stop->node < state->treeNodes.header.count && state->treeNodes.v[stop->node].open;
     Key key = event->key;
     // The list's own hotkeys that move its cursor move through the sidebar too, as Ctrl+J and Ctrl+K; keys that type filter it instead.
-    if (hotkey && !Prog__TypesInBox(event->key, event->mods)) {
+    if (hotkey && !Prog_TypesInBox(event->key, event->mods)) {
         Prog_CommandKind kind = (Prog_CommandKind)hotkey->command;
         Key as = kind == Prog_CommandKind_ScrollSelectPrev || kind == Prog_CommandKind_ScrollMoveCursorPrev ? Key_Up
                : kind == Prog_CommandKind_ScrollSelectNext || kind == Prog_CommandKind_ScrollMoveCursorNext ? Key_Down
@@ -132,20 +132,20 @@ function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64
         u32 page = Max((u32)((state->sidebarRect.y1 - state->sidebarRect.y0) / tall), 2u) - 1;
         u32 to = key == Key_Up ? (at ? at - 1 : 0) : key == Key_Down ? Min(at + 1, count - 1) : key == Key_Home ? 0 : key == Key_End ? count - 1
                : key == Key_PageUp ? (at > page ? at - page : 0) : Min(at + page, count - 1);
-        Prog__SidebarGo(state, to);
+        Prog_SidebarGo(state, to);
         return true;
     }
     // Left folds what is open and otherwise goes up to the row it is under; Right unfolds what is shut and otherwise goes into it.
     if (plain && key == Key_Left) {
         if (stop->title && Prog_GroupShown(state, (Prog_Group)stop->group)) Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, stop->group, 0, order);
         else if (!stop->title && treeOpen) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, stop->node, 0, order);
-        else for (u32 i = at; i-- > 0;) if (state->sidebarStops[i].depth < stop->depth) { Prog__SidebarGo(state, i); break; }
+        else for (u32 i = at; i-- > 0;) if (state->sidebarStops[i].depth < stop->depth) { Prog_SidebarGo(state, i); break; }
         return true;
     }
     if (plain && key == Key_Right) {
         if (stop->title && !Prog_GroupShown(state, (Prog_Group)stop->group)) Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, stop->group, 0, order);
         else if (!stop->title && stop->node < state->treeNodes.header.count && !treeOpen) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, stop->node, 0, order);
-        else if (at + 1 < count && state->sidebarStops[at + 1].depth > stop->depth) Prog__SidebarGo(state, at + 1);
+        else if (at + 1 < count && state->sidebarStops[at + 1].depth > stop->depth) Prog_SidebarGo(state, at + 1);
         return true;
     }
     // Enter opens the folder and hands the keyboard to its list; Ctrl+Enter opens it in a new tab and stays.
@@ -179,5 +179,5 @@ function b32 Prog__SidebarKey(Prog_State *state, const PlatformEvent *event, u64
         command->above = stop->rect.y0;
         return true;
     }
-    return Prog__TypesInBox(event->key, event->mods);
+    return Prog_TypesInBox(event->key, event->mods);
 }

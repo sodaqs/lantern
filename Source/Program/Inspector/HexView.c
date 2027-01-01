@@ -107,10 +107,10 @@ function void Prog_FindHex(Prog_State *state)
 {
     String query = Prog_EditText(&state->inspectorFilter);
     if (!state->previewHex || !query.length || state->hexFindJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_HexFind;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, state->previewPath);
     input->copy = StrCopy(&job->arena, state->previewCopy);
     input->newName = StrCopy(&job->arena, query);
@@ -141,7 +141,7 @@ function b32 Prog__WholeScrollBar(UI_Block *view, f32 share, f32 visible, String
 {
     f32 s = m->scale, viewHeight = view->rect.y1 - view->rect.y0;
     if (viewHeight <= 0 || visible >= 1) return false;
-    f32 margin = Prog__ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
+    f32 margin = Prog_ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
     f32 thumb = MinF32(track, MaxF32(floorf(track * visible), floorf(24.0f * s + 0.5f)));
     // Where the thumb was taken, and where it is dragged to while it is, of the bar dragged.
     local_persist f32 grab, held = -1;
@@ -151,8 +151,8 @@ function b32 Prog__WholeScrollBar(UI_Block *view, f32 share, f32 visible, String
     f32 place = floorf((track - thumb) * MinF32(MaxF32(holding ? held : share, 0), 1));
     f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
     // By the view's own scroll, as a big file's moves the thumb by less than a pixel.
-    f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, 1, holding || Prog__ScrollBarNear(key, view, s));
-    UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + place, thumb, shown, s);
+    f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, 1, holding || Prog_ScrollBarNear(key, view, s));
+    UI_Block *bar = Prog_ScrollThumb(key, x, y + margin + place, thumb, shown, s);
     UI_Interaction drag = UI_InteractionFromBlock(bar);
     if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + margin + place);
     if (drag.active && track > thumb) {
@@ -250,23 +250,23 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
     u64 selectFrom = Min(state->previewAnchor, state->previewCaret), selectTo = Min(Max(state->previewAnchor, state->previewCaret), total);
     Arena *frame = &state->frameArena;
     UI_Parent(view) {
-        Prog__Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
+        Prog_Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
         for (u64 row = first; row < last; ++row) {
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(pitch));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_Block *rowBlock = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(rowBlock) {
-                Prog__Spacer(UI_Pixels(left), UI_Pixels(pitch));
+                Prog_Spacer(UI_Pixels(left), UI_Pixels(pitch));
                 u64 offset = (baseRow + row) * perLine, count = Min((u64)perLine, total - offset);
                 const u8 *page = state->hexPages[offset / Prog_HexPageBytes];
                 // A page not read yet is asked for, one at a time, and its rows stay empty until it comes.
                 if (!page) {
                     if (!state->hexPageJob) {
-                        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                         input->kind = Prog_JobKind_HexPage;
-                        input->panel = Prog__PanelId(state);
+                        input->panel = Prog_PanelId(state);
                         input->path = StrCopy(&job->arena, state->previewPath);
                         input->copy = StrCopy(&job->arena, state->previewCopy);
                         input->offset = offset / Prog_HexPageBytes * Prog_HexPageBytes;
@@ -292,7 +292,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
                 }
                 String text = Prog_HexRowText(frame, bytes, count, offset, perLine, places);
                 UI_SetNextFont(font);
-                Prog__Label(StrFromTo(text, 0, places), UI_Pixels((f32)(places + 2) * cell), pitch, 0, theme->textDim, 0);
+                Prog_Label(StrFromTo(text, 0, places), UI_Pixels((f32)(places + 2) * cell), pitch, 0, theme->textDim, 0);
                 // Runs of bytes that look alike share a label, in the hex columns and then in the characters.
                 for (u32 part = 0; part < 2; ++part) {
                     for (u64 at = 0; at < count;) {
@@ -303,13 +303,13 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
                         // The last hex run takes the spaces up to the characters, which keeps a short last row's characters under those above.
                         u64 stop = part ? Prog_HexCharColumn(places, perLine, end) : end == count ? Prog_HexCharColumn(places, perLine, 0) : Prog_HexByteColumn(places, end);
                         UI_SetNextFont(font);
-                        Prog__Label(StrFromTo(text, start, (i64)stop), UI_Pixels((f32)(stop - start) * cell), pitch, 0, Prog__HexInk(theme, look), 0);
+                        Prog_Label(StrFromTo(text, start, (i64)stop), UI_Pixels((f32)(stop - start) * cell), pitch, 0, Prog__HexInk(theme, look), 0);
                         at = end;
                     }
                 }
             }
         }
-        Prog__Spacer(UI_Flex(), UI_Pixels((f32)(windowRows - last) * pitch));
+        Prog_Spacer(UI_Flex(), UI_Pixels((f32)(windowRows - last) * pitch));
     }
     // A file of more rows than the view holds has a scroll bar for all of them.
     if (totalRows > span) {
@@ -318,7 +318,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
             state->hexJumpTo = ((u64)((f64)target * (f64)(totalRows > seen ? totalRows - seen : 0)) + seen / 2) * perLine;
         }
     } else {
-        Prog__ScrollBar(view, pitch, S("InspectorText"), 1, m);
+        Prog_ScrollBar(view, pitch, S("InspectorText"), 1, m);
     }
     // The peek bar: the bytes from the selection's start as numbers, little-endian, as many of them as there are, and else how to get them.
     StrBuilder peek = {0};
@@ -343,9 +343,9 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
         if (have >= 8) MemCopy(&twice, held, 8), StrBuildStr(frame, &peek, StrFormat(frame, "    f64 %g", twice));
     }
     UI_SetNextChildrenPadding((UI_Padding){ left, 0, margin, 0 });
-    UI_Block *bar = Prog__Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
+    UI_Block *bar = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
     UI_Parent(bar) {
         UI_SetNextFont(have ? font : m->detail);
-        Prog__Label(have ? peek.buffer : Tr("Select bytes to read them as numbers"), UI_Flex(), m->row, 0, theme->textDim, 0);
+        Prog_Label(have ? peek.buffer : Tr("Select bytes to read them as numbers"), UI_Flex(), m->row, 0, theme->textDim, 0);
     }
 }

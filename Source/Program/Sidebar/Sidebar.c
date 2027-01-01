@@ -7,7 +7,7 @@ function void Prog__SidebarTree(Prog_State *state, u32 node, u32 depth, const Pr
     if (node >= state->treeNodes.header.count || state->sidebarFilter.length || depth >= 64) return;
     b32 open = state->treeNodes.v[node].open;
     UI_Key key = Prog__TreeBodyKey(state, node, depth);
-    UI_Block *last = UI__Find(key);
+    UI_Block *last = UI_Find(key);
     // Its rows as the last layout had them, folders inside easing open or shut included; the first time, as they will be.
     f32 full = last ? last->contentSize.y : (f32)Prog__TreeRows(state, node) * m->row;
     f32 shown = UI_Animate(UI_KeyFromStr(key, S("Shown")), open ? 1.0f : 0.0f, open ? 1.0f : 0.0f);
@@ -18,7 +18,7 @@ function void Prog__SidebarTree(Prog_State *state, u32 node, u32 depth, const Pr
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_Block *body = UI_AddBlockFromKey(key, UI_Flag_Clip);
     // Where the rows are on the screen, from the last layout; a new body starts at the sidebar's top.
-    UI_Block *sidebar = UI__Find(UI_KeyFromStr(0, S("Sidebar")));
+    UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
     f32 top = sidebar ? sidebar->rect.y0 : 0, bottom = sidebar ? sidebar->rect.y1 : 1e9f, y = last ? last->rect.y0 : top, skipped = 0;
     UI_Parent(body) {
         for (u32 i = 0; i < state->treeNodes.v[node].childCount; ++i) {
@@ -28,18 +28,18 @@ function void Prog__SidebarTree(Prog_State *state, u32 node, u32 depth, const Pr
             f32 height = m->row + Prog__TreeBodyHeight(state, child, depth + 1, m->row);
             // The way down to the folder shown is built out of sight too, while it is to scroll into sight.
             // With the keyboard in the sidebar every row is built, for the arrows to go through.
-            if ((y + height <= top || y >= bottom) && !(state->treeReveal && Prog__UnderRoot(state->directory.path, folder->path)) && !state->sidebarKeys) {
+            if ((y + height <= top || y >= bottom) && !(state->treeReveal && Prog_UnderRoot(state->directory.path, folder->path)) && !state->sidebarKeys) {
                 skipped += height;
                 y += height;
                 continue;
             }
-            if (skipped > 0) Prog__Spacer(UI_Flex(), UI_Pixels(skipped));
+            if (skipped > 0) Prog_Spacer(UI_Flex(), UI_Pixels(skipped));
             skipped = 0;
             Prog__SidebarItem(state, Prog_Group_Tree, child | ((u64)(depth + 1) << 32), Prog_EntryLeaf(folder->path), folder->path, NULL, folder->hidden, m);
             Prog__SidebarTree(state, child, depth + 1, m);
             y += height;
         }
-        if (skipped > 0) Prog__Spacer(UI_Flex(), UI_Pixels(skipped));
+        if (skipped > 0) Prog_Spacer(UI_Flex(), UI_Pixels(skipped));
     }
 }
 
@@ -50,7 +50,7 @@ function UI_Block *Prog__GroupBody(Prog_State *state, Prog_Group group, const Pr
     // A filter shows what it finds in every group, unless folded while it does.
     b32 open = Prog_GroupShown(state, group);
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "GroupBody/%u", (u32)group));
-    UI_Block *last = UI__Find(key);
+    UI_Block *last = UI_Find(key);
     f32 full = last ? last->contentSize.y : 0;
     UI_Key shownKey = UI_KeyFromStr(key, S("Shown"));
     // Opened by a click, rather than open as the sidebar first shows, its items cascade in as it grows.
@@ -87,7 +87,7 @@ function b32 Prog__SidebarFinds(const Prog_State *state, String name)
 function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 strip = Prog__StripHeight(m);
+    f32 strip = Prog_StripHeight(m);
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(strip));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -98,8 +98,8 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
     state->sidebarFilterRect = filter->rect;
     UI_Parent(filter) {
         // The glass and the text line up with the groups' icons and titles under them.
-        Prog__Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(strip));
-        Prog__SearchIcon(floorf(m->line * 1.5f) - floorf(2.4f * m->scale + 0.5f), strip, theme->textDim, 0, 0, m);
+        Prog_Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(strip));
+        Prog_SearchIcon(floorf(m->line * 1.5f) - floorf(2.4f * m->scale + 0.5f), strip, theme->textDim, 0, 0, m);
         f32 pad = 0;
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(strip));
@@ -113,15 +113,15 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextText(Tr("Filter..."));
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
             }
-            if (state->sidebarFilter.length || state->sidebarFiltering) Prog__EditContents(&state->sidebarFilter, pad, top, state->sidebarFiltering, m);
+            if (state->sidebarFilter.length || state->sidebarFiltering) Prog_EditContents(&state->sidebarFilter, pad, top, state->sidebarFiltering, m);
         }
         if (state->sidebarFilter.length) {
-            UI_Interaction clear = Prog__TextButton(S("SidebarFilterClear"), Icon_X, m->icons, UI_Pixels(floorf(24.0f * m->scale + 0.5f)), strip, 0, theme->textDim, theme->text,
-                                                    theme->iconDisabled, true, m);
+            UI_Interaction clear = Prog_TextButton(S("SidebarFilterClear"), Icon_X, m->icons, UI_Pixels(floorf(24.0f * m->scale + 0.5f)), strip, 0, theme->textDim, theme->text,
+                                                   theme->iconDisabled, true, m);
             if (clear.clicked) Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, clear.clickOrder);
         }
         // A line across the whole sidebar under the box, level with the toolbar's.
-        f32 side = Prog__SidebarPad(m);
+        f32 side = Prog_SidebarPad(m);
         UI_SetNextFloatingOffset((UI_Vec2){ -side, strip - m->separator });
         UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
         UI_SetNextPrefHeight(UI_Pixels(m->separator));
@@ -143,7 +143,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
     UI_SetNextPrefHeight(UI_Flex());
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarPad(m), 0, Prog__SidebarPad(m), m->gap });
+    UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarPad(m), 0, Prog_SidebarPad(m), m->gap });
     // The chrome's color, which the title bar over it has too.
     UI_SetNextColors((UI_Colors){ .background = theme->caption });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
@@ -181,7 +181,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
             if (target != 0 || UI_Kept(gapKey) != 0) groupGaps[n] = floorf(UI_Animate(gapKey, target, 0) + 0.5f);
         }
         for (u32 n = 0; n <= Prog_SidebarGroupCount(state); ++n) {
-            if (groupGaps[n] > 0) Prog__Spacer(UI_Flex(), UI_Pixels(groupGaps[n]));
+            if (groupGaps[n] > 0) Prog_Spacer(UI_Flex(), UI_Pixels(groupGaps[n]));
             if (n == Prog_SidebarGroupCount(state)) break;
             u32 id = Prog_SidebarGroupAt(state, n);
             switch (id) {
@@ -199,15 +199,15 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                             placed[n] = (f32)n * m->row;
                             slid[n] = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "RecentY/%S", state->recents.v[indices[n]])), placed[n], placed[n]);
                         }
-                        Prog__Spacer(UI_Flex(), UI_Pixels((f32)shown * m->row));
+                        Prog_Spacer(UI_Flex(), UI_Pixels((f32)shown * m->row));
                         // Open with none yet, it says so rather than showing nothing.
                         if (!shown) {
-                            UI_Block *empty = Prog__Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+                            UI_Block *empty = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
                             UI_Parent(empty) {
                                 // In line with the folders' names, past where their icons are.
-                                f32 indent = Prog__SidebarIndent(m) + (f32)state->iconSize + Prog__SidebarIconGap(m);
-                                Prog__Spacer(UI_Pixels(indent), UI_Pixels(m->row));
-                                Prog__Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
+                                f32 indent = Prog_SidebarIndent(m) + (f32)state->iconSize + Prog_SidebarIconGap(m);
+                                Prog_Spacer(UI_Pixels(indent), UI_Pixels(m->row));
+                                Prog_Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
                             }
                         }
                         for (u32 pass = 0; pass < 2; ++pass) {
@@ -278,7 +278,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     if (state->bookmarkGap) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
                         // Floating offsets start inside the sidebar's padding.
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -349,7 +349,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     if (state->sidebarDragGroup == Prog_Group_Places + 1) state->sidebarGap = state->sidebarDrag && body && inZone && !state->sidebarFilter.length ? before + 1 : 0;
                     if (state->sidebarDragGroup == Prog_Group_Places + 1 && state->sidebarGap && lineY > 0) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -371,7 +371,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     u64 before = count;
                     f32 lineY = zone.y1;
                     if (body) UI_Parent(body) {
-                        if (!count) Prog__Label(Tr("Drag folders here"), UI_Flex(), m->row, Prog__SidebarIndent(m), theme->textDim, 0);
+                        if (!count) Prog_Label(Tr("Drag folders here"), UI_Flex(), m->row, Prog_SidebarIndent(m), theme->textDim, 0);
                         for (u64 i = 0; i < count; ++i) {
                             String path = userGroup->folders.v[i];
                             if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
@@ -395,7 +395,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     }
                     if ((dragging && inZone) || dropping) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
+                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                         UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                         UI_SetNextPrefHeight(UI_Pixels(thickness));
                         UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -426,7 +426,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
             state->groupGap = before == at || before == at + 1 ? 0 : before + 1;
             if (state->groupGap) {
                 f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                UI_SetNextFloatingOffset((UI_Vec2){ left - Prog__SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
+                UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
                 UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
                 UI_SetNextPrefHeight(UI_Pixels(thickness));
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
@@ -442,51 +442,51 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
 function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale, pad = Prog__SidebarPad(m), row = m->row, gap = floorf(4.0f * s + 0.5f);
+    f32 s = m->scale, pad = Prog_SidebarPad(m), row = m->row, gap = floorf(4.0f * s + 0.5f);
     UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
-    UI_SetNextPrefHeight(UI_Pixels(Prog__SidebarFooterHeight(m)));
+    UI_SetNextPrefHeight(UI_Pixels(Prog_SidebarFooterHeight(m)));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, floorf(10.0f * s + 0.5f) });
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
         b32 open = state->settingsOpen, hot = UI->hotKey == key;
-        R_Color wash = Prog__ButtonWash(key, hot, UI->activeKey == key, theme->selection);
+        R_Color wash = Prog_ButtonWash(key, hot, UI->activeKey == key, theme->selection);
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(row));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-        UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarIndent(m), 0, 0, 0 });
-        UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+        UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, 0, 0 });
+        UI_SetNextCornerRadius(Prog_ButtonRadius(m));
         UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : wash });
         UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawBackground | UI_Flag_Clip);
         UI_Interaction click = UI_InteractionFromBlock(button);
         if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, click.clickOrder);
-        Prog__NoteTooltip(state, Prog_CommandKind_OpenOptions, (String){0});
+        Prog_NoteTooltip(state, Prog_CommandKind_OpenOptions, (String){0});
         UI_Parent(button) {
             f32 glyph = floorf(16.0f * s + 0.5f);
             R_Color ink = open ? theme->contentSelection : hot ? theme->text : theme->textDim;
-            Prog__Icon(Icon_Settings, glyph, row, open ? theme->contentSelection : hot ? theme->text : theme->icon, 0.5f, m);
+            Prog_IconBlock(Icon_Settings, glyph, row, open ? theme->contentSelection : hot ? theme->text : theme->icon, 0.5f, m);
             // A dot in the accent color over the gear's corner while a newer version waits, which the About page offers.
             if (state->update.version.length) {
                 f32 dot = floorf(6.0f * s + 0.5f);
-                UI_SetNextFloatingOffset((UI_Vec2){ Prog__SidebarIndent(m) + glyph - floorf(dot * 0.6f), floorf((row - glyph) * 0.5f) - floorf(dot * 0.3f) });
+                UI_SetNextFloatingOffset((UI_Vec2){ Prog_SidebarIndent(m) + glyph - floorf(dot * 0.6f), floorf((row - glyph) * 0.5f) - floorf(dot * 0.3f) });
                 UI_SetNextPrefWidth(UI_Pixels(dot));
                 UI_SetNextPrefHeight(UI_Pixels(dot));
                 UI_SetNextCornerRadius(dot * 0.5f);
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            Prog__Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
-            Prog__Label(Prog_CommandLabel(Prog_CommandKind_OpenOptions), UI_Flex(), row, 0, ink, 0);
+            Prog_Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
+            Prog_Label(Prog_CommandLabel(Prog_CommandKind_OpenOptions), UI_Flex(), row, 0, ink, 0);
         }
-        Prog__Spacer(UI_Pixels(gap), UI_Pixels(row));
-        UI_Interaction palette = Prog__TextButton(S("SidebarPalette"), Icon_Terminal, m->icons, UI_Pixels(row), row, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
+        Prog_Spacer(UI_Pixels(gap), UI_Pixels(row));
+        UI_Interaction palette = Prog_TextButton(S("SidebarPalette"), Icon_Terminal, m->icons, UI_Pixels(row), row, 0, theme->icon, theme->text, theme->iconDisabled, true, m);
         if (palette.clicked) Prog_QueueCommand(state, Prog_CommandKind_CommandPalette, 0, 0, palette.clickOrder);
-        Prog__NoteTooltip(state, Prog_CommandKind_CommandPalette, (String){0});
+        Prog_NoteTooltip(state, Prog_CommandKind_CommandPalette, (String){0});
     }
 }
 
-function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m)
+function void Prog_SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -495,17 +495,17 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
     UI_Block *column = UI_AddBlock(0);
     UI_Parent(column) {
         // The window's top border over the title bar, then the bar as tall as the strips beside it.
-        Prog__Box(UI_Pixels(width), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
-        f32 strip = Prog__TitleStripHeight(m);
-        UI_Block *bar = Prog__Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, theme->caption, 0);
+        Prog_Box(UI_Pixels(width), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
+        f32 strip = Prog_TitleStripHeight(m);
+        UI_Block *bar = Prog_Box(UI_Pixels(width), UI_Pixels(strip), UI_Layout_Horizontal, theme->caption, 0);
         bar->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
         UI_Parent(bar) {
             // No line under it: the title bar and the sidebar are one piece of chrome, which the panels' sheet lies on. The sidebar's toggle
             // floats over its left end, staying there as the sidebar slides.
-            Prog__Caption(state, S("SidebarCaption"), width, strip, 0);
+            Prog_Caption(state, S("SidebarCaption"), width, strip, 0);
         }
         R_Color chrome = theme->caption;
-        UI_Block *body = Prog__Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, chrome, 0);
+        UI_Block *body = Prog_Box(UI_Pixels(width), UI_Flex(), UI_Layout_Horizontal, chrome, 0);
         UI_Parent(body) {
             // The list, over the room of the progress cards at its bottom.
             UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
@@ -514,7 +514,7 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_Block *list = UI_AddBlock(0);
             UI_Parent(list) {
                 Prog__Sidebar(state, m);
-                if (state->sidebarCards > 0) Prog__Box(UI_Pixels(m->sidebar), UI_Pixels(state->sidebarCards), UI_Layout_Horizontal, chrome, 0);
+                if (state->sidebarCards > 0) Prog_Box(UI_Pixels(m->sidebar), UI_Pixels(state->sidebarCards), UI_Layout_Horizontal, chrome, 0);
                 Prog__SidebarFooter(state, m);
             }
             // The sheet's left edge, from where its rounded corner ends.
@@ -522,8 +522,8 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
             UI_SetNextPrefHeight(UI_Flex());
             UI_SetNextChildrenLayout(UI_Layout_Vertical);
             UI_Parent(UI_AddBlock(0)) {
-                Prog__Spacer(UI_Pixels(m->separator), UI_Pixels(MaxF32(0, state->sheetCorner - m->separator)));
-                Prog__Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
+                Prog_Spacer(UI_Pixels(m->separator), UI_Pixels(MaxF32(0, state->sheetCorner - m->separator)));
+                Prog_Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
             }
         }
     }
@@ -532,7 +532,7 @@ function void Prog__SidebarColumn(Prog_State *state, f32 width, f32 height, f32 
 // The sidebar's edge line, from `y0` down, ends at `x`. It drags by a grip 2 px wider than the line on each side, built over the panels so
 // that its right side takes the pointer from them, and lights a round-ended band a pixel past each side of the line: dimly under the pointer, fully when pressed.
 // The line keeps where it was taken under the pointer.
-function void Prog__SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y1, f32 scale, const Prog_Metrics *m)
+function void Prog_SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y1, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, S("SidebarEdge"));

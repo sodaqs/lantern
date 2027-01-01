@@ -50,38 +50,38 @@ function const char *Prog_TrFormat(const char *english);
 function const char *Prog_TrPlural(u64 count, const char *one, const char *other);
 
 // Paths.c
-function u64 Prog__SchemeLength(String text);
+function u64 Prog_SchemeLength(String text);
 function String Prog_ServerRoot(String address);
 function String Prog_ParentPath(String path);
 function String Prog_JoinPath(Arena *arena, String path, String name);
-function String Prog__NameStem(String name);
+function String Prog_NameStem(String name);
 function String Prog_EntryLeaf(String name);
 function String Prog_NameProblem(String name);
 function String Prog_EntryParent(String name);
-function b32 Prog__IsUnder(String path, String root);
+function b32 Prog_IsUnder(String path, String root);
 function String Prog_HomePath(Arena *arena);
-function b32 Prog__PathInside(String path, String folder);
+function b32 Prog_PathInside(String path, String folder);
 
 // Format.c
 function String Prog_FormatSize(Arena *arena, u64 bytes);
-function String Prog__FormatSize(Arena *arena, u64 bytes, b32 keepTenths);
+function String Prog_FormatSizeTenths(Arena *arena, u64 bytes, b32 keepTenths);
 function b32 Prog_EvaluateExpression(String text, f64 *value);
-function String Prog__TrimSpaces(String text);
+function String Prog_TrimSpaces(String text);
 function void Prog_UseUnits(void);
 function String Prog_UrlEncode(Arena *arena, String text);
-function b32 Prog__TakeNumber(String *text, u64 *value);
-function b32 Prog__TakeSigned(String *text, i64 *value);
-function String Prog__FormatCount(Arena *arena, u64 count);
+function b32 Prog_TakeNumber(String *text, u64 *value);
+function b32 Prog_TakeSigned(String *text, i64 *value);
+function String Prog_FormatCount(Arena *arena, u64 count);
 
 // Fuzzy.c
 function i32 Prog_CompareNames(String a, String b);
 function b32 Prog_FilterMatch(String name, String filter, u8 *marks);
 function i32 Prog_FuzzyScore(String name, String path, String typed, u8 *nameMarks, u8 *pathMarks);
-function u8 Prog__FoldAscii(u8 c);
-function rune Prog__FoldRune(rune c);
+function u8 Prog_FoldAscii(u8 c);
+function rune Prog_FoldRune(rune c);
 function String Prog_OtherLayout(Arena *arena, String typed);
 function i32 Prog_PaletteScore(String label, String tooltip, String typed, String other, u8 *labelMarks, u8 *tooltipMarks);
 function b32 Prog_FilterMatchEither(String name, String filter, u8 *marks);
-function b32 Prog__EqualFolded(String a, String b);
-function b32 Prog__ContainsFolded(String text, String needle);
-function b32 Prog__StartsFolded(String text, String needle);
+function b32 Prog_EqualFolded(String a, String b);
+function b32 Prog_ContainsFolded(String text, String needle);
+function b32 Prog_StartsFolded(String text, String needle);

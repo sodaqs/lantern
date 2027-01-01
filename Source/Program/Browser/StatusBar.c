@@ -2,7 +2,7 @@
 
 function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
 
-function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
+function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     // The pills sit in the panel's bottom corners, running past its edges by their corner radius, so that only their inner corners round off.
@@ -20,7 +20,7 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
         b32 active = state->filtering || state->filter.length;
         f32 inset = floorf(2.4f * m->scale + 0.5f);
         // The buttons' room opens and shuts easing, and snaps the last few pixels.
-        f32 extra = active ? 4 * Prog__ToolbarButtonWidth(m) : 0, grown = UI_Animate(UI_KeyFromStr(0, S("FilterGrow")), extra, extra);
+        f32 extra = active ? 4 * Prog_ToolbarButtonWidth(m) : 0, grown = UI_Animate(UI_KeyFromStr(0, S("FilterGrow")), extra, extra);
         if (fabsf(grown - extra) < floorf(20.0f * m->scale + 0.5f)) grown = extra;
         f32 want = floorf(m->line * 15.3f) + floorf(6.4f * m->scale + 0.5f) + radius + floorf(grown + 0.5f);
         f32 room = bar->rect.x1 - bar->rect.x0 + 2 * radius - state->statusRight;
@@ -49,32 +49,32 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextColors((UI_Colors){ .background = theme->inner });
                 UI_Block *well = UI_AddBlock(UI_Flag_DrawBackground);
                 UI_Parent(well) {
-                    Prog__SearchIcon(m->iconSlot - m->gap, tall, state->filter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
+                    Prog_SearchIcon(m->iconSlot - m->gap, tall, state->filter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
                     UI_SetNextPrefWidth(UI_Flex());
                     UI_SetNextPrefHeight(UI_Pixels(tall));
                     UI_Block *field = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FilterField")), UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-                    Prog__EditMouse(state, field, &state->filter, floorf(m->gap * 0.5f), Prog_CommandKind_FilterCaret, m);
-                    UI_Parent(field) Prog__EditContents(&state->filter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->filtering, m);
+                    Prog_EditMouse(state, field, &state->filter, floorf(m->gap * 0.5f), Prog_CommandKind_FilterCaret, m);
+                    UI_Parent(field) Prog_EditContents(&state->filter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->filtering, m);
                 }
-                UI_Block *buttons = Prog__Box(UI_Fill(), UI_Pixels(tall), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Block *buttons = Prog_Box(UI_Fill(), UI_Pixels(tall), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(buttons) {
                     Prog__ExpandButton(state, state->expanded, m);
-                    Prog__PillButton(state, S("FilterPin"), state->filterSticky ? Icon_Pin : Icon_PinOff, Prog_CommandKind_ToggleFilterPin, state->filterSticky, m);
-                    Prog__PillButton(state, S("FilterApply"), Icon_Check, Prog_CommandKind_ApplyFilter, false, m);
-                    Prog__PillButton(state, S("FilterOpen"), Icon_CornerDownLeft, Prog_CommandKind_OpenFocused, false, m);
-                    Prog__PillButton(state, S("FilterRemove"), Icon_X, Prog_CommandKind_RemoveFilter, false, m);
+                    Prog_PillButton(state, S("FilterPin"), state->filterSticky ? Icon_Pin : Icon_PinOff, Prog_CommandKind_ToggleFilterPin, state->filterSticky, m);
+                    Prog_PillButton(state, S("FilterApply"), Icon_Check, Prog_CommandKind_ApplyFilter, false, m);
+                    Prog_PillButton(state, S("FilterOpen"), Icon_CornerDownLeft, Prog_CommandKind_OpenFocused, false, m);
+                    Prog_PillButton(state, S("FilterRemove"), Icon_X, Prog_CommandKind_RemoveFilter, false, m);
                 }
             } else {
-                Prog__SearchIcon(m->iconSlot - m->gap, m->pill, theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
+                Prog_SearchIcon(m->iconSlot - m->gap, m->pill, theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
                 String placeholder = StrFormat(&state->frameArena, TrN(state->directory.count, "Filter %u item...", "Filter %u items..."), (u32)state->directory.count);
-                Prog__Label(placeholder, UI_Flex(), m->pill, m->gap * 0.5f, theme->textDim, 0);
+                Prog_Label(placeholder, UI_Flex(), m->pill, m->gap * 0.5f, theme->textDim, 0);
                 // In the pill's middle, as the buttons of the filter field are in theirs.
-                UI_Block *slot = Prog__Box(UI_Pixels(Prog__ToolbarButtonWidth(m)), UI_Pixels(m->pill), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Block *slot = Prog_Box(UI_Pixels(Prog_ToolbarButtonWidth(m)), UI_Pixels(m->pill), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(slot) Prog__ExpandButton(state, state->expanded, m);
             }
         }
 
-        Prog__Spacer(UI_Flex(), UI_Pixels(m->pill));
+        Prog_Spacer(UI_Flex(), UI_Pixels(m->pill));
 
         String status = state->error;
         // While a listing walks, what it has found so far: from the start for a new folder, and for the shown one's refresh once it has taken
@@ -116,15 +116,15 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
                 // How long the listing has taken, once that is a second or more: counting while it walks, then kept.
                 u64 took = walking ? now - Min(state->listStarted, now) : state->listTook;
                 if (took >= 1000000) {
-                    Prog__StatusIcon(Icon_Clock, 0, m->pill, theme->icon, m);
-                    Prog__LabelPadded(StrFormat(&state->frameArena, "%.2f sec", (f64)took / 1e6), UI_TextContent(), m->pill, floorf(7.2f * m->scale + 0.5f), floorf(9.6f * m->scale + 0.5f), theme->text, 0);
+                    Prog_StatusIcon(Icon_Clock, 0, m->pill, theme->icon, m);
+                    Prog_LabelPadded(StrFormat(&state->frameArena, "%.2f sec", (f64)took / 1e6), UI_TextContent(), m->pill, floorf(7.2f * m->scale + 0.5f), floorf(9.6f * m->scale + 0.5f), theme->text, 0);
                 }
                 if (counting) UI_KeepAnimating();
                 else if (state->directoryJob) Prog_WakeAt(state, state->listStarted + 1000000);
                 for (u32 i = 0; i < 2; ++i) {
                     // Both while a walk counts, so that the text does not jump between one number and two as they meet and part.
-                    String text = shown[i] == total[i] && !found ? Prog__FormatCount(&state->frameArena, total[i])
-                                                       : StrFormat(&state->frameArena, "%S/%S", Prog__FormatCount(&state->frameArena, shown[i]), Prog__FormatCount(&state->frameArena, total[i]));
+                    String text = shown[i] == total[i] && !found ? Prog_FormatCount(&state->frameArena, total[i])
+                                                       : StrFormat(&state->frameArena, "%S/%S", Prog_FormatCount(&state->frameArena, shown[i]), Prog_FormatCount(&state->frameArena, total[i]));
                     // Each count toggles whether its kind is listed.
                     UI_SetNextPrefWidth(UI_Fill());
                     UI_SetNextPrefHeight(UI_Pixels(m->pill));
@@ -135,28 +135,28 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
                     if (interaction.clicked) Prog_QueueCommand(state, kinds[i], 0, 0, interaction.clickOrder);
                     b32 hot = UI->hotKey == toggle->key;
                     UI_Parent(toggle) {
-                        Prog__StatusIcon(icons[i], 0, m->pill, hidden[i] ? theme->iconDisabled : hot ? theme->text : theme->icon, m);
-                        Prog__LabelPadded(text, UI_TextContent(), m->pill, floorf(7.2f * m->scale + 0.5f), floorf(9.6f * m->scale + 0.5f), hidden[i] ? theme->textDim : theme->text, 0);
+                        Prog_StatusIcon(icons[i], 0, m->pill, hidden[i] ? theme->iconDisabled : hot ? theme->text : theme->icon, m);
+                        Prog_LabelPadded(text, UI_TextContent(), m->pill, floorf(7.2f * m->scale + 0.5f), floorf(9.6f * m->scale + 0.5f), hidden[i] ? theme->textDim : theme->text, 0);
                     }
                 }
                 // Where folders go among the files, which a click cycles, then a line before the view.
-                Prog__Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(m->pill));
+                Prog_Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(m->pill));
                 f32 sortWidth = floorf(R_TextWidth(m->icons, Icon_FolderUp) + 0.5f);
                 UI_SetNextPrefWidth(UI_Pixels(sortWidth));
                 UI_SetNextPrefHeight(UI_Pixels(m->pill));
                 UI_Block *sortButton = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FolderSort")), UI_Flag_LeftMouseClickable);
                 local_persist const String sortTips[Prog_FolderSort_Count] = { TrInit("Folders first, then files."), TrInit("Files first, then folders."), TrInit("Folders and files mixed.") };
-                Prog__DescribeTooltip(state, Prog_CommandKind_CycleFolderSort, Prog_Tr(sortTips[state->folderSort]));
+                Prog_DescribeTooltip(state, Prog_CommandKind_CycleFolderSort, Prog_Tr(sortTips[state->folderSort]));
                 UI_Interaction sortClick = UI_InteractionFromBlock(sortButton);
                 if (sortClick.clicked) Prog_QueueCommand(state, Prog_CommandKind_CycleFolderSort, 0, 0, sortClick.clickOrder);
                 UI_Parent(sortButton) Prog__FolderSortIcon(state->folderSort, UI->hotKey == sortButton->key ? theme->text : theme->icon, sortWidth, m);
-                Prog__Spacer(UI_Pixels(floorf(12.8f * m->scale + 0.5f)), UI_Pixels(m->pill));
+                Prog_Spacer(UI_Pixels(floorf(12.8f * m->scale + 0.5f)), UI_Pixels(m->pill));
                 // Centered on the icons' line.
                 UI_SetNextPrefWidth(UI_Pixels(floorf(1.6f * m->scale + 0.5f)));
                 UI_SetNextPrefHeight(UI_Pixels(m->pill));
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_Parent(UI_AddBlock(0)) Prog__Box(UI_Pixels(floorf(1.6f * m->scale + 0.5f)), UI_Pixels(floorf(19.2f * m->scale + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
-                Prog__Spacer(UI_Pixels(floorf(8.8f * m->scale + 0.5f)), UI_Pixels(m->pill));
+                UI_Parent(UI_AddBlock(0)) Prog_Box(UI_Pixels(floorf(1.6f * m->scale + 0.5f)), UI_Pixels(floorf(19.2f * m->scale + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
+                Prog_Spacer(UI_Pixels(floorf(8.8f * m->scale + 0.5f)), UI_Pixels(m->pill));
                 // The view and how far it is zoomed, as a bar filled to the zoom's percentage.
                 Prog_View view = Prog_ZoomView(state->zoom);
                 const String viewIcons[Prog_View_Count] = { Icon_List, Icon_Menu, Icon_Columns3, Icon_Image };
@@ -173,9 +173,9 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
                 if (state->currentPanel == state->activePanel) state->zoomAnchor = viewButton->rect;
                 b32 viewHot = UI->hotKey == viewButton->key || (state->zoomShown && state->currentPanel == state->activePanel);
                 UI_Parent(viewButton) {
-                Prog__StatusIcon(viewIcons[view], 0, m->pill, viewHot ? theme->text : theme->icon, m);
-                Prog__LabelPadded(name, UI_TextContent(), m->pill, nameGap, 0, theme->text, 0);
-                if (percent.length) Prog__LabelPadded(percent, UI_TextContent(), m->pill, percentGap, 0, theme->textDim, 0);
+                Prog_StatusIcon(viewIcons[view], 0, m->pill, viewHot ? theme->text : theme->icon, m);
+                Prog_LabelPadded(name, UI_TextContent(), m->pill, nameGap, 0, theme->text, 0);
+                if (percent.length) Prog_LabelPadded(percent, UI_TextContent(), m->pill, percentGap, 0, theme->textDim, 0);
                 }
             }
         } else {
@@ -197,5 +197,5 @@ function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
 function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m)
 {
     String icon = sort == Prog_FolderSort_First ? Icon_FolderUp : sort == Prog_FolderSort_Mixed ? Icon_Files : Icon_FolderDown;
-    Prog__StatusIcon(icon, width, m->pill, color, m);
+    Prog_StatusIcon(icon, width, m->pill, color, m);
 }

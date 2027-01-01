@@ -14,7 +14,7 @@ function String Prog_SettingsGroupName(u32 group)
     return Prog_Tr(group < Prog_SettingsGroup_Count ? Prog_SettingsGroups[group].name : Prog_CommandGroupNames[Min(group - Prog_SettingsGroup_Count, (u32)Prog_CommandGroup_Count - 1)]);
 }
 
-function f32 Prog__SettingsRowHeight(const Prog_Metrics *m) { return Prog__Roomy(m->font, 40.0f, 2.6f, m->scale); }
+function f32 Prog__SettingsRowHeight(const Prog_Metrics *m) { return Prog_Roomy(m->font, 40.0f, 2.6f, m->scale); }
 
 // The themes' cards: Follow the System, then the built-in themes and the custom ones.
 function u32 Prog__ThemeCardCount(const Prog_State *state) { return 1 + Prog_BuiltInSchemes + (u32)state->schemeNames.header.count; }
@@ -41,9 +41,9 @@ function f32 Prog__SettingsRowSize(Prog_State *state, u32 row, f32 width, const 
         Prog__ThemeCardSize(width, m, &cardWidth, &picture, &card);
         return (f32)lines * card + (f32)(lines - 1) * floorf(14.0f * s + 0.5f) + floorf(14.0f * s + 0.5f);
     }
-    if (row == Prog_SettingsRow_About) return Prog__Roomy(m->font, 76.0f, 5.0f, s);
-    if (row >= Prog_SettingsRow_Command) return Prog__Roomy(m->font, 38.0f, 2.5f, s);
-    if (row < Prog_Option_Count && Prog_Options[row].control == Prog_OptionControl_Color) return Prog__Roomy(m->font, 34.0f, 2.3f, s);
+    if (row == Prog_SettingsRow_About) return Prog_Roomy(m->font, 76.0f, 5.0f, s);
+    if (row >= Prog_SettingsRow_Command) return Prog_Roomy(m->font, 38.0f, 2.5f, s);
+    if (row < Prog_Option_Count && Prog_Options[row].control == Prog_OptionControl_Color) return Prog_Roomy(m->font, 34.0f, 2.3f, s);
     return Prog__SettingsRowHeight(m);
 }
 
@@ -76,7 +76,7 @@ function f32 Prog__SettingsControlWidth(Prog_State *state, Prog_Option option, c
 {
     f32 s = m->scale;
     switch (Prog_Options[option].control) {
-        case Prog_OptionControl_Switch: return floorf(floorf(Prog__Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f) * 1.75f + 0.5f);
+        case Prog_OptionControl_Switch: return floorf(floorf(Prog_Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f) * 1.75f + 0.5f);
         case Prog_OptionControl_Stepper: return 2 * floorf(30.0f * s + 0.5f) + floorf(40.0f * s + 0.5f);
         case Prog_OptionControl_Slider: return floorf(150.0f * s + 0.5f) + floorf(16.0f * s + 0.5f) + floorf(10.0f * s + 0.5f) + floorf(48.0f * s + 0.5f);
         case Prog_OptionControl_Color: return floorf(84.0f * s + 0.5f) + floorf(6.0f * s + 0.5f) + floorf(26.0f * s + 0.5f);
@@ -101,13 +101,13 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
     const Prog_Theme *theme = Prog_CurrentTheme();
     const Prog_OptionDesc *desc = &Prog_Options[option];
     Arena *frame = &state->frameArena;
-    f32 s = m->scale, height = Prog_RowHeight(m->font, s), line = MaxF32(1, floorf(s + 0.5f)), radius = Prog__ButtonRadius(m);
+    f32 s = m->scale, height = Prog_RowHeight(m->font, s), line = MaxF32(1, floorf(s + 0.5f)), radius = Prog_ButtonRadius(m);
     i32 value = Prog_OptionValue(state, option);
     switch (desc->control) {
         case Prog_OptionControl_Switch: {
             // Sonora's: 85% of a small control tall, 1.75 times as wide, its knob 3 from its edges.
-            f32 tall = floorf(Prog__Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f), wide = floorf(tall * 1.75f + 0.5f);
-            UI_Interaction flip = Prog__Switch(UI_KeyFromStr(0, StrFormat(frame, "OptionSwitch/%u", (u32)option)), value, wide, tall, floorf(3.0f * s + 0.5f), m);
+            f32 tall = floorf(Prog_Roomy(m->font, 26.0f, 1.7f, s) * 0.85f + 0.5f), wide = floorf(tall * 1.75f + 0.5f);
+            UI_Interaction flip = Prog_Switch(UI_KeyFromStr(0, StrFormat(frame, "OptionSwitch/%u", (u32)option)), value, wide, tall, floorf(3.0f * s + 0.5f), m);
             if (flip.clicked) Prog__QueueOption(state, option, !value, flip.clickOrder, false);
         } break;
         case Prog_OptionControl_Stepper: {
@@ -123,10 +123,10 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             UI_Block *box = UI_AddBlock(UI_Flag_DrawBorder | UI_Flag_Clip);
             UI_Parent(box) {
                 for (u32 side = 0; side < 2; ++side) {
-                    if (side) Prog__Label(StrFormat(frame, "%d", value), UI_Flex(), height, 0, theme->text, 0.5f);
+                    if (side) Prog_Label(StrFormat(frame, "%d", value), UI_Flex(), height, 0, theme->text, 0.5f);
                     b32 up = side == 1, enabled = up ? value < desc->most : value > desc->least;
-                    UI_Interaction step = Prog__TextButton(StrFormat(frame, "OptionStep/%u/%u", (u32)option, side), up ? Icon_Plus : Icon_Minus, m->iconsMedium, UI_Pixels(cell), height,
-                                                           0, theme->icon, theme->text, theme->iconDisabled, enabled, m);
+                    UI_Interaction step = Prog_TextButton(StrFormat(frame, "OptionStep/%u/%u", (u32)option, side), up ? Icon_Plus : Icon_Minus, m->iconsMedium, UI_Pixels(cell), height,
+                                                          0, theme->icon, theme->text, theme->iconDisabled, enabled, m);
                     if (step.clicked) Prog__QueueOption(state, option, value + (up ? 1 : -1), step.clickOrder, false);
                 }
             }
@@ -143,10 +143,10 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             UI_Block *slider = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
             UI_Interaction drag = UI_InteractionFromBlock(slider);
             // The wheel over it steps it, a notch a step.
-            i32 notches = Prog__WheelNotches(slider);
+            i32 notches = Prog_WheelNotches(slider);
             if (notches) Prog__QueueOption(state, option, Max(desc->least, Min(desc->most, value + notches)), 0, false);
             if (drag.active) {
-                f32 along = UI__Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / MaxF32(1, trackWidth), 0, 1);
+                f32 along = UI_Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / MaxF32(1, trackWidth), 0, 1);
                 i32 wanted = desc->least + (i32)floorf(along * range + 0.5f);
                 if (wanted != value) Prog__QueueOption(state, option, wanted, drag.pressOrder, true);
             }
@@ -174,7 +174,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
                 UI_SetNextColors((UI_Colors){ .background = theme->text, .border = UI->hotKey == key || drag.active ? theme->accent : theme->outline });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
             }
-            Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+            Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
             UI_Key valueKey = UI_KeyFromStr(0, StrFormat(frame, "OptionSliderValue/%u", (u32)option));
             b32 typing = state->sliderOption == option + 1, hot = UI->hotKey == valueKey;
             f32 box = floorf(26.0f * s + 0.5f);
@@ -186,15 +186,15 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             UI_Block *number = UI_AddBlockFromKey(valueKey, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
             UI_Interaction edit = UI_InteractionFromBlock(number);
             if (edit.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_OptionSliderEdit, (u64)option, 0, edit.pressOrder);
-            if (typing && state->sliderInvalid) Prog__PopupTooltip(state, Tr("Not a number or a sum that makes one."));
+            if (typing && state->sliderInvalid) Prog_PopupTooltip(state, Tr("Not a number or a sum that makes one."));
             UI_Parent(number) {
                 if (typing) {
-                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->sliderEdit)) + Prog__CaretWidth(m);
-                    Prog__EditContents(&state->sliderEdit, MaxF32(floorf(4.0f * s + 0.5f), floorf((valueWidth - typedWidth) * 0.5f)), floorf((box - m->line) * 0.5f), true, m);
+                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->sliderEdit)) + Prog_CaretWidth(m);
+                    Prog_EditContents(&state->sliderEdit, MaxF32(floorf(4.0f * s + 0.5f), floorf((valueWidth - typedWidth) * 0.5f)), floorf((box - m->line) * 0.5f), true, m);
                 } else {
                     // Opacities are percentages.
                     b32 percent = option == Prog_Option_InactiveOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupOpacity;
-                    Prog__Label(StrFormat(frame, percent ? "%d%%" : "%d", value), UI_Flex(), box, 0, hot ? theme->text : theme->textDim, 0.5f);
+                    Prog_Label(StrFormat(frame, percent ? "%d%%" : "%d", value), UI_Flex(), box, 0, hot ? theme->text : theme->textDim, 0.5f);
                 }
             }
         } break;
@@ -202,12 +202,12 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             // A built-in theme is copied to change its colors; a custom one's open under it.
             u32 shown = Prog_ShownScheme(state, NULL);
             if (shown < Prog_BuiltInSchemes) {
-                UI_Interaction copy = Prog__SettingsButton(S("ThemeCopy"), Tr("Copy to Edit"), Icon_Copy, true, m);
+                UI_Interaction copy = Prog_SettingsButton(S("ThemeCopy"), Tr("Copy to Edit"), Icon_Copy, true, m);
                 if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeFork, shown, 0, copy.clickOrder);
-                Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Create an editable copy of this theme."));
+                Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Create an editable copy of this theme."));
             } else {
-                UI_Interaction open = Prog__SettingsPicker(frame, UI_KeyFromStr(0, S("ThemeColors")), state->colorsExpanded ? Tr("Hide Colors") : Tr("Edit Colors"),
-                                                           false, floorf(150.0f * s + 0.5f), m);
+                UI_Interaction open = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("ThemeColors")), state->colorsExpanded ? Tr("Hide Colors") : Tr("Edit Colors"),
+                                                          false, floorf(150.0f * s + 0.5f), m);
                 if (open.clicked) Prog__QueueOption(state, option, 0, open.clickOrder, false);
             }
         } break;
@@ -229,8 +229,8 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
                                                UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip | (typing ? 0 : UI_Flag_DrawText));
             UI_Interaction press = UI_InteractionFromBlock(hex);
             if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorHexEdit, (u64)option, 0, press.pressOrder);
-            if (typing) UI_Parent(hex) Prog__EditContents(&state->hexEdit, floorf(6.0f * s + 0.5f), floorf((swatch - m->line) * 0.5f), true, m);
-            Prog__Spacer(UI_Pixels(gap), UI_Pixels(swatch));
+            if (typing) UI_Parent(hex) Prog_EditContents(&state->hexEdit, floorf(6.0f * s + 0.5f), floorf((swatch - m->line) * 0.5f), true, m);
+            Prog_Spacer(UI_Pixels(gap), UI_Pixels(swatch));
             UI_SetNextPrefWidth(UI_Pixels(swatch));
             UI_SetNextPrefHeight(UI_Pixels(swatch));
             UI_SetNextCornerRadius(radius);
@@ -242,14 +242,14 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
         case Prog_OptionControl_Muted: {
             // How many kinds are muted, which a click lists.
             String label = StrFormat(frame, TrF("%u muted"), (u32)state->mutedNotices.header.count);
-            UI_Interaction interaction = Prog__SettingsPicker(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->mutedOpen, Prog__SettingsPickerWidth(option, m), m);
+            UI_Interaction interaction = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->mutedOpen, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, interaction.clickOrder);
         } break;
         case Prog_OptionControl_Font: {
             // The family's name, which a click lets be chosen from the installed ones.
             b32 open = state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && state->fontOption == option;
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)option));
-            UI_Interaction interaction = Prog__SettingsPicker(frame, key, Prog__FontChosen(state, option), open, Prog__SettingsPickerWidth(option, m), m);
+            UI_Interaction interaction = Prog_SettingsPicker(frame, key, Prog__FontChosen(state, option), open, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_FontPickerOpen, (u64)option, 0, interaction.clickOrder);
         } break;
         case Prog_OptionControl_Choice: {
@@ -287,7 +287,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             }
             String label = Prog__OptionName(frame, option, choices[Min((u32)value, choiceCount - 1)]);
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option));
-            UI_Interaction interaction = Prog__SettingsPicker(frame, key, label, state->schemesOpen == option + 1, Prog__SettingsPickerWidth(option, m), m);
+            UI_Interaction interaction = Prog_SettingsPicker(frame, key, label, state->schemesOpen == option + 1, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, interaction.clickOrder);
         } break;
         default: break;
@@ -299,10 +299,10 @@ function void Prog__SettingsRowName(Prog_State *state, String identity, String l
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, info = floorf(20.0f * s + 0.5f), gap = floorf(4.0f * s + 0.5f);
-    String shown = Prog__Ellipsize(&state->frameArena, m->font, label, MaxF32(0, width - info - gap));
-    Prog__Label(shown, UI_Pixels(ceilf(R_TextWidth(m->font, shown)) + 1), height, 0, dim ? theme->textDim : theme->text, 0);
+    String shown = Prog_Ellipsize(&state->frameArena, m->font, label, MaxF32(0, width - info - gap));
+    Prog_Label(shown, UI_Pixels(ceilf(R_TextWidth(m->font, shown)) + 1), height, 0, dim ? theme->textDim : theme->text, 0);
     if (!tooltip.length) return;
-    Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+    Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "SettingsInfo/%S", identity));
     UI_SetNextPrefWidth(UI_Pixels(info));
     UI_SetNextPrefHeight(UI_Pixels(info));
@@ -311,27 +311,27 @@ function void Prog__SettingsRowName(Prog_State *state, String identity, String l
     UI_SetNextColors((UI_Colors){ .text = UI->hotKey == key ? theme->text : theme->iconDisabled });
     UI_SetNextText(Icon_Info);
     UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable);
-    Prog__DescribeTooltip(state, Prog_CommandKind_None, tooltip);
+    Prog_DescribeTooltip(state, Prog_CommandKind_None, tooltip);
 }
 
 // The button that sets `option` back to its default, once it is not, before its control.
 function void Prog__SettingsRestore(Prog_State *state, Prog_Option option, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 side = Prog__ToolbarButtonHeight(m);
+    f32 side = Prog_ToolbarButtonHeight(m);
     if (Prog_OptionIsDefault(state, option) || option == Prog_Option_ColorGroups) return;
-    UI_Interaction restore = Prog__TextButton(StrFormat(&state->frameArena, "OptionRestore/%u", (u32)option), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
-                                              theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+    UI_Interaction restore = Prog_TextButton(StrFormat(&state->frameArena, "OptionRestore/%u", (u32)option), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
+                                             theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
     if (restore.clicked) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, (u64)option, 0, restore.clickOrder);
-    Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default setting"));
-    Prog__Spacer(UI_Pixels(floorf(6.0f * m->scale + 0.5f)), UI_Pixels(side));
+    Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default setting"));
+    Prog_Spacer(UI_Pixels(floorf(6.0f * m->scale + 0.5f)), UI_Pixels(side));
 }
 
 // A picture of Lantern in `groups`' colors, `width` by `height` at `x`, `y` in the block being built: its title bar and sidebar, the sheet on
 // them with a tab, and rows of folders, one of them selected.
 function void Prog__ThemePicture(const u32 *groups, f32 x, f32 y, f32 width, f32 height, f32 radius, const Prog_Metrics *m)
 {
-#define Prog__Group(name) Prog__HexColor(groups[Prog_Option_Color##name - Prog_Option_ColorClear])
+#define Prog__Group(name) Prog_HexColor(groups[Prog_Option_Color##name - Prog_Option_ColorClear])
     f32 s = m->scale, side = floorf(width * 0.27f), top = floorf(height * 0.17f), line = MaxF32(1, floorf(2.0f * s + 0.5f));
     UI_SetNextFloatingOffset((UI_Vec2){ x, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -477,12 +477,12 @@ function void Prog__ThemeCards(Prog_State *state, f32 x, f32 y, f32 width, const
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextFont(m->detail);
             UI_SetNextColors((UI_Colors){ .text = chosen || hot ? theme->text : theme->textDim });
-            UI_SetNextText(Prog__Ellipsize(frame, m->detail, name, cardWidth));
+            UI_SetNextText(Prog_Ellipsize(frame, m->detail, name, cardWidth));
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText | UI_Flag_Clip);
             // A custom theme's cross, under the pointer, which asks before deleting it.
             if (!system && scheme >= Prog_BuiltInSchemes && hot) {
                 f32 side = floorf(22.0f * s + 0.5f), inset = floorf(5.0f * s + 0.5f);
-                R_Color fill = Prog__FloatingFill();
+                R_Color fill = Prog_FloatingFill();
                 fill.a = MaxF32(fill.a, 0.85f);
                 UI_SetNextFloatingOffset((UI_Vec2){ cardWidth - side - inset, inset });
                 UI_SetNextPrefWidth(UI_Pixels(side));
@@ -494,7 +494,7 @@ function void Prog__ThemeCards(Prog_State *state, f32 x, f32 y, f32 width, const
                 UI_SetNextText(Icon_X);
                 UI_Interaction drop = UI_InteractionFromBlock(UI_AddBlockFromKey(dropKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
                 if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeDelete, scheme, 0, drop.clickOrder);
-                Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Delete theme."));
+                Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Delete theme."));
             }
         }
     }
@@ -514,7 +514,7 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
             UI_SetNextPrefHeight(UI_Pixels(logo));
             UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ logo, logo }, (R_Color){ 1, 1, 1, 1 });
             UI_AddBlock(UI_Flag_DrawImage);
-            Prog__Spacer(UI_Pixels(floorf(14.0f * s + 0.5f)), UI_Pixels(height));
+            Prog_Spacer(UI_Pixels(floorf(14.0f * s + 0.5f)), UI_Pixels(height));
         }
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(height));
@@ -522,8 +522,8 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
         UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((height - m->title->lineHeight - m->detail->lineHeight - floorf(2.0f * s + 0.5f)) * 0.5f), 0, 0 });
         UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
             UI_SetNextFont(m->title);
-            Prog__Label(NoTr("Lantern"), UI_Flex(), m->title->lineHeight, 0, theme->text, 0);
-            Prog__Spacer(UI_Flex(), UI_Pixels(floorf(2.0f * s + 0.5f)));
+            Prog_Label(NoTr("Lantern"), UI_Flex(), m->title->lineHeight, 0, theme->text, 0);
+            Prog_Spacer(UI_Flex(), UI_Pixels(floorf(2.0f * s + 0.5f)));
             UI_Key key = UI_KeyFromStr(0, S("SettingsVersion"));
             String version = StrFormat(frame, TrF("Version %s"), LANTERN_VERSION);
             UI_SetNextPrefWidth(UI_Pixels(ceilf(R_TextWidth(m->detail, version)) + 1));
@@ -533,10 +533,10 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
             UI_SetNextText(version);
             UI_Interaction copy = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_CopyVersion, 0, 0, copy.clickOrder);
-            Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Copy the version, as for a bug report."));
+            Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Copy the version, as for a bug report."));
         }
         if (Prog_HasRepository) {
-            UI_Interaction check = Prog__SettingsButton(S("SettingsCheckUpdates"), Prog_CommandLabel(Prog_CommandKind_CheckForUpdates), Icon_RotateCcw, state->updateJob == NULL, m);
+            UI_Interaction check = Prog_SettingsButton(S("SettingsCheckUpdates"), Prog_CommandLabel(Prog_CommandKind_CheckForUpdates), Icon_RotateCcw, state->updateJob == NULL, m);
             if (check.clicked) Prog_QueueCommand(state, Prog_CommandKind_CheckForUpdates, 0, 0, check.clickOrder);
         }
         return;
@@ -545,18 +545,18 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
     Prog_SettingsRowText(row, false, &label, &tooltip);
     f32 room = width - floorf(180.0f * s + 0.5f);
     Prog__SettingsRowName(state, StrFormat(frame, "Row%u", row), label, tooltip, room, height, false, m);
-    Prog__Spacer(UI_Flex(), UI_Pixels(height));
+    Prog_Spacer(UI_Flex(), UI_Pixels(height));
     if (row == Prog_SettingsRow_Update) {
         b32 busy = state->updateJob != NULL || state->updateReady;
-        UI_Interaction update = Prog__SettingsButton(S("SettingsUpdate"), StrFormat(frame, TrF("Update to %S"), state->update.version), Icon_Download, !busy, m);
+        UI_Interaction update = Prog_SettingsButton(S("SettingsUpdate"), StrFormat(frame, TrF("Update to %S"), state->update.version), Icon_Download, !busy, m);
         if (update.clicked) Prog_QueueCommand(state, Prog_CommandKind_UpdateInstall, 0, 0, update.clickOrder);
     } else if (row == Prog_SettingsRow_Setup) {
-        UI_Interaction setup = Prog__SettingsButton(S("SettingsSetup"), Tr("Open Setup"), Icon_HardDriveDownload, true, m);
+        UI_Interaction setup = Prog_SettingsButton(S("SettingsSetup"), Tr("Open Setup"), Icon_HardDriveDownload, true, m);
         if (setup.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupOpen, 0, 0, setup.clickOrder);
     } else if (row == Prog_SettingsRow_Source) {
-        UI_Interaction open = Prog__SettingsButton(S("SettingsSource"), NoTr("GitHub"), Icon_Share2, true, m);
+        UI_Interaction open = Prog_SettingsButton(S("SettingsSource"), NoTr("GitHub"), Icon_Share2, true, m);
         if (open.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, open.clickOrder);
-        Prog__DescribeTooltip(state, Prog_CommandKind_None, NoTr(Prog_RepositoryUrl));
+        Prog_DescribeTooltip(state, Prog_CommandKind_None, NoTr(Prog_RepositoryUrl));
     }
 }
 
@@ -566,29 +566,29 @@ function void Prog__SettingsCommandRow(Prog_State *state, Prog_CommandKind kind,
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    f32 s = m->scale, side = Prog__ToolbarButtonHeight(m), gap = floorf(4.0f * s + 0.5f);
+    f32 s = m->scale, side = Prog_ToolbarButtonHeight(m), gap = floorf(4.0f * s + 0.5f);
     Prog_HotkeyChip chips[4];
     u32 chipCount = Prog_HotkeyChips(frame, state, kind, chips, CArrayCount(chips));
     f32 chipsWidth = 0;
-    for (u32 c = 0; c < chipCount; ++c) chipsWidth += Prog__HotkeyChipWidth(&chips[c], m) + gap;
+    for (u32 c = 0; c < chipCount; ++c) chipsWidth += Prog_HotkeyChipWidth(&chips[c], m) + gap;
     b32 changed = Prog_HotkeysChanged(state, kind);
     f32 room = width - chipsWidth - side * (changed ? 2 : 1) - 3 * gap;
     String tooltip = Prog_CommandTooltip(kind);
     Prog__SettingsRowName(state, StrFormat(frame, "Command%u", (u32)kind), Prog_CommandLabel(kind), tooltip, room, height, false, m);
-    Prog__Spacer(UI_Flex(), UI_Pixels(height));
+    Prog_Spacer(UI_Flex(), UI_Pixels(height));
     if (changed) {
-        UI_Interaction restore = Prog__TextButton(StrFormat(frame, "SettingsHotkeyRestore/%u", (u32)kind), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
-                                                  theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+        UI_Interaction restore = Prog_TextButton(StrFormat(frame, "SettingsHotkeyRestore/%u", (u32)kind), Icon_RotateCcw, m->iconsMedium, UI_Pixels(side), side, 0,
+                                                 theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
         if (restore.clicked) Prog_QueueCommand(state, Prog_CommandKind_HotkeyRestore, (u64)kind, 0, restore.clickOrder);
-        Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default hotkeys."));
+        Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Restore default hotkeys."));
     }
-    UI_Interaction add = Prog__TextButton(StrFormat(frame, "SettingsHotkeyAdd/%u", (u32)kind), Icon_Plus, m->iconsMedium, UI_Pixels(side), side, 0,
-                                          theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
+    UI_Interaction add = Prog_TextButton(StrFormat(frame, "SettingsHotkeyAdd/%u", (u32)kind), Icon_Plus, m->iconsMedium, UI_Pixels(side), side, 0,
+                                         theme->iconDisabled, theme->text, theme->iconDisabled, true, m);
     if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_HotkeyRecord, (u64)kind, 0, add.clickOrder)->target = Prog_NewHotkeySlot;
-    Prog__DescribeTooltip(state, Prog_CommandKind_None, Tr("Assign new hotkey."));
+    Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Assign new hotkey."));
     for (u32 c = 0; c < chipCount; ++c) {
-        Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
-        Prog__HotkeyChipButton(state, NoTr("Settings"), kind, &chips[c], height, false, m);
+        Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
+        Prog_HotkeyChipButton(state, NoTr("Settings"), kind, &chips[c], height, false, m);
     }
 }
 
@@ -624,15 +624,15 @@ function void Prog__SettingsRow(Prog_State *state, u32 row, f32 x, f32 y, f32 wi
             // Over its own controls too, for Backspace to restore it.
             if (under) state->optionHovered = (u8)(row + 1);
             Prog_Option option = (Prog_Option)row;
-            f32 control = Prog__SettingsControlWidth(state, option, m) + (Prog_OptionIsDefault(state, option) ? 0 : Prog__ToolbarButtonHeight(m) + floorf(6.0f * s + 0.5f));
+            f32 control = Prog__SettingsControlWidth(state, option, m) + (Prog_OptionIsDefault(state, option) ? 0 : Prog_ToolbarButtonHeight(m) + floorf(6.0f * s + 0.5f));
             // The theme's colors sit in under Theme Colors.
             b32 color = Prog_Options[option].control == Prog_OptionControl_Color;
             f32 indent = color ? floorf(12.0f * s + 0.5f) : 0;
-            if (indent > 0) Prog__Spacer(UI_Pixels(indent), UI_Pixels(height));
+            if (indent > 0) Prog_Spacer(UI_Pixels(indent), UI_Pixels(height));
             String label, tooltip;
             Prog_SettingsRowText(row, false, &label, &tooltip);
             Prog__SettingsRowName(state, StrFormat(frame, "Option%u", row), label, tooltip, width - indent - control - floorf(16.0f * s + 0.5f), height, color, m);
-            Prog__Spacer(UI_Flex(), UI_Pixels(height));
+            Prog_Spacer(UI_Flex(), UI_Pixels(height));
             Prog__SettingsRestore(state, option, m);
             Prog__SettingsControl(state, option, m);
         }

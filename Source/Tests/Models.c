@@ -296,7 +296,7 @@ function void TestModels(void)
             Check(textured.parts.v[0].color == 0xFFFFFFBCu && textured.parts.v[0].image == 0 && textured.images.v[0].width == 1 && textured.images.v[0].pixels[0] == 0xFF00FF00u);
             Check(textured.colors.header.count == 3 && textured.colors.v[0] == 0xFF0000FFu && textured.colors.v[2] == 0xFFFF0000u && textured.uvs.v[0] == 0.5f && textured.uvs.v[2] == 2.5f && textured.uvs.v[5] == 2);
             Prog_ModelShape shape;
-            Check(Prog__ModelShape(&arena, &textured, &shape) && shape.partCount == 1 && shape.parts[0].image == 0 && shape.imageCount == 1 && shape.images[0].pixels[0] == 0xFF00FF00u);
+            Check(Prog_ShapeModel(&arena, &textured, &shape) && shape.partCount == 1 && shape.parts[0].image == 0 && shape.imageCount == 1 && shape.images[0].pixels[0] == 0xFF00FF00u);
             // Without the pictures asked for, it keeps its color alone.
             Check(TestReadModel(&arena, Prog_ModelKind_Gltf, painted, &mesh) && mesh.parts.v[0].image == UINT32_MAX && !mesh.images.header.count);
         }
@@ -596,14 +596,14 @@ function void TestModels(void)
         MemCopy(t, triangles, sizeof(triangles));
         P_CancelToken token = {0};
         Prog_ModelShape drawn;
-        u32 *pixels = Prog__ModelShape(&arena, &square, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
+        u32 *pixels = Prog_ShapeModel(&arena, &square, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
         Check(pixels && (pixels[32 * 64 + 32] >> 24) == 255 && (pixels[0] >> 24) == 0 && (pixels[63 * 64 + 63] >> 24) == 0);
         // Without colors of its own it is gray; a red part over white corners is red, lit but never more than its color.
         Check(pixels && (pixels[32 * 64 + 32] & 0xFF) > 0 && (pixels[32 * 64 + 32] & 0xFF) < 0xC8 && ((pixels[32 * 64 + 32] >> 16) & 0xFF) > (pixels[32 * 64 + 32] & 0xFF));
         Prog__MeshPart(&arena, &square, 0xFF0000FFu, UINT32_MAX, 0);
         MemCopy(ArrayAdd(&arena, square.indices, 3), triangles, 12);
         square.parts.v[0].first = 0;
-        pixels = Prog__ModelShape(&arena, &square, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
+        pixels = Prog_ShapeModel(&arena, &square, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
         Check(drawn.partCount == 1 && drawn.parts[0].count == 9 && pixels && (pixels[32 * 64 + 32] & 0xFF) > 0x40 && ((pixels[32 * 64 + 32] >> 8) & 0xFFFF) == 0);
         // A see-through blue square in front of half of it: half covered where it is alone, blue over red where they meet, whichever is
         // drawn first.
@@ -618,7 +618,7 @@ function void TestModels(void)
         layered.indices.header.count = 6;
         Prog__MeshLook(&arena, &layered, &red);
         layered.indices.header.count = 12;
-        pixels = Prog__ModelShape(&arena, &layered, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
+        pixels = Prog_ShapeModel(&arena, &layered, &drawn) ? Prog_DrawMesh(&arena, &drawn, 64, &token) : NULL;
         u32 alone = 0, over = 0, solid = 0;
         for (i32 x = 0; pixels && x < 64; ++x) {
             u32 p = pixels[32 * 64 + x], a = p >> 24, r = p & 0xFF, b = (p >> 16) & 0xFF;
@@ -706,7 +706,7 @@ function void TestModels(void)
         u32 triangles[9] = { 0, 1, 2, 0, 2, 3, 0, 1, 7 };
         MemCopy(t, triangles, sizeof(triangles));
         Prog_ModelShape shape;
-        Check(Prog__ModelShape(&arena, &square, &shape) && shape.vertexCount == 4 && shape.indexCount == 6 && shape.indices[5] == 3);
+        Check(Prog_ShapeModel(&arena, &square, &shape) && shape.vertexCount == 4 && shape.indexCount == 6 && shape.indices[5] == 3);
         Check(shape.positions[1] == -1 && shape.positions[2] == 0 && shape.center[1] == 0 && fabsf(shape.radius - 1.4142136f) < 1e-5f);
         Check(Prog_ModelKindOf(S("C:/a/Robot.FBX")) == Prog_ModelKind_Fbx && Prog_ModelKindOf(S("/a/b.glb")) == Prog_ModelKind_Glb && !Prog_ModelKindOf(S("/a/b.txt")));
         Check(Prog_ModelKindOf(S("/a/Scene.blend")) == Prog_ModelKind_Blend && Prog_ModelKindOf(S("/a/Scene.blend12")) == Prog_ModelKind_Blend && !Prog_ModelKindOf(S("/a/b.obj2")));

@@ -4,7 +4,7 @@
 // which takes the pointer, with a thumb `thumb` long `at` down it, `bar` wide in its middle. The thumb is dragged, and a press on the rail
 // elsewhere takes the thumb's middle there. It shows while the list, `total` long and `scrolled` down, scrolls and while the pointer is over
 // the rail. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
-function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
+function f32 Prog_ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, identity);
@@ -19,7 +19,7 @@ function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 
         f32 inside = UI->mouse.y - rail->rect.y0 - at;
         state->scrollGrab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
     }
-    f32 result = held ? UI__Clamp(UI->mouse.y - rail->rect.y0 - state->scrollGrab, 0, MaxF32(0, track - thumb)) : -1;
+    f32 result = held ? UI_Clamp(UI->mouse.y - rail->rect.y0 - state->scrollGrab, 0, MaxF32(0, track - thumb)) : -1;
     UI_Parent(rail) {
         UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - bar) * 0.5f), at });
         UI_SetNextPrefWidth(UI_Pixels(bar));
@@ -34,7 +34,7 @@ function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 
 
 // A scroll bar's thumb, as newer apps draw it: a thin pill at the view's right edge that widens as the pointer comes over it or drags it.
 // The block that takes presses is the lane's full width, so the thin pill is easy to catch; the pill inside it is drawn right-aligned.
-function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 opacity, f32 s)
+function UI_Block *Prog_ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 opacity, f32 s)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 lane = Prog__ScrollLane(s);
@@ -62,33 +62,33 @@ function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 o
 
 // Whether the pointer is at `view`'s right edge, where its scroll bar `key` is, or holds that: a bar out of sight comes back under it. A menu
 // or a box over the view keeps the pointer from it, and so does a drag of something else.
-function b32 Prog__ScrollBarNear(UI_Key key, const UI_Block *view, f32 s)
+function b32 Prog_ScrollBarNear(UI_Key key, const UI_Block *view, f32 s)
 {
     if (UI->activeKey) return UI->activeKey == key;
     if (UI->hotKey == key) return true;
-    R_Rect lane = UI__Intersect((R_Rect){ view->rect.x1 - Prog__ScrollLane(s), view->rect.y0, view->rect.x1, view->rect.y1 }, view->clipRect);
-    if (!UI->mouseKnown || !UI__Contains(lane, UI->mouse)) return false;
+    R_Rect lane = UI_Intersect((R_Rect){ view->rect.x1 - Prog__ScrollLane(s), view->rect.y0, view->rect.x1, view->rect.y1 }, view->clipRect);
+    if (!UI->mouseKnown || !UI_Contains(lane, UI->mouse)) return false;
     // What is under the pointer is the view, or in it.
-    const UI_Block *hot = UI__Find(UI->hotKey);
+    const UI_Block *hot = UI_Find(UI->hotKey);
     while (hot && hot != view) hot = hot->parent;
     return !UI->hotKey || hot;
 }
 
 // The scroll bar at the right edge of `view`, a block in the current parent: a thin thumb as long as the share in sight, where that is,
 // dragged to scroll. It shows while the view scrolls and while the pointer is at that edge. `pitch` is kept for the callers, which pass the view's row.
-function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
+function void Prog_ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
 {
     (void)pitch;
     f32 s = m->scale;
     f32 viewHeight = view->rect.y1 - view->rect.y0, content = view->contentSize.y;
     if (content > viewHeight && viewHeight > 0) {
-        f32 margin = Prog__ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
+        f32 margin = Prog_ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
         f32 thumb = MinF32(track, MaxF32(floorf(track * viewHeight / content), floorf(24.0f * s + 0.5f)));
         f32 at = floorf((track - thumb) * MinF32(1, view->scrollShown.y / (content - viewHeight)));
         f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
         UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name));
-        f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, content, Prog__ScrollBarNear(key, view, s));
-        UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + at, thumb, opacity * shown, s);
+        f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, content, Prog_ScrollBarNear(key, view, s));
+        UI_Block *bar = Prog_ScrollThumb(key, x, y + margin + at, thumb, opacity * shown, s);
         // Dragged, the thumb follows the pointer from where it was taken, and the view scrolls with it at once.
         local_persist f32 grab;
         UI_Interaction drag = UI_InteractionFromBlock(bar);
@@ -101,4 +101,4 @@ function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacit
 }
 
 // The room on the right of a list that scrolls, for its scroll bar.
-function f32 Prog__ScrollGutter(const Prog_Metrics *m) { return floorf(12.8f * m->scale + 0.5f); }
+function f32 Prog_ScrollGutter(const Prog_Metrics *m) { return floorf(12.8f * m->scale + 0.5f); }

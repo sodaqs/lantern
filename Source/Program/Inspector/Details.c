@@ -22,8 +22,8 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_Parent(UI_AddBlock(0)) {
         for (u32 bit = 0; bit < 9; ++bit) {
-            if (bit && bit % 3 == 0) Prog__Spacer(UI_Pixels(apart), UI_Pixels(height));
-            else if (bit) Prog__Spacer(UI_Pixels(gap), UI_Pixels(height));
+            if (bit && bit % 3 == 0) Prog_Spacer(UI_Pixels(apart), UI_Pixels(height));
+            else if (bit) Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
             u16 flag = (u16)(0400 >> bit);
             b32 on = (mode & flag) != 0;
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Permission/%u", bit));
@@ -45,7 +45,7 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
                 TrInit("The group may read"), TrInit("The group may write"), TrInit("The group may run"),
                 TrInit("Others may read"), TrInit("Others may write"), TrInit("Others may run"),
             };
-            if (hot) Prog__PopupTooltip(state, Prog_Tr(tips[bit]));
+            if (hot) Prog_PopupTooltip(state, Prog_Tr(tips[bit]));
         }
     }
 }
@@ -70,15 +70,15 @@ function void Prog__TagField(Prog_State *state, u32 field, String value, b32 dim
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : hot ? theme->hover : (R_Color){0}, .border = typing ? theme->outlineSelection : theme->tabBorder,
                                   .text = dim ? theme->textDim : theme->text });
-    if (!typing) UI_SetNextText(Prog__Ellipsize(&state->frameArena, m->detail, value, room - (boxed ? 2 * inset : 0)));
+    if (!typing) UI_SetNextText(Prog_Ellipsize(&state->frameArena, m->detail, value, room - (boxed ? 2 * inset : 0)));
     UI_Block *box = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | (locked ? 0 : UI_Flag_LeftMouseClickable) | UI_Flag_Clip | (typing || boxed ? UI_Flag_DrawBorder : 0) |
                                                 (typing ? 0 : UI_Flag_DrawText));
     // The text cursor over it says it can be typed in, as the fill under the pointer does.
-    if (hot || (typing && UI__Contains(box->rect, UI->mouse))) state->cursor = PlatformCursor_Text;
+    if (hot || (typing && UI_Contains(box->rect, UI->mouse))) state->cursor = PlatformCursor_Text;
     if (typing) state->tagFieldRect = box->rect;
     UI_Interaction press = UI_InteractionFromBlock(box);
     if (press.pressed && !typing && !locked) Prog_QueueCommand(state, Prog_CommandKind_InspectorTagEdit, field - 1u, 0, press.pressOrder);
-    if (typing) UI_Parent(box) Prog__EditContents(&state->tagEdit, inset, floorf((row - m->line) * 0.5f), true, m);
+    if (typing) UI_Parent(box) Prog_EditContents(&state->tagEdit, inset, floorf((row - m->line) * 0.5f), true, m);
 }
 
 // The format Convert Audio converts to, `format`, as a button that drops the list of them under it, and its width; with no `row` it is only measured.
@@ -92,7 +92,7 @@ function f32 Prog__ConvertFormatButton(Prog_State *state, u32 format, f32 row, c
     UI_Key formatKey = UI_KeyFromStr(0, S("InspectorAudioFormat"));
     // Lit while its menu is open, as the other dropdowns' buttons are.
     b32 listed = state->menuOpen && state->menuOpener == Prog_CommandKind_InspectorAudioFormatMenu;
-    R_Color wash = listed ? theme->selection : Prog__ButtonWash(formatKey, UI->hotKey == formatKey, UI->activeKey == formatKey, theme->selection);
+    R_Color wash = listed ? theme->selection : Prog_ButtonWash(formatKey, UI->hotKey == formatKey, UI->activeKey == formatKey, theme->selection);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -104,13 +104,13 @@ function f32 Prog__ConvertFormatButton(Prog_State *state, u32 format, f32 row, c
     UI_Interaction pick = UI_InteractionFromBlock(button);
     UI_Parent(button) {
         UI_SetNextFont(m->detail);
-        Prog__Label(label, UI_TextContent(), row, 0, theme->text, 0);
-        Prog__SmallIcon(Icon_ChevronDown, chevron, row, theme->textDim, 0.5f, m);
+        Prog_Label(label, UI_TextContent(), row, 0, theme->text, 0);
+        Prog_SmallIcon(Icon_ChevronDown, chevron, row, theme->textDim, 0.5f, m);
     }
     if (pick.clicked) {
         Prog_QueueCommand(state, Prog_CommandKind_InspectorAudioFormatMenu, 0, 0, pick.clickOrder)->at = (UI_Vec2){ button->rect.x0, button->rect.y1 + floorf(2.4f * s + 0.5f) };
     }
-    if (pick.hot) Prog__PopupTooltip(state, Tr("The format Convert Audio converts to."));
+    if (pick.hot) Prog_PopupTooltip(state, Tr("The format Convert Audio converts to."));
     return width;
 }
 
@@ -124,30 +124,30 @@ function void Prog__ConvertLine(Prog_State *state, f32 room, f32 height, const P
     b32 all = state->bulk.count && state->currentPanel == state->activePanel;
     String toLabel = Tr("Convert to"), nameLabel = Tr("Folder name"), convert = all ? Tr("Convert All") : Tr("Convert");
     // Never the format the file is in already.
-    u32 format = Prog__InspectorConvertFormat(state);
-    f32 toWidth = R_TextWidth(m->detail, toLabel) + m->gap, nameWidth = R_TextWidth(m->detail, nameLabel) + m->gap, button = Prog__ActionButtonWidth(convert, m);
+    u32 format = Prog_InspectorConvertFormat(state);
+    f32 toWidth = R_TextWidth(m->detail, toLabel) + m->gap, nameWidth = R_TextWidth(m->detail, nameLabel) + m->gap, button = Prog_ActionButtonWidth(convert, m);
     f32 fixed = Prog__ConvertFormatButton(state, format, 0, m) + m->gap + floorf(64.0f * s + 0.5f) + m->gap + button;
     b32 names = room >= fixed + toWidth + nameWidth, says = room >= fixed + toWidth;
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_Block *line = Prog__Box(UI_Pixels(room), UI_Pixels(height), UI_Layout_Horizontal, (R_Color){0}, 0);
+    UI_Block *line = Prog_Box(UI_Pixels(room), UI_Pixels(height), UI_Layout_Horizontal, (R_Color){0}, 0);
     UI_Parent(line) {
         if (says) {
             UI_SetNextFont(m->detail);
-            Prog__Label(toLabel, UI_Pixels(toWidth), row, 0, theme->textDim, 0);
+            Prog_Label(toLabel, UI_Pixels(toWidth), row, 0, theme->textDim, 0);
         }
         f32 used = Prog__ConvertFormatButton(state, format, row, m) + (says ? toWidth : 0) + (names ? nameWidth : 0) + 2 * m->gap + button;
-        Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(row));
+        Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(row));
         if (names) {
             UI_SetNextFont(m->detail);
-            Prog__Label(nameLabel, UI_Pixels(nameWidth), row, 0, theme->textDim, 0);
+            Prog_Label(nameLabel, UI_Pixels(nameWidth), row, 0, theme->textDim, 0);
         }
         String into = Prog_AudioFolder(format, StrMake((const char *)state->audioFolder, state->audioFolderLength));
         Prog__TagField(state, Prog_TagFieldFolder, into, false, false, MaxF32(0, room - used), row, 0, m);
         if (UI->hotKey == UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorTag/%u", (u32)Prog_TagFieldFolder))) {
-            Prog__PopupTooltip(state, Tr("The folder beside the file that the converted audio goes into."));
+            Prog_PopupTooltip(state, Tr("The folder beside the file that the converted audio goes into."));
         }
-        Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(row));
-        UI_Interaction go = Prog__ActionButton(S("InspectorConvert"), convert, true, m);
+        Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(row));
+        UI_Interaction go = Prog_ActionButton(S("InspectorConvert"), convert, true, m);
         if (go.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConvertAudio, 0, 0, go.clickOrder);
     }
 }
@@ -158,8 +158,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     // It opens under the toolbar, whose name and button stay in sight over it, as a menu does: fading in while its rows spread from a little closer together.
     if (!state->inspectorDetails) return;
     UI_Key reveal = UI_KeyFromStr(0, S("InspectorDetailsReveal"));
-    f32 opacity = Prog__FadeIn(reveal);
-    f32 s = m->scale, row = floorf(20.8f * s * Prog__PopupGrow(reveal) + 0.5f), margin = floorf(9.6f * s + 0.5f);
+    f32 opacity = Prog_FadeIn(reveal);
+    f32 s = m->scale, row = floorf(20.8f * s * Prog_PopupGrow(reveal) + 0.5f), margin = floorf(9.6f * s + 0.5f);
     f32 width = floorf(MinF32(MaxF32(paneWidth - 2 * margin, 244.0f * s), 358.4f * s) + 0.5f);
     f32 top = floorf(3.2f * s + 0.5f), bottom = floorf(6.4f * s + 0.5f), left = floorf(13.6f * s + 0.5f), right = floorf(12.8f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     Arena *frame = &state->frameArena;
@@ -223,19 +223,19 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill() });
+    UI_SetNextBlur(Prog_FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill() });
     UI_Block *card = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorDetails")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable | (scrolls ? UI_Flag_Scrollable : 0));
     UI_Parent(card) {
         {
-            Prog__Spacer(UI_Flex(), UI_Pixels(top));
+            Prog_Spacer(UI_Flex(), UI_Pixels(top));
             for (u32 i = 0; i < count; ++i) {
                 UI_SetNextChildrenPadding((UI_Padding){ left, 0, right, 0 });
-                UI_Block *line = Prog__Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(line) {
                     UI_SetNextFont(m->detail);
-                    Prog__Label(labels[i], UI_TextContent(), row, 0, theme->text, 0);
-                    Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(row));
+                    Prog_Label(labels[i], UI_TextContent(), row, 0, theme->text, 0);
+                    Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(row));
                     // A value too long for the card ends in an ellipsis, and the path is cut in its middle, keeping its last folders.
                     f32 room = width - left - right - m->gap - R_TextWidth(m->detail, labels[i]);
                     if (tags[i]) {
@@ -244,12 +244,12 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                         Prog__TagField(state, tags[i], values[i], values[i].value == none.value || values[i].value == mixed.value, (cut >> tag) & 1, room, row, 1, m);
                     } else {
                         // A click copies the whole value, the path's too, though it shows cut; it lights under the pointer to say so.
-                        String shown = i == 0 ? Prog__EllipsizeMiddle(frame, m->detail, values[i], room) : Prog__Ellipsize(frame, m->detail, values[i], room);
+                        String shown = i == 0 ? Prog_EllipsizeMiddle(frame, m->detail, values[i], room) : Prog_Ellipsize(frame, m->detail, values[i], room);
                         UI_Key valueKey = UI_KeyFromStr(0, StrFormat(frame, "InspectorDetail/%u", i));
                         b32 copies = values[i].value != none.value, lit = copies && UI->hotKey == valueKey;
                         // As wide as its text, so that what lights under the pointer is the value, not the row.
                         f32 pad = floorf(4.0f * s + 0.5f);
-                        Prog__Spacer(UI_Flex(), UI_Pixels(row));
+                        Prog_Spacer(UI_Flex(), UI_Pixels(row));
                         UI_SetNextPrefWidth(UI_Pixels(R_TextWidth(m->detail, shown) + pad));
                         UI_SetNextPrefHeight(UI_Pixels(row));
                         UI_SetNextChildrenPadding((UI_Padding){ pad, 0, 0, 0 });
@@ -265,15 +265,15 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                             MemCopy(state->detailCopy, values[i].value, state->detailCopyLength);
                             Prog_QueueCommand(state, Prog_CommandKind_InspectorCopyDetail, 0, 0, copy.clickOrder);
                         }
-                        if (lit) Prog__PopupTooltip(state, Tr("Click to copy."));
+                        if (lit) Prog_PopupTooltip(state, Tr("Click to copy."));
                     }
                 }
             }
             // The files' cover, the first one's among them, which a picture dropped on gives to all that take one.
             if (bulk) {
-                Prog__Spacer(UI_Flex(), UI_Pixels(top));
+                Prog_Spacer(UI_Flex(), UI_Pixels(top));
                 UI_SetNextChildrenPadding((UI_Padding){ left, 0, right, 0 });
-                UI_Block *line = Prog__Box(UI_Flex(), UI_Pixels(coverSide), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(coverSide), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(line) {
                     Prog__InspectorCover(state, state->bulkCover, true, coverSide, m);
                     UI_SetNextPrefWidth(UI_Flex());
@@ -281,16 +281,16 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                     UI_SetNextChildrenLayout(UI_Layout_Vertical);
                     UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
                         UI_SetNextFont(m->detail);
-                        Prog__Label(StrFormat(frame, TrF("Covers: %u of %u"), (u32)state->bulk.covered, (u32)state->bulk.count), UI_Flex(), row, 0, theme->text, 0);
+                        Prog_Label(StrFormat(frame, TrF("Covers: %u of %u"), (u32)state->bulk.covered, (u32)state->bulk.count), UI_Flex(), row, 0, theme->text, 0);
                         UI_SetNextFont(m->detail);
-                        Prog__Label(state->bulk.coverable ? Tr("Click or drop a picture for all") : Tr("Their format takes no cover"), UI_Flex(), row, 0, theme->textDim, 0);
+                        Prog_Label(state->bulk.coverable ? Tr("Click or drop a picture for all") : Tr("Their format takes no cover"), UI_Flex(), row, 0, theme->textDim, 0);
                     }
                     // Their covers saved as pictures beside them, one for each that differs.
                     if (state->bulk.covered) {
                         line->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
-                        UI_Interaction save = Prog__ActionButton(S("InspectorSaveCovers"), Tr("Save Covers"), true, m);
+                        UI_Interaction save = Prog_ActionButton(S("InspectorSaveCovers"), Tr("Save Covers"), true, m);
                         if (save.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorSaveCover, 1, 0, save.clickOrder);
-                        if (save.hot) Prog__PopupTooltip(state, Tr("Save the covers as pictures beside the files, one for each cover that differs."));
+                        if (save.hot) Prog_PopupTooltip(state, Tr("Save the covers as pictures beside the files, one for each cover that differs."));
                     }
                 }
             }
@@ -321,7 +321,7 @@ function String Prog__FactsLine(Prog_State *state, const Prog_Entry *entry)
 function void Prog__InspectorFacts(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Prog__Label(entry->file.name, UI_Flex(), m->row, 0, theme->textHeading, 0);
-    Prog__Label(Prog__FactsLine(state, entry), UI_Flex(), m->row, 0, theme->textDim, 0);
-    Prog__Label(Prog_EntryModified(&state->frameArena, entry), UI_Flex(), m->row, 0, theme->textDim, 0);
+    Prog_Label(entry->file.name, UI_Flex(), m->row, 0, theme->textHeading, 0);
+    Prog_Label(Prog__FactsLine(state, entry), UI_Flex(), m->row, 0, theme->textDim, 0);
+    Prog_Label(Prog_EntryModified(&state->frameArena, entry), UI_Flex(), m->row, 0, theme->textDim, 0);
 }

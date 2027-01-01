@@ -9,11 +9,11 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
         // The zoomed panel is drawn over the others; its place here stays empty.
         if (split->panel == state->zoomShownPanel) {
             state->zoomFrom = rect;
-            Prog__Spacer(UI_Pixels(rect.x1 - rect.x0), UI_Pixels(rect.y1 - rect.y0));
+            Prog_Spacer(UI_Pixels(rect.x1 - rect.x0), UI_Pixels(rect.y1 - rect.y0));
             return;
         }
         u32 index = Prog_PanelIndex(state, split->panel);
-        if (index != UINT32_MAX) Prog__PanelUI(state, index, rect, area, scale, m);
+        if (index != UINT32_MAX) Prog_PanelUI(state, index, rect, area, scale, m);
         return;
     }
     if (split->kind != Prog_SplitKind_Horizontal && split->kind != Prog_SplitKind_Vertical) return;
@@ -66,7 +66,7 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
         if (across && rect.y0 <= area.y0) UI_Parent(divider) {
             UI_SetNextFloatingOffset((UI_Vec2){ 0, line });
             UI_SetNextPrefWidth(UI_Pixels(line));
-            UI_SetNextPrefHeight(UI_Pixels(Prog__TitleStripHeight(m) - line));
+            UI_SetNextPrefHeight(UI_Pixels(Prog_TitleStripHeight(m) - line));
             UI_SetNextColors((UI_Colors){ .background = theme->caption });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
@@ -74,7 +74,7 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
         if (drag.active && drag.isDragging && length > line) {
             f32 at = (across ? UI->mouse.x - rect.x0 : UI->mouse.y - rect.y0) / (length - line);
             Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_ResizeSplit, node, 0, 0);
-            command->target = (u64)(UI__Clamp(at, 0, 1) * 1e6f);
+            command->target = (u64)(UI_Clamp(at, 0, 1) * 1e6f);
             command->panel = 0;
         }
         Prog__Layout(state, split->second, b, area, scale, m);
@@ -97,15 +97,15 @@ function void Prog__SheetCorner(f32 x, f32 y, f32 radius, const Prog_Metrics *m)
     R_Rect clip = { x, y, x + radius, y + radius }, box = { x, y, x + 2 * radius, y + 2 * radius };
     R_Color chrome = Prog_CurrentTheme()->caption;
     for (u32 part = chrome.a > 0 ? 0 : 1; part < 2; ++part) {
-        UI_Block *holder = Prog__JoinPiece(clip, 0, origin, (R_Color){0}, UI_Flag_Clip);
+        UI_Block *holder = Prog_JoinPiece(clip, 0, origin, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(holder) {
             UI_SetNextCornerRadius(radius);
             if (part == 0) {
                 UI_SetNextShape(R_Shape_Inverted);
-                Prog__JoinPiece(box, 0, (UI_Vec2){ x, y }, chrome, UI_Flag_DrawBackground);
+                Prog_JoinPiece(box, 0, (UI_Vec2){ x, y }, chrome, UI_Flag_DrawBackground);
             } else {
                 UI_SetNextBorderThickness(m->separator);
-                Prog__JoinPiece(box, 0, (UI_Vec2){ x, y }, (R_Color){0}, UI_Flag_DrawBorder);
+                Prog_JoinPiece(box, 0, (UI_Vec2){ x, y }, (R_Color){0}, UI_Flag_DrawBorder);
             }
         }
     }
@@ -164,9 +164,9 @@ function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextChildrenLayout(UI_Layout_Vertical);
             UI_Parent(UI_AddBlock(UI_Flag_Floating)) {
                 UI_SetNextFont(m->detail);
-                Prog__Label(i < Icon_Count ? StrFormat(frame, "%u", i) : S("hand"), UI_Pixels(cell), line, 0, theme->textDim, 0.5f);
+                Prog_Label(i < Icon_Count ? StrFormat(frame, "%u", i) : S("hand"), UI_Pixels(cell), line, 0, theme->textDim, 0.5f);
                 if (i == Icon_Count) {
-                    Prog__SearchIcon(cell, line, theme->icon, 0.5f, 0, m);
+                    Prog_SearchIcon(cell, line, theme->icon, 0.5f, 0, m);
                     continue;
                 }
                 u32 rune = Icon_FirstRune + i;
@@ -174,7 +174,7 @@ function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
                 bytes[0] = (char)(0xE0 | (rune >> 12)), bytes[1] = (char)(0x80 | ((rune >> 6) & 0x3F)), bytes[2] = (char)(0x80 | (rune & 0x3F));
                 for (u32 f = 0; f < 3; ++f) {
                     UI_SetNextFont(faces[f]);
-                    Prog__Label((String){ bytes, 3 }, UI_Pixels(cell), line, 0, theme->icon, 0.5f);
+                    Prog_Label((String){ bytes, 3 }, UI_Pixels(cell), line, 0, theme->icon, 0.5f);
                 }
             }
         }
@@ -204,7 +204,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     ArenaClear(&state->dropPlaceArena);
     state->dropPlace = (String){0};
     state->pointerPanel = 0;
-    Prog__EnsureTab(state);
+    Prog_EnsureTab(state);
     // A dragged tab is let go where the last build found it would go; Ctrl, held now, copies it.
     if (state->tabDrag && UI->activeKey != state->tabDragKey) {
         state->tabDrag = false;
@@ -214,30 +214,30 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     if (state->tabDragCancelled && UI->activeKey != state->tabDragKey) state->tabDragCancelled = false;
     state->tabDrop.kind = Prog_TabDrop_None;
-    Prog_Metrics metrics = Prog__FrameMetrics(state, font, icons, scale);
+    Prog_Metrics metrics = Prog_FrameMetrics(state, font, icons, scale);
     UI->squareCorners = state->squareCorners;
     UI->reverseScroll = state->reverseScroll;
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);
     // Icons from another theme or the system's updated ones are loaded again in place; a new size's start over.
     b32 iconsChanged = P_IconThemeChanged();
-    if (iconSize != state->iconSize) Prog__ResetIcons(state, iconSize);
+    if (iconSize != state->iconSize) Prog_ResetIcons(state, iconSize);
     else if (iconsChanged) Prog_ReloadIcons(state);
     state->iconScale = scale;
     const Prog_Metrics *m = &metrics;
     // Maximized or full screen, the screen's top edge is the title bar's: the pointer pressed against it reaches the buttons along it, which
     // sit a little below.
     b32 edge = (PlatformWindowIsMaximized() || PlatformWindowIsFullscreen()) && !state->uiHidden;
-    state->ui.snapAbove = edge ? m->separator + floorf(Prog__TitleStripHeight(m) * 0.25f) : 0;
-    state->ui.snapTo = m->separator + floorf(Prog__TitleStripHeight(m) * 0.5f);
+    state->ui.snapAbove = edge ? m->separator + floorf(Prog_TitleStripHeight(m) * 0.25f) : 0;
+    state->ui.snapTo = m->separator + floorf(Prog_TitleStripHeight(m) * 0.5f);
 
     UI->root->props.childrenPadding = (UI_Padding){0};
     UI->root->props.childrenLayout = UI_Layout_Horizontal;
     R_Rect view = UI->root->rect;
-    Prog__VideoAdvance(state);
+    Prog_VideoAdvance(state);
     if (state->setupOpen) {
-        Prog__SetupPage(state, m);
-        Prog__SetupWindowButtons(state, scale, m);
-        Prog__Tooltip(state, m);
+        Prog_SetupPage(state, m);
+        Prog_SetupWindowButtons(state, scale, m);
+        Prog_Tooltip(state, m);
         Prog__WindowBorder(m);
         state->hotkeyChipShown = false;
         return;
@@ -246,7 +246,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // in about a third of a second, and on a stiffer spring that stops at the edge as it shuts. Its contents move with it rather than squeezing.
     f32 full = m->sidebar + m->separator;
     f32 target = state->sidebarHidden || state->uiHidden ? 0.0f : 1.0f, shown = target;
-    UI_Animation *spring = UI__Animation(UI_KeyFromStr(0, S("SidebarSlide")), target);
+    UI_Animation *spring = UI_AnimationOf(UI_KeyFromStr(0, S("SidebarSlide")), target);
     if (spring && UI_SpringStep(spring, target, target > 0 ? 0.28f : 0.2f, target > 0 ? 0.76f : 1.0f)) {
         shown = MaxF32(0, spring->value);
         UI_KeepAnimating();
@@ -254,7 +254,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     f32 sidebar = floorf(full * shown + 0.5f);
     // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
     // in step with it as it slides, as Sonora's page lies on its chrome.
-    f32 sheetTop = view.y0 + Prog__TitleStripHeight(m);
+    f32 sheetTop = view.y0 + Prog_TitleStripHeight(m);
     state->sheetCorner = sidebar > 0 && !UI->squareCorners ? floorf(Prog__SheetRadius(m) * MinF32(1, sidebar / full) + 0.5f) : 0;
     if (sidebar > 0) {
         UI_SetNextPrefWidth(UI_Pixels(sidebar));
@@ -266,11 +266,11 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         f32 over = MaxF32(0, sidebar - full);
         Prog_Metrics wide = *m;
         wide.sidebar += over;
-        UI_Parent(slide) Prog__SidebarColumn(state, full + over, view.y1 - view.y0, scale, &wide);
+        UI_Parent(slide) Prog_SidebarColumn(state, full + over, view.y1 - view.y0, scale, &wide);
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
     // Over a see-through window the sheet is a tint under the panels, which are clear; the shown tab is tinted as it is.
-    R_Color sheet = Prog__SheetTint(state);
+    R_Color sheet = Prog_SheetTint(state);
     if (sheet.a > 0) {
         f32 top = sheetTop + m->separator;
         UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });
@@ -294,7 +294,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         zoomIndex = UINT32_MAX;
     }
     // The Settings screen takes the panels' place while it shows.
-    if (state->settingsOpen) Prog__SettingsScreen(state, area, scale, m);
+    if (state->settingsOpen) Prog_SettingsScreen(state, area, scale, m);
     else if (zoomIndex == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
     if (zoomIndex != UINT32_MAX && !state->settingsOpen) {
         R_Rect from = state->zoomFrom, rect = {
@@ -306,28 +306,28 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_SetNextPrefWidth(UI_Pixels(rect.x1 - rect.x0));
         UI_SetNextPrefHeight(UI_Pixels(rect.y1 - rect.y0));
         UI_Block *holder = UI_AddBlock(UI_Flag_Floating);
-        UI_Parent(holder) Prog__PanelUI(state, zoomIndex, rect, area, scale, m);
+        UI_Parent(holder) Prog_PanelUI(state, zoomIndex, rect, area, scale, m);
     }
     UI->keySeed = 0;
     if (sidebar > 0) {
-        Prog__SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->sheetCorner), view.y1, scale, m);
+        Prog_SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->sheetCorner), view.y1, scale, m);
         Prog__SheetCorner(view.x0 + sidebar - m->separator, sheetTop, state->sheetCorner, m);
     }
     // The sidebar's toggle stays at the window's top left corner, as Sonora's does, over the sidebar's title bar or the strip that takes its
     // place, rather than sliding with the sidebar; in the middle of the strip above its line.
     {
-        f32 side = Prog__ToolbarButtonHeight(m), band = Prog__TitleStripHeight(m) - m->separator;
-        UI_SetNextFloatingOffset((UI_Vec2){ Prog__SidebarPad(m), m->separator + floorf((band - side) * 0.5f) });
+        f32 side = Prog_ToolbarButtonHeight(m), band = Prog_TitleStripHeight(m) - m->separator;
+        UI_SetNextFloatingOffset((UI_Vec2){ Prog_SidebarPad(m), m->separator + floorf((band - side) * 0.5f) });
         UI_SetNextPrefWidth(UI_Pixels(side));
         UI_SetNextPrefHeight(UI_Pixels(side));
-        UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__SidebarToggle(state, side, m);
+        UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog_SidebarToggle(state, side, m);
     }
     // A name being edited in the sidebar whose row is out of sight, folded away or with the sidebar gone, is dropped; one still sliding in is not.
     if (state->layoutSaving && state->nameFor && !state->nameShown && (sidebar >= full || state->sidebarHidden || state->uiHidden)) {
         Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0)->panel = 0;
     }
     state->nameShown = false;
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     // Under a moving pointer, the panel it is over takes the keyboard, as a click there would, and one the keyboard switched to keeps it
     // until the pointer moves. A panel's inspector counts as the panel; nothing switches while a press, a text box or a popup has the input.
     b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
@@ -338,41 +338,41 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }
     // The dragged tab's path and traits, for the window it may be dropped on to open.
-    b32 outside = state->tabDrag && !UI__Contains(view, UI->mouse);
+    b32 outside = state->tabDrag && !UI_Contains(view, UI->mouse);
     String dragged = {0};
     u32 draggedFrom = outside ? Prog_PanelIndex(state, state->tabDrop.fromPanel) : UINT32_MAX;
     if (draggedFrom != UINT32_MAX) {
-        Prog__UsePanel(state, draggedFrom);
+        Prog_UsePanel(state, draggedFrom);
         if (state->tabDrop.fromSlot < state->tabCount) {
-            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->tabDrop.fromSlot), Prog__TabTraits(state, state->tabDrop.fromSlot));
+            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->tabDrop.fromSlot), Prog_TabTraits(state, state->tabDrop.fromSlot));
         }
-        Prog__UsePanel(state, state->activePanel);
+        Prog_UsePanel(state, state->activePanel);
     }
     PlatformDragHover(outside, dragged);
     if (state->tabDrag) {
-        if (!UI__Contains(view, UI->mouse)) state->tabDrop.kind = Prog_TabDrop_Window;
+        if (!UI_Contains(view, UI->mouse)) state->tabDrop.kind = Prog_TabDrop_Window;
         state->tabDropOther = state->tabDrop.kind == Prog_TabDrop_Window && PlatformOtherWindowAtPointer(S(""));
-        Prog__TabGhost(state, scale, m);
+        Prog_TabGhost(state, scale, m);
     }
-    Prog__Notices(state, Prog__Transfers(state, sidebar, m), m);
-    Prog__ContextMenu(state, m);
-    Prog__MenuEditor(state, m);
-    Prog__TypesPopup(state, m);
-    Prog__FilesPopup(state, m);
-    Prog__ZoomPopup(state, m);
-    Prog__Palette(state, m);
-    Prog__SchemesDropdown(state, m);
-    Prog__MutedDropdown(state, m);
-    Prog__BranchesDropdown(state, m);
-    Prog__HotkeyQuestion(state, m);
-    Prog__Tooltip(state, m);
-    Prog__DeleteConfirmation(state, m);
-    Prog__ColorPicker(state, m);
-    Prog__LayoutSaveBox(state, m);
-    Prog__PasswordBox(state, m);
-    Prog__ServerDialog(state, m);
-    Prog__LayoutQuestion(state, m);
-    Prog__OpenedQuestion(state, m);
+    Prog_Notices(state, Prog_Transfers(state, sidebar, m), m);
+    Prog_ContextMenu(state, m);
+    Prog_MenuEditor(state, m);
+    Prog_TypesPopup(state, m);
+    Prog_FilesPopup(state, m);
+    Prog_ZoomPopup(state, m);
+    Prog_Palette(state, m);
+    Prog_SchemesDropdown(state, m);
+    Prog_MutedDropdown(state, m);
+    Prog_BranchesDropdown(state, m);
+    Prog_HotkeyQuestion(state, m);
+    Prog_Tooltip(state, m);
+    Prog_DeleteConfirmation(state, m);
+    Prog_ColorPicker(state, m);
+    Prog_LayoutSaveBox(state, m);
+    Prog_PasswordBox(state, m);
+    Prog_ServerDialog(state, m);
+    Prog_LayoutQuestion(state, m);
+    Prog_OpenedQuestion(state, m);
 #if defined(DEBUG)
     Prog__IconSheet(state, m);
 #endif
@@ -380,6 +380,6 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // A chip being rebound that went out of sight, with its menu or its palette row, stops.
     if (state->hotkeyKind && !state->hotkeyChipShown) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, 0);
     state->hotkeyChipShown = false;
-    if (!state->fontPreviewsShown) Prog__ReleaseFontPreviews(state);
+    if (!state->fontPreviewsShown) Prog_ReleaseFontPreviews(state);
     state->fontPreviewsShown = false;
 }

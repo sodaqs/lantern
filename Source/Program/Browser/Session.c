@@ -5,7 +5,7 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
 {
     // A panel sliding out is not kept.
     Prog_FinishClosingPanel(state);
-    Prog__EnsureTab(state);
+    Prog_EnsureTab(state);
     StrBuilder text = {0};
     u32 active = state->activePanel;
     // The inspectors' panels are left out, and the others numbered among themselves.
@@ -31,7 +31,7 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
     }
     for (u32 p = 0; p < state->panelCount; ++p) {
         if (numbers[p] == UINT32_MAX) continue;
-        Prog__UsePanel(state, p);
+        Prog_UsePanel(state, p);
         // The panel's own view, not a locked folder's, which comes back with the folder.
         Prog_ViewSettings own = state->ownView ? state->ownSettings : Prog_CurrentView(state);
         StrBuildStr(arena, &text, StrFormat(arena, "panel %u %u %u\n", numbers[p], own.zoom, state->activeTab));
@@ -42,9 +42,9 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
         Prog_ViewSettings inspector = state->inspectorView;
         u32 inner = Prog_InspectorPanel(state, state->panels[p].id, false);
         if (inner != UINT32_MAX) {
-            Prog__UsePanel(state, inner);
+            Prog_UsePanel(state, inner);
             inspector = Prog_CurrentView(state);
-            Prog__UsePanel(state, p);
+            Prog_UsePanel(state, p);
         }
         StrBuildStr(arena, &text, StrFormat(arena, "inspector %u %u %u %u %u %S\n", numbers[p], inspector.zoom, (u32)inspector.sort, inspector.descending ? 1u : 0u,
                                             (u32)inspector.folders, Prog_ColumnsText(arena, inspector.columns)));
@@ -77,14 +77,14 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
             if (!state->closedLastTab && (shown ? state->previewShown : state->tabs[t].previewShown)) StrBuildStr(arena, &text, StrFormat(arena, "inspect %u\n", numbers[p]));
         }
     }
-    Prog__UsePanel(state, active);
+    Prog_UsePanel(state, active);
     return text.buffer;
 }
 
 // Rebuilds the panels and tabs of `text` in a state that has just started with one panel and one tab; returns false, changing nothing, when `text` does not describe a whole layout.
 function b32 Prog_RestoreSession(Prog_State *state, String text)
 {
-    Prog__EnsureTab(state);
+    Prog_EnsureTab(state);
     if (state->panelCount != 1 || state->tabCount != 1) return false;
     Scratch scratch = GetScratch();
     Prog_Split splits[Prog_MaxSplits] = {0};
@@ -102,57 +102,57 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
         Index space = StrIndexChar(line, ' ', SSF_CountOnFail);
         String word = StrFromTo(line, 0, (i64)space.value), rest = StrFrom(line, Min(space.value + 1, line.length));
         u64 a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
-        if (StrIsEqual(word, S("session"))) valid = Prog__TakeNumber(&rest, &a) && a == 1;
-        else if (StrIsEqual(word, S("active"))) Prog__TakeNumber(&rest, &active);
-        else if (StrIsEqual(word, S("sidebar"))) Prog__TakeNumber(&rest, &sidebarHidden);
-        else if (StrIsEqual(word, S("sidebarwidth"))) Prog__TakeNumber(&rest, &sidebarWidth);
+        if (StrIsEqual(word, S("session"))) valid = Prog_TakeNumber(&rest, &a) && a == 1;
+        else if (StrIsEqual(word, S("active"))) Prog_TakeNumber(&rest, &active);
+        else if (StrIsEqual(word, S("sidebar"))) Prog_TakeNumber(&rest, &sidebarHidden);
+        else if (StrIsEqual(word, S("sidebarwidth"))) Prog_TakeNumber(&rest, &sidebarWidth);
         else if (StrIsEqual(word, S("split"))) {
-            if (!(Prog__TakeNumber(&rest, &a) && Prog__TakeNumber(&rest, &b) && Prog__TakeNumber(&rest, &c) && Prog__TakeNumber(&rest, &d) && Prog__TakeNumber(&rest, &e) && Prog__TakeNumber(&rest, &f))
+            if (!(Prog_TakeNumber(&rest, &a) && Prog_TakeNumber(&rest, &b) && Prog_TakeNumber(&rest, &c) && Prog_TakeNumber(&rest, &d) && Prog_TakeNumber(&rest, &e) && Prog_TakeNumber(&rest, &f))
                 || a >= Prog_MaxSplits || b >= Prog_SplitKind_Count || c >= Prog_MaxSplits || d >= Prog_MaxSplits || e >= Prog_MaxPanels) valid = false;
             else {
                 splits[a] = (Prog_Split){ .kind = (u8)b, .first = (u8)c, .second = (u8)d, .ratio = (f32)f / 1e6f };
                 splitPanel[a] = (u32)e;
             }
         } else if (StrIsEqual(word, S("panel"))) {
-            if (!(Prog__TakeNumber(&rest, &a) && Prog__TakeNumber(&rest, &b) && Prog__TakeNumber(&rest, &c)) || a != panelCount || a >= Prog_MaxPanels) valid = false;
+            if (!(Prog_TakeNumber(&rest, &a) && Prog_TakeNumber(&rest, &b) && Prog_TakeNumber(&rest, &c)) || a != panelCount || a >= Prog_MaxPanels) valid = false;
             else panels[panelCount++] = (typeof(*panels)){ .zoom = Prog_ZoomFromSaved(b), .activeTab = (u32)c };
         } else if (StrIsEqual(word, S("order"))) {
             // A panel's sort, its direction and where its folders go; older sessions have none and keep the defaults.
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && Prog__TakeNumber(&rest, &b) && Prog__TakeNumber(&rest, &c) && Prog__TakeNumber(&rest, &d)) {
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && Prog_TakeNumber(&rest, &b) && Prog_TakeNumber(&rest, &c) && Prog_TakeNumber(&rest, &d)) {
                 panels[a].view.sort = (u8)Min(b, (u64)Prog_Sort_Count - 1);
                 panels[a].view.descending = c != 0;
                 panels[a].view.folders = (u8)Min(d, (u64)Prog_FolderSort_Count - 1);
             }
         } else if (StrIsEqual(word, S("columns"))) {
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount) Prog_ParseColumns(rest, &panels[a].view.columns);
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount) Prog_ParseColumns(rest, &panels[a].view.columns);
         } else if (StrIsEqual(word, S("miller"))) {
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && Prog__TakeNumber(&rest, &b)) panels[a].miller = b != 0;
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && Prog_TakeNumber(&rest, &b)) panels[a].miller = b != 0;
         } else if (StrIsEqual(word, S("inspector"))) {
             u64 g = 0;
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && Prog__TakeNumber(&rest, &b) && Prog__TakeNumber(&rest, &c) && Prog__TakeNumber(&rest, &d) &&
-                Prog__TakeNumber(&rest, &g)) {
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && Prog_TakeNumber(&rest, &b) && Prog_TakeNumber(&rest, &c) && Prog_TakeNumber(&rest, &d) &&
+                Prog_TakeNumber(&rest, &g)) {
                 Prog_ViewSettings *view = &panels[a].inspector;
                 *view = (Prog_ViewSettings){ Prog_ZoomFromSaved(b), (u8)Min(c, (u64)Prog_Sort_Count - 1), d != 0, (u8)Min(g, (u64)Prog_FolderSort_Count - 1), {0}, Prog_GroupBy_None };
                 Prog_ParseColumns(rest, &view->columns);
             }
         } else if (StrIsEqual(word, S("tab"))) {
-            if (!Prog__TakeNumber(&rest, &a) || a + 1 != panelCount) valid = false;
+            if (!Prog_TakeNumber(&rest, &a) || a + 1 != panelCount) valid = false;
             else if (rest.length && panels[a].tabCount < Prog_MaxTabs) panels[a].tabs[panels[a].tabCount++] = rest;
         } else if (StrIsEqual(word, S("filter"))) {
             // The last tab's; older sessions have none.
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount && Prog__TakeNumber(&rest, &b) && Prog__TakeNumber(&rest, &c) &&
-                Prog__TakeNumber(&rest, &d) && Prog__TakeNumber(&rest, &e)) {
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount && Prog_TakeNumber(&rest, &b) && Prog_TakeNumber(&rest, &c) &&
+                Prog_TakeNumber(&rest, &d) && Prog_TakeNumber(&rest, &e)) {
                 panels[a].filters[panels[a].tabCount - 1] = (Filter){ b != 0, c != 0, d != 0, e != 0, rest };
             }
         } else if (StrIsEqual(word, S("tree"))) {
             // The last tab's, its unfolded folders a tab apart.
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount) panels[a].trees[panels[a].tabCount - 1] = (Tree){ true, rest };
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount) panels[a].trees[panels[a].tabCount - 1] = (Tree){ true, rest };
         } else if (StrIsEqual(word, S("group"))) {
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount && Prog__TakeNumber(&rest, &b)) {
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount && Prog_TakeNumber(&rest, &b)) {
                 panels[a].groupBy[panels[a].tabCount - 1] = (u8)Min(b, (u64)Prog_GroupBy_Count - 1);
             }
         } else if (StrIsEqual(word, S("inspect"))) {
-            if (Prog__TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount) panels[a].inspect[panels[a].tabCount - 1] = true;
+            if (Prog_TakeNumber(&rest, &a) && a + 1 == panelCount && panels[a].tabCount) panels[a].inspect[panels[a].tabCount - 1] = true;
         }
     }
     // The tree from the root must reach every panel once, each with a tab.
@@ -174,14 +174,14 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
     for (u32 p = 0; valid && p < panelCount; ++p) valid = reached[p] == 1 && panels[p].tabCount;
     if (valid) {
         state->sidebarHidden = sidebarHidden != 0;
-        state->sidebarWidth = sidebarWidth ? UI__Clamp((f32)sidebarWidth, Prog_SidebarMin, Prog_SidebarMax) : 0;
+        state->sidebarWidth = sidebarWidth ? UI_Clamp((f32)sidebarWidth, Prog_SidebarMin, Prog_SidebarMax) : 0;
         for (u32 p = 0; p < panelCount; ++p) {
             if (p) {
                 state->panels[p] = (Prog_Panel){ .id = ++state->nextPanelId };
                 state->panelCount = p + 1;
             }
-            Prog__ActivatePanel(state, p);
-            Prog__EnsureTab(state);
+            Prog_ActivatePanel(state, p);
+            Prog_EnsureTab(state);
             // The saved view is the panel's own, which a locked folder's, from the start's first folder, would otherwise stand in for.
             state->ownView = false;
             state->zoom = panels[p].zoom;
@@ -222,7 +222,7 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
                 const Tree *tree = &panels[p].trees[t];
                 *(t ? &tab->tree : &state->tree) = tree->on;
                 ArrayStr folders = tree->folders.length ? StrSplit(scratch.arena, tree->folders, '\t') : (ArrayStr){0};
-                Prog__SetList(t ? &tab->treeArena : &state->treeArena, t ? &tab->treeOpen : &state->treeOpen, folders.v, folders.header.count);
+                Prog_SetList(t ? &tab->treeArena : &state->treeArena, t ? &tab->treeOpen : &state->treeOpen, folders.v, folders.header.count);
                 *(t ? &tab->groupBy : &state->groupBy) = panels[p].groupBy[t];
                 *(t ? &tab->previewShown : &state->previewShown) = panels[p].inspect[t];
             }
@@ -233,7 +233,7 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
             state->splits[i] = splits[i];
             if (splits[i].kind == Prog_SplitKind_Panel) state->splits[i].panel = state->panels[splitPanel[i]].id;
         }
-        Prog__ActivatePanel(state, active < panelCount ? (u32)active : 0);
+        Prog_ActivatePanel(state, active < panelCount ? (u32)active : 0);
     }
     ReleaseScratch(scratch);
     return valid;
@@ -303,23 +303,23 @@ function void Prog_SessionWindow(String configDirectory, PlatformWindowDesc *des
         String rest = StrFromTo(text, 7, (i64)StrIndexChar(text, '\n', SSF_CountOnFail).value);
         u64 width = 0, height = 0, maximized = 0;
         i64 x = 0, y = 0;
-        if (Prog__TakeNumber(&rest, &width) && Prog__TakeNumber(&rest, &height) && Prog__TakeNumber(&rest, &maximized) && width < 65536 && height < 65536) {
+        if (Prog_TakeNumber(&rest, &width) && Prog_TakeNumber(&rest, &height) && Prog_TakeNumber(&rest, &maximized) && width < 65536 && height < 65536) {
             desc->contentWidth = (i32)width, desc->contentHeight = (i32)height, desc->maximized = maximized != 0;
-            if (Prog__TakeSigned(&rest, &x) && Prog__TakeSigned(&rest, &y)) desc->placed = true, desc->x = (i32)x, desc->y = (i32)y;
+            if (Prog_TakeSigned(&rest, &x) && Prog_TakeSigned(&rest, &y)) desc->placed = true, desc->x = (i32)x, desc->y = (i32)y;
         }
     }
     ReleaseScratch(scratch);
 }
 
 // Sizes the window from the "window" line `text` starts with, when it does, and gives the text after it.
-function String Prog__ApplyWindowLine(String text)
+function String Prog_ApplyWindowLine(String text)
 {
     Index end = StrIndexChar(text, '\n', SSF_CountOnFail);
     String first = StrFromTo(text, 0, (i64)end.value);
     if (first.length <= 7 || !StrIsEqual(StrFromTo(first, 0, 7), S("window "))) return text;
     String rest = StrFrom(first, 7);
     u64 width = 0, height = 0, maximized = 0;
-    if (Prog__TakeNumber(&rest, &width) && Prog__TakeNumber(&rest, &height) && Prog__TakeNumber(&rest, &maximized)) PlatformWindowSetSize((i32)width, (i32)height, maximized != 0);
+    if (Prog_TakeNumber(&rest, &width) && Prog_TakeNumber(&rest, &height) && Prog_TakeNumber(&rest, &maximized)) PlatformWindowSetSize((i32)width, (i32)height, maximized != 0);
     return StrFrom(text, Min(end.value + 1, text.length));
 }
 
@@ -331,7 +331,7 @@ function void Prog_SetLayout(Prog_State *state, String name, String text, b32 re
     ArrayStr names = {0}, texts = {0};
     b32 placed = false;
     for (u64 i = 0; i < state->layoutNames.header.count; ++i) {
-        b32 same = Prog__EqualFolded(state->layoutNames.v[i], name);
+        b32 same = Prog_EqualFolded(state->layoutNames.v[i], name);
         placed |= same;
         if (same && remove) continue;
         ArrayPush(&kept, names, StrCopy(&kept, same ? name : state->layoutNames.v[i]));
@@ -360,10 +360,10 @@ function void Prog_SetLayout(Prog_State *state, String name, String text, b32 re
 function b32 Prog_ApplyLayout(Prog_State *state, String name)
 {
     String text = {0};
-    for (u64 i = 0; i < state->layoutNames.header.count && !text.length; ++i) if (Prog__EqualFolded(state->layoutNames.v[i], name)) text = state->layoutTexts.v[i];
+    for (u64 i = 0; i < state->layoutNames.header.count && !text.length; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], name)) text = state->layoutTexts.v[i];
     if (!text.length) return false;
     Scratch scratch = GetScratch();
-    text = Prog__ApplyWindowLine(StrCopy(scratch.arena, text));
+    text = Prog_ApplyWindowLine(StrCopy(scratch.arena, text));
     // The panels but the shown one, then its tabs but the shown one.
     Prog_KeepOnePanel(state, false);
     for (u32 guard = 0; state->tabCount > 1 && guard < Prog_MaxTabs; ++guard) Prog_CloseTab(state, state->activeTab ? 0 : 1);

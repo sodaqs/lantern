@@ -38,7 +38,7 @@ function u32 Prog__JsonHex(String text, u64 at)
 }
 
 // A JSON string's characters, its escapes undone; empty for what is no string.
-function String Prog_JsonText(Arena *arena, const Prog__Json *node)
+function String Prog_JsonText(Arena *arena, const Prog_Json *node)
 {
     if (!node || node->kind != '"') return (String){0};
     String raw = node->text;
@@ -74,12 +74,12 @@ function String Prog_JsonText(Arena *arena, const Prog__Json *node)
     return out.buffer;
 }
 
-function b32 Prog__JsonTrue(const Prog__Json *node) { return node && node->kind == 'v' && StrIsEqual(node->text, S("true")); }
+function b32 Prog__JsonTrue(const Prog_Json *node) { return node && node->kind == 'v' && StrIsEqual(node->text, S("true")); }
 
 function String Prog__ToolError(Arena *arena, String message) { return StrFormat(arena, "{\"error\":%S}", Prog_JsonQuote(arena, message)); }
 
 // The names of the shown folder's items `names` lists, a JSON array of strings, selected, the keyboard on the first; those the filter hides are left out, as they never are selected.
-function u64 Prog__SelectNames(Prog_State *state, Arena *arena, const Prog__Json *names)
+function u64 Prog__SelectNames(Prog_State *state, Arena *arena, const Prog_Json *names)
 {
     struct { MapHeader header; struct { String key; b32 value; } *v; } wanted = {0};
     for (u64 i = 0; names && names->kind == '[' && i < names->count; ++i) {
@@ -105,7 +105,7 @@ function u64 Prog__SelectNames(Prog_State *state, Arena *arena, const Prog__Json
 // What the active panel shows: its folder, the keyboard's item, the selection, the tabs and the panels.
 function String Prog__ToolState(Prog_State *state, Arena *arena)
 {
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     StrBuilder out = {0};
     String folder = state->directory.path;
     b32 thisPC = StrIsEqual(folder, Prog_ThisPC);
@@ -132,17 +132,17 @@ function String Prog__ToolState(Prog_State *state, Arena *arena)
 }
 
 // Shows `path` in the active panel: a folder in the shown tab, or a new one with `newTab`, with the items `select` names selected once it is listed; a file in its folder, selected.
-function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog__Json *arguments)
+function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog_Json *arguments)
 {
-    String given = Prog_JsonText(arena, Prog__JsonGet(arguments, S("path")));
+    String given = Prog_JsonText(arena, Prog_JsonGet(arguments, S("path")));
     if (!given.length) return Prog__ToolError(arena, NoTr("open_path needs a path."));
     // A leading ~ and the environment's variables mean what they do typed in the path bar.
     String path = StrIsEqual(given, Prog_ThisPC) ? given : P_AbsolutePath(arena, P_ExpandVariables(arena, given, true));
     // One on a server is not looked for here, which would wait on it; the panel tells what comes of it.
     b32 server = Prog_IsServerAddress(path);
     if (!server && !StrIsEqual(path, Prog_ThisPC) && !P_PathExists(path)) return Prog__ToolError(arena, StrFormat(arena, "%S does not exist.", given));
-    Prog__UsePanel(state, state->activePanel);
-    b32 newTab = Prog__JsonTrue(Prog__JsonGet(arguments, S("newTab")));
+    Prog_UsePanel(state, state->activePanel);
+    b32 newTab = Prog__JsonTrue(Prog_JsonGet(arguments, S("newTab")));
     // A full panel is the agent's to hear of, not a notice in the user's window.
     if (newTab && state->tabCount >= Prog_MaxTabs) return Prog__ToolError(arena, StrFormat(arena, "The panel has its most tabs, %u, open; close one first.", Prog_MaxTabs));
     if (!server && !StrIsEqual(path, Prog_ThisPC) && !P_IsDirectory(path)) {
@@ -155,7 +155,7 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog__Json
         Prog_RequestDirectory(state, path, true, 0);
     }
     // What to select comes with the listing, as a paste's new items do.
-    const Prog__Json *select = Prog__JsonGet(arguments, S("select"));
+    const Prog_Json *select = Prog_JsonGet(arguments, S("select"));
     if (select && select->kind == '[' && select->count) {
         ArenaClear(&state->pickArena);
         state->pickNames = (ArrayStr){0};
@@ -174,7 +174,7 @@ function b32 Prog__HoldsFolded(String text, String query)
     for (u64 start = 0; start < text.length; StrDecodeUtf8(text, &start)) {
         u64 at = start, from = 0;
         b32 same = true;
-        while (same && from < query.length) same = at < text.length && Prog__FoldRune(StrDecodeUtf8(text, &at)) == Prog__FoldRune(StrDecodeUtf8(query, &from));
+        while (same && from < query.length) same = at < text.length && Prog_FoldRune(StrDecodeUtf8(text, &at)) == Prog_FoldRune(StrDecodeUtf8(query, &from));
         if (same) return true;
     }
     return false;
@@ -182,18 +182,18 @@ function b32 Prog__HoldsFolded(String text, String query)
 
 // Runs the command `name` names, as its hotkey would, or lists the commands, those that name `query` in their name, label, search words
 // or description.
-function String Prog__ToolCommand(Prog_State *state, Arena *arena, const Prog__Json *arguments, b32 run)
+function String Prog__ToolCommand(Prog_State *state, Arena *arena, const Prog_Json *arguments, b32 run)
 {
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     if (run) {
-        String name = Prog_JsonText(arena, Prog__JsonGet(arguments, S("name")));
-        Prog_CommandKind kind = Prog__CommandNamed(name);
+        String name = Prog_JsonText(arena, Prog_JsonGet(arguments, S("name")));
+        Prog_CommandKind kind = Prog_CommandNamed(name);
         if (!kind || !Prog_Commands[kind].label.length) return Prog__ToolError(arena, StrFormat(arena, "No command is named %S; list_commands lists them.", name));
         if (!Prog_CommandAvailable(state, kind)) return Prog__ToolError(arena, StrFormat(arena, "%S does nothing here now.", name));
         Prog_QueueCommand(state, kind, 0, 0, UINT64_MAX);
         return StrFormat(arena, "{\"ran\":%S}", Prog_JsonQuote(arena, name));
     }
-    String query = Prog_JsonText(arena, Prog__JsonGet(arguments, S("query")));
+    String query = Prog_JsonText(arena, Prog_JsonGet(arguments, S("query")));
     StrBuilder out = {0};
     StrBuildStr(arena, &out, S("{\"commands\":["));
     u32 listed = 0;
@@ -213,11 +213,11 @@ function String Prog__ToolCommand(Prog_State *state, Arena *arena, const Prog__J
 }
 
 // What Go To finds for `query`: the drives, places, bookmarks and recents, then the drive index's files and folders, if it has been made, as the best `limit`, best first.
-function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog__Json *arguments)
+function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog_Json *arguments)
 {
-    String query = Prog_JsonText(arena, Prog__JsonGet(arguments, S("query")));
+    String query = Prog_JsonText(arena, Prog_JsonGet(arguments, S("query")));
     if (!query.length) return Prog__ToolError(arena, NoTr("search needs a query."));
-    u64 limit = Min(Max(Prog__JsonCount(Prog__JsonGet(arguments, S("limit")), 20), (u64)1), (u64)200);
+    u64 limit = Min(Max(Prog_JsonCount(Prog_JsonGet(arguments, S("limit")), 20), (u64)1), (u64)200);
     typedef struct { String path; i32 score; b32 file; } Hit;
     Hit *hits = ArenaPushArray(arena, limit + 1, Hit);
     u64 count = 0;
@@ -232,20 +232,20 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog__Js
         } \
     } while (0)
     for (u64 i = 0; i < state->drives.header.count; ++i) {
-        i32 score = Prog__GoToScore(state, state->drives.v[i].name, state->drives.v[i].path, query, (String){0});
+        i32 score = Prog_GoToScore(state, state->drives.v[i].name, state->drives.v[i].path, query, (String){0});
         if (score > 0) Prog__Hit(state->drives.v[i].path, score, false);
     }
     const ArrayStr *lists[] = { &state->bookmarks, &state->recents };
     for (u32 l = 0; l < CArrayCount(lists); ++l) {
         for (u64 i = 0; i < lists[l]->header.count; ++i) {
             String path = lists[l]->v[i];
-            i32 score = Prog__GoToScore(state, Prog__FolderName(path), path, query, (String){0});
+            i32 score = Prog_GoToScore(state, Prog_FolderName(path), path, query, (String){0});
             if (score > 0) Prog__Hit(path, score, false);
         }
     }
     for (u64 i = 0; i < state->places.header.count; ++i) {
         String path = state->places.v[i].path;
-        i32 score = Prog__GoToScore(state, state->places.v[i].name, path, query, (String){0});
+        i32 score = Prog_GoToScore(state, state->places.v[i].name, path, query, (String){0});
         if (score > 0 && !StrIsEqual(path, Prog_ThisPC)) Prog__Hit(path, score, false);
     }
     const Prog_Index *index = state->indexDone || !state->savedIndex.count ? &state->index : &state->savedIndex;
@@ -258,19 +258,19 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog__Js
             complete = false;
             break;
         }
-        Prog__GoToLook look = { .state = state, .index = index, .text = query, .first = first, .count = Min(index->count - first, (u64)1 << 20), .until = until,
+        Prog_GoToLook look = { .state = state, .index = index, .text = query, .first = first, .count = Min(index->count - first, (u64)1 << 20), .until = until,
                                 .floor = Prog_GoToRanks };
         u64 blocks = (look.count + Prog_GoToBlock - 1) / Prog_GoToBlock;
         Scratch scratch = GetScratchEx(arena);
-        look.found = ArenaPushArrayNoZero(scratch.arena, look.count, Prog__GoToFound);
+        look.found = ArenaPushArrayNoZero(scratch.arena, look.count, Prog_GoToFound);
         look.foundCount = ArenaPushArrayNoZero(scratch.arena, blocks, u32);
-        P_RunLanes(Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)), Prog__GoToLane, &look);
+        P_RunLanes(Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)), Prog_GoToLane, &look);
         // Only the blocks the lanes took before the time was up have their finds.
         u64 taken = Min((u64)atomic_load(&look.next), blocks);
         complete = complete && taken == blocks;
         for (u64 block = 0; block < taken; ++block) {
             for (u32 i = 0; i < look.foundCount[block]; ++i) {
-                Prog__GoToFound found = look.found[block * Prog_GoToBlock + i];
+                Prog_GoToFound found = look.found[block * Prog_GoToBlock + i];
                 if (Prog_IndexGone(index, found.entry) || (count == limit && hits[count - 1].score >= found.score)) continue;
                 Prog__Hit(Prog_IndexPath(arena, index, found.entry), found.score, (index->flags[found.entry] & Prog_IndexFlag_File) != 0);
             }
@@ -296,15 +296,15 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog__Js
 function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String request)
 {
     const char *at = request.value;
-    Prog__Json *params = Prog__JsonValue(arena, &at, request.value + request.length, 0);
+    Prog_Json *params = Prog_JsonValue(arena, &at, request.value + request.length, 0);
     if (!params || params->kind != '{') return Prog__ToolError(arena, NoTr("The request is no JSON object."));
-    String tool = Prog_JsonText(arena, Prog__JsonGet(params, S("name")));
-    const Prog__Json *arguments = Prog__JsonGet(params, S("arguments"));
+    String tool = Prog_JsonText(arena, Prog_JsonGet(params, S("name")));
+    const Prog_Json *arguments = Prog_JsonGet(params, S("arguments"));
     if (StrIsEqual(tool, S("get_state"))) return Prog__ToolState(state, arena);
     if (StrIsEqual(tool, S("open_path"))) return Prog__ToolOpen(state, arena, arguments);
     if (StrIsEqual(tool, S("select"))) {
-        Prog__UsePanel(state, state->activePanel);
-        u64 selected = Prog__SelectNames(state, arena, Prog__JsonGet(arguments, S("names")));
+        Prog_UsePanel(state, state->activePanel);
+        u64 selected = Prog__SelectNames(state, arena, Prog_JsonGet(arguments, S("names")));
         return StrFormat(arena, "{\"selected\":%" PRIu64 "}", selected);
     }
     if (StrIsEqual(tool, S("run_command"))) return Prog__ToolCommand(state, arena, arguments, true);
@@ -333,24 +333,24 @@ function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String reque
 // Whether the settings in `configDirectory` turn the control channel on, read without the rest of them.
 function b32 Prog_McpEnabled(Arena *arena, String configDirectory)
 {
-    return Prog__SettingOn(Prog_SettingFromFile(arena, configDirectory, S("mcp")));
+    return Prog_SettingOn(Prog_SettingFromFile(arena, configDirectory, S("mcp")));
 }
 
 // The answer to one JSON-RPC message from the agent, empty for a notification, which has none. A tools/call goes to the window for `configDirectory`, which is started when it is not running and the settings allow it, unless `mayStart` is false.
 function String Prog_McpRespond(Arena *arena, String configDirectory, String message, b32 mayStart)
 {
     const char *at = message.value;
-    Prog__Json *root = Prog__JsonValue(arena, &at, message.value + message.length, 0);
+    Prog_Json *root = Prog_JsonValue(arena, &at, message.value + message.length, 0);
     if (!root || root->kind != '{') return S("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
-    const Prog__Json *idNode = Prog__JsonGet(root, S("id"));
-    String method = Prog_JsonText(arena, Prog__JsonGet(root, S("method")));
+    const Prog_Json *idNode = Prog_JsonGet(root, S("id"));
+    String method = Prog_JsonText(arena, Prog_JsonGet(root, S("method")));
     if (!idNode) return (String){0};
     // The id goes back as it came, which JSON-RPC has a string or a number; anything else, as an object, is answered with null.
     String id = idNode->kind == '"' || idNode->kind == 'v' ? idNode->raw : S("null");
-    const Prog__Json *params = Prog__JsonGet(root, S("params"));
+    const Prog_Json *params = Prog_JsonGet(root, S("params"));
     String result = {0};
     if (StrIsEqual(method, S("initialize"))) {
-        String version = Prog_JsonText(arena, Prog__JsonGet(params, S("protocolVersion")));
+        String version = Prog_JsonText(arena, Prog_JsonGet(params, S("protocolVersion")));
         result = StrFormat(arena, "{\"protocolVersion\":%S,\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lantern\",\"version\":%S},"
                                   "\"instructions\":%S}",
                            Prog_JsonQuote(arena, version.length ? version : S("2025-06-18")), Prog_JsonQuote(arena, S(LANTERN_VERSION)),
@@ -364,7 +364,7 @@ function String Prog_McpRespond(Arena *arena, String configDirectory, String mes
         if (!params || params->kind != '{') return StrFormat(arena, "{\"jsonrpc\":\"2.0\",\"id\":%S,\"error\":{\"code\":-32602,\"message\":\"tools/call needs params\"}}", id);
         // A relative path, ~ or a variable is the agent's, which the window, in a folder of its own, would take as another; it goes expanded and absolute.
         String request = params->raw;
-        const Prog__Json *arguments = Prog__JsonGet(params, S("arguments")), *pathNode = Prog__JsonGet(arguments, S("path"));
+        const Prog_Json *arguments = Prog_JsonGet(params, S("arguments")), *pathNode = Prog_JsonGet(arguments, S("path"));
         String given = Prog_JsonText(arena, pathNode);
         if (given.length && !StrIsEqual(given, Prog_ThisPC)) {
             String absolute = P_NativePath(arena, P_AbsolutePath(arena, P_ExpandVariables(arena, given, true)));
@@ -405,7 +405,7 @@ function i32 Prog_McpServe(String configDirectory)
         ArenaClear(&arena);
         String line;
         if (!P_StdinReadLine(&arena, &line)) break;
-        if (!Prog__TrimSpaces(line).length) continue;
+        if (!Prog_TrimSpaces(line).length) continue;
         String answer = Prog_McpRespond(&arena, configDirectory, line, true);
         if (answer.length) P_StdoutWrite(StrFormat(&arena, "%S\n", answer));
     }

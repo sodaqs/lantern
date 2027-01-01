@@ -1,7 +1,7 @@
 // Settings.conf: read, applied and written as a template, and the choices its lines take.
 
 // Opens the Settings screen, on the tab it showed last, or closes it; the logo of its About page is made as it opens.
-function void Prog__ToggleSettings(Prog_State *state)
+function void Prog_ToggleSettings(Prog_State *state)
 {
     Prog_CloseMenu(state);
     state->paletteOpen = false;
@@ -15,7 +15,7 @@ function void Prog__ToggleSettings(Prog_State *state)
 }
 
 // The schemes' dropdown under `option`, highlighting the scheme it shows, or closed when it is open there.
-function void Prog__OpenSchemes(Prog_State *state, Prog_Option option)
+function void Prog_OpenSchemes(Prog_State *state, Prog_Option option)
 {
     if (state->schemesOpen == option + 1) {
         state->schemesOpen = 0;
@@ -45,8 +45,8 @@ global const String Prog_OptionBackdrops[PlatformBackdrop_Count] = { SInit("acry
 global const String Prog_OptionOpenings[Prog_WindowOpening_Count] = { SInit("standard"), SInit("smooth"), SInit("instant") };
 
 // A switch setting's words: on, true or 1, and off, false or 0.
-function b32 Prog__SettingOn(String value) { return Prog__EqualFolded(value, S("on")) || Prog__EqualFolded(value, S("true")) || StrIsEqual(value, S("1")); }
-function b32 Prog__SettingOff(String value) { return Prog__EqualFolded(value, S("off")) || Prog__EqualFolded(value, S("false")) || StrIsEqual(value, S("0")); }
+function b32 Prog_SettingOn(String value) { return Prog_EqualFolded(value, S("on")) || Prog_EqualFolded(value, S("true")) || StrIsEqual(value, S("1")); }
+function b32 Prog__SettingOff(String value) { return Prog_EqualFolded(value, S("off")) || Prog_EqualFolded(value, S("false")) || StrIsEqual(value, S("0")); }
 
 // A setting's number, such as "1.25"; -1 when it is not one.
 function f32 Prog__ParseNumber(String value)
@@ -194,10 +194,10 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         f32 number = Prog__ParseNumber(value);
         if (StrIsEqual(name, S("scale"))) {
             if (number >= 0.5f && number <= 3) state->uiScale = number;
-        } else if (StrIsEqual(name, S("glass.window")) && Prog__ParseColor(value, &color)) {
+        } else if (StrIsEqual(name, S("glass.window")) && Prog_ParseColor(value, &color)) {
             Prog_GlassWindow = color;
             Prog_GlassWindowOwn = true;
-        } else if (StrIsEqual(name, S("glass.popup")) && Prog__ParseColor(value, &color)) {
+        } else if (StrIsEqual(name, S("glass.popup")) && Prog_ParseColor(value, &color)) {
             Prog_GlassPopup = color;
             Prog_GlassPopupOwn = true;
         } else if (StrIsEqual(name, S("glass.opacity"))) {
@@ -207,7 +207,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("glass.blur"))) {
             if (number >= 0 && number <= 100) Prog_GlassBlur = number;
         } else if (StrIsEqual(name, S("glass.backdrop"))) {
-            for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionBackdrops[i])) state->glassBackdrop = (u8)i;
+            for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionBackdrops[i])) state->glassBackdrop = (u8)i;
         } else if (StrIsEqual(name, S("theme")) && value.length) {
             // Colors given before the theme line are replaced with the rest; an empty one leaves the theme to the system.
             state->scheme = Prog__UseScheme(state, value, state->schemeGroups);
@@ -231,28 +231,28 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("spacing"))) {
             if (number >= 0 && number <= 13) state->spacingShift = (i32)number - 4;
         } else if (StrIsEqual(name, S("corners"))) {
-            state->squareCorners = Prog__EqualFolded(value, S("square"));
+            state->squareCorners = Prog_EqualFolded(value, S("square"));
         } else if (StrIsEqual(name, S("rows.alternate"))) {
-            state->alternatingRows = Prog__EqualFolded(value, S("on")) || Prog__EqualFolded(value, S("true")) || StrIsEqual(value, S("1"));
+            state->alternatingRows = Prog_EqualFolded(value, S("on")) || Prog_EqualFolded(value, S("true")) || StrIsEqual(value, S("1"));
         } else if (StrIsEqual(name, S("files.extensions"))) {
             state->hideExtensions = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("files.hidden"))) {
-            showHidden = Prog__SettingOn(value);
+            showHidden = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("paths.short"))) {
             state->fullPaths = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("paths.trail"))) {
             state->noTrail = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("places.pinned"))) {
-            b32 on = Prog__SettingOn(value);
+            b32 on = Prog_SettingOn(value);
             // Read again at once when turned on.
             if (on && !pinnedBefore) state->pinnedTime = 0;
             state->pinnedPlaces = on;
         } else if (StrIsEqual(name, S("sidebar.tree"))) {
-            state->sidebarTree = Prog__SettingOn(value);
+            state->sidebarTree = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("menus.inline"))) {
-            state->menuInline = Prog__SettingOn(value);
+            state->menuInline = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("menus.quick"))) {
-            state->menuQuickActions = Prog__SettingOn(value);
+            state->menuQuickActions = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("menus.quick.order"))) {
             // The names of the buttons shown, in their order, comma separated; those left out are hidden.
             state->quickCount = 0;
@@ -265,70 +265,70 @@ function void Prog_ApplySettings(Prog_State *state, String text)
                 for (u32 a = 0; a < Prog_QuickAction_Count; ++a) {
                     b32 taken = false;
                     for (u32 k = 0; k < state->quickCount; ++k) taken |= state->quickOrder[k] == a;
-                    if (!taken && Prog__EqualFolded(part, Prog_QuickActionNames[a])) state->quickOrder[state->quickCount++] = (u8)a;
+                    if (!taken && Prog_EqualFolded(part, Prog_QuickActionNames[a])) state->quickOrder[state->quickCount++] = (u8)a;
                 }
             }
         } else if (StrIsEqual(name, S("tabs.style"))) {
-            for (u32 i = 0; i < Prog_TabStyle_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionTabStyles[i])) state->tabStyle = (u8)i;
+            for (u32 i = 0; i < Prog_TabStyle_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionTabStyles[i])) state->tabStyle = (u8)i;
         } else if (StrIsEqual(name, S("tabs.list"))) {
-            state->showTabList = Prog__SettingOn(value);
+            state->showTabList = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("sidebar.filter"))) {
-            state->showSidebarFilter = Prog__SettingOn(value);
+            state->showSidebarFilter = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("statusbar"))) {
-            state->showStatusBar = Prog__SettingOn(value);
+            state->showStatusBar = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("tooltips"))) {
             state->noTooltips = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("startup"))) {
             // Any other value names a saved layout.
             state->startupLayoutLength = 0;
             b32 known = false;
-            for (u32 i = 0; i < Prog_Startup_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionStartups[i])) state->startup = (u8)i, known = true;
+            for (u32 i = 0; i < Prog_Startup_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionStartups[i])) state->startup = (u8)i, known = true;
             if (!known && value.length <= sizeof(state->startupLayout)) {
                 MemCopy(state->startupLayout, value.value, value.length);
                 state->startupLayoutLength = (u32)value.length;
             }
         } else if (StrIsEqual(name, S("newtab"))) {
-            for (u32 i = 0; i < Prog_NewTab_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionNewTabs[i])) state->newTab = (u8)i;
+            for (u32 i = 0; i < Prog_NewTab_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionNewTabs[i])) state->newTab = (u8)i;
         } else if (StrIsEqual(name, S("newtab.view"))) {
-            for (u32 i = 0; i < Prog_NewTabView_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionNewTabViews[i])) state->newTabView = (u8)i;
+            for (u32 i = 0; i < Prog_NewTabView_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionNewTabViews[i])) state->newTabView = (u8)i;
         } else if (StrIsEqual(name, S("language"))) {
             state->language.length = (u32)Min(value.length, (u64)sizeof(state->language.text));
             MemCopy(state->language.text, value.value, state->language.length);
         } else if (StrIsEqual(name, S("archive.level"))) {
             if (number >= 0 && number <= 9) state->archiveLevel = (u8)number;
         } else if (StrIsEqual(name, S("video.codec"))) {
-            for (u32 i = 0; i < CArrayCount(Prog_OptionVideoCodecs); ++i) if (Prog__EqualFolded(value, Prog_OptionVideoCodecs[i])) state->videoCodec = (u8)i;
+            for (u32 i = 0; i < CArrayCount(Prog_OptionVideoCodecs); ++i) if (Prog_EqualFolded(value, Prog_OptionVideoCodecs[i])) state->videoCodec = (u8)i;
         } else if (StrIsEqual(name, S("audio.format"))) {
-            for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) if (Prog__EqualFolded(value, Prog_AudioFormats[i])) state->audioFormat = (u8)i;
+            for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) if (Prog_EqualFolded(value, Prog_AudioFormats[i])) state->audioFormat = (u8)i;
         } else if (StrIsEqual(name, S("audio.folder"))) {
             state->audioFolderLength = (u32)Min(value.length, (u64)sizeof(state->audioFolder));
             MemCopy(state->audioFolder, value.value, state->audioFolderLength);
         } else if (StrIsEqual(name, S("download.audio"))) {
-            state->downloadAudio = Prog__SettingOn(value);
+            state->downloadAudio = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("video.autoplay"))) {
-            state->videoAutoplay = Prog__SettingOn(value);
+            state->videoAutoplay = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("video.muted"))) {
             state->videoSound = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("download.playlist"))) {
-            state->downloadPlaylist = Prog__SettingOn(value);
+            state->downloadPlaylist = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("torrents.delete"))) {
-            state->deleteFinishedTorrents = Prog__SettingOn(value);
+            state->deleteFinishedTorrents = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("audio.volume"))) {
             if (number >= 0 && number <= 100) state->audioVolume = (u8)number;
         } else if (StrIsEqual(name, S("video.quality"))) {
             if (number >= 0 && number <= 51) state->videoQuality = (u8)number;
         } else if (StrIsEqual(name, S("notices"))) {
-            for (u32 i = 0; i <= Prog_NoticeKind_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionNotices[i])) state->noticeLevel = (u8)i;
+            for (u32 i = 0; i <= Prog_NoticeKind_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionNotices[i])) state->noticeLevel = (u8)i;
         } else if (StrIsEqual(name, S("notices.sidebar"))) {
-            state->noticesInSidebar = Prog__SettingOn(value);
+            state->noticesInSidebar = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("updates.check"))) {
-            state->checkUpdates = Prog__SettingOn(value);
+            state->checkUpdates = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("recents.store"))) {
-            for (u32 i = 0; i < Prog_StoreRecents_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionStoreRecents[i])) state->storeRecents = (u8)i;
+            for (u32 i = 0; i < Prog_StoreRecents_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionStoreRecents[i])) state->storeRecents = (u8)i;
         } else if (StrIsEqual(name, S("recents.highlight"))) {
-            state->showRecents = Prog__SettingOn(value);
+            state->showRecents = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("recents.sort"))) {
-            state->sortRecents = Prog__SettingOn(value);
+            state->sortRecents = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("font")) || StrIsEqual(name, S("inspector.font"))) {
             Prog_FontName *font = StrIsEqual(name, S("font")) ? &state->font : &state->inspectorFont;
             font->length = (u32)Min(value.length, (u64)sizeof(font->text));
@@ -336,13 +336,13 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("vsync"))) {
             state->noVSync = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("window.opening"))) {
-            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionOpenings[i])) state->windowOpening = (u8)i;
+            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionOpenings[i])) state->windowOpening = (u8)i;
         } else if (StrIsEqual(name, S("inspector.highlight"))) {
             state->noHighlight = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("checkboxes"))) {
-            state->showCheckboxes = Prog__SettingOn(value);
+            state->showCheckboxes = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("git.fetch"))) {
-            state->gitFetch = Prog__SettingOn(value);
+            state->gitFetch = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("trash.confirm"))) {
             state->noTrashConfirm = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("instances.single"))) {
@@ -350,57 +350,57 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("goto.window"))) {
             state->gotoInside = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("mcp"))) {
-            state->mcp = Prog__SettingOn(value);
+            state->mcp = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("thumbnails"))) {
-            if (Prog__EqualFolded(value, S("never"))) state->thumbnailMode = Prog_Thumbnails_Never;
-            if (Prog__EqualFolded(value, S("always"))) state->thumbnailMode = Prog_Thumbnails_Always;
+            if (Prog_EqualFolded(value, S("never"))) state->thumbnailMode = Prog_Thumbnails_Never;
+            if (Prog_EqualFolded(value, S("always"))) state->thumbnailMode = Prog_Thumbnails_Always;
         } else if (StrIsEqual(name, S("folders.size"))) {
             state->noFolderSizes = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("folders.size.ssd"))) {
             state->noFolderSizesSolidState = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("folders.size.hdd"))) {
-            state->folderSizesSpinning = Prog__SettingOn(value);
+            state->folderSizesSpinning = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("folders.size.network"))) {
-            state->folderSizesNetwork = Prog__SettingOn(value);
+            state->folderSizesNetwork = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("files.system"))) {
-            state->showSystem = Prog__SettingOn(value);
+            state->showSystem = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("click.onPress"))) {
             state->actOnRelease = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("click.single"))) {
-            state->singleClick = Prog__SettingOn(value);
+            state->singleClick = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("click.singleFoldersOnly"))) {
-            state->singleClickFoldersOnly = Prog__SettingOn(value);
+            state->singleClickFoldersOnly = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("hover.select"))) {
-            state->hoverToSelect = Prog__SettingOn(value);
+            state->hoverToSelect = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("hover.focus"))) {
             state->clickToFocus = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("hover.underline"))) {
             state->underlineAlways = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("click.doubleToParent"))) {
-            state->doubleClickToParent = Prog__SettingOn(value);
+            state->doubleClickToParent = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("click.rename"))) {
             state->noClickRename = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("scroll.over"))) {
             state->noOverscroll = Prog__SettingOff(value);
         } else if (StrIsEqual(name, S("scroll.reverse"))) {
-            state->reverseScroll = Prog__SettingOn(value);
+            state->reverseScroll = Prog_SettingOn(value);
         } else if (StrIsEqual(name, S("keys.character"))) {
-            for (u32 i = 0; i < Prog_CharacterKeys_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionCharacterKeys[i])) state->characterKeys = (u8)i;
+            for (u32 i = 0; i < Prog_CharacterKeys_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionCharacterKeys[i])) state->characterKeys = (u8)i;
         } else if (StrIsEqual(name, S("inactive.opacity"))) {
             if (number >= 0 && number <= 100) state->inactiveShift = (i32)number - 60;
         } else if (StrIsEqual(name, S("transparent"))) {
-            state->transparent = Prog__EqualFolded(value, S("on")) || Prog__EqualFolded(value, S("true")) || StrIsEqual(value, S("1"));
+            state->transparent = Prog_EqualFolded(value, S("on")) || Prog_EqualFolded(value, S("true")) || StrIsEqual(value, S("1"));
         } else if (StrIsEqual(name, S("inspector.fontSize"))) {
             if (number >= Prog_InspectorFontMin && number <= Prog_InspectorFontMax) inspectorFontSize = (u32)number;
         } else if (StrIsEqual(name, S("inspector.layout"))) {
             local_persist const String layouts[Prog_InspectorLayout_Count] = { SInit("auto"), SInit("right"), SInit("below") };
-            for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) if (Prog__EqualFolded(value, layouts[i])) inspectorLayout = (u8)i;
+            for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) if (Prog_EqualFolded(value, layouts[i])) inspectorLayout = (u8)i;
         } else if (StrIsEqual(name, S("animations"))) {
-            state->animationsOff = Prog__EqualFolded(value, S("off")) || Prog__EqualFolded(value, S("false")) || StrIsEqual(value, S("0"));
+            state->animationsOff = Prog_EqualFolded(value, S("off")) || Prog_EqualFolded(value, S("false")) || StrIsEqual(value, S("0"));
         } else if (name.length > 6 && StrIsEqual(StrFromTo(name, 0, 6), S("color."))) {
             String field = StrFrom(name, 6);
             for (u64 i = 0; i < CArrayCount(Prog_ThemeColors); ++i) {
-                if (StrIsEqual(field, StrFromCStr(Prog_ThemeColors[i].name)) && Prog__ParseColor(value, &color)) {
+                if (StrIsEqual(field, StrFromCStr(Prog_ThemeColors[i].name)) && Prog_ParseColor(value, &color)) {
                     *(R_Color *)((u8 *)&Prog_ThemeUser + Prog_ThemeColors[i].offset) = color;
                     colorGiven[i] = true;
                 }
@@ -410,7 +410,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             for (u32 k = Prog_CommandKind_None + 1; k < Prog_CommandKind_Count; ++k) {
                 if (!StrIsEqual(command, Prog_Commands[k].name)) continue;
                 state->hotkeyOverridden[k] = true;
-                if (Prog__EqualFolded(value, S("none"))) break;
+                if (Prog_EqualFolded(value, S("none"))) break;
                 for (u64 at = 0; at < value.length;) {
                     Index comma = StrIndexChar(StrFrom(value, at), ',', SSF_CountOnFail);
                     Prog_Hotkey hotkey = { .command = (u16)k };
@@ -455,7 +455,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         state->inspectorLayout = inspectorLayout;
         state->settingInspectorLayout = (u8)(inspectorLayout + 1);
     }
-    Prog__ApplyTheme(state);
+    Prog_ApplyTheme(state);
     Prog_UseLanguage(state, StrMake(state->language.text, state->language.length));
 }
 
@@ -465,7 +465,7 @@ function void Prog_ReloadSettingsFile(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     String text = {0};
-    state->settingsHash = Prog__SettingsHash(state, &text, scratch.arena);
+    state->settingsHash = Prog_SettingsHash(state, &text, scratch.arena);
     if (!state->configDirectory.length) text = state->runSettings;
     Prog_LoadSchemes(state);
     Prog_ApplySettings(state, text);

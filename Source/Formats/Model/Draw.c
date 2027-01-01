@@ -261,7 +261,7 @@ function u32 *Prog_DrawMesh(Arena *arena, const Prog_ModelShape *shape, i32 size
 
 // `mesh` as `shape`, in the arena: Y up, as the view turns about it; a triangle naming a vertex that is not there, or one that is not finite,
 // is left out. False when no triangle is left.
-function b32 Prog__ModelShape(Arena *arena, const Prog_Mesh *mesh, Prog_ModelShape *shape)
+function b32 Prog_ShapeModel(Arena *arena, const Prog_Mesh *mesh, Prog_ModelShape *shape)
 {
     *shape = (Prog_ModelShape){0};
     u64 vertices = mesh->positions.header.count / 3, triangles = mesh->indices.header.count / 3;
@@ -347,7 +347,7 @@ function b32 Prog_ModelMesh(Arena *arena, String path, u64 size, const P_CancelT
     String data = {0};
     Prog_Mesh mesh = { .imageSide = Prog_ModelImageSide };
     b32 result = P_ReadFileStart(scratch.arena, path, size, &data) && data.length == size && !P_IsCancelled(cancel) && Prog_ReadModel(scratch.arena, kind, path, data, cancel, &mesh) &&
-                 Prog__ModelShape(arena, &mesh, shape);
+                 Prog_ShapeModel(arena, &mesh, shape);
     ReleaseScratch(scratch);
     return result;
 }

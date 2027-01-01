@@ -5,10 +5,10 @@ function u32 Prog_FindMatches(String text, String needle, u64 *out)
 {
     u32 count = 0;
     // A first letter of ASCII rules out most places at a glance.
-    u8 lead = needle.length && (u8)needle.value[0] < 0x80 ? Prog__FoldAscii((u8)needle.value[0]) : 0;
+    u8 lead = needle.length && (u8)needle.value[0] < 0x80 ? Prog_FoldAscii((u8)needle.value[0]) : 0;
     for (u64 at = 0; needle.length && at + needle.length <= text.length && count < UINT32_MAX;) {
-        b32 may = lead ? Prog__FoldAscii((u8)text.value[at]) == lead : ((u8)text.value[at] & 0xC0) != 0x80;
-        if (may && Prog__StartsFolded(StrFrom(text, at), needle)) {
+        b32 may = lead ? Prog_FoldAscii((u8)text.value[at]) == lead : ((u8)text.value[at] & 0xC0) != 0x80;
+        if (may && Prog_StartsFolded(StrFrom(text, at), needle)) {
             if (out) out[count] = at;
             ++count;
             at += needle.length;
@@ -166,13 +166,13 @@ function void Prog__InspectorRow(Prog_State *state, String text, const u8 *match
         cells += runCells;
         start = end;
         if (spaces && !marks) {
-            Prog__Spacer(UI_Pixels((f32)runCells * cell), UI_Pixels(height));
+            Prog_Spacer(UI_Pixels((f32)runCells * cell), UI_Pixels(height));
             continue;
         }
         StrBuilder dots = {0};
         if (spaces) for (u64 i = 0; i < run.length; ++i) StrBuildStr(&state->frameArena, &dots, S("·"));
         UI_SetNextFont(font);
-        Prog__Label(spaces ? dots.buffer : run, UI_Pixels((f32)runCells * cell), height, 0, spaces ? theme->textDim : match ? theme->textMatch : Prog__TokenColor(theme, token), 0);
+        Prog_Label(spaces ? dots.buffer : run, UI_Pixels((f32)runCells * cell), height, 0, spaces ? theme->textDim : match ? theme->textMatch : Prog__TokenColor(theme, token), 0);
     }
 }
 
@@ -469,7 +469,7 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
     // How many cells there are up to the view's right edge, and one more for the one it cuts.
     u32 across = (u32)(MaxF32(0, view->rect.x1 - view->rect.x0 - left) / cell) + 2;
     UI_Parent(view) {
-        Prog__Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
+        Prog_Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
         // The shown line holding the first row in sight.
         u32 shown = Prog__TextRowLine(state, first, columns, shownCount);
         for (u32 row = first; row < last && shown < shownCount; ++shown) {
@@ -513,17 +513,17 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
                     if (numbered && r == 0) {
                         UI_SetNextFont(m->detail);
                         u64 number = state->previewNumbers ? state->previewNumbers[line] : state->previewFirstLine + line;
-                        Prog__Label(StrFormat(&state->frameArena, "%llu", (unsigned long long)(number + 1)), UI_Pixels(left - gap), pitch, 0, theme->textDim, 1);
-                        Prog__Spacer(UI_Pixels(gap), UI_Pixels(pitch));
+                        Prog_Label(StrFormat(&state->frameArena, "%llu", (unsigned long long)(number + 1)), UI_Pixels(left - gap), pitch, 0, theme->textDim, 1);
+                        Prog_Spacer(UI_Pixels(gap), UI_Pixels(pitch));
                     } else {
-                        Prog__Spacer(UI_Pixels(left), UI_Pixels(pitch));
+                        Prog_Spacer(UI_Pixels(left), UI_Pixels(pitch));
                     }
                     Prog__InspectorRow(state, StrFromTo(whole, starts[r], (i64)end), matched ? matched + starts[r] : NULL, tokens ? tokens + starts[r] : NULL, font, cell, across, pitch,
                                        state->inspectorWhitespace, m);
                 }
             }
         }
-        Prog__Spacer(UI_Flex(), UI_Pixels((f32)(rowCount - last) * pitch));
+        Prog_Spacer(UI_Flex(), UI_Pixels((f32)(rowCount - last) * pitch));
     }
     if (hit != UINT64_MAX && press.pressed) {
         state->previewAnchor = state->previewCaret = hit;
@@ -546,5 +546,5 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
         }
     }
     if (state->previewWindowed && !state->textFound) Prog__TextScrollBar(state, view, pitch, shownCount ? state->previewKept[Min(Prog__TextRowLine(state, first, columns, shownCount), shownCount - 1)] : 0, columns, shownCount, m);
-    else Prog__ScrollBar(view, pitch, S("InspectorText"), 1, m);
+    else Prog_ScrollBar(view, pitch, S("InspectorText"), 1, m);
 }

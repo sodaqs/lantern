@@ -32,9 +32,9 @@ function void Prog_CloseMenu(Prog_State *state);
 function void Prog_OpenCommandMenu(Prog_State *state, const Prog_MenuCommand *items, u32 count, UI_Vec2 at);
 function b32 Prog_MenuPinned(const Prog_State *state, String label);
 function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index);
-function i64 Prog__ListPlace(const ArrayStr *list, String label);
-function void Prog__TranslateOwnItems(Prog_State *state);
-function void Prog__ApplyMenuPins(Prog_State *state);
+function i64 Prog_ListPlace(const ArrayStr *list, String label);
+function void Prog_TranslateOwnItems(Prog_State *state);
+function void Prog_ApplyMenuPins(Prog_State *state);
 function u32 Prog_MenuVisible(const P_ContextMenu *menu, u32 first, u32 count, String filter, u32 *out);
 function String Prog_MenuFilter(const Prog_State *state, u32 level);
 function const P_MenuItem *Prog_MenuItemAt(const Prog_State *state, u32 index);
@@ -43,32 +43,32 @@ function u32 Prog_MenuInlineRoom(const Prog_State *state);
 function u32 Prog_MenuInlineVisible(const Prog_State *state, u32 *out, u8 *depths);
 function u32 Prog_MenuOwner(const Prog_State *state, u32 index);
 function void Prog_MenuToggleExpanded(Prog_State *state, u32 index);
-function void Prog__MenuMove(Prog_State *state, i32 step);
-function void Prog__MenuEnter(Prog_State *state);
-function String Prog__RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names);
+function void Prog_MenuMove(Prog_State *state, i32 step);
+function void Prog_MenuEnter(Prog_State *state);
+function String Prog_RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names);
 function b32 Prog_QuickActionsDefault(const Prog_State *state);
 
 // MenuItems.c
 function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
 function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind);
-function String Prog__CrumbTarget(Prog_State *state, u64 row);
-function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command);
-function void Prog__MenuDropRepeats(Prog_State *state);
-function void Prog__MenuPrepend(Prog_State *state, P_MenuItem item, String icon);
+function String Prog_CrumbTarget(Prog_State *state, u64 row);
+function void Prog_OpenProgramMenu(Prog_State *state, Prog_Command *command);
+function void Prog_MenuDropRepeats(Prog_State *state);
+function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon);
 function void Prog__MenuAddArchive(Prog_State *state);
 function void Prog__MenuAddVideo(Prog_State *state);
-function void Prog__MenuAddGroups(Prog_State *state, b32 folders);
+function void Prog_MenuAddGroups(Prog_State *state, b32 folders);
 function void Prog__MenuAddViews(Prog_State *state);
-function b32 Prog__PathMenuArgs(String path, String *folder, String *name);
+function b32 Prog_PathMenuArgs(String path, String *folder, String *name);
 
 // ContextMenu.c
-function void Prog__OpenMenu(Prog_State *state, Prog_Command *command);
-function void Prog__InvokeMenu(Prog_State *state, u32 index);
+function void Prog_OpenMenu(Prog_State *state, Prog_Command *command);
+function void Prog_InvokeMenu(Prog_State *state, u32 index);
 
 // MenuEditor.c
-function void Prog__MenuEditor(Prog_State *state, const Prog_Metrics *m);
+function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m);
 
 // MenuPanel.c
-function UI_Block *Prog__JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags);
+function UI_Block *Prog_JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags);
 function String Prog_QuickActionIcon(u32 action);
-function void Prog__ContextMenu(Prog_State *state, const Prog_Metrics *m);
+function void Prog_ContextMenu(Prog_State *state, const Prog_Metrics *m);

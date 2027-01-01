@@ -2,7 +2,7 @@
 
 // Shows a notice, or counts up the same one shown, which then comes back to the front.
 // The kind of the notice of an operation that failed, from its verb: "Paste shortcut" gives "pasteshortcut.failed".
-function String Prog__NoticeKey(Arena *arena, String verb)
+function String Prog_NoticeKey(Arena *arena, String verb)
 {
     StrBuilder key = {0};
     for (u64 i = 0; i < verb.length; ++i) {

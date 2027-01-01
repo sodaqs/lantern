@@ -2,7 +2,7 @@
 
 // The transfer slot the job took, NULL without one.
 // One that runs a program for minutes or hours, a download or a compression, needs a slot, whose card can pause and stop it, and is not started without one.
-function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op)
+function Prog_Transfer *Prog_FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op)
 {
     if (!directory.length || (kind != Prog_JobKind_Create && kind != Prog_JobKind_Restore && !count)) return NULL;
     b32 tool = op == Prog_TransferOp_CompressVideo || op == Prog_TransferOp_ConvertAudio || op == Prog_TransferOp_ExtractCover || op == Prog_TransferOp_Download || op == Prog_TransferOp_Torrent || op == Prog_TransferOp_TorrentFetch;
@@ -14,9 +14,9 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
         Prog_Notify(state, Prog_NoticeKind_Warning, S("transfer.busy"), Tr("Too many transfers at once"), Tr("Wait for one of them to finish, or stop one."));
         return NULL;
     }
-    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->tagJobs : tool ? &state->toolJobs : &state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->tagJobs : tool ? &state->toolJobs : &state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = (u8)kind;
     input->transferOp = (u8)op;
     input->archiveLevel = state->archiveLevel;
@@ -34,7 +34,7 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
     input->folder = kind == Prog_JobKind_Create && flag;
     input->confirm = (kind == Prog_JobKind_EmptyTrash || kind == Prog_JobKind_Delete) && flag;
     input->name = StrCopy(&job->arena, name);
-    input->focusedAtStart = Prog__FocusedPath(state, &job->arena);
+    input->focusedAtStart = Prog_FocusedPath(state, &job->arena);
     // A copy or move takes a free slot for its progress and questions; without one, taken names get numbers.
     if (transfer) {
         String target = P_IsServerPath(directory) ? Prog_PathName(state, directory) : Prog_EntryLeaf(directory);
@@ -49,13 +49,13 @@ function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, co
     return transfer;
 }
 
-function void Prog__FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name)
+function void Prog_FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name)
 {
-    Prog__FileJobOp(state, kind, paths, count, directory, flag, name, Prog_TransferOp_None);
+    Prog_FileJobOp(state, kind, paths, count, directory, flag, name, Prog_TransferOp_None);
 }
 
 // `stem` and `extension` as a name nothing in `directory` has yet: as it is, then with " (2)", " (3)" and so on.
-function String Prog__FreeName(Arena *arena, String directory, String stem, String extension)
+function String Prog_FreeName(Arena *arena, String directory, String stem, String extension)
 {
     String name = StrFormat(arena, "%S%S", stem, extension);
     for (u32 n = 2; n < 1000 && P_PathExists(Prog_JoinPath(arena, directory, name)); ++n) name = StrFormat(arena, "%S (%u)%S", stem, n, extension);
@@ -83,7 +83,7 @@ function String Prog_QuotedPaths(Arena *arena, const String *paths, u64 count)
 }
 
 // The folders the selection, or the focused item without one, stands for: folders themselves and files' containing folders, each once.
-function ArrayStr Prog__OpenFolders(Prog_State *state, Arena *arena)
+function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena)
 {
     ArrayStr result = {0};
     for (u64 i = 0; !state->loading && i < state->directory.count; ++i) {
@@ -108,12 +108,12 @@ function String Prog__PasteFolder(Prog_State *state, Arena *arena)
     return name.length ? Prog_JoinPath(arena, state->directory.path, name) : state->directory.path;
 }
 
-function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
+function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
 {
     if (state->loading || state->renaming) return;
     Arena *frame = &state->frameArena;
     String *paths = NULL;
-    u64 count = Prog__SelectedPaths(state, frame, &paths);
+    u64 count = Prog_SelectedPaths(state, frame, &paths);
     // The keys that trash and delete act on what the disk usage chose, while it was pressed last.
     String folder = state->directory.path;
     String chosen = kind == Prog_CommandKind_Trash || kind == Prog_CommandKind_SelectionDelete ? Prog_UsageChosen(state, frame, state->usageMenu) : (String){0};
@@ -138,14 +138,14 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             ArrayStr files = {0};
             b32 cut = false;
             // A web address pasted without files is downloaded into the folder.
-            String url = Prog__TrimSpaces(PlatformClipboardGetText(frame)), into = Prog__PasteFolder(state, frame);
-            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog__FileJob(state, Prog_JobKind_Transfer, files.v, files.header.count, into, cut, (String){0});
+            String url = Prog_TrimSpaces(PlatformClipboardGetText(frame)), into = Prog__PasteFolder(state, frame);
+            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_FileJob(state, Prog_JobKind_Transfer, files.v, files.header.count, into, cut, (String){0});
             else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
                      !StrIsEqual(state->directory.path, Prog_ThisPC)) {
                 // A magnet link or a .torrent's web address, whose .torrent Aria2 Next fetches for its files to be chosen in the inspector.
-                Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_TorrentFetch);
+                Prog_FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_TorrentFetch);
             } else if (Prog_IsWebUrl(url) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
-                Prog__FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_Download);
+                Prog_FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_Download);
             }
             // Cut files pasted are no longer dimmed where they were.
             if (cut) {
@@ -156,13 +156,13 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_PasteLink: {
             ArrayStr files = {0};
             b32 cut = false;
-            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog__FileJob(state, Prog_JobKind_Link, files.v, files.header.count, Prog__PasteFolder(state, frame), false, (String){0});
+            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_FileJob(state, Prog_JobKind_Link, files.v, files.header.count, Prog__PasteFolder(state, frame), false, (String){0});
         } break;
         case Prog_CommandKind_Trash:
             // In the bin, as in Explorer's, the key that trashes deletes for good, after asking.
             // So does the one on a server, which has no bin.
             if (!P_IsTrashFolder(folder) && !P_IsServerPath(folder)) {
-                Prog__FileJob(state, Prog_JobKind_Trash, paths, count, folder, false, (String){0});
+                Prog_FileJob(state, Prog_JobKind_Trash, paths, count, folder, false, (String){0});
                 break;
             }
             [[fallthrough]];
@@ -171,7 +171,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             // until the confirmation here is accepted.
             if (!count) break;
             if (P_DeleteAsks(folder)) {
-                Prog__FileJob(state, Prog_JobKind_Delete, paths, count, folder, true, (String){0});
+                Prog_FileJob(state, Prog_JobKind_Delete, paths, count, folder, true, (String){0});
                 break;
             }
             ArenaClear(&state->confirmArena);
@@ -189,33 +189,33 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
                 if (state->selectedCount ? state->directory.entries[i].selected : i == state->focusedRow) rows[rowCount++] = i;
             }
             String *names = ArenaPushArray(frame, Max(count, (u64)1), String);
-            String folder = Prog__RowsFolder(state, frame, rows, &rowCount, names);
+            String folder = Prog_RowsFolder(state, frame, rows, &rowCount, names);
             for (u64 i = 0; i < rowCount; ++i) paths[i] = Prog_JoinPath(frame, folder, names[i]);
-            Prog__FileJob(state, Prog_JobKind_Transfer, paths, rowCount, folder, false, (String){0});
+            Prog_FileJob(state, Prog_JobKind_Transfer, paths, rowCount, folder, false, (String){0});
         } break;
         case Prog_CommandKind_CompressZip:
         case Prog_CommandKind_Compress7z: {
             // Named after the one item packed, or after the folder they are in, beside them.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             String folder = Prog_ParentPath(paths[0]);
-            String stem = count == 1 ? (P_IsDirectory(paths[0]) ? Prog_EntryLeaf(paths[0]) : Prog__NameStem(Prog_EntryLeaf(paths[0]))) : Prog_EntryLeaf(folder);
-            String name = Prog__FreeName(frame, folder, stem.length ? stem : NoTr("Archive"), kind == Prog_CommandKind_CompressZip ? S(".zip") : S(".7z"));
-            Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, count, folder, false, name, Prog_TransferOp_Pack);
+            String stem = count == 1 ? (P_IsDirectory(paths[0]) ? Prog_EntryLeaf(paths[0]) : Prog_NameStem(Prog_EntryLeaf(paths[0]))) : Prog_EntryLeaf(folder);
+            String name = Prog_FreeName(frame, folder, stem.length ? stem : NoTr("Archive"), kind == Prog_CommandKind_CompressZip ? S(".zip") : S(".7z"));
+            Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, folder, false, name, Prog_TransferOp_Pack);
         } break;
         case Prog_CommandKind_ExtractHere:
         case Prog_CommandKind_ExtractToFolder: {
             if (count != 1 || Prog_Distant(state) || !Prog_IsArchiveName(paths[0])) break;
             String folder = Prog_ParentPath(paths[0]);
             b32 here = kind == Prog_CommandKind_ExtractHere;
-            String name = here ? (String){0} : Prog__FreeName(frame, folder, Prog__NameStem(Prog_EntryLeaf(paths[0])), (String){0});
-            Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, 1, folder, false, name, here ? Prog_TransferOp_ExtractHere : Prog_TransferOp_ExtractToFolder);
+            String name = here ? (String){0} : Prog_FreeName(frame, folder, Prog_NameStem(Prog_EntryLeaf(paths[0])), (String){0});
+            Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, 1, folder, false, name, here ? Prog_TransferOp_ExtractHere : Prog_TransferOp_ExtractToFolder);
         } break;
         case Prog_CommandKind_CompressVideo: {
             // The videos among the items, each compressed beside itself.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             u64 videos = 0;
             for (u64 i = 0; i < count; ++i) if (Prog_IsVideo(paths[i])) paths[videos++] = paths[i];
-            if (videos) Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, videos, Prog_ParentPath(paths[0]), false, (String){0}, Prog_TransferOp_CompressVideo);
+            if (videos) Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, videos, Prog_ParentPath(paths[0]), false, (String){0}, Prog_TransferOp_CompressVideo);
         } break;
         case Prog_CommandKind_ConvertAudio: {
             // The audio files among the items, and those of the folders among them, which the job tells apart off this thread, each into the
@@ -223,9 +223,9 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
             // The card shows the folder the inspector's row shows for them.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             String named = StrMake((const char *)state->audioFolder, state->audioFolderLength);
-            u32 format = state->bulk.count ? Prog__InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
+            u32 format = state->bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
-            Prog_Transfer *transfer = Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, named, Prog_TransferOp_ConvertAudio);
+            Prog_Transfer *transfer = Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, named, Prog_TransferOp_ConvertAudio);
             if (transfer) {
                 transfer->targetLength = (u32)Min(folder.length, sizeof(transfer->target));
                 MemCopy(transfer->target, folder.value, transfer->targetLength);
@@ -270,7 +270,7 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_CreateFolder:
         case Prog_CommandKind_CreateFile: {
             b32 folder = kind == Prog_CommandKind_CreateFolder;
-            Prog__FileJob(state, Prog_JobKind_Create, NULL, 0, Prog__PasteFolder(state, frame), folder, folder ? Tr("New folder") : Tr("New file"));
+            Prog_FileJob(state, Prog_JobKind_Create, NULL, 0, Prog__PasteFolder(state, frame), folder, folder ? Tr("New folder") : Tr("New file"));
         } break;
         default: InvalidPath;
     }
@@ -278,13 +278,13 @@ function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind)
 
 // Whether files dropped on `entry` start it with them, as a program or a script does in Explorer, whose own drop targets do it; elsewhere a drop
 // on a file goes to its folder.
-function b32 Prog__RunsDropped(const Prog_Entry *entry)
+function b32 Prog_RunsDropped(const Prog_Entry *entry)
 {
 #if defined(_WIN32)
     local_persist const String kinds[] = { SInit(".exe"), SInit(".bat"), SInit(".cmd"), SInit(".com") };
     String name = entry->file.name;
     for (u32 i = 0; entry->file.kind == P_FileKind_File && i < CArrayCount(kinds); ++i) {
-        if (name.length > kinds[i].length && Prog__EqualFolded(StrFrom(name, name.length - kinds[i].length), kinds[i])) return true;
+        if (name.length > kinds[i].length && Prog_EqualFolded(StrFrom(name, name.length - kinds[i].length), kinds[i])) return true;
     }
 #endif
     (void)entry;

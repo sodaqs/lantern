@@ -1,6 +1,6 @@
 // Finding what was typed in names: without case or accents, word by word, and typed in another keyboard layout.
 
-function u8 Prog__FoldAscii(u8 c)
+function u8 Prog_FoldAscii(u8 c)
 {
     return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
 }
@@ -8,7 +8,7 @@ function u8 Prog__FoldAscii(u8 c)
 // The lowercase form of `c` for matching.
 // Accents stay, so "e" does not match "é".
 // ponytail: Latin, Greek and Cyrillic only; add a generated case table if other scripts need it.
-function rune Prog__FoldRune(rune c)
+function rune Prog_FoldRune(rune c)
 {
     if (c >= 'A' && c <= 'Z') return c + 32;
     if (c < 0xC0) return c;
@@ -31,11 +31,11 @@ function b32 Prog_FilterMatch(String name, String filter, u8 *marks)
     if (marks) MemZero(marks, name.length);
     u64 at = 0;
     for (u64 from = 0; from < filter.length;) {
-        rune want = Prog__FoldRune(StrDecodeUtf8(filter, &from));
+        rune want = Prog_FoldRune(StrDecodeUtf8(filter, &from));
         for (;;) {
             if (at >= name.length) return false;
             u64 start = at;
-            if (Prog__FoldRune(StrDecodeUtf8(name, &at)) == want) {
+            if (Prog_FoldRune(StrDecodeUtf8(name, &at)) == want) {
                 if (marks) for (u64 i = start; i < at; ++i) marks[i] = 1;
                 break;
             }
@@ -78,7 +78,7 @@ function i32 Prog__FuzzyScore(const Prog__Fuzzy *f, const u32 *at)
         }
         rune previous = f->text[place - 1], current = f->text[place];
         b32 lower = (previous >= 'a' && previous <= 'z') || (previous >= 0xE0 && previous <= 0xFF && previous != 0xF7) || (previous >= 0x430 && previous <= 0x45F);
-        if (lower && Prog__FoldRune(current) != current) score += 30;
+        if (lower && Prog_FoldRune(current) != current) score += 30;
         if (previous == '_' || previous == ' ') score += 25;
     }
     return score;
@@ -127,7 +127,7 @@ function i32 Prog__FuzzyTerm(Prog__FuzzyText *t, const rune *term, u32 termCount
     for (u32 i = 0; i < termCount; ++i) ascii &= term[i] < 0x80;
     if (ascii) {
         u32 found = 0;
-        for (u64 i = 0; i < text.length && found < termCount; ++i) found += (rune)Prog__FoldAscii((u8)text.value[i]) == term[found];
+        for (u64 i = 0; i < text.length && found < termCount; ++i) found += (rune)Prog_FoldAscii((u8)text.value[i]) == term[found];
         if (found < termCount) return 0;
     } else {
         // A letter beyond ASCII folds to none in it, so a text all of ASCII cannot hold it, which bytes tell sooner than letters.
@@ -139,7 +139,7 @@ function i32 Prog__FuzzyTerm(Prog__FuzzyText *t, const rune *term, u32 termCount
         for (u64 from = 0; from < text.length && t->count < Prog_FuzzyText;) {
             t->offsets[t->count] = (u32)from;
             t->original[t->count] = StrDecodeUtf8(text, &from);
-            t->folded[t->count] = Prog__FoldRune(t->original[t->count]);
+            t->folded[t->count] = Prog_FoldRune(t->original[t->count]);
             t->offsets[++t->count] = (u32)from;
         }
         t->decoded = true;
@@ -173,7 +173,7 @@ function i32 Prog_FuzzyScore(String name, String path, String typed, u8 *nameMar
         while (at < typed.length && typed.value[at] == ' ') ++at;
         u64 termStart = at;
         while (at < typed.length && typed.value[at] != ' ') {
-            rune c = Prog__FoldRune(StrDecodeUtf8(typed, &at));
+            rune c = Prog_FoldRune(StrDecodeUtf8(typed, &at));
             if (termCount < Prog_FuzzyTerm) term[termCount++] = c;
         }
         if (!termCount) continue;
@@ -241,8 +241,8 @@ function i32 Prog_CompareNames(String a, String b)
 {
     u64 ai = 0, bi = 0;
     while (ai < a.length && bi < b.length) {
-        u8 ac = Prog__FoldAscii((u8)a.value[ai]);
-        u8 bc = Prog__FoldAscii((u8)b.value[bi]);
+        u8 ac = Prog_FoldAscii((u8)a.value[ai]);
+        u8 bc = Prog_FoldAscii((u8)b.value[bi]);
         if (ac >= '0' && ac <= '9' && bc >= '0' && bc <= '9') {
             u64 ae = ai, be = bi;
             while (ae < a.length && a.value[ae] >= '0' && a.value[ae] <= '9') ++ae;
@@ -271,17 +271,17 @@ function i32 Prog_CompareNames(String a, String b)
     return a.length == b.length ? 0 : a.length < b.length ? -1 : 1;
 }
 
-function b32 Prog__EqualFolded(String a, String b)
+function b32 Prog_EqualFolded(String a, String b)
 {
     if (a.length != b.length) return false;
     for (u64 i = 0; i < a.length; ++i) {
-        if (Prog__FoldAscii((u8)a.value[i]) != Prog__FoldAscii((u8)b.value[i])) return false;
+        if (Prog_FoldAscii((u8)a.value[i]) != Prog_FoldAscii((u8)b.value[i])) return false;
     }
     return true;
 }
 
 // Whether `needle` appears in `text` as one run, ignoring case: byte by byte for an ASCII needle, else letter by letter as the filter folds them.
-function b32 Prog__ContainsFolded(String text, String needle)
+function b32 Prog_ContainsFolded(String text, String needle)
 {
     b32 ascii = true, wide = false;
     for (u64 i = 0; i < needle.length && ascii; ++i) ascii = (u8)needle.value[i] < 0x80;
@@ -291,23 +291,23 @@ function b32 Prog__ContainsFolded(String text, String needle)
     for (u64 start = 0; !ascii && start < text.length; StrDecodeUtf8(text, &start)) {
         u64 t = start, n = 0;
         b32 same = true;
-        while (same && n < needle.length) same = t < text.length && Prog__FoldRune(StrDecodeUtf8(text, &t)) == Prog__FoldRune(StrDecodeUtf8(needle, &n));
+        while (same && n < needle.length) same = t < text.length && Prog_FoldRune(StrDecodeUtf8(text, &t)) == Prog_FoldRune(StrDecodeUtf8(needle, &n));
         if (same) return true;
     }
     if (!ascii) return false;
     // Its first letter rules out most places at a glance.
-    u8 lead = needle.length ? Prog__FoldAscii((u8)needle.value[0]) : 0;
+    u8 lead = needle.length ? Prog_FoldAscii((u8)needle.value[0]) : 0;
     for (u64 start = 0; start + needle.length <= text.length; ++start) {
-        if (needle.length && Prog__FoldAscii((u8)text.value[start]) != lead) continue;
+        if (needle.length && Prog_FoldAscii((u8)text.value[start]) != lead) continue;
         u64 i = 0;
-        while (i < needle.length && Prog__FoldAscii((u8)text.value[start + i]) == Prog__FoldAscii((u8)needle.value[i])) ++i;
+        while (i < needle.length && Prog_FoldAscii((u8)text.value[start + i]) == Prog_FoldAscii((u8)needle.value[i])) ++i;
         if (i == needle.length) return true;
     }
     return false;
 }
 
 // Whether `text` starts with `needle`, apart from case.
-function b32 Prog__StartsFolded(String text, String needle)
+function b32 Prog_StartsFolded(String text, String needle)
 {
-    return text.length >= needle.length && Prog__ContainsFolded(StrFromTo(text, 0, (i64)needle.length), needle);
+    return text.length >= needle.length && Prog_ContainsFolded(StrFromTo(text, 0, (i64)needle.length), needle);
 }

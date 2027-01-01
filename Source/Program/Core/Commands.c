@@ -3,7 +3,7 @@
 #define Prog_CommandsTable
 #include "Meta/Commands.meta.h"
 
-function u64 Prog__PanelId(const Prog_State *state)
+function u64 Prog_PanelId(const Prog_State *state)
 {
     return state->panelCount ? state->panels[state->currentPanel].id : 0;
 }
@@ -42,7 +42,7 @@ function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kin
     Assert(kind > Prog_CommandKind_None && kind < Prog_CommandKind_Count);
     Prog_Command *command = ArenaPushStruct(&state->frameArena, Prog_Command);
     command->kind = (u16)kind;
-    command->panel = Prog__PanelId(state);
+    command->panel = Prog_PanelId(state);
     command->row = row;
     command->pressCount = pressCount;
     command->inputOrder = inputOrder;
@@ -71,7 +71,7 @@ function b32 Prog_CommandAvailable(const Prog_State *state, Prog_CommandKind kin
     b32 item = !state->loading && (state->selectedCount || (state->hasFocus && state->focusedRow < state->directory.count));
     b32 focused = !state->loading && state->hasFocus && state->focusedRow < state->directory.count;
     u64 order[Prog_MaxPanels];
-    u32 panels = Prog__PanelsInOrder(state, 0, order, 0);
+    u32 panels = Prog_PanelsInOrder(state, 0, order, 0);
     switch (kind) {
         case Prog_CommandKind_UpdateInstall: return state->update.version.length && !state->updateJob && !state->updateReady;
         case Prog_CommandKind_OpenFocused: case Prog_CommandKind_OpenInTab: case Prog_CommandKind_OpenInRightSplit: case Prog_CommandKind_OpenInBottomSplit:
@@ -142,7 +142,7 @@ function b32 Prog_CommandAvailable(const Prog_State *state, Prog_CommandKind kin
         case Prog_CommandKind_InspectorDecreaseContentsSize: case Prog_CommandKind_InspectorToggleHex: case Prog_CommandKind_InspectorToggleUsage:
             return state->previewShown;
         case Prog_CommandKind_InspectorUsageRescan: return state->previewShown && state->inspectorUsage && state->usage.path.length;
-        case Prog_CommandKind_InspectorUsageShowInFolder: return Prog__UsageHasChoice(state);
+        case Prog_CommandKind_InspectorUsageShowInFolder: return Prog_UsageHasChoice(state);
         case Prog_CommandKind_InspectorToggleWordWrap: case Prog_CommandKind_InspectorToggleLineNumbers: case Prog_CommandKind_InspectorToggleWhitespace:
         case Prog_CommandKind_InspectorStartFilter:
             return state->previewShown && state->previewText.length;
@@ -169,20 +169,20 @@ function b32 Prog_ProcessCommands(Prog_State *state)
         // Input in another panel's UI makes that panel active first; input in a panel gone or sliding out goes nowhere.
         u32 from = command->panel ? Prog_PanelIndex(state, command->panel) : UINT32_MAX;
         if (command->panel && (from == UINT32_MAX || command->panel == state->closingPanel)) continue;
-        if (from != UINT32_MAX && from != state->activePanel) Prog__ActivatePanel(state, from);
+        if (from != UINT32_MAX && from != state->activePanel) Prog_ActivatePanel(state, from);
         switch (command->kind) {
             case Prog_CommandKind_SelectRow: {
                 if (!state->loading) {
                     Prog_SelectRow(state, command->row, command->mods);
                     // Ctrl+double-click opens the item in a new tab instead.
-                    if (command->pressCount == 2 && (command->mods & KeyMod_Control)) Prog__OpenInTabs(state, command->row);
+                    if (command->pressCount == 2 && (command->mods & KeyMod_Control)) Prog_OpenInTabs(state, command->row);
                     else if (command->pressCount == 2) Prog_OpenRow(state, command->row);
                 }
             } break;
-            case Prog_CommandKind_OpenInTab: Prog__OpenInTabs(state, UINT64_MAX); break;
+            case Prog_CommandKind_OpenInTab: Prog_OpenInTabs(state, UINT64_MAX); break;
         case Prog_CommandKind_OpenInWindow: {
             P_FileError error = {0};
-            ArrayStr folders = Prog__OpenFolders(state, &state->frameArena);
+            ArrayStr folders = Prog_OpenFolders(state, &state->frameArena);
             for (u64 i = 0; i < folders.header.count && !error.code; ++i) error = Prog_OpenWindow(state, folders.v[i], (String){0});
             if (error.code) {
                 Prog_Notify(state, Prog_NoticeKind_Error, S("window.failed"), Tr("Couldn't open a new window"), error.message);
@@ -210,7 +210,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_SelectionMoveNextPanel: {
                 if (state->loading || state->renaming) break;
                 u64 order[Prog_MaxPanels];
-                u32 count = Prog__PanelsInOrder(state, 0, order, 0), at = count;
+                u32 count = Prog_PanelsInOrder(state, 0, order, 0), at = count;
                 for (u32 i = 0; i < count; ++i) if (order[i] == state->panels[state->activePanel].id) at = i;
                 if (count < 2 || at == count) break;
                 b32 next = command->kind == Prog_CommandKind_SelectionCopyNextPanel || command->kind == Prog_CommandKind_SelectionMoveNextPanel;
@@ -219,9 +219,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (target == UINT32_MAX) break;
                 String folder = target == state->currentPanel ? state->directory.path : state->panels[target].directory.path;
                 String *paths = NULL;
-                u64 selected = Prog__SelectedPaths(state, &state->frameArena, &paths);
+                u64 selected = Prog_SelectedPaths(state, &state->frameArena, &paths);
                 if (folder.length && !StrIsEqual(folder, state->directory.path) && !StrIsEqual(folder, Prog_ThisPC)) {
-                    Prog__FileJob(state, Prog_JobKind_Transfer, paths, selected, folder, move, (String){0});
+                    Prog_FileJob(state, Prog_JobKind_Transfer, paths, selected, folder, move, (String){0});
                 }
             } break;
             case Prog_CommandKind_ToggleCursorSelection: {
@@ -247,10 +247,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
                 // With no room for its tab, that is said now rather than after the job.
                 if (inTab && !Prog_RoomForTab(state)) break;
-                P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_Reveal;
-                input->panel = Prog__PanelId(state);
+                input->panel = Prog_PanelId(state);
                 input->generation = state->generation;
                 input->path = StrCopy(&job->arena, path);
                 input->inTab = inTab;
@@ -264,9 +264,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     b32 wanted = state->selectedCount ? entry->selected : state->hasFocus && i == state->focusedRow;
                     if (wanted && entry->file.kind == P_FileKind_Directory && !entry->drive) entry->remeasure = true;
                 }
-                Prog__MeasureFolders(state);
+                Prog_MeasureFolders(state);
             } break;
-            case Prog_CommandKind_OpenRowInTab: if (command->row < state->directory.count) Prog__OpenInTabs(state, command->row); break;
+            case Prog_CommandKind_OpenRowInTab: if (command->row < state->directory.count) Prog_OpenInTabs(state, command->row); break;
             case Prog_CommandKind_SelectTab: {
                 // A tab shown from the strip over the Settings screen leaves it.
                 state->settingsOpen = false;
@@ -346,8 +346,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // On the folder shown, where the sidebar has it, or the first item.
                 state->sidebarAtGroup = UINT32_MAX;
                 for (u32 i = 0; i < state->sidebarStopCount; ++i) {
-                    if (state->sidebarStops[i].title || !Prog__PathsEqual(state->sidebarStops[i].path, state->directory.path)) continue;
-                    Prog__SidebarGo(state, i);
+                    if (state->sidebarStops[i].title || !Prog_PathsEqual(state->sidebarStops[i].path, state->directory.path)) continue;
+                    Prog_SidebarGo(state, i);
                     break;
                 }
                 state->sidebarReveal = true;
@@ -391,11 +391,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // The shown tab's own; from inside an inspector's folder list, its owner's.
                 u64 owner = state->panels[state->currentPanel].inspectorOf;
                 u32 back = state->currentPanel;
-                if (owner && Prog_PanelIndex(state, owner) != UINT32_MAX) Prog__UsePanel(state, Prog_PanelIndex(state, owner));
+                if (owner && Prog_PanelIndex(state, owner) != UINT32_MAX) Prog_UsePanel(state, Prog_PanelIndex(state, owner));
                 state->previewShown = !state->previewShown;
                 // What the inspector played stops with it, as nothing else shows it or pauses it.
-                if (!state->previewShown) Prog__StopPlayer(state);
-                Prog__UsePanel(state, back);
+                if (!state->previewShown) Prog_StopPlayer(state);
+                Prog_UsePanel(state, back);
             } break;
             // A document's prose wraps by its own switch, so that unwrapping one leaves code files as they were.
             case Prog_CommandKind_InspectorToggleWordWrap: {
@@ -411,15 +411,15 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_InspectorUsageTrash:
             case Prog_CommandKind_InspectorUsageDelete: {
                 state->usageMenu = true;
-                Prog__FileCommand(state, command->kind == Prog_CommandKind_InspectorUsageTrash ? Prog_CommandKind_Trash : Prog_CommandKind_SelectionDelete);
+                Prog_FileCommand(state, command->kind == Prog_CommandKind_InspectorUsageTrash ? Prog_CommandKind_Trash : Prog_CommandKind_SelectionDelete);
                 state->usageMenu = false;
             } break;
             case Prog_CommandKind_InspectorUsageRescan: {
                 u64 owner = state->panels[state->currentPanel].inspectorOf;
                 u32 back = state->currentPanel;
-                if (owner && Prog_PanelIndex(state, owner) != UINT32_MAX) Prog__UsePanel(state, Prog_PanelIndex(state, owner));
+                if (owner && Prog_PanelIndex(state, owner) != UINT32_MAX) Prog_UsePanel(state, Prog_PanelIndex(state, owner));
                 if (state->usage.path.length) Prog_RequestUsage(state, state->usage.path, true);
-                Prog__UsePanel(state, back);
+                Prog_UsePanel(state, back);
             } break;
             case Prog_CommandKind_InspectorToggleHex: {
                 // The file is read again, the other way.
@@ -434,7 +434,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // A folder's list filters as the panel's does, with the keyboard in it.
                 u32 inner = state->previewFolder ? Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) : UINT32_MAX;
                 if (inner != UINT32_MAX) {
-                    Prog__ActivatePanel(state, inner);
+                    Prog_ActivatePanel(state, inner);
                     state->filtering = true;
                     break;
                 }
@@ -481,7 +481,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->imagePan = (UI_Vec2){0};
             } break;
             case Prog_CommandKind_InspectorScaleImageUp:
-            case Prog_CommandKind_InspectorScaleImageDown: Prog__ScaleImage(state, command->kind == Prog_CommandKind_InspectorScaleImageUp); break;
+            case Prog_CommandKind_InspectorScaleImageDown: Prog_ScaleImage(state, command->kind == Prog_CommandKind_InspectorScaleImageUp); break;
             case Prog_CommandKind_InspectorIncreaseContentsSize:
             case Prog_CommandKind_InspectorDecreaseContentsSize: {
                 // An image zooms instead of the text growing, and a folder's list zooms as a panel's does.
@@ -490,14 +490,14 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (inner != UINT32_MAX) {
                     b32 up = command->kind == Prog_CommandKind_InspectorIncreaseContentsSize;
                     u32 back = state->currentPanel;
-                    Prog__UsePanel(state, inner);
+                    Prog_UsePanel(state, inner);
                     state->zoom = Prog_ZoomStepped(state->zoom, up);
                     state->revealFocus = true;
-                    Prog__UsePanel(state, back);
+                    Prog_UsePanel(state, back);
                     break;
                 }
                 if (state->previewImage) {
-                    Prog__ScaleImage(state, command->kind == Prog_CommandKind_InspectorIncreaseContentsSize);
+                    Prog_ScaleImage(state, command->kind == Prog_CommandKind_InspectorIncreaseContentsSize);
                     break;
                 }
                 u32 size = state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize;
@@ -530,7 +530,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String path = Prog_JoinPath(&state->frameArena, state->configDirectory, S("Settings.conf"));
                 String existing = {0};
                 if (!P_ReadFile(&state->frameArena, path, &existing)) P_WriteFile(&state->frameArena, path, Prog_SettingsTemplate(&state->frameArena, state));
-                P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_Open;
                 input->generation = state->generation;
@@ -552,16 +552,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_FolderViewScope: if (command->row < Prog_ViewScope_Inherited) Prog_SetFolderViewScope(state, (Prog_ViewScope)command->row); break;
             case Prog_CommandKind_FolderViewsClear: Prog_ClearFolderViews(state); break;
             case Prog_CommandKind_BookmarksClear: {
-                Prog__SetList(&state->bookmarkArena, &state->bookmarks, NULL, 0);
-                Prog__SaveList(state, Prog_BookmarksFile, state->bookmarks);
+                Prog_SetList(&state->bookmarkArena, &state->bookmarks, NULL, 0);
+                Prog_SaveList(state, Prog_BookmarksFile, state->bookmarks);
             } break;
             case Prog_CommandKind_RecentsClear: {
-                Prog__SetRecents(state, NULL, NULL, 0);
-                Prog__SaveList(state, Prog_RecentsFile, state->recents);
+                Prog_SetRecents(state, NULL, NULL, 0);
+                Prog_SaveList(state, Prog_RecentsFile, state->recents);
             } break;
             case Prog_CommandKind_SidebarOpen:
             case Prog_CommandKind_SidebarOpenInTab: {
-                String path = Prog__SidebarPath(state, (Prog_Group)command->row, command->target);
+                String path = Prog_SidebarPath(state, (Prog_Group)command->row, command->target);
                 if (!path.length) break;
                 if (command->kind == Prog_CommandKind_SidebarOpenInTab) Prog_OpenTab(state, path, state->activeTab + 1, false);
                 else if (!StrIsEqual(path, state->directory.path)) Prog_RequestDirectory(state, path, true, 0);
@@ -576,37 +576,37 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     command->kind = Prog_CommandKind_ServerMenu;
                     command->row = command->target - places;
                     if (command->at.x == 0 && command->at.y == 0) command->at = state->ui.mouse;
-                    Prog__OpenProgramMenu(state, command);
+                    Prog_OpenProgramMenu(state, command);
                     break;
                 }
                 const Prog_MillerColumn *column = miller && state->millerColumns && command->target < Prog_MillerSlots ? &state->millerColumns->v[command->target] : NULL;
-                String path = !miller ? Prog__SidebarPath(state, (Prog_Group)command->row, command->target)
+                String path = !miller ? Prog_SidebarPath(state, (Prog_Group)command->row, command->target)
                             : column && command->row < column->count ? Prog_JoinPath(&state->frameArena, column->path, column->items[command->row].file.name) : (String){0};
                 b32 file = column && command->row < column->count && column->items[command->row].file.kind != P_FileKind_Directory;
                 if (!path.length) break;
                 Prog_CloseMenu(state);
                 state->menuTarget = StrCopy(&state->menuArena, path);
                 state->menuMiller = (b8)miller;
-                b32 renamable = !miller && Prog__SidebarRenamable((Prog_Group)command->row, path) && !Prog__PinnedRow(state, (Prog_Group)command->row, command->target);
+                b32 renamable = !miller && Prog_SidebarRenamable((Prog_Group)command->row, path) && !Prog_PinnedRow(state, (Prog_Group)command->row, command->target);
                 state->menuSidebar = renamable ? (u32)command->row + 1 : 0;
                 state->menuSidebarIndex = command->target;
                 String folder = {0}, name = {0};
-                if (!Prog__PathMenuArgs(path, &folder, &name)) {
+                if (!Prog_PathMenuArgs(path, &folder, &name)) {
                     Prog_CloseMenu(state);
                     break;
                 }
                 state->menuOpen = P_ContextMenuOpen(&state->menuArena, folder, &name, 1, &state->menu);
-                Prog__TranslateOwnItems(state);
+                Prog_TranslateOwnItems(state);
                 if (!state->menuOpen) {
                     Prog_CloseMenu(state);
                     break;
                 }
-                Prog__MenuDropRepeats(state);
+                Prog_MenuDropRepeats(state);
                 // The bin's menu starts with emptying it, while it holds anything.
                 if (P_IsTrashFolder(path) && P_TrashHasItems()) {
-                    Prog__MenuPrepend(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Empty %S"), Prog_PathName(state, path)), .action = P_MenuAction_EmptyTrash }, path);
+                    Prog_MenuPrepend(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Empty %S"), Prog_PathName(state, path)), .action = P_MenuAction_EmptyTrash }, path);
                 }
-                Prog__MenuAddGroups(state, !file && !StrIsEqual(path, Prog_ThisPC) && !P_IsTrashFolder(path));
+                Prog_MenuAddGroups(state, !file && !StrIsEqual(path, Prog_ThisPC) && !P_IsTrashFolder(path));
                 // Lantern's own cut, copy, duplicate and delete act on the list's selection, so for a sidebar folder they are shown disabled,
                 // and its rename, which edits its row, is left out where it does not rename; a Miller column's item is renamed in its folder's list.
                 // That is done before the pins order the menu, whose items a pin's toggle orders again, so that it keeps them.
@@ -618,13 +618,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                                     item->action == P_MenuAction_Trash || item->action == P_MenuAction_Delete;
                     if (selection) item->disabled = true;
                 }
-                Prog__ApplyMenuPins(state);
+                Prog_ApplyMenuPins(state);
                 state->menuAt = command->at.x != 0 || command->at.y != 0 ? command->at : state->ui.mouse;
                 state->menuFlips = true;
                 state->menuAbove = command->above > 0 ? command->above : state->menuAt.y;
                 state->menuQuick = false;
                 state->menuHighlight = UINT32_MAX;
-                Prog__MenuMove(state, 1);
+                Prog_MenuMove(state, 1);
             } break;
             case Prog_CommandKind_ToggleGroup: {
                 // While the filter shows every group, a fold lasts until it is cleared.
@@ -650,7 +650,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_Up: {
                 String up = Prog_UpPath(state->directory.path);
-                if (up.length) Prog__PassToDirectory(state, up);
+                if (up.length) Prog_PassToDirectory(state, up);
             } break;
             case Prog_CommandKind_SortByName:
             case Prog_CommandKind_SortBySize:
@@ -694,15 +694,15 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_NavigatePrefix:
             case Prog_CommandKind_PanelHeaderDirInTab: {
-                String target = Prog__CrumbTarget(state, command->row);
+                String target = Prog_CrumbTarget(state, command->row);
                 if (!target.length) break;
                 if (command->kind == Prog_CommandKind_PanelHeaderDirInTab) Prog_OpenTab(state, StrCopy(&state->frameArena, target), state->activeTab + 1, false);
-                else if (!StrIsEqual(target, state->directory.path)) Prog__PassToDirectory(state, target);
+                else if (!StrIsEqual(target, state->directory.path)) Prog_PassToDirectory(state, target);
             } break;
             case Prog_CommandKind_PathOpenInWindow:
             case Prog_CommandKind_PathOpenInRightSplit:
             case Prog_CommandKind_PathOpenInBottomSplit: {
-                String target = StrCopy(&state->frameArena, Prog__CrumbTarget(state, command->row));
+                String target = StrCopy(&state->frameArena, Prog_CrumbTarget(state, command->row));
                 if (!target.length) break;
                 if (command->kind == Prog_CommandKind_PathOpenInWindow) {
                     P_FileError error = Prog_OpenWindow(state, target, (String){0});
@@ -712,7 +712,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
             } break;
             case Prog_CommandKind_PathCopy: {
-                String target = Prog__CrumbTarget(state, command->row);
+                String target = Prog_CrumbTarget(state, command->row);
                 if (!target.length || StrIsEqual(target, Prog_ThisPC)) break;
                 PlatformClipboardSetText(P_NativePath(&state->frameArena, target));
                 state->pathFlashTime = PlatformNowMicroseconds();
@@ -783,21 +783,21 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_QuickAccessIncreaseViewport:
             case Prog_CommandKind_QuickAccessDecreaseViewport: {
                 f32 step = command->kind == Prog_CommandKind_QuickAccessIncreaseViewport ? 24.0f : -24.0f;
-                state->sidebarWidth = UI__Clamp((state->sidebarWidth > 0 ? state->sidebarWidth : Prog_SidebarDefault) + step, Prog_SidebarMin, Prog_SidebarMax);
+                state->sidebarWidth = UI_Clamp((state->sidebarWidth > 0 ? state->sidebarWidth : Prog_SidebarDefault) + step, Prog_SidebarMin, Prog_SidebarMax);
             } break;
             case Prog_CommandKind_PanelIncreaseViewport:
             case Prog_CommandKind_PanelDecreaseViewport: {
                 const Prog_Panel *panel = &state->panels[state->activePanel];
-                u32 leaf = Prog__SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id), parent = Prog__SplitParent(state, leaf);
+                u32 leaf = Prog_SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id), parent = Prog_SplitParent(state, leaf);
                 if (parent == UINT32_MAX) break;
                 Prog_Split *split = &state->splits[parent];
                 f32 step = (command->kind == Prog_CommandKind_PanelIncreaseViewport) == (split->first == leaf) ? 0.05f : -0.05f;
-                split->ratio = UI__Clamp((split->ratio > 0 ? split->ratio : 0.5f) + step, 0.1f, 0.9f);
+                split->ratio = UI_Clamp((split->ratio > 0 ? split->ratio : 0.5f) + step, 0.1f, 0.9f);
             } break;
             case Prog_CommandKind_PanelInspectorIncreaseViewport:
             case Prog_CommandKind_PanelInspectorDecreaseViewport: {
                 f32 step = command->kind == Prog_CommandKind_PanelInspectorIncreaseViewport ? 0.05f : -0.05f;
-                state->inspectorShare = UI__Clamp((state->inspectorShare > 0 ? state->inspectorShare : 0.5f) + step, 0.2f, 0.8f);
+                state->inspectorShare = UI_Clamp((state->inspectorShare > 0 ? state->inspectorShare : 0.5f) + step, 0.2f, 0.8f);
             } break;
             case Prog_CommandKind_PanelResetLayout: Prog_KeepOnePanel(state, true); break;
             case Prog_CommandKind_ToggleHideUI: state->uiHidden = !state->uiHidden; break;
@@ -810,21 +810,21 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_PanelSelectNext:
             case Prog_CommandKind_PanelSelectPrev: {
                 u64 order[Prog_MaxPanels];
-                u32 count = Prog__PanelsInOrder(state, 0, order, 0), at = 0;
+                u32 count = Prog_PanelsInOrder(state, 0, order, 0), at = 0;
                 if (count < 2) break;
                 for (u32 i = 0; i < count; ++i) if (order[i] == state->panels[state->activePanel].id) at = i;
                 at = command->kind == Prog_CommandKind_PanelSelectNext ? (at + 1) % count : (at + count - 1) % count;
                 u32 index = Prog_PanelIndex(state, order[at]);
-                if (index != UINT32_MAX) Prog__ActivatePanel(state, index);
+                if (index != UINT32_MAX) Prog_ActivatePanel(state, index);
             } break;
             case Prog_CommandKind_PanelHover: break;
             case Prog_CommandKind_PanelLeft: Prog_FocusPanelToward(state, -1, 0); break;
             case Prog_CommandKind_PanelRight: Prog_FocusPanelToward(state, 1, 0); break;
             case Prog_CommandKind_PanelUp: Prog_FocusPanelToward(state, 0, -1); break;
             case Prog_CommandKind_PanelDown: Prog_FocusPanelToward(state, 0, 1); break;
-            case Prog_CommandKind_ResizeSidebar: state->sidebarWidth = UI__Clamp((f32)command->target / 1000.0f, Prog_SidebarMin, Prog_SidebarMax); break;
+            case Prog_CommandKind_ResizeSidebar: state->sidebarWidth = UI_Clamp((f32)command->target / 1000.0f, Prog_SidebarMin, Prog_SidebarMax); break;
             case Prog_CommandKind_ResizeSplit: {
-                if (command->row < Prog_MaxSplits) state->splits[command->row].ratio = UI__Clamp((f32)command->target / 1e6f, 0.1f, 0.9f);
+                if (command->row < Prog_MaxSplits) state->splits[command->row].ratio = UI_Clamp((f32)command->target / 1e6f, 0.1f, 0.9f);
             } break;
             case Prog_CommandKind_ZoomIn:
             case Prog_CommandKind_ZoomOut: {
@@ -842,7 +842,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_ToggleTreeView: {
                 // Turned off, it folds everything, which turning it on again starts from.
                 state->tree = !state->tree;
-                if (!state->tree) Prog__SetList(&state->treeArena, &state->treeOpen, NULL, 0), Prog__SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
+                if (!state->tree) Prog_SetList(&state->treeArena, &state->treeOpen, NULL, 0), Prog_SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
                 state->revealFocus = true;
                 Prog_Reload(state);
             } break;
@@ -863,7 +863,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (!Prog_CommandAvailable(state, (Prog_CommandKind)command->kind)) break;
                 // Another grouping starts with every group shown.
                 state->groupBy = (u8)Prog_GroupingOf((Prog_CommandKind)command->kind);
-                Prog__SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
+                Prog_SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
                 Prog_ApplyFilter(state, false);
                 state->revealFocus = true;
             } break;
@@ -873,7 +873,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 Scratch scratch = GetScratch();
                 String *labels = ArenaPushArray(scratch.arena, state->groupCount, String);
                 for (u32 g = 0; g < state->groupCount; ++g) labels[g] = state->groups[g].label;
-                Prog__SetList(&state->groupArena, &state->groupsFolded, labels, command->kind == Prog_CommandKind_GroupCollapseAll ? state->groupCount : 0);
+                Prog_SetList(&state->groupArena, &state->groupsFolded, labels, command->kind == Prog_CommandKind_GroupCollapseAll ? state->groupCount : 0);
                 ReleaseScratch(scratch);
                 Prog_ApplyFilter(state, false);
                 state->revealFocus = true;
@@ -921,13 +921,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (!server) break;
                 // What it wants to know is asked now, rather than first found out again.
                 server->asks = true;
-                if (server->waiting && server->reply.need != P_ServerNeed_None) Prog__ServerAskUser(state, server);
-                else Prog__ServerConnect(state, server, true);
+                if (server->waiting && server->reply.need != P_ServerNeed_None) Prog_ServerAskUser(state, server);
+                else Prog_ServerConnect(state, server, true);
             } break;
-            case Prog_CommandKind_ServerAnswer: Prog__ServerAnswer(state, (u32)command->row); break;
+            case Prog_CommandKind_ServerAnswer: Prog_ServerAnswer(state, (u32)command->row); break;
             case Prog_CommandKind_ServerField: {
                 if (!command->target || command->target > CArrayCount(state->serverFields)) break;
-                if (state->serverField == Prog_ServerField_Address && command->target - 1 != Prog_ServerField_Address) Prog__ServerSpread(state);
+                if (state->serverField == Prog_ServerField_Address && command->target - 1 != Prog_ServerField_Address) Prog_ServerSpread(state);
                 state->serverField = (u32)command->target - 1;
                 Prog_TextEdit *field = &state->serverFields[state->serverField];
                 b32 secret = state->serverField == Prog_ServerField_Password;
@@ -937,7 +937,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     u32 characters = at / 3;
                     for (at = 0; at < field->length && (characters || (field->text[at] & 0xC0) == 0x80); ++at) if ((field->text[at] & 0xC0) != 0x80) --characters;
                 }
-                Prog__EditClick(field, at, command->mods, secret && command->pressCount == 2 ? 3 : command->pressCount);
+                Prog_EditClick(field, at, command->mods, secret && command->pressCount == 2 ? 3 : command->pressCount);
             } break;
             case Prog_CommandKind_ServerRemember: state->serverRemember = !state->serverRemember; break;
             case Prog_CommandKind_ServerPickKey: Prog_PickServerKey(state); break;
@@ -945,9 +945,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_QuitAnswer: Prog_AnswerQuit(state, command->row != 0); break;
             case Prog_CommandKind_InspectorDownload:
                 if (!state->previewOffered || state->previewJob) break;
-                Prog__SubmitPreviewJob(state, state->previewPath, false, false, state->hexSize, false, false, true);
+                Prog_SubmitPreviewJob(state, state->previewPath, false, false, state->hexSize, false, false, true);
                 break;
-            case Prog_CommandKind_SetupOpen: Prog__OpenSetup(state); break;
+            case Prog_CommandKind_SetupOpen: Prog_OpenSetup(state); break;
             case Prog_CommandKind_SetupToggle: {
                 if (command->row == 0) state->setupDesktop = !state->setupDesktop;
                 if (command->row == 1) state->setupOnPath = !state->setupOnPath;
@@ -966,7 +966,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 } else if (install && P_WinEKeyWaits()) {
                     Prog_NotifyWinEKey(state);
                 }
-                Prog__ReadSetup(state);
+                Prog_ReadSetup(state);
             } break;
             case Prog_CommandKind_SetupBack: state->setupOpen = false; break;
             case Prog_CommandKind_SetupHomepage: {
@@ -978,16 +978,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String folder = state->directory.path, archive = {0}, inner = {0};
                 if (state->directory.archive && Prog_ArchiveSplit(folder, &archive, &inner)) folder = Prog_ParentPath(archive);
                 if (StrIsEqual(folder, Prog_ThisPC)) folder = (String){0};
-                P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                input->panel = Prog__PanelId(state);
+                input->panel = Prog_PanelId(state);
                 input->kind = Prog_JobKind_Open;
                 input->explorer = true;
                 input->path = StrCopy(&job->arena, folder);
                 job->input = input;
                 P_JobSubmit(job);
             } break;
-            case Prog_CommandKind_LayoutSaveButton: Prog__LayoutSaveButton(state, (u32)command->row); break;
+            case Prog_CommandKind_LayoutSaveButton: Prog_LayoutSaveButton(state, (u32)command->row); break;
             case Prog_CommandKind_ArchivePasswordButton: {
                 if (!state->passwordArchive.length) break;
                 if (command->row == 1) {
@@ -996,7 +996,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     break;
                 }
                 if (state->passwordTrying || !state->password.length) break;
-                P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_ArchivePassword;
                 input->path = StrCopy(&job->arena, state->passwordArchive);
@@ -1009,11 +1009,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_LayoutDelete: {
                 u32 matches[Prog_MaxLayouts];
                 u32 count = Prog_LayoutMatches(state, matches);
-                if (command->row < count) Prog__LayoutAsk(state, Prog_LayoutAsk_Delete, state->layoutNames.v[matches[command->row]]);
+                if (command->row < count) Prog_AskLayout(state, Prog_LayoutAsk_Delete, state->layoutNames.v[matches[command->row]]);
             } break;
-            case Prog_CommandKind_LayoutAnswer: Prog__LayoutAnswer(state, command->row != 0); break;
-            case Prog_CommandKind_FontPickerOpen: Prog__OpenFontPicker(state, (Prog_Option)command->row); break;
-            case Prog_CommandKind_ColorPickerOpen: Prog__OpenColorPicker(state, (Prog_Option)command->row); break;
+            case Prog_CommandKind_LayoutAnswer: Prog_LayoutAnswer(state, command->row != 0); break;
+            case Prog_CommandKind_FontPickerOpen: Prog_OpenFontPicker(state, (Prog_Option)command->row); break;
+            case Prog_CommandKind_ColorPickerOpen: Prog_OpenColorPicker(state, (Prog_Option)command->row); break;
             case Prog_CommandKind_ColorPickerSet: if (state->colorPicking) Prog_PickColor(state, (u32)command->row, (f32)((f64)command->target / 1e6)); break;
             case Prog_CommandKind_ColorPickerClose: Prog_CloseColorPicker(state); break;
             case Prog_CommandKind_GitBranchesOpen: Prog_ToggleBranches(state); break;
@@ -1030,8 +1030,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 b32 known = false;
                 for (u64 i = 0; i < count; ++i) known |= StrIsEqual(names[i] = state->mutedNotices.v[i], key);
                 if (!known) names[count++] = key;
-                Prog__SetList(&state->mutedArena, &state->mutedNotices, names, count);
-                Prog__SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
+                Prog_SetList(&state->mutedArena, &state->mutedNotices, names, count);
+                Prog_SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
                 for (u32 i = 0; i < state->noticeCount;) {
                     if (!StrIsEqual(StrMake((const char *)state->notices[i].key, state->notices[i].keyLength), key)) {
                         ++i;
@@ -1042,8 +1042,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
             } break;
             case Prog_CommandKind_NoticesUnmuteAll: {
-                Prog__SetList(&state->mutedArena, &state->mutedNotices, NULL, 0);
-                Prog__SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
+                Prog_SetList(&state->mutedArena, &state->mutedNotices, NULL, 0);
+                Prog_SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
                 state->mutedOpen = false;
             } break;
             case Prog_CommandKind_MutedNoticesOpen: state->mutedOpen = !state->mutedOpen && state->mutedNotices.header.count; break;
@@ -1053,8 +1053,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String *names = ArenaPushArray(&state->frameArena, count, String);
                 u64 kept = 0;
                 for (u64 i = 0; i < count; ++i) if (i != command->row) names[kept++] = state->mutedNotices.v[i];
-                Prog__SetList(&state->mutedArena, &state->mutedNotices, names, kept);
-                Prog__SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
+                Prog_SetList(&state->mutedArena, &state->mutedNotices, names, kept);
+                Prog_SaveList(state, Prog_MutedNoticesFile, state->mutedNotices);
                 // The last one shown again closes it.
                 if (!kept) state->mutedOpen = false;
             } break;
@@ -1067,20 +1067,20 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_GroupNew: {
                 // Made at once, with its name in its title to be typed over, as a new folder's is; the sidebar shows to hold it.
                 if (state->userGroupCount >= Prog_MaxUserGroups) break;
-                Prog_UserGroupNew(state, Prog__NewGroupName(state));
+                Prog_UserGroupNew(state, Prog_NewGroupName(state));
                 state->sidebarHidden = state->uiHidden = state->sidebarFiltering = false;
                 state->sidebarFilter = (Prog_TextEdit){0};
                 u32 group = state->userGroupCount - 1;
-                Prog__BeginSidebarName(state, 1, group, 0, state->userGroups[group].name, (String){0});
+                Prog_BeginSidebarName(state, 1, group, 0, state->userGroups[group].name, (String){0});
             } break;
             case Prog_CommandKind_GroupRename: {
                 if (command->row < Prog_Group_Count || command->row - Prog_Group_Count >= state->userGroupCount) break;
                 u32 group = (u32)(command->row - Prog_Group_Count);
-                Prog__BeginSidebarName(state, 1, group, 0, state->userGroups[group].name, (String){0});
+                Prog_BeginSidebarName(state, 1, group, 0, state->userGroups[group].name, (String){0});
             } break;
             case Prog_CommandKind_SidebarRename: {
-                String path = Prog__SidebarPath(state, (Prog_Group)command->row, command->target);
-                if (Prog__SidebarRenamable((Prog_Group)command->row, path) && !Prog__PinnedRow(state, (Prog_Group)command->row, command->target)) Prog__BeginSidebarName(state, 2, (u32)command->row, command->target, Prog__FolderName(path), path);
+                String path = Prog_SidebarPath(state, (Prog_Group)command->row, command->target);
+                if (Prog_SidebarRenamable((Prog_Group)command->row, path) && !Prog_PinnedRow(state, (Prog_Group)command->row, command->target)) Prog_BeginSidebarName(state, 2, (u32)command->row, command->target, Prog_FolderName(path), path);
             } break;
             case Prog_CommandKind_GroupDelete: if (command->row >= Prog_Group_Count) Prog_UserGroupDelete(state, (u32)(command->row - Prog_Group_Count)); break;
             case Prog_CommandKind_GroupItemRemove: if (command->row >= Prog_Group_Count) Prog_UserGroupRemove(state, (u32)(command->row - Prog_Group_Count), command->target); break;
@@ -1110,7 +1110,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String folder = Prog_CrashFolder(frame, state), name = state->crashReport;
                 // A text report, as Linux writes, goes into the issue itself; a minidump is attached by hand.
                 String details = {0};
-                if (Prog__ContainsFolded(name, S(".txt")) && P_ReadFile(frame, Prog_JoinPath(frame, folder, name), &details)) details = StrFromTo(details, 0, (i64)Min(details.length, (u64)3000));
+                if (Prog_ContainsFolded(name, S(".txt")) && P_ReadFile(frame, Prog_JoinPath(frame, folder, name), &details)) details = StrFromTo(details, 0, (i64)Min(details.length, (u64)3000));
 #if defined(_WIN32)
                 String system = NoTr("Windows");
 #else
@@ -1160,7 +1160,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->branchesOpen = false;
                 if (StrIsEqual(branch, state->git.branch)) break;
                 // With changes not committed it asks first, as they go along to the other branch.
-                if (state->git.changes) Prog__LayoutAsk(state, Prog_LayoutAsk_SwitchBranch, branch);
+                if (state->git.changes) Prog_AskLayout(state, Prog_LayoutAsk_SwitchBranch, branch);
                 else Prog_SwitchBranch(state, branch);
             } break;
             case Prog_CommandKind_ColorPickerCancel: {
@@ -1184,7 +1184,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->hexOption = (u8)option;
                 state->hexEdit = (Prog_TextEdit){0};
                 String text = StrFormat(&state->frameArena, "%06X", state->schemeGroups[option - Prog_Option_ColorClear]);
-                Prog__EditReplace(&state->hexEdit, (const u8 *)text.value, (u32)text.length);
+                Prog_EditReplace(&state->hexEdit, (const u8 *)text.value, (u32)text.length);
                 state->hexEdit.anchor = state->hexEdit.cursor;
             } break;
             case Prog_CommandKind_ColorPickerEdit: {
@@ -1192,10 +1192,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->pickerField = (u8)command->row;
                 state->pickerEdit = (Prog_TextEdit){0};
                 String text = Prog_PickerFieldText(state, &state->frameArena, state->pickerField);
-                Prog__EditReplace(&state->pickerEdit, (const u8 *)text.value, (u32)text.length);
+                Prog_EditReplace(&state->pickerEdit, (const u8 *)text.value, (u32)text.length);
                 state->pickerEdit.anchor = 0;
             } break;
-            case Prog_CommandKind_SchemesOpen: Prog__OpenSchemes(state, (Prog_Option)command->row); break;
+            case Prog_CommandKind_SchemesOpen: Prog_OpenSchemes(state, (Prog_Option)command->row); break;
             case Prog_CommandKind_SchemesPick: {
                 u32 count = 0;
                 const String *names = state->schemesOpen ? Prog_OptionChoices(state, (Prog_Option)(state->schemesOpen - 1), &state->frameArena, &count) : NULL;
@@ -1211,10 +1211,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             } break;
             case Prog_CommandKind_SchemeDelete: {
                 u64 custom = command->row - Min(command->row, (u64)Prog_BuiltInSchemes);
-                if (command->row >= Prog_BuiltInSchemes && custom < state->schemeNames.header.count) Prog__LayoutAsk(state, Prog_LayoutAsk_DeleteScheme, state->schemeNames.v[custom]);
+                if (command->row >= Prog_BuiltInSchemes && custom < state->schemeNames.header.count) Prog_AskLayout(state, Prog_LayoutAsk_DeleteScheme, state->schemeNames.v[custom]);
                 state->schemesOpen = 0;
             } break;
-            case Prog_CommandKind_MillerSelect: Prog__MillerSelect(state, (u32)command->target, command->row, command->pressCount >= 2); break;
+            case Prog_CommandKind_MillerSelect: Prog_MillerSelect(state, (u32)command->target, command->row, command->pressCount >= 2); break;
             case Prog_CommandKind_DeselectAll: {
                 for (u64 i = 0; i < state->directory.count; ++i) state->directory.entries[i].selected = false;
                 state->selectedCount = 0;
@@ -1256,7 +1256,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->miller && !how && (way == Left || way == Right) && !state->loading) {
                     if (way == Left) {
                         String up = Prog_UpPath(state->directory.path);
-                        if (up.length) Prog__PassToDirectory(state, up);
+                        if (up.length) Prog_PassToDirectory(state, up);
                     } else if (state->hasFocus && state->focusedRow < state->directory.count) {
                         const Prog_Entry *entry = &state->directory.entries[state->focusedRow];
                         if (entry->file.kind == P_FileKind_Directory || Prog_PreviewsArchive(state, entry)) Prog_OpenRow(state, state->focusedRow);
@@ -1294,11 +1294,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     u64 page = (state->pageRows > 1 ? state->pageRows - 1 : 1) * step;
                     u64 last = state->viewCount - 1;
                     switch (way) {
-                        case Up: row = state->groupCount ? Prog__GroupedLineStep(state, row, step, false) : row >= step ? row - step : row; break;
+                        case Up: row = state->groupCount ? Prog_GroupedLineStep(state, row, step, false) : row >= step ? row - step : row; break;
                         // Down from a line with nothing under it goes to the last item, as in Explorer.
                         case Down: {
                             if (!state->hasFocus) break;
-                            if (state->groupCount) row = Prog__GroupedLineStep(state, row, step, true);
+                            if (state->groupCount) row = Prog_GroupedLineStep(state, row, step, true);
                             else row = row + step <= last ? row + step : row / step < last / step ? last : row;
                         } break;
                         case Left: if (row) --row; break;
@@ -1320,21 +1320,21 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->loading || !state->viewCount || !state->typed.length) break;
                 // A first character looks from the item after the focused one, so typing it again goes on to the next item it begins.
                 String typed = Prog_EditText(&state->typed);
-                b32 first = Prog__EditStep(&state->typed, 0, 1) == state->typed.length;
+                b32 first = Prog_EditStep(&state->typed, 0, 1) == state->typed.length;
                 u64 from = state->hasFocus ? Prog_ViewPosition(state, state->focusedRow) : UINT64_MAX;
                 from = from == UINT64_MAX ? 0 : from + (first ? 1 : 0);
                 for (u64 i = 0; i < state->viewCount; ++i) {
                     u64 row = state->view[(from + i) % state->viewCount];
                     String name = state->directory.entries[row].file.name;
-                    if (name.length < typed.length || !Prog__EqualFolded(StrFromTo(name, 0, (i64)typed.length), typed)) continue;
+                    if (name.length < typed.length || !Prog_EqualFolded(StrFromTo(name, 0, (i64)typed.length), typed)) continue;
                     Prog_SelectRow(state, row, 0);
                     state->revealFocus = true;
                     break;
                 }
             } break;
             case Prog_CommandKind_ContextMenu:
-            case Prog_CommandKind_ContextMenuAt: Prog__OpenMenu(state, command); break;
-            case Prog_CommandKind_ContextMenuInvoke: Prog__InvokeMenu(state, (u32)command->row); break;
+            case Prog_CommandKind_ContextMenuAt: Prog_OpenMenu(state, command); break;
+            case Prog_CommandKind_ContextMenuInvoke: Prog_InvokeMenu(state, (u32)command->row); break;
             case Prog_CommandKind_ContextMenuClose: Prog_CloseMenu(state); break;
             case Prog_CommandKind_ContextMenuExpand: {
                 if (state->menuOpen && command->row < state->menu.count) {
@@ -1353,7 +1353,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_TextSwapWords: case Prog_CommandKind_TextUppercaseWord: case Prog_CommandKind_TextLowercaseWord: case Prog_CommandKind_TextCapitalizeWord: {
                 Prog_TextEdit *box = state->renaming ? &state->rename : state->filtering ? &state->filter : state->inspectorFiltering ? &state->inspectorFilter : NULL;
                 u32 version = box ? box->version : 0;
-                if (box && Prog__EditCommand(box, (Prog_CommandKind)command->kind) && box == &state->filter && box->version != version) Prog_ApplyFilter(state, true);
+                if (box && Prog_EditCommand(box, (Prog_CommandKind)command->kind) && box == &state->filter && box->version != version) Prog_ApplyFilter(state, true);
             } break;
             // Go To's key runs its row instead, as Ctrl+Enter does; from the palette it has nothing to select.
             case Prog_CommandKind_GoToSelectInPanel: break;
@@ -1396,8 +1396,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 u64 count = 0;
                 for (u64 i = 0; i < state->quickCommands.header.count; ++i) if (!StrIsEqual(state->quickCommands.v[i], name)) names[count++] = state->quickCommands.v[i];
                 if (!was) names[count++] = name;
-                Prog__SetList(&state->quickArena, &state->quickCommands, names, count);
-                Prog__SaveList(state, Prog_QuickCommandsFile, state->quickCommands);
+                Prog_SetList(&state->quickArena, &state->quickCommands, names, count);
+                Prog_SaveList(state, Prog_QuickCommandsFile, state->quickCommands);
             } break;
             case Prog_CommandKind_MenuEditOpen: {
                 // The top level of the menu as the system gave it, each label once, then in the order the editor keeps.
@@ -1409,7 +1409,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->menuEditIcons = ArenaPushArray(&state->menuEditArena, base.rootCount + 1, P_Image);
                 for (u32 i = 0; i < base.rootCount; ++i) {
                     const P_MenuItem *item = &base.items[i];
-                    if (item->separator || !item->label.length || Prog__ListPlace(&state->menuEditSystem, item->label) >= 0) continue;
+                    if (item->separator || !item->label.length || Prog_ListPlace(&state->menuEditSystem, item->label) >= 0) continue;
                     state->menuEditSubs[state->menuEditSystem.header.count] = item->childCount != 0;
                     // The icon outlives the menu, which closes as the editor opens.
                     if (item->icon.pixels) {
@@ -1425,11 +1425,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 b8 *subs = ArenaPushArray(&state->frameArena, total + 1, b8);
                 u64 at = 0;
                 for (u64 o = 0; o < state->menuOrder.header.count; ++o) {
-                    i64 found = Prog__ListPlace(&state->menuEditSystem, state->menuOrder.v[o]);
-                    if (found >= 0 && Prog__ListPlace(&(ArrayStr){ .header.count = at, .v = ordered }, state->menuOrder.v[o]) < 0) subs[at] = state->menuEditSubs[found], ordered[at++] = state->menuEditSystem.v[found];
+                    i64 found = Prog_ListPlace(&state->menuEditSystem, state->menuOrder.v[o]);
+                    if (found >= 0 && Prog_ListPlace(&(ArrayStr){ .header.count = at, .v = ordered }, state->menuOrder.v[o]) < 0) subs[at] = state->menuEditSubs[found], ordered[at++] = state->menuEditSystem.v[found];
                 }
                 for (u64 i = 0; i < total; ++i) {
-                    if (Prog__ListPlace(&(ArrayStr){ .header.count = at, .v = ordered }, state->menuEditSystem.v[i]) < 0) subs[at] = state->menuEditSubs[i], ordered[at++] = state->menuEditSystem.v[i];
+                    if (Prog_ListPlace(&(ArrayStr){ .header.count = at, .v = ordered }, state->menuEditSystem.v[i]) < 0) subs[at] = state->menuEditSubs[i], ordered[at++] = state->menuEditSystem.v[i];
                 }
                 for (u64 i = 0; i < at; ++i) {
                     ArrayPush(&state->menuEditArena, state->menuEditLabels, ordered[i]);
@@ -1446,11 +1446,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String label = state->menuEditLabels.v[command->row];
                 String *hidden = ArenaPushArray(&state->frameArena, state->menuHidden.header.count + 1, String);
                 u64 count = 0;
-                b32 was = Prog__ListPlace(&state->menuHidden, label) >= 0;
+                b32 was = Prog_ListPlace(&state->menuHidden, label) >= 0;
                 for (u64 i = 0; i < state->menuHidden.header.count; ++i) if (!StrIsEqual(state->menuHidden.v[i], label)) hidden[count++] = state->menuHidden.v[i];
                 if (!was) hidden[count++] = label;
-                Prog__SetList(&state->menuHiddenArena, &state->menuHidden, hidden, count);
-                Prog__SaveList(state, Prog_MenuHiddenFile, state->menuHidden);
+                Prog_SetList(&state->menuHiddenArena, &state->menuHidden, hidden, count);
+                Prog_SaveList(state, Prog_MenuHiddenFile, state->menuHidden);
             } break;
             case Prog_CommandKind_MenuEditQuickToggle:
             case Prog_CommandKind_MenuEditQuickMove: {
@@ -1480,7 +1480,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     if (k) StrBuildCStr(&state->frameArena, &text, ", ");
                     StrBuildStr(&state->frameArena, &text, Prog_QuickActionNames[order[k]]);
                 }
-                Prog__WriteSetting(state, S("menus.quick.order"), text.buffer);
+                Prog_WriteSetting(state, S("menus.quick.order"), text.buffer);
             } break;
             case Prog_CommandKind_MenuEditMove: {
                 u64 total = state->menuEditLabels.header.count, from = command->row, to = Min(command->target, total);
@@ -1492,21 +1492,21 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 for (u64 i = total - 1; i > to; --i) state->menuEditLabels.v[i] = state->menuEditLabels.v[i - 1], state->menuEditSubs[i] = state->menuEditSubs[i - 1];
                 state->menuEditLabels.v[to] = label, state->menuEditSubs[to] = sub;
                 // The whole top level in its new order, which the items of other menus keep places around.
-                Prog__SetList(&state->menuOrderArena, &state->menuOrder, state->menuEditLabels.v, total);
-                Prog__SaveList(state, Prog_MenuOrderFile, state->menuOrder);
+                Prog_SetList(&state->menuOrderArena, &state->menuOrder, state->menuEditLabels.v, total);
+                Prog_SaveList(state, Prog_MenuOrderFile, state->menuOrder);
             } break;
             case Prog_CommandKind_MenuEditReset: {
                 if (!state->menuEditing) break;
-                Prog__SetList(&state->menuHiddenArena, &state->menuHidden, NULL, 0);
-                Prog__SetList(&state->menuOrderArena, &state->menuOrder, NULL, 0);
-                Prog__SaveList(state, Prog_MenuHiddenFile, state->menuHidden);
-                Prog__SaveList(state, Prog_MenuOrderFile, state->menuOrder);
-                if (!Prog_QuickActionsDefault(state)) Prog__WriteSetting(state, S("menus.quick.order"), S("cut, copy, rename, delete"));
+                Prog_SetList(&state->menuHiddenArena, &state->menuHidden, NULL, 0);
+                Prog_SetList(&state->menuOrderArena, &state->menuOrder, NULL, 0);
+                Prog_SaveList(state, Prog_MenuHiddenFile, state->menuHidden);
+                Prog_SaveList(state, Prog_MenuOrderFile, state->menuOrder);
+                if (!Prog_QuickActionsDefault(state)) Prog_WriteSetting(state, S("menus.quick.order"), S("cut, copy, rename, delete"));
                 // The list in the system's order; its submenus' marks follow the labels.
                 u64 total = state->menuEditSystem.header.count;
                 b8 *subs = ArenaPushArray(&state->frameArena, total + 1, b8);
                 for (u64 i = 0; i < total; ++i) {
-                    i64 was = Prog__ListPlace(&state->menuEditLabels, state->menuEditSystem.v[i]);
+                    i64 was = Prog_ListPlace(&state->menuEditLabels, state->menuEditSystem.v[i]);
                     subs[i] = was >= 0 ? state->menuEditSubs[was] : false;
                 }
                 for (u64 i = 0; i < total; ++i) state->menuEditLabels.v[i] = state->menuEditSystem.v[i], state->menuEditSubs[i] = subs[i];
@@ -1519,11 +1519,11 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     b32 was = Prog_MenuPinned(state, label);
                     for (u64 i = 0; i < state->menuPins.header.count; ++i) if (!StrIsEqual(state->menuPins.v[i], label)) pins[count++] = state->menuPins.v[i];
                     if (!was) pins[count++] = label;
-                    Prog__SetList(&state->menuPinArena, &state->menuPins, pins, count);
-                    Prog__SaveList(state, Prog_MenuPinsFile, state->menuPins);
+                    Prog_SetList(&state->menuPinArena, &state->menuPins, pins, count);
+                    Prog_SaveList(state, Prog_MenuPinsFile, state->menuPins);
                     // The menu takes its new order at once, the item sliding to its place, and nothing is highlighted until the pointer moves.
                     state->menuMoved = StrCopy(&state->menuArena, label);
-                    Prog__ApplyMenuPins(state);
+                    Prog_ApplyMenuPins(state);
                     state->menuHighlight = UINT32_MAX;
                     state->menuDepth = 0;
                 }
@@ -1551,14 +1551,14 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // being compressed; a download's file has no name yet.
                 const Prog_JobInput *input = transfer->job->input;
                 String first = input->pathCount ? input->paths[0] : (String){0};
-                b32 shown = first.length && (input->transferOp == Prog_TransferOp_None || Prog__SamePath(Prog_ParentPath(first), input->path));
-                Prog__Reveal(state, input->path, shown ? Prog__FolderName(first) : (String){0}, input->transferOp == Prog_TransferOp_Torrent);
+                b32 shown = first.length && (input->transferOp == Prog_TransferOp_None || Prog_SamePath(Prog_ParentPath(first), input->path));
+                Prog_Reveal(state, input->path, shown ? Prog_FolderName(first) : (String){0}, input->transferOp == Prog_TransferOp_Torrent);
             } break;
             case Prog_CommandKind_TorrentReveal: {
                 if (command->row >= state->torrents.header.count) break;
                 String line = state->torrents.v[command->row];
                 String path = StrFromTo(line, 0, (i64)StrIndexChar(line, '\t', SSF_CountOnFail).value);
-                Prog__Reveal(state, Prog_ParentPath(path), Prog__FolderName(path), true);
+                Prog_Reveal(state, Prog_ParentPath(path), Prog_FolderName(path), true);
             } break;
             case Prog_CommandKind_TransferPause: {
                 Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
@@ -1603,7 +1603,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 state->gotoHistory = (ArrayStr){0};
                 state->gotoHistoryAt = 0;
                 if (edit && state->directory.path.length) {
-                    Prog__GoToSetText(state, P_NativePath(&state->frameArena, Prog_JoinPath(&state->frameArena, state->directory.path, S(""))), false);
+                    Prog_GoToSetText(state, P_NativePath(&state->frameArena, Prog_JoinPath(&state->frameArena, state->directory.path, S(""))), false);
                     state->palette.anchor = 0;
                     state->paletteHighlight = UINT32_MAX;
                 }
@@ -1613,7 +1613,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 b32 back = command->kind == Prog_CommandKind_GoToBack;
                 if (back ? state->gotoHistoryAt == 0 : state->gotoHistoryAt + 1 >= state->gotoHistory.header.count) break;
                 state->gotoHistoryAt = back ? state->gotoHistoryAt - 1 : state->gotoHistoryAt + 1;
-                Prog__GoToSetText(state, state->gotoHistory.v[state->gotoHistoryAt], false);
+                Prog_GoToSetText(state, state->gotoHistory.v[state->gotoHistoryAt], false);
             } break;
             case Prog_CommandKind_GoToUp: {
                 u32 count;
@@ -1622,8 +1622,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String parent = Prog_ParentPath(folder);
                 // Above a root there are only the recent folders and the bookmarks again.
                 if (!folder.length) break;
-                if (!parent.length || StrIsEqual(parent, folder)) Prog__GoToSetText(state, S(""), true);
-                else Prog__GoToExpand(state, parent);
+                if (!parent.length || StrIsEqual(parent, folder)) Prog_GoToSetText(state, S(""), true);
+                else Prog_GoToExpand(state, parent);
             } break;
             case Prog_CommandKind_GoToFold: {
                 if (command->row < Prog_GoToSection_Folder) state->gotoFolded[command->row] = !state->gotoFolded[command->row];
@@ -1650,12 +1650,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     Prog_GoToItem *found = Prog_GoToMatches(state, &count, &folder);
                     u64 chosen = command->row == UINT64_MAX ? state->paletteHighlight : command->row;
                     // With nothing found, the text itself is the place to go.
-                    Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ .path = Prog__GoToPath(state, Prog_EditText(&state->palette)), .section = Prog_GoToSection_Folder };
-                    item.path = Prog__GoToResolved(state, item.path);
+                    Prog_GoToItem item = chosen < count ? found[chosen] : (Prog_GoToItem){ .path = Prog_GoToPath(state, Prog_EditText(&state->palette)), .section = Prog_GoToSection_Folder };
+                    item.path = Prog_GoToResolved(state, item.path);
                     b32 outside = state->gotoApart && state->gotoOutside;
                     state->paletteOpen = state->gotoApart = false;
                     // Ctrl shows it in the panel instead: its folder, with it selected.
-                    String name = Prog__FolderName(item.path), parent = Prog_ParentPath(item.path);
+                    String name = Prog_FolderName(item.path), parent = Prog_ParentPath(item.path);
                     b32 inPanel = (command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path);
                     // A file asked for over another program opens in its app, and Lantern stays where it is; a folder brings Lantern forward with
                     // it in a tab of its own, unless the shown one has it.
@@ -1667,7 +1667,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     } else if (inPanel && Prog_SelectNext(state, name)) {
                         Prog_RequestDirectory(state, parent, !StrIsEqual(parent, state->directory.path), 0);
                     } else {
-                        Prog__GoToOpen(state, item);
+                        Prog_GoToOpen(state, item);
                     }
                     break;
                 }
@@ -1688,8 +1688,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     // The default's own family clears the setting, which keeps it the default.
                     Prog_Option option = (Prog_Option)state->fontOption;
                     String name = state->fontNames[found[chosen]];
-                    Prog_SetOptionText(state, option, Prog__EqualFolded(name, Prog__FontDefault(state, option)) ? (String){0} : name);
-                    Prog__CloseFontPicker(state);
+                    Prog_SetOptionText(state, option, Prog_EqualFolded(name, Prog_FontDefault(state, option)) ? (String){0} : name);
+                    Prog_CloseFontPicker(state);
                     break;
                 }
                 if (state->paletteMode == Prog_PaletteMode_Layouts) {
@@ -1706,13 +1706,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (chosen >= count) break;
                 // A group's title opens or closes the group.
                 if (rows[chosen].kind == Prog_CommandKind_None) {
-                    Prog__PaletteFold(state, rows[chosen].group, (state->paletteFolded & (1u << rows[chosen].group)) != 0);
+                    Prog_PaletteFold(state, rows[chosen].group, (state->paletteFolded & (1u << rows[chosen].group)) != 0);
                     state->paletteHighlight = (u32)chosen;
                     break;
                 }
                 state->paletteOpen = false;
                 // A command for the panels, run over the Settings screen, shows them for what it does.
-                if (!Prog__SettingsHotkey(rows[chosen].kind)) state->settingsOpen = false;
+                if (!Prog_SettingsHotkey(rows[chosen].kind)) state->settingsOpen = false;
                 Prog_QueueCommand(state, rows[chosen].kind, 0, 0, UINT64_MAX);
             } break;
             case Prog_CommandKind_ColumnShiftLeft:
@@ -1744,9 +1744,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (command->at.x == 0 && command->at.y == 0 && command->kind != Prog_CommandKind_PanelMenu) {
                     command->at = command->kind == Prog_CommandKind_TabMenu ? state->tabMenuAt : command->kind == Prog_CommandKind_PathMenu ? state->pathMenuAt : state->hotkeyMenuAt;
                     if (command->kind != Prog_CommandKind_TabMenu && command->kind != Prog_CommandKind_PathMenu) command->atRight = state->hotkeyMenuRight;
-                    if (command->kind == Prog_CommandKind_PathMenu) Prog__CrumbsPath(state, &command->row);
+                    if (command->kind == Prog_CommandKind_PathMenu) Prog_CrumbsPath(state, &command->row);
                 }
-                Prog__OpenProgramMenu(state, command);
+                Prog_OpenProgramMenu(state, command);
             } break;
             case Prog_CommandKind_SelectionInspect: {
                 if (state->loading) break;
@@ -1775,12 +1775,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (command->row < state->history.header.count) Prog_RequestDirectory(state, state->history.v[command->row], false, command->row);
             } break;
             case Prog_CommandKind_NewWindow: {
-                P_FileError error = Prog_OpenWindow(state, Prog_TabPath(state, state->activeTab), Prog__TabTraits(state, state->activeTab));
+                P_FileError error = Prog_OpenWindow(state, Prog_TabPath(state, state->activeTab), Prog_TabTraits(state, state->activeTab));
                 if (error.code) {
                     Prog_Notify(state, Prog_NoticeKind_Error, S("window.failed"), Tr("Couldn't open a new window"), error.message);
                 }
             } break;
-            case Prog_CommandKind_OpenOptions: Prog__ToggleSettings(state); break;
+            case Prog_CommandKind_OpenOptions: Prog_ToggleSettings(state); break;
             case Prog_CommandKind_SettingsTab: {
                 if (command->row >= Prog_SettingsTab_Count || command->row == state->settingsTab) break;
                 state->settingsTab = (u8)command->row;
@@ -1818,7 +1818,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_WindowToggleMaximize: PlatformWindowToggleMaximize(); break;
             case Prog_CommandKind_WindowClose: PlatformWindowClose(); break;
             case Prog_CommandKind_Rename: if (state->hasFocus) Prog_BeginRename(state, state->focusedRow); break;
-            case Prog_CommandKind_RenameCommit: Prog__EndRename(state, true); break;
+            case Prog_CommandKind_RenameCommit: Prog_EndRename(state, true); break;
             case Prog_CommandKind_RenamePrev:
             case Prog_CommandKind_RenameNext: {
                 if (!state->renaming) break;
@@ -1828,7 +1828,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 for (u64 i = 0; i < state->viewCount && at == UINT64_MAX; ++i) {
                     if (StrIsEqual(state->directory.entries[state->view[i]].file.name, renamed)) at = i;
                 }
-                Prog__EndRename(state, true);
+                Prog_EndRename(state, true);
                 if (at == UINT64_MAX) break;
                 b32 next = command->kind == Prog_CommandKind_RenameNext;
                 if (next ? at + 1 >= state->viewCount : at == 0) break;
@@ -1839,8 +1839,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_RenameInsertIncrementalID:
             case Prog_CommandKind_RenameInsertCurrentDate:
             case Prog_CommandKind_RenameInsertCreateDate:
-            case Prog_CommandKind_RenameInsertModifiedDate: Prog__RenameInsert(state, command->kind); break;
-            case Prog_CommandKind_RenameCancel: Prog__EndRename(state, false); break;
+            case Prog_CommandKind_RenameInsertModifiedDate: Prog_RenameInsert(state, command->kind); break;
+            case Prog_CommandKind_RenameCancel: Prog_EndRename(state, false); break;
             case Prog_CommandKind_StartFilter: {
                 // After a press on the inspector's text, its own box finds in it, as Select All selects it; in hex it finds bytes.
                 if (state->previewTextFocus && state->previewShown && state->previewText.length && !state->renaming) {
@@ -1854,12 +1854,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
             } break;
             case Prog_CommandKind_RenameCaret: {
-                if (state->renaming) Prog__EditClick(&state->rename, (u32)command->row, command->mods, command->pressCount);
+                if (state->renaming) Prog_EditClick(&state->rename, (u32)command->row, command->mods, command->pressCount);
             } break;
             case Prog_CommandKind_FilterCaret: {
                 if (!state->renaming) {
                     state->filtering = true;
-                    Prog__EditClick(&state->filter, (u32)command->row, command->mods, command->pressCount);
+                    Prog_EditClick(&state->filter, (u32)command->row, command->mods, command->pressCount);
                 }
             } break;
             case Prog_CommandKind_ToggleExpandFolder:
@@ -1912,19 +1912,19 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String path;
                 u64 shownEnd, *ends = NULL;
                 u32 count = state->loading ? 0 : Prog_CrumbEnds(state, &state->frameArena, &path, &shownEnd, &ends), open = UINT32_MAX, want = UINT32_MAX;
-                for (u32 i = 0; state->filesOpen && i < count; ++i) if (StrIsEqual(Prog__CrumbFolder(path, ends[i]), state->filesFolder)) open = i;
+                for (u32 i = 0; state->filesOpen && i < count; ++i) if (StrIsEqual(Prog_CrumbFolder(path, ends[i]), state->filesFolder)) open = i;
                 // This PC's, before a drive's crumbs, lists the drives with the one shown marked; the crumbs' Prev and Next reach it too.
                 b32 drive = false, thisOpen = state->filesOpen && StrIsEqual(state->filesFolder, Prog_ThisPC);
-                if (count) Prog__CrumbStart(state, path, &drive);
+                if (count) Prog_CrumbStart(state, path, &drive);
                 b32 toThisPC = (command->kind == Prog_CommandKind_FilesPopupOpen && command->target == Prog_ThisPCCrumb) ||
                                (command->kind == Prog_CommandKind_FilesPopupPrev && drive && open == 0);
                 if (toThisPC) {
-                    if (thisOpen) Prog__CloseFilesPopup(state);
-                    else if (drive) Prog__OpenFilesFolder(state, Prog_ThisPC, Prog__CrumbFolder(path, ends[0]));
+                    if (thisOpen) Prog_CloseFilesPopup(state);
+                    else if (drive) Prog_OpenFilesFolder(state, Prog_ThisPC, Prog_CrumbFolder(path, ends[0]));
                     break;
                 }
                 if (command->kind == Prog_CommandKind_FilesPopupNext && thisOpen && count) {
-                    Prog__OpenFilesPopup(state, path, ends, count, 0);
+                    Prog_OpenFilesPopup(state, path, ends, count, 0);
                     break;
                 }
                 if (command->kind == Prog_CommandKind_FilesPopupOpen) {
@@ -1933,12 +1933,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     if (!command->target && want == UINT32_MAX && count) want = count - 1;
                     if (state->filesOpen && (!command->target || want == open)) {
                         want = UINT32_MAX;
-                        Prog__CloseFilesPopup(state);
+                        Prog_CloseFilesPopup(state);
                     }
                 } else if (open != UINT32_MAX) {
                     want = command->kind == Prog_CommandKind_FilesPopupPrev ? (open ? open - 1 : UINT32_MAX) : (open + 1 < count ? open + 1 : UINT32_MAX);
                 }
-                if (want != UINT32_MAX) Prog__OpenFilesPopup(state, path, ends, count, want);
+                if (want != UINT32_MAX) Prog_OpenFilesPopup(state, path, ends, count, want);
             } break;
             case Prog_CommandKind_FilesPopupActivate: {
                 if (!state->filesOpen || !state->filesListed) break;
@@ -1948,10 +1948,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (row >= state->filesCount) break;
                 const P_File *file = &state->filesItems[row].file;
                 Prog_GoToItem item = { .path = Prog_JoinPath(&state->frameArena, state->filesFolder, file->name), .file = file->kind != P_FileKind_Directory };
-                Prog__CloseFilesPopup(state);
-                Prog__GoToOpen(state, item);
+                Prog_CloseFilesPopup(state);
+                Prog_GoToOpen(state, item);
             } break;
-            case Prog_CommandKind_FilesPopupClose: Prog__CloseFilesPopup(state); break;
+            case Prog_CommandKind_FilesPopupClose: Prog_CloseFilesPopup(state); break;
             case Prog_CommandKind_CopyVersion: {
                 PlatformClipboardSetText(S(LANTERN_VERSION));
                 Prog_Notify(state, Prog_NoticeKind_Info, S("version.copied"), Tr("Version copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), S(LANTERN_VERSION)));
@@ -1967,7 +1967,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String selected;
                 // Not from the quick actions' button, row 1, which stands for the menu's Copy of the items.
                 if (!command->row && Prog_InspectorSelection(state, &state->frameArena, &selected)) PlatformClipboardSetText(selected);
-                else Prog__FileCommand(state, command->kind);
+                else Prog_FileCommand(state, command->kind);
             } break;
             case Prog_CommandKind_CutSelection:
             case Prog_CommandKind_Paste:
@@ -1985,7 +1985,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_CopyAsPathSmart:
             case Prog_CommandKind_PasteLink:
             case Prog_CommandKind_CreateFolder:
-            case Prog_CommandKind_CreateFile: Prog__FileCommand(state, command->kind); break;
+            case Prog_CommandKind_CreateFile: Prog_FileCommand(state, command->kind); break;
             case Prog_CommandKind_InspectorPlay: {
                 // The shown audio or video file plays, or pauses and goes on where it is; one played to its end starts again.
                 if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
@@ -1993,7 +1993,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 P_Progress *progress = &state->playerProgress[state->playerSlot];
                 b32 mine = (state->playerJob || state->videoJob) && state->playerHash == MapHashBytes(path.value, path.length);
                 if (!mine) {
-                    Prog__StartPlayer(state, path, 0);
+                    Prog_StartPlayer(state, path, 0);
                     break;
                 }
                 b32 pause = state->videoJob ? !state->videoPaused : !atomic_load(&progress->paused);
@@ -2011,30 +2011,30 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // With 1, the covers of the folder's or the selection's audio files, a picture for each that differs.
                 if (command->row == 1) {
                     if (state->bulk.count && !Prog_Distant(state)) {
-                        Prog__FileJobOp(state, Prog_JobKind_Transfer, state->bulk.paths, state->bulk.count, Prog_ParentPath(state->bulk.paths[0]), false, (String){0}, Prog_TransferOp_ExtractCover);
+                        Prog_FileJobOp(state, Prog_JobKind_Transfer, state->bulk.paths, state->bulk.count, Prog_ParentPath(state->bulk.paths[0]), false, (String){0}, Prog_TransferOp_ExtractCover);
                     }
                     break;
                 }
                 if (state->focusedRow >= state->directory.count || !state->previewTags.cover.length || Prog_Distant(state)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
-                if (StrIsEqual(path, state->previewPath)) Prog__FileJobOp(state, Prog_JobKind_Transfer, &path, 1, state->directory.path, false, (String){0}, Prog_TransferOp_ExtractCover);
+                if (StrIsEqual(path, state->previewPath)) Prog_FileJobOp(state, Prog_JobKind_Transfer, &path, 1, state->directory.path, false, (String){0}, Prog_TransferOp_ExtractCover);
             } break;
             case Prog_CommandKind_InspectorTagEdit: {
                 // A file's tag, the folder converted audio goes into, or a tag several files share, as Prog_TagFieldFolder tells; not one too
                 // long to edit.
                 u32 field = (u32)command->row + 1, bulk = field >= Prog_TagFieldBulk ? field - Prog_TagFieldBulk : UINT32_MAX;
                 b32 known = field <= Prog_AudioTagCount ? state->previewTags.read : field == Prog_TagFieldFolder || (bulk < Prog_AudioTagCount && state->bulk.count);
-                if (!known || !state->previewPath.length || Prog__TagFieldLocked(state, field)) break;
+                if (!known || !state->previewPath.length || Prog_TagFieldLocked(state, field)) break;
                 if (state->tagField) Prog_EndTagEdit(state, true);
                 state->tagField = (u8)field;
                 state->tagPathLength = (u32)Min(state->previewPath.length, sizeof(state->tagPath));
                 MemCopy(state->tagPath, state->previewPath.value, state->tagPathLength);
                 // Its whole value selected, to be typed over or added to; one the files differ in starts empty.
                 String value = field <= Prog_AudioTagCount ? state->previewTags.values[field - 1]
-                             : field == Prog_TagFieldFolder ? Prog_AudioFolder(Prog__InspectorConvertFormat(state), StrMake((const char *)state->audioFolder, state->audioFolderLength))
+                             : field == Prog_TagFieldFolder ? Prog_AudioFolder(Prog_InspectorConvertFormat(state), StrMake((const char *)state->audioFolder, state->audioFolderLength))
                                                             : state->bulk.values[bulk];
                 state->tagEdit = (Prog_TextEdit){0};
-                Prog__EditReplace(&state->tagEdit, (const u8 *)value.value, (u32)Min(value.length, (u64)sizeof(state->tagEdit.text)));
+                Prog_EditReplace(&state->tagEdit, (const u8 *)value.value, (u32)Min(value.length, (u64)sizeof(state->tagEdit.text)));
                 state->tagEdit.anchor = 0;
                 state->tagBefore = state->tagEdit;
             } break;
@@ -2074,7 +2074,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String line = state->torrents.v[command->row];
                 Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
                 String path = StrCopy(&state->frameArena, StrFromTo(line, 0, (i64)tab.value));
-                if (Prog_TorrentSlot(state, path) == UINT32_MAX) Prog__NoteTorrent(state, path, (String){0}, false);
+                if (Prog_TorrentSlot(state, path) == UINT32_MAX) Prog_NoteTorrent(state, path, (String){0}, false);
             } break;
             case Prog_CommandKind_InspectorTorrentToggle: {
                 // All of them untick once they all are ticked, and tick otherwise.
@@ -2092,7 +2092,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
                 // A video holds the frame it shows until the one there is decoded.
-                Prog__StartPlayer(state, path, command->target);
+                Prog_StartPlayer(state, path, command->target);
             } break;
             case Prog_CommandKind_InspectorSeekBack:
             case Prog_CommandKind_InspectorSeekForward: {
@@ -2102,7 +2102,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if ((!state->playerJob && !state->videoJob) || state->playerHash != MapHashBytes(path.value, path.length)) break;
                 u64 at = state->videoJob ? state->videoClock : atomic_load(&state->playerProgress[state->playerSlot].doneBytes), length = (u64)(state->previewSeconds * 1000);
                 u64 target = Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack);
-                Prog__StartPlayer(state, path, target);
+                Prog_StartPlayer(state, path, target);
             } break;
             case Prog_CommandKind_InspectorVideoCodec: Prog_SetOption(state, Prog_Option_VideoCodec, (i32)command->row); break;
             case Prog_CommandKind_InspectorVideoQuality: Prog_SetOption(state, Prog_Option_VideoQuality, (i32)state->videoQuality + (command->row ? 1 : -1)); break;
@@ -2110,19 +2110,19 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // Only the bin's items have somewhere to go back to.
                 if (state->loading || !P_IsTrashFolder(state->directory.path)) break;
                 String *paths = NULL;
-                u64 count = Prog__SelectedPaths(state, &state->frameArena, &paths);
-                if (count) Prog__FileJob(state, Prog_JobKind_Restore, paths, count, state->directory.path, false, (String){0});
+                u64 count = Prog_SelectedPaths(state, &state->frameArena, &paths);
+                if (count) Prog_FileJob(state, Prog_JobKind_Restore, paths, count, state->directory.path, false, (String){0});
             } break;
             case Prog_CommandKind_TrashRestoreAll: {
                 // The bin shown, else the system drive's.
                 String bin = P_IsTrashFolder(state->directory.path) ? state->directory.path : P_TrashFolder(&state->frameArena);
-                Prog__FileJob(state, Prog_JobKind_Restore, NULL, 0, bin, false, (String){0});
+                Prog_FileJob(state, Prog_JobKind_Restore, NULL, 0, bin, false, (String){0});
             } break;
             case Prog_CommandKind_EmptyTrash: {
                 // Asked first, as a permanent delete is: by the system where it asks itself, else here.
                 if (P_EmptyTrashAsks() || state->noTrashConfirm) {
                     String bin = P_TrashFolder(&state->frameArena);
-                    Prog__FileJob(state, Prog_JobKind_EmptyTrash, &bin, 1, bin, !state->noTrashConfirm, (String){0});
+                    Prog_FileJob(state, Prog_JobKind_EmptyTrash, &bin, 1, bin, !state->noTrashConfirm, (String){0});
                     break;
                 }
                 ArenaClear(&state->confirmArena);
@@ -2135,8 +2135,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_DeleteConfirm:
             case Prog_CommandKind_DeleteCancel: {
                 if (state->confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
-                    Prog__FileJob(state, state->confirmEmptyTrash ? Prog_JobKind_EmptyTrash : Prog_JobKind_Delete, state->confirmPaths, state->confirmCount,
-                                  state->confirmEmptyTrash ? state->confirmPaths[0] : state->directory.path, false, (String){0});
+                    Prog_FileJob(state, state->confirmEmptyTrash ? Prog_JobKind_EmptyTrash : Prog_JobKind_Delete, state->confirmPaths, state->confirmCount,
+                                 state->confirmEmptyTrash ? state->confirmPaths[0] : state->directory.path, false, (String){0});
                 }
                 state->confirmingDelete = state->confirmEmptyTrash = false;
                 state->confirmCount = 0;
@@ -2149,30 +2149,30 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     state->commandFirst = NULL;
     state->commandLast = NULL;
     // Groups held by a menu or a drag come once they are done, but not while folders are still being measured, whose last measure groups them.
-    if (state->sortPending && !Prog__SortByTotals(state) && !state->measureJob) Prog__RegroupByTotals(state);
+    if (state->sortPending && !Prog_SortByTotals(state) && !state->measureJob) Prog_RegroupByTotals(state);
     // A view of another kind, as a zoom to the icons, shows a tree's nested items or leaves them out.
     if (state->directory.tree && state->treeNested != Prog_TreeShowsNested(state)) Prog_ApplyFilter(state, false);
     // Files dragged onto the window go into the folder under the pointer, else into the folder of the panel under it.
     u32 dropPanel = Prog_PanelIndex(state, state->hasHoverRow ? state->hoverPanel : state->pointerPanel);
-    if (dropPanel != UINT32_MAX) Prog__UsePanel(state, dropPanel);
+    if (dropPanel != UINT32_MAX) Prog_UsePanel(state, dropPanel);
     String drop = state->loading ? (String){0} : state->directory.path;
     b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false;
     if (!state->loading && state->hasHoverRow && state->hoverRow < state->directory.count) {
         const Prog_Entry *entry = &state->directory.entries[state->hoverRow];
         // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
-        b32 runs = Prog__RunsDropped(entry) && !Prog_Distant(state);
+        b32 runs = Prog_RunsDropped(entry) && !Prog_Distant(state);
         String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
-        if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog__Dragged(state, path)) {
+        if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog_Dragged(state, path)) {
             drop = path;
             intoPanel = false;
             onFile = runs;
         }
     }
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     if (state->dropPlace.length) drop = state->dropPlace, intoPanel = false, onFile = false;
     // Nothing goes into what is being dragged, nor into a folder inside it.
     for (u64 i = 0; state->dragging && drop.length && i < state->draggedCount; ++i) {
-        if (Prog__EqualFolded(drop, state->draggedPaths[i]) || Prog__IsUnder(drop, state->draggedPaths[i])) drop = (String){0}, intoPanel = false;
+        if (Prog_EqualFolded(drop, state->draggedPaths[i]) || Prog_IsUnder(drop, state->draggedPaths[i])) drop = (String){0}, intoPanel = false;
     }
     // Held over a folder for a moment, a drag opens it, in the panel under the pointer, else the active one, and goes on into it.
     String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};
@@ -2184,9 +2184,9 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     }
     if (spring.length && !state->springFired && UI->nowMicroseconds - state->springSince >= Prog_SpringMicroseconds) {
         u32 into = dropPanel != UINT32_MAX ? dropPanel : state->activePanel;
-        Prog__UsePanel(state, into);
+        Prog_UsePanel(state, into);
         if (!StrIsEqual(spring, state->directory.path)) Prog_RequestDirectory(state, spring, true, 0);
-        Prog__UsePanel(state, state->activePanel);
+        Prog_UsePanel(state, state->activePanel);
         // Once only, until the drag moves to another folder.
         state->springFired = true;
     } else if (spring.length && !state->springFired) {
@@ -2206,16 +2206,16 @@ function b32 Prog_ProcessCommands(Prog_State *state)
         u32 count = Prog_CrumbEnds(state, &state->frameArena, &path, &shownEnd, &ends);
         // This PC's crumb is there before a drive's.
         b32 there = false;
-        if (count && StrIsEqual(state->filesFolder, Prog_ThisPC)) Prog__CrumbStart(state, path, &there);
-        for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog__CrumbFolder(path, ends[i]), state->filesFolder);
-        if (!there) Prog__CloseFilesPopup(state);
+        if (count && StrIsEqual(state->filesFolder, Prog_ThisPC)) Prog_CrumbStart(state, path, &there);
+        for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog_CrumbFolder(path, ends[i]), state->filesFolder);
+        if (!there) Prog_CloseFilesPopup(state);
     }
     // Files dropped where the system leaves them to Lantern go as a paste does, with its progress, questions about taken names and undo.
     String dropFolder = {0};
     b32 dropMove = false;
     ArrayStr dropped = P_TakeDroppedFiles(&state->frameArena, &dropFolder, &dropMove);
     if (dropped.header.count) {
-        Prog__FileJob(state, Prog_JobKind_Transfer, dropped.v, dropped.header.count, dropFolder, dropMove, (String){0});
+        Prog_FileJob(state, Prog_JobKind_Transfer, dropped.v, dropped.header.count, dropFolder, dropMove, (String){0});
         changed = true;
     }
     // What the system's shell dropped into a panel's folder, as items dragged out of an archive, is selected once its listing holds it, as a
@@ -2224,13 +2224,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     if (landed.header.count) {
         u32 current = state->currentPanel;
         for (u32 panel = 0; panel < state->panelCount; ++panel) {
-            Prog__UsePanel(state, panel);
-            if (!Prog__SamePath(state->directory.path, dropFolder)) continue;
+            Prog_UsePanel(state, panel);
+            if (!Prog_SamePath(state->directory.path, dropFolder)) continue;
             ArenaClear(&state->pickArena);
             state->pickNames = (ArrayStr){0};
             for (u64 i = 0; i < landed.header.count; ++i) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, landed.v[i]));
         }
-        Prog__UsePanel(state, current);
+        Prog_UsePanel(state, current);
         changed = true;
     }
     // Folders dropped on the bookmarks, or on a group of the user's, go where the last build showed the drop would go; a picture dropped on an
@@ -2258,12 +2258,12 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     for (u32 i = 0; i < state->panelCount; ++i) {
         if (state->panels[i].inspectorOf) continue;
         b32 inList = state->panels[state->activePanel].inspectorOf == state->panels[i].id;
-        Prog__UsePanel(state, inList ? state->activePanel : i);
-        Prog__UpdatePreview(state);
+        Prog_UsePanel(state, inList ? state->activePanel : i);
+        Prog_UpdatePreview(state);
     }
-    Prog__UsePanel(state, state->activePanel);
-    Prog__DropUnseen(state);
-    Prog__UpdateBulk(state);
+    Prog_UsePanel(state, state->activePanel);
+    Prog_DropUnseen(state);
+    Prog_UpdateBulk(state);
     Prog_KeepLockedView(state);
     for (u32 i = 0; i < state->noticeCount;) {
         if (Prog_NoticeLeft(&state->notices[i], PlatformNowMicroseconds())) {
@@ -2283,7 +2283,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     // The recents are checked for folders gone at the start and every minute after; opening Go To checks them at once.
     if (!state->recentsCheckTime || PlatformNowMicroseconds() - state->recentsCheckTime > Millions(60)) Prog_CheckRecents(state);
     // Transfers and the measuring of folders redraw while they run, for their progress and questions, as often as a number can be read.
-    b32 running = Prog__AnyMeasuring(state);
+    b32 running = Prog_AnyMeasuring(state);
     for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->transfers[i].job != NULL;
     if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_ProgressMicroseconds);
     return changed;

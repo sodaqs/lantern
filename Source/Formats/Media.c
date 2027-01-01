@@ -1,12 +1,12 @@
 // Audio and video through the FFmpeg tools found on the PATH: the details ffprobe reads of a file, an audio file's waveform and a
 // video's frame.
 
-function b32 Prog__HasExtension(String path, const String *extensions, u32 count)
+function b32 Prog_HasExtension(String path, const String *extensions, u32 count)
 {
     Index dot = StrIndexChar(path, '.', SSF_SearchBackwards);
     if (!dot.exists) return false;
     String extension = StrFrom(path, dot.value + 1);
-    for (u32 i = 0; i < count; ++i) if (Prog__EqualFolded(extension, extensions[i])) return true;
+    for (u32 i = 0; i < count; ++i) if (Prog_EqualFolded(extension, extensions[i])) return true;
     return false;
 }
 
@@ -15,21 +15,21 @@ function b32 Prog_IsAudio(String path)
 {
     const String extensions[] = { S("mp3"), S("flac"), S("wav"), S("ogg"), S("oga"), S("opus"), S("m4a"), S("aac"), S("wma"), S("aif"), S("aiff"), S("ape"),
                                   S("wv"), S("mka"), S("ac3") };
-    return Prog__HasExtension(path, extensions, CArrayCount(extensions));
+    return Prog_HasExtension(path, extensions, CArrayCount(extensions));
 }
 
 function b32 Prog_IsVideo(String path)
 {
     const String extensions[] = { S("mp4"), S("mkv"), S("mov"), S("avi"), S("webm"), S("wmv"), S("flv"), S("m4v"), S("mpg"), S("mpeg"), S("m2ts"),
                                   S("mts"), S("3gp"), S("ogv") };
-    return Prog__HasExtension(path, extensions, CArrayCount(extensions));
+    return Prog_HasExtension(path, extensions, CArrayCount(extensions));
 }
 
 // What the inspector plays: audio, and video with its sound.
 function b32 Prog_IsPlayable(String path) { return Prog_IsAudio(path) || Prog_IsVideo(path); }
 
 // A number as ffprobe writes one, "48000", "5.000000" or a ratio such as a frame rate's "30000/1001"; 0 for one it does not.
-function f64 Prog__MediaNumber(String text)
+function f64 Prog_MediaNumber(String text)
 {
     f64 result = 0, scale = 0;
     u64 i = 0;
@@ -39,7 +39,7 @@ function f64 Prog__MediaNumber(String text)
         else result = result * 10 + (text.value[i] - '0');
     }
     if (i < text.length && text.value[i] == '/') {
-        f64 below = Prog__MediaNumber(StrFrom(text, i + 1));
+        f64 below = Prog_MediaNumber(StrFrom(text, i + 1));
         result = below > 0 ? result / below : 0;
     }
     return result;
@@ -80,21 +80,21 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
             if (StrIsEqual(type, S("video")) && StrIsEqual(Prog__MediaField(line, S("disposition:attached_pic")), S("1"))) continue;
             if (StrIsEqual(type, S("video")) && !video) {
                 video = true;
-                f64 rate = Prog__MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
+                f64 rate = Prog_MediaNumber(Prog__MediaField(line, S("avg_frame_rate")));
                 *fps = rate;
-                StrBuildStr(arena, &text, StrFormat(scratch.arena, "%S\t%S, %u×%u", TrMark("Video"), codec, (u32)Prog__MediaNumber(Prog__MediaField(line, S("width"))),
-                                                    (u32)Prog__MediaNumber(Prog__MediaField(line, S("height")))));
+                StrBuildStr(arena, &text, StrFormat(scratch.arena, "%S\t%S, %u×%u", TrMark("Video"), codec, (u32)Prog_MediaNumber(Prog__MediaField(line, S("width"))),
+                                                    (u32)Prog_MediaNumber(Prog__MediaField(line, S("height")))));
                 // A whole rate without decimals, as "30 fps", and NTSC's as "29.97 fps".
                 if (rate > 0) StrBuildStr(arena, &text, StrFormat(scratch.arena, rate - floor(rate) < 0.005 ? ", %.0f fps" : ", %.2f fps", rate));
                 StrBuildChar(arena, &text, '\n');
             } else if (StrIsEqual(type, S("audio")) && !audio) {
                 audio = true;
-                StrBuildStr(arena, &text, StrFormat(scratch.arena, "%S\t%S, %.1f kHz, %u ch\n", TrMark("Audio"), codec, Prog__MediaNumber(Prog__MediaField(line, S("sample_rate"))) / 1000,
-                                                    (u32)Prog__MediaNumber(Prog__MediaField(line, S("channels")))));
+                StrBuildStr(arena, &text, StrFormat(scratch.arena, "%S\t%S, %.1f kHz, %u ch\n", TrMark("Audio"), codec, Prog_MediaNumber(Prog__MediaField(line, S("sample_rate"))) / 1000,
+                                                    (u32)Prog_MediaNumber(Prog__MediaField(line, S("channels")))));
             } else if (!type.length) {
-                duration = Prog__MediaNumber(Prog__MediaField(line, S("duration")));
-                *start = Prog__MediaNumber(Prog__MediaField(line, S("start_time")));
-                bitrate = Prog__MediaNumber(Prog__MediaField(line, S("bit_rate")));
+                duration = Prog_MediaNumber(Prog__MediaField(line, S("duration")));
+                *start = Prog_MediaNumber(Prog__MediaField(line, S("start_time")));
+                bitrate = Prog_MediaNumber(Prog__MediaField(line, S("bit_rate")));
             }
         }
         *seconds = duration;
@@ -247,13 +247,13 @@ function u64 Prog_MediaLength(Arena *arena, String path, const P_CancelToken *ca
     String output = {0};
     Scratch scratch = GetScratchEx(arena);
     b32 read = P_RunCommandWith(scratch.arena, Prog_ParentPath(path), arguments, CArrayCount(arguments), NULL, 0, 10000, &output, false, cancel);
-    u64 result = read ? (u64)(Prog__MediaNumber(output) * 1000) : 0;
+    u64 result = read ? (u64)(Prog_MediaNumber(output) * 1000) : 0;
     ReleaseScratch(scratch);
     return result;
 }
 
 // `seconds` as "0:42" or "1:02:03", for how long a download has left.
-function String Prog__MediaClock(Arena *arena, u64 seconds)
+function String Prog_MediaClock(Arena *arena, u64 seconds)
 {
     u64 hours = seconds / 3600;
     return hours ? StrFormat(arena, "%u:%02u:%02u", (u32)hours, (u32)(seconds / 60 % 60), (u32)(seconds % 60)) : StrFormat(arena, "%u:%02u", (u32)(seconds / 60), (u32)(seconds % 60));

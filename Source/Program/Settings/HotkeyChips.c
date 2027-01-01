@@ -1,7 +1,7 @@
 // The chips of a command's hotkeys, and the question when one is taken.
 
-// How wide Prog__HotkeyChipButton draws `chip`.
-function f32 Prog__HotkeyChipWidth(const Prog_HotkeyChip *chip, const Prog_Metrics *m)
+// How wide Prog_HotkeyChipButton draws `chip`.
+function f32 Prog_HotkeyChipWidth(const Prog_HotkeyChip *chip, const Prog_Metrics *m)
 {
     f32 pad = floorf(4.8f * m->scale + 0.5f), height = floorf(m->line * 1.35f + 0.5f);
     return MaxF32(R_TextWidth(m->detail, chip->text) + 2 * pad, floorf(30.4f * m->scale + 0.5f)) + (chip->recording && !chip->adds ? height : 0);
@@ -31,17 +31,17 @@ function String Prog__ConflictText(Arena *arena, const Prog_State *state, Prog_C
     return out.buffer;
 }
 
-// A chip of `kind`'s hotkeys, as Prog__Chip draws one, that a click rebinds: solid in the danger color while another command has its key, edged
+// A chip of `kind`'s hotkeys, as Prog_Chip draws one, that a click rebinds: solid in the danger color while another command has its key, edged
 // in it while idle; while it is recording, "Press A Key" edged in the danger color with a button that deletes the hotkey, or for a new one filled
 // in the selection color. `identity` tells apart the rows that show the same command's chips.
-function void Prog__HotkeyChipButton(Prog_State *state, String identity, Prog_CommandKind kind, const Prog_HotkeyChip *chip, f32 slotHeight, b32 lit, const Prog_Metrics *m)
+function void Prog_HotkeyChipButton(Prog_State *state, String identity, Prog_CommandKind kind, const Prog_HotkeyChip *chip, f32 slotHeight, b32 lit, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     f32 height = floorf(m->line * 1.35f + 0.5f), radius = floorf(4.0f * m->scale + 0.5f);
     b32 mouse = chip->slot == UINT8_MAX, cross = chip->recording && !chip->adds;
     if (kind == state->hotkeyKind && chip->slot == state->hotkeySlot) state->hotkeyChipShown = true;
-    UI_SetNextPrefWidth(UI_Pixels(Prog__HotkeyChipWidth(chip, m)));
+    UI_SetNextPrefWidth(UI_Pixels(Prog_HotkeyChipWidth(chip, m)));
     UI_SetNextPrefHeight(UI_Pixels(slotHeight));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
@@ -64,7 +64,7 @@ function void Prog__HotkeyChipButton(Prog_State *state, String identity, Prog_Co
         if (interaction.clicked && !chip->recording) Prog_QueueCommand(state, Prog_CommandKind_HotkeyRecord, (u64)kind, 0, interaction.clickOrder)->target = chip->slot;
         UI_Parent(face) {
             UI_SetNextFont(m->detail);
-            Prog__Label(chip->text, UI_Flex(), height, 0, lit || hot || chip->conflict || chip->recording ? theme->text : theme->icon, 0.5f);
+            Prog_Label(chip->text, UI_Flex(), height, 0, lit || hot || chip->conflict || chip->recording ? theme->text : theme->icon, 0.5f);
             if (cross) {
                 UI_Key crossKey = UI_KeyFromStr(key, S("Delete"));
                 R_Color fill = theme->danger;
@@ -82,18 +82,18 @@ function void Prog__HotkeyChipButton(Prog_State *state, String identity, Prog_Co
                     ask->target = chip->slot;
                     ask->at = (UI_Vec2){ remove->rect.x0, remove->rect.y1 + floorf(4.0f * m->scale + 0.5f) };
                 }
-                Prog__PopupTooltip(state, Tr("Delete hotkey."));
+                Prog_PopupTooltip(state, Tr("Delete hotkey."));
             }
         }
         String tip = mouse ? Tr("Mouse hotkeys cannot be changed.") : chip->conflict ? Prog__ConflictText(frame, state, kind, chip->slot)
                    : chip->idle && Prog_Commands[kind].scope == Prog_HotkeyScope_Global ? Tr("A key for any program needs Ctrl, Alt or Win.")
                    : chip->idle ? Tr("Character Key Action not set to Trigger Hotkey.") : Tr("Press to set or remove hotkey.");
-        if (!chip->recording) Prog__PopupTooltip(state, tip);
+        if (!chip->recording) Prog_PopupTooltip(state, tip);
     }
 }
 
 // Asks before the delete button of a chip being rebound deletes its hotkey, in a box under the button; a click anywhere else keeps it.
-function void Prog__HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
+function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->hotkeyAsking) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -114,16 +114,16 @@ function void Prog__HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
     UI_SetNextCornerRadius(m->radius * 2);
     UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("HotkeyQuestion")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(box) {
-        Prog__Label(title, UI_Flex(), m->row, 0, theme->text, 0.5f);
-        Prog__Spacer(UI_Flex(), UI_Pixels(pad));
-        UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
+        Prog_Label(title, UI_Flex(), m->row, 0, theme->text, 0.5f);
+        Prog_Spacer(UI_Flex(), UI_Pixels(pad));
+        UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(buttons) for (u32 b = 0; b < 2; ++b) {
             UI_Key key = UI_KeyFromStr(0, b ? S("HotkeyQuestionCancel") : S("HotkeyQuestionDelete"));
-            if (b) Prog__Spacer(UI_Pixels(gap), UI_Pixels(m->bar));
+            if (b) Prog_Spacer(UI_Pixels(gap), UI_Pixels(m->bar));
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(m->bar));
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });

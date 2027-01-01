@@ -1,7 +1,7 @@
 // Lantern Setup: installing for the user, as a page of its own.
 
 // Reads the install for the Lantern Setup page, whose switches then show it; a first install starts with the PATH on.
-function void Prog__ReadSetup(Prog_State *state)
+function void Prog_ReadSetup(Prog_State *state)
 {
     ArenaClear(&state->setupArena);
     state->setup = P_InstallState(&state->setupArena);
@@ -12,7 +12,7 @@ function void Prog__ReadSetup(Prog_State *state)
 }
 
 // The Lantern Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
-function void Prog__OpenSetup(Prog_State *state)
+function void Prog_OpenSetup(Prog_State *state)
 {
     if (!P_CanInstall()) return;
     Prog_CloseMenu(state);
@@ -30,7 +30,7 @@ function void Prog__OpenSetup(Prog_State *state)
         state->setupFade = R_TextureCreateRGBA((i32)CArrayCount(fade), 1, fade);
         R_TextureLinear(state->setupFade);
     }
-    Prog__ReadSetup(state);
+    Prog_ReadSetup(state);
     Prog__LoadLogo(state);
 }
 
@@ -55,11 +55,11 @@ function void Prog__LoadLogo(Prog_State *state)
 }
 
 // The window's buttons at the top right of the Setup page, as the title strip has them.
-function void Prog__SetupWindowButtons(Prog_State *state, f32 scale, const Prog_Metrics *m)
+function void Prog_SetupWindowButtons(Prog_State *state, f32 scale, const Prog_Metrics *m)
 {
     if (!PlatformWindowHasButtons()) return;
     R_Rect view = UI->root->rect;
-    f32 controlWidth = Prog__WindowButtonWidth(scale), height = Prog__TitleStripHeight(m) - m->separator;
+    f32 controlWidth = Prog_WindowButtonWidth(scale), height = Prog_TitleStripHeight(m) - m->separator;
     UI_SetNextFloatingOffset((UI_Vec2){ view.x1 - view.x0 - controlWidth * 3, 0 });
     UI_SetNextPrefWidth(UI_Pixels(controlWidth * 3));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -67,9 +67,9 @@ function void Prog__SetupWindowButtons(Prog_State *state, f32 scale, const Prog_
     UI_Block *buttons = UI_AddBlock(UI_Flag_Floating);
     UI_Parent(buttons) {
         Prog_WindowButton maximize = PlatformWindowIsMaximized() ? Prog_WindowButton_Restore : Prog_WindowButton_Maximize;
-        Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, height, scale, m);
-        Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, height, scale, m);
-        Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, height, scale, m);
+        Prog_CaptionButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, height, scale, m);
+        Prog_CaptionButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, height, scale, m);
+        Prog_CaptionButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, height, scale, m);
     }
 }
 
@@ -105,7 +105,7 @@ function void Prog__SetupButton(Prog_State *state, String identity, String word,
     UI_SetNextText(word);
     UI_Interaction interaction = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawText | (enabled ? UI_Flag_LeftMouseClickable : 0)));
     if (enabled && interaction.clicked) Prog_QueueCommand(state, command, 0, 0, interaction.clickOrder);
-    if (enabled && tip.length) Prog__PopupTooltip(state, tip);
+    if (enabled && tip.length) Prog_PopupTooltip(state, tip);
 }
 
 // The Setup page's lines across it, fading out smoothly at their ends: the fade's strip stretched across, in the line's color.
@@ -122,7 +122,7 @@ function void Prog__SetupLine(Prog_State *state, f32 middle, f32 y, const Prog_M
 
 // Lantern Setup, in place of the panels: the logo over the version, a line, where the install goes and its switches, then the buttons that
 // install it or change it, uninstall it and go back. A press on the page's empty space moves the window.
-function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
+function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
@@ -146,7 +146,7 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
         f32 grown = 0.6f + 0.4f * back, shown = MinF32(t * 2.5f, 1), named = UI->animate ? MinF32(MaxF32((since - 0.2f) / 0.4f, 0), 1) : 1;
         UI_Key logoKey = UI_KeyFromStr(0, S("SetupLogo"));
         b32 over = UI->hotKey == logoKey;
-        UI_Animation *hover = UI__Animation(UI_KeyFromStr(0, S("SetupLogoHover")), 0);
+        UI_Animation *hover = UI_AnimationOf(UI_KeyFromStr(0, S("SetupLogoHover")), 0);
         if (hover && over && hover->value == 0 && t >= 1) hover->startMicroseconds = UI->nowMicroseconds;
         if (hover) hover->value = over ? 1.0f : 0.0f;
         f32 bounced = hover ? (f32)(UI->nowMicroseconds - Min(hover->startMicroseconds, UI->nowMicroseconds)) / 1e6f : 1;
@@ -164,7 +164,7 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
                                                                               (grown == 1 ? 0 : UI_Flag_ImageSubpixel)));
             if (Prog_HasRepository) {
                 if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupHomepage, 0, 0, click.clickOrder);
-                Prog__PopupTooltip(state, Tr("Open Lantern's page on GitHub."));
+                Prog_PopupTooltip(state, Tr("Open Lantern's page on GitHub."));
             }
         }
         String name = NoTr("Lantern");
@@ -197,7 +197,7 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * s + 0.5f)));
         UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = theme->tabBorder });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
-        String folder = Prog__Ellipsize(frame, fine, P_NativePath(frame, setup->folder), boxWidth - floorf(17.6f * s + 0.5f));
+        String folder = Prog_Ellipsize(frame, fine, P_NativePath(frame, setup->folder), boxWidth - floorf(17.6f * s + 0.5f));
         Prog__SetupText(folder, fine, theme->textDim, boxLeft + floorf(8.8f * s + 0.5f), boxTop + floorf(boxHeight * 0.5f));
         // The switches, each after its name, in two columns of two rows.
         local_persist const String names[4] = { TrInit("Desktop shortcut:"), TrInit("Add to PATH:"), TrInit("Set as default:"), TrInit("Context menu:") };
@@ -217,9 +217,9 @@ function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(tall));
             UI_Block *holder = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(holder) {
-                UI_Interaction flip = Prog__Switch(UI_KeyFromStr(0, StrFormat(frame, "SetupSwitch/%u", i)), values[i], wide, tall, floorf(2.4f * s + 0.5f), m);
+                UI_Interaction flip = Prog_Switch(UI_KeyFromStr(0, StrFormat(frame, "SetupSwitch/%u", i)), values[i], wide, tall, floorf(2.4f * s + 0.5f), m);
                 if (flip.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupToggle, i, 0, flip.clickOrder);
-                Prog__PopupTooltip(state, tips[i]);
+                Prog_PopupTooltip(state, tips[i]);
             }
         }
         if (!setup->installed) {

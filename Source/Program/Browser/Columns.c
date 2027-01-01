@@ -71,7 +71,7 @@ function void Prog_EditColumns(Prog_State *state, Prog_CommandKind kind, u64 col
         } break;
         case Prog_CommandKind_ColumnResize: {
             if (column >= set.count) return;
-            set.shares[column] = UI__Clamp((f32)value / 1e6f, Prog_ColumnShareMin, Prog_ColumnShareMax);
+            set.shares[column] = UI_Clamp((f32)value / 1e6f, Prog_ColumnShareMin, Prog_ColumnShareMax);
         } break;
         case Prog_CommandKind_ColumnsRestore: set = (Prog_ColumnSet){0}; break;
         default: return;
@@ -123,10 +123,10 @@ function b32 Prog_ParseColumns(String word, Prog_ColumnSet *set)
         u32 kind = Prog_ColumnKind_Count;
         for (u32 k = 0; k < Prog_ColumnKind_Count; ++k) if (StrIsEqual(name, Prog_ColumnWords[k])) kind = k;
         u64 millionths = 0;
-        if (kind == Prog_ColumnKind_Count || result.count >= Prog_ColumnKind_Count || (colon.exists && !Prog__TakeNumber(&share, &millionths))) return false;
+        if (kind == Prog_ColumnKind_Count || result.count >= Prog_ColumnKind_Count || (colon.exists && !Prog_TakeNumber(&share, &millionths))) return false;
         for (u32 i = 0; i < result.count; ++i) if (result.kinds[i] == kind) return false;
         result.kinds[result.count] = (u8)kind;
-        result.shares[result.count++] = UI__Clamp((f32)millionths / 1e6f, 0, 0.8f);
+        result.shares[result.count++] = UI_Clamp((f32)millionths / 1e6f, 0, 0.8f);
     }
     // Name is always there.
     b32 name = false;
@@ -160,7 +160,7 @@ global const String Prog_ColumnTitles[Prog_ColumnId_Count] = {
 function f32 Prog__RecentGutter(f32 scale) { return floorf(19.2f * scale + 0.5f); }
 function b32 Prog__MarksRecents(const Prog_State *state) { return state->showRecents && state->directory.recentCount; }
 
-function Prog_Columns Prog__Columns(const Prog_State *state, f32 scale, f32 room)
+function Prog_Columns Prog_ColumnsFor(const Prog_State *state, f32 scale, f32 room)
 {
     local_persist const Prog_ColumnId ids[Prog_ColumnKind_Count] = {
         Prog_ColumnId_Name, Prog_ColumnId_Type, Prog_ColumnId_Size, Prog_ColumnId_Folders, Prog_ColumnId_Created, Prog_ColumnId_Modified, Prog_ColumnId_Accessed,
@@ -277,12 +277,12 @@ function void Prog__FitColumns(Prog_State *state, const Prog_Columns *columns, c
     }
 }
 
-function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
+function void Prog_Header(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Prog__FitColumns(state, columns, m);
     UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset, 0 });
-    UI_Block *header = Prog__Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->background, 0);
+    UI_Block *header = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->background, 0);
     state->panels[state->currentPanel].listHeader = m->row;
     // Where each column ends in the last layout, for the edges that resize them, from where the first starts.
     f32 ends[Prog_ColumnKind_Count + 1] = {0}, x0 = 0;
@@ -305,7 +305,7 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
         // Where it is held, kept off the header's ends, and the place among the others its middle is nearest.
         f32 total = 0;
         for (u32 p = 0; p < places; ++p) total += placeWidth[p];
-        dragX = UI__Clamp(UI->mouse.x - header->rect.x0 - m->inset - base - state->columnGrab, 0, MaxF32(0, total - placeWidth[dragged]));
+        dragX = UI_Clamp(UI->mouse.x - header->rect.x0 - m->inset - base - state->columnGrab, 0, MaxF32(0, total - placeWidth[dragged]));
         f32 middle = dragX + placeWidth[dragged] * 0.5f, x = 0;
         u32 at = 0;
         for (u32 p = 0; p < places; ++p) {
@@ -343,7 +343,7 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
         if (id == Prog_ColumnId_Size || (sizeArrow == Prog_ColumnId_Count && Prog_ColumnSort[id] == Prog_Sort_Size)) sizeArrow = id;
     }
     UI_Parent(header) {
-        if (Prog__MarksRecents(state)) Prog__Spacer(UI_Pixels(base), UI_Pixels(m->row));
+        if (Prog__MarksRecents(state)) Prog_Spacer(UI_Pixels(base), UI_Pixels(m->row));
         // The held column is built last, over the others.
         for (u32 pass = 0; pass < 2; ++pass) for (u32 c = 0; c < columns->count; ++c) {
             const Prog_Column *column = &columns->v[c];
@@ -362,10 +362,10 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             if (sliding) {
-                f32 x = held ? dragX : UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog__PanelId(state), column->title)), target[column->place],
-                                               Prog__SlideCap(m) * 4);
+                f32 x = held ? dragX : UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), target[column->place],
+                                               Prog_SlideCap(m) * 4);
                 // The held one keeps its slide where it is held, for the slide to its place once let go.
-                if (held) UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog__PanelId(state), column->title)), dragX, 1e9f);
+                if (held) UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), dragX, 1e9f);
                 UI_SetNextFloatingOffset((UI_Vec2){ floorf(base + x + inside[column->place] + 0.5f), 0 });
                 inside[column->place] += column->width;
             }
@@ -403,7 +403,7 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
                 b32 name = id == Prog_ColumnId_Name;
                 f32 left = Prog__ColumnLeft(id, m), right = Prog__ColumnRight(id, m), line = column->lineAfter ? m->separator : 0;
                 if (name) {
-                    Prog__Spacer(UI_Pixels(m->iconSlot - m->gap), UI_Pixels(m->row));
+                    Prog_Spacer(UI_Pixels(m->iconSlot - m->gap), UI_Pixels(m->row));
                 }
                 // A box over the icons' column selects everything, and is checked once everything is; the inspector's list has none.
                 if (name && !state->panels[state->currentPanel].inspectorOf) {
@@ -430,12 +430,12 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
                 b32 funnel = id == Prog_ColumnId_Type && !state->panels[state->currentPanel].inspectorOf;
                 f32 arrow = sorted ? floorf(m->line * 0.6f) : 0, funnelSlot = funnel ? floorf(24.0f * m->scale + 0.5f) : 0, funnelGap = funnel ? floorf(8.8f * m->scale + 0.5f) : 0;
                 f32 room = column->width > 0 ? column->width - left - right - line - arrow - funnelSlot - funnelGap : 0;
-                Prog__LabelPadded(room > 0 ? Prog__Ellipsize(&state->frameArena, m->font, column->title, room) : column->title, UI_Flex(), m->row, left, sorted || funnel ? 0 : right, color, 0);
-                if (sorted) Prog__SortArrow(state->descending, arrow, m->row, theme->textDim, m);
-                if (sorted && !funnel) Prog__Spacer(UI_Pixels(MaxF32(right, floorf(12.0f * m->scale + 0.5f))), UI_Pixels(m->row));
+                Prog_LabelPadded(room > 0 ? Prog_Ellipsize(&state->frameArena, m->font, column->title, room) : column->title, UI_Flex(), m->row, left, sorted || funnel ? 0 : right, color, 0);
+                if (sorted) Prog_SortArrow(state->descending, arrow, m->row, theme->textDim, m);
+                if (sorted && !funnel) Prog_Spacer(UI_Pixels(MaxF32(right, floorf(12.0f * m->scale + 0.5f))), UI_Pixels(m->row));
                 if (funnel) {
                     Prog__TypesFunnel(state, funnelSlot, m);
-                    Prog__Spacer(UI_Pixels(funnelGap), UI_Pixels(m->row));
+                    Prog_Spacer(UI_Pixels(funnelGap), UI_Pixels(m->row));
                     if (state->currentPanel == state->activePanel) state->typesAnchor = cell->rect;
                 }
                 // The line starts the next column, so that it sits on the boundary.
@@ -505,7 +505,7 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
             f32 shrinkBefore = afterName ? nameWidth - floorf(160.0f * m->scale + 0.5f) : placeWidth[before] - lowBefore;
             f32 lower = MaxF32(placeWidth[after] - high, -MaxF32(0, shrinkBefore)), upper = MaxF32(0, placeWidth[after] - lowAfter);
             if (!afterName) upper = MinF32(upper, high - placeWidth[before]);
-            delta = upper >= lower ? UI__Clamp(delta, lower, upper) : 0;
+            delta = upper >= lower ? UI_Clamp(delta, lower, upper) : 0;
             // The shares trade what the edge moved, so that their sum, which places the rest, stays as it was; the last column's width is
             // what is left over rather than its share, so widths would not keep it.
             Prog_ColumnSet set = Prog_PanelColumns(state);

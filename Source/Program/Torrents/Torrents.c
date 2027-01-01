@@ -2,7 +2,7 @@
 
 // Notes the download of the .torrent at `path`, with the files `selection` chooses, in place of its line when it has one; without `keep`, drops
 // its line.
-function void Prog__NoteTorrent(Prog_State *state, String path, String selection, b32 keep)
+function void Prog_NoteTorrent(Prog_State *state, String path, String selection, b32 keep)
 {
     Scratch scratch = GetScratch();
     String *lines = ArenaPushArray(scratch.arena, state->torrents.header.count + 1, String);
@@ -16,14 +16,14 @@ function void Prog__NoteTorrent(Prog_State *state, String path, String selection
     }
     if (keep) lines[count++] = StrFormat(scratch.arena, "%S\t%S", path, selection);
     if (keep || had) {
-        Prog__SetList(&state->torrentArena, &state->torrents, lines, count);
-        Prog__SaveList(state, Prog_TorrentsFile, state->torrents);
+        Prog_SetList(&state->torrentArena, &state->torrents, lines, count);
+        Prog_SaveList(state, Prog_TorrentsFile, state->torrents);
     }
     ReleaseScratch(scratch);
 }
 
 // Whether the download of the .torrent `path` with the files `selection` chooses took every file in it.
-function b32 Prog__TorrentWhole(String path, String selection)
+function b32 Prog_TorrentWhole(String path, String selection)
 {
     Scratch scratch = GetScratch();
     String bytes = {0};
@@ -40,7 +40,7 @@ function b32 Prog__TorrentWhole(String path, String selection)
 
 // Asks how far the files of the torrent the active inspector shows are: once it shows them, every two seconds while its download runs, and
 // once more after.
-function void Prog__PollTorrentProgress(Prog_State *state)
+function void Prog_PollTorrentProgress(Prog_State *state)
 {
     if (!state->previewShown || !state->torrent.fileCount || !state->torrentSkip || state->torrentProgressJob) return;
     u64 now = PlatformNowMicroseconds(), next = state->torrentProgressAt + 2000000;
@@ -50,7 +50,7 @@ function void Prog__PollTorrentProgress(Prog_State *state)
         return;
     }
     const Prog_TorrentInfo *torrent = &state->torrent;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TorrentProgress;
     input->name = StrCopy(&job->arena, state->previewPath);
@@ -94,7 +94,7 @@ function u64 Prog_TorrentWaiting(const Prog_State *state, String path)
 }
 
 // Starts the torrents waiting in Torrents.conf, in its order, while there are free slots; one whose .torrent is gone is dropped.
-function void Prog__StartWaitingTorrents(Prog_State *state)
+function void Prog_StartWaitingTorrents(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     u64 count = state->torrents.header.count;
@@ -108,10 +108,10 @@ function void Prog__StartWaitingTorrents(Prog_State *state)
         for (u32 s = Prog_MaxTransfers; s < Prog_TransferSlots; ++s) free |= !state->transfers[s].job;
         if (!free) break;
         if (!P_PathExists(path)) {
-            Prog__NoteTorrent(state, path, (String){0}, false);
+            Prog_NoteTorrent(state, path, (String){0}, false);
             continue;
         }
-        Prog_Transfer *transfer = Prog__FileJobOp(state, Prog_JobKind_Transfer, &path, 1, Prog_ParentPath(path), false, selection, Prog_TransferOp_Torrent);
+        Prog_Transfer *transfer = Prog_FileJobOp(state, Prog_JobKind_Transfer, &path, 1, Prog_ParentPath(path), false, selection, Prog_TransferOp_Torrent);
         if (transfer) transfer->sourceHash = MapHashBytes(path.value, path.length);
     }
     ReleaseScratch(scratch);
@@ -125,15 +125,15 @@ function void Prog__StartTorrent(Prog_State *state, String path, String selectio
     // Copied first, as noting it replaces the list it may come from.
     path = StrCopy(&state->frameArena, path);
     selection = StrCopy(&state->frameArena, selection);
-    Prog__NoteTorrent(state, path, selection, true);
-    Prog__StartWaitingTorrents(state);
+    Prog_NoteTorrent(state, path, selection, true);
+    Prog_StartWaitingTorrents(state);
 }
 
 // Downloads the .torrent file at `path`: the files ticked in the inspector while it shows this torrent, else those its download last chose,
 // else all of them; with none ticked, nothing.
 function void Prog_DownloadTorrentFile(Prog_State *state, String path)
 {
-    String selection = Prog__SavedSelection(state, path);
+    String selection = Prog_SavedSelection(state, path);
     if (state->torrent.fileCount && state->torrentSkip && StrIsEqual(path, state->previewPath)) {
         b32 any = false;
         for (u32 i = 0; i < state->torrent.fileCount; ++i) any |= !state->torrentSkip[i] && !state->torrent.files[i].pad;
@@ -145,5 +145,5 @@ function void Prog_DownloadTorrentFile(Prog_State *state, String path)
 
 function void Prog_ResumeTorrents(Prog_State *state)
 {
-    Prog__StartWaitingTorrents(state);
+    Prog_StartWaitingTorrents(state);
 }

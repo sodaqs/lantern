@@ -1,13 +1,13 @@
 // The strip of tabs, the window's buttons beside it, and the tab being dragged.
 
 // Windows' caption buttons are 46 pixels wide at 100%.
-function f32 Prog__WindowButtonWidth(f32 scale) { return floorf(46.0f * scale + 0.5f); }
+function f32 Prog_WindowButtonWidth(f32 scale) { return floorf(46.0f * scale + 0.5f); }
 
 // A window button at the strip's right end, as Windows draws its caption buttons: the wash under the pointer fills the button's whole cell,
 // square and flush with its neighbors and the window's edges, and the close button turns the solid system red with a white cross.
 // The glyphs are drawn as Windows draws its own caption buttons', rather than taken from the icon font: thin one-pixel strokes in a 10 px
 // square each, so that the three match one another and the system's other windows.
-function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
+function void Prog_CaptionButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
                                  const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -16,7 +16,7 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
     b32 close = kind == Prog_WindowButton_Close;
     R_Color background = theme->selection;
     background.a *= theme->hoverAmount.r;
-    R_Color ink = hot ? theme->text : Prog__CaptionInk(theme);
+    R_Color ink = hot ? theme->text : Prog_CaptionInk(theme);
     if (close) {
         background = (R_Color){ 196.0f / 255.0f, 43.0f / 255.0f, 28.0f / 255.0f, 1 };
         if (hot) ink = (R_Color){ 1, 1, 1, 1 };
@@ -38,16 +38,16 @@ function void Prog__WindowButton(Prog_State *state, String identity, Prog_Window
         f32 gx = floorf((width - glyph) * 0.5f), gy = floorf((height - glyph) * 0.5f);
         UI_Parent(face) {
             if (kind == Prog_WindowButton_Minimize) {
-                Prog__IconRect(gx, gy + floorf((glyph - stroke) * 0.5f), glyph, stroke, ink, 0, 0);
+                Prog_IconRect(gx, gy + floorf((glyph - stroke) * 0.5f), glyph, stroke, ink, 0, 0);
             } else if (kind == Prog_WindowButton_Maximize) {
-                Prog__IconRect(gx, gy, glyph, glyph, ink, stroke, 0);
+                Prog_IconRect(gx, gy, glyph, glyph, ink, stroke, 0);
             } else if (kind == Prog_WindowButton_Restore) {
                 // A square in front of another, of which only the top and right edges show; lines rather than a covered square, which a
                 // translucent theme would show through.
                 f32 offset = floorf(2.0f * scale + 0.5f), size = glyph - offset;
-                Prog__IconRect(gx, gy + offset, size, size, ink, stroke, 0);
-                Prog__IconRect(gx + offset, gy, size, stroke, ink, 0, 0);
-                Prog__IconRect(gx + glyph - stroke, gy, stroke, size, ink, 0, 0);
+                Prog_IconRect(gx, gy + offset, size, size, ink, stroke, 0);
+                Prog_IconRect(gx + offset, gy, size, stroke, ink, 0, 0);
+                Prog_IconRect(gx + glyph - stroke, gy, stroke, size, ink, 0, 0);
             } else {
                 // The cross's two strokes corner to corner, through the corner pixels' middles so that they stay crisp.
                 f32 half = stroke * 0.5f;
@@ -91,7 +91,7 @@ function void Prog__StripLine(f32 x0, f32 x1, f32 y, const Prog_Metrics *m)
 }
 
 // Empty title bar space, under everything else on it, which moves the window and maximizes it on a double click.
-function void Prog__Caption(Prog_State *state, String identity, f32 width, f32 height, f32 y)
+function void Prog_Caption(Prog_State *state, String identity, f32 width, f32 height, f32 y)
 {
     UI_SetNextFloatingOffset((UI_Vec2){ 0, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -103,18 +103,18 @@ function void Prog__Caption(Prog_State *state, String identity, f32 width, f32 h
     }
 }
 
-function void Prog__SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m)
+function void Prog_SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     // The size of the other title bar squares, in the middle of the room it is given across; as tall as itself, so that the strip centers it as
     // it does the main menu's, rather than a pixel lower where a taller box would leave an odd pixel under it.
-    f32 side = MinF32(button, Prog__ToolbarButtonHeight(m));
+    f32 side = MinF32(button, Prog_ToolbarButtonHeight(m));
     UI_SetNextPrefWidth(UI_Pixels(button));
     UI_SetNextPrefHeight(UI_Pixels(side));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
     UI_Parent(UI_AddBlock(0)) {
-        UI_Interaction toggle = Prog__TextButton(S("ToggleQuickAccess"), Icon_PanelLeft, m->icons, UI_Pixels(side), side, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled, true, m);
+        UI_Interaction toggle = Prog_TextButton(S("ToggleQuickAccess"), Icon_PanelLeft, m->icons, UI_Pixels(side), side, 0, Prog_CaptionInk(theme), theme->text, theme->iconDisabled, true, m);
         if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ToggleQuickAccess, 0, 0, toggle.clickOrder)->panel = 0;
     }
 }
@@ -142,13 +142,13 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
 
 // `lead` is the room the strip leaves at its left end for the sidebar's toggle over it, and `corner` the radius of the sheet's corner there,
 // which its line starts past.
-function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
+function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Color sheet = Prog__SheetTint(state);
-    Prog__EnsureTab(state);
+    R_Color sheet = Prog_SheetTint(state);
+    Prog_EnsureTab(state);
     b32 flush = caption && PlatformWindowIsMaximized();
-    f32 bar = caption ? Prog__TitleStripHeight(m) : Prog__StripHeight(m);
+    f32 bar = caption ? Prog_TitleStripHeight(m) : Prog_StripHeight(m);
     f32 top = flush ? 0 : floorf(m->bar * 0.15f) - floorf(0.8f * scale + 0.5f);
     UI_SetNextChildrenPadding((UI_Padding){ 0, top, 0, 0 });
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -160,7 +160,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
     // Keyed, so that its last layout tells whether a dragged tab is over it.
     UI_Block *strip = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TabStrip")), UI_Flag_DrawBackground);
     UI_Parent(strip) {
-        if (caption) Prog__Caption(state, NoTr("Caption"), width, bar, -top);
+        if (caption) Prog_Caption(state, NoTr("Caption"), width, bar, -top);
         // The tab's outline, a little thinner than the strip's line, runs a pixel in from its sides.
         f32 stroke = m->stroke, edge = floorf(0.8f * scale + 0.5f);
         f32 button = floorf(m->bar * 0.75f);
@@ -168,12 +168,12 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         // The line starts past the sheet's corner, and a classic tab's curved side clear of it.
         f32 lineStart = corner > m->separator ? corner - m->separator : 0;
         if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
-        Prog__Spacer(UI_Pixels(leadWidth), UI_Pixels(bar - top));
+        Prog_Spacer(UI_Pixels(leadWidth), UI_Pixels(bar - top));
         // The strip at the window's top right has the window's buttons where the system leaves them to the window, and the menus that a
         // hotkey opens open under it.
         b32 topRight = controls;
         controls = controls && PlatformWindowHasButtons();
-        f32 controlWidth = Prog__WindowButtonWidth(scale);
+        f32 controlWidth = Prog_WindowButtonWidth(scale);
         // A rounded tab is a pill as far from the strip's line as from its top (from the screen's edge in a maximized window), a few pixels
         // in from its slot's sides: the slots meet, so that the pointer finds a tab anywhere along the strip, while the pills stand apart.
         b32 rounded = state->tabStyle == Prog_TabStyle_Rounded;
@@ -190,16 +190,16 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         f32 listWidth = state->showTabList ? button : 0;
         f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
-        u64 panelId = Prog__PanelId(state);
+        u64 panelId = Prog_PanelId(state);
         // The Settings screen shows its own tab after the panel's, which no tab is dropped among.
         b32 settings = state->settingsOpen;
         u32 slotCount = state->tabCount + (settings ? 1 : 0);
         // Another window's tab makes room the same way, where that window says the pointer is.
         b32 foreign = !state->tabDrag && state->foreignDrag;
         UI_Vec2 pointer = foreign ? state->foreignPoint : UI->mouse;
-        b32 dropHere = !settings && (state->tabDrag || foreign) && UI__Contains(strip->rect, pointer);
+        b32 dropHere = !settings && (state->tabDrag || foreign) && UI_Contains(strip->rect, pointer);
         f32 slotGuess = floorf(MinF32(m->line * 12.25f, room / (f32)(state->tabCount + 1)));
-        u32 dropSlot = dropHere && slotGuess > 0 ? (u32)UI__Clamp(floorf((pointer.x - strip->rect.x0 - leadWidth) / slotGuess + 0.5f), 0, (f32)state->tabCount) : 0;
+        u32 dropSlot = dropHere && slotGuess > 0 ? (u32)UI_Clamp(floorf((pointer.x - strip->rect.x0 - leadWidth) / slotGuess + 0.5f), 0, (f32)state->tabCount) : 0;
         b32 stays = !foreign && state->tabDrop.fromPanel == panelId && (dropSlot == state->tabDrop.fromSlot || dropSlot == state->tabDrop.fromSlot + 1);
         b32 placeholder = dropHere && !stays;
         if (dropHere && foreign) {
@@ -213,7 +213,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         }
         UI_Key stripKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TabStrip/%" PRIu64, panelId));
         f32 slots = (f32)(slotCount + (placeholder ? 1 : 0));
-        f32 slide = Prog__SlideCap(m);
+        f32 slide = Prog_SlideCap(m);
         f32 slot = floorf(UI_Slide(UI_KeyFromStr(stripKey, S("Slot")), MinF32(m->line * 12.25f, room / slots), slide));
         f32 slotSlide = slide / MaxF32(slot, 1);
         f32 tabWidth = MaxF32(0, slot - m->separator);
@@ -260,7 +260,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             UI_Interaction interaction = UI_InteractionFromBlock(tab);
             // A tab is shown on the left button's release, so that one dragged away, as into a split, leaves the shown tab as it was; the right
             // button's press shows it at once, for its menu, which acts on the shown tab.
-            b32 still = UI__DistanceSquared(UI->mouse, UI->pressOrigin) <= 16.0f;
+            b32 still = UI_DistanceSquared(UI->mouse, UI->pressOrigin) <= 16.0f;
             // The Settings tab's middle click closes the screen; another tab shown leaves it.
             if (own) {
                 if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, interaction.clickOrder);
@@ -406,17 +406,17 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                     UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog__Icon(own ? Icon_Settings : server ? Icon_Server : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
-                               own ? theme->text : theme->icon, 0, m);
+                    Prog_IconBlock(own ? Icon_Settings : server ? Icon_Server : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
+                                   own ? theme->text : theme->icon, 0, m);
                 }
-                Prog__Label(name, UI_Flex(), inner, 0, theme->text, 0);
+                Prog_Label(name, UI_Flex(), inner, 0, theme->text, 0);
                 // The close button shows on the shown and the hovered tab.
                 if (shown || hot) {
                     // It takes presses over a toolbar button's room, and the pointer lights a circle in its middle a little wider than the cross.
                     b32 closeHot = UI->hotKey == closeKey;
                     R_Color wash = theme->selection;
                     wash.a *= theme->hoverAmount.r;
-                    f32 closeWidth = Prog__ToolbarButtonWidth(m), closeHeight = floorf(23.2f * scale + 0.5f);
+                    f32 closeWidth = Prog_ToolbarButtonWidth(m), closeHeight = floorf(23.2f * scale + 0.5f);
                     // In a rounded tab a square inside its pill and clear of its edges.
                     if (rounded) closeWidth = closeHeight = MinF32(floorf(20.0f * scale + 0.5f), pillHeight - 2 * floorf(2.0f * scale + 0.5f));
                     UI_SetNextPrefWidth(UI_Pixels(closeWidth));
@@ -427,7 +427,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                     UI_Parent(close) {
                         if (closeHot) {
                             f32 ring = floorf(16.0f * scale + 0.5f);
-                            UI_Vec2 middle = Prog__CloseCrossMiddle(closeWidth, closeHeight, m);
+                            UI_Vec2 middle = Prog_CloseCrossMiddle(closeWidth, closeHeight, m);
                             UI_SetNextFloatingOffset((UI_Vec2){ middle.x - ring * 0.5f, middle.y - ring * 0.5f });
                             UI_SetNextPrefWidth(UI_Pixels(ring));
                             UI_SetNextPrefHeight(UI_Pixels(ring));
@@ -435,7 +435,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                             UI_SetNextColors((UI_Colors){ .background = wash });
                             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                         }
-                        Prog__CloseCross(closeWidth, closeHeight, closeHot ? theme->text : theme->icon, m);
+                        Prog_CloseCross(closeWidth, closeHeight, closeHot ? theme->text : theme->icon, m);
                     }
                 }
             }
@@ -474,8 +474,8 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
         UI_Parent(plusBox) {
             // As tall as a tab's close button and level with it.
             f32 addHeight = rounded ? pillHeight : wash;
-            UI_Interaction add = Prog__TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog__CaptionInk(theme), theme->text, theme->iconDisabled,
-                                                  state->tabCount < Prog_MaxTabs, m);
+            UI_Interaction add = Prog_TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog_CaptionInk(theme), theme->text, theme->iconDisabled,
+                                                 state->tabCount < Prog_MaxTabs, m);
             if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_TabNew, 0, 0, add.clickOrder);
         }
         // The tab list, left of the window buttons; in the title bar level with the tabs and the plus, as tall as the plus.
@@ -486,7 +486,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
                            caption ? -top : -floorf(0.8f * scale + 0.5f) };
         // A menu its hotkey opens hangs just under the title bar there, lined up with the right edge of where the tab list's button is.
         if (topRight) {
-            state->hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog__TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
+            state->hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog_TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
             state->hotkeyMenuRight = strip->rect.x0 + listAt.x + button;
         }
         if (state->showTabList) {
@@ -497,7 +497,7 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, caption ? 0 : 0.5f });
             UI_Block *listBox = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(listBox) {
-                Prog__MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
+                Prog_MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
                 if (state->currentPanel == state->activePanel) state->tabListRect = listBox->last->rect;
             }
         } else if (state->currentPanel == state->activePanel) {
@@ -514,23 +514,23 @@ function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead
             UI_Block *buttons = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(buttons) {
                 Prog_WindowButton maximize = PlatformWindowIsMaximized() ? Prog_WindowButton_Restore : Prog_WindowButton_Maximize;
-                Prog__WindowButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, bar - m->separator, scale, m);
-                Prog__WindowButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, bar - m->separator, scale, m);
-                Prog__WindowButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, bar - m->separator, scale, m);
+                Prog_CaptionButton(state, S("WindowMinimize"), Prog_WindowButton_Minimize, Prog_CommandKind_WindowMinimize, controlWidth, bar - m->separator, scale, m);
+                Prog_CaptionButton(state, S("WindowMaximize"), maximize, Prog_CommandKind_WindowToggleMaximize, controlWidth, bar - m->separator, scale, m);
+                Prog_CaptionButton(state, S("WindowClose"), Prog_WindowButton_Close, Prog_CommandKind_WindowClose, controlWidth, bar - m->separator, scale, m);
             }
         }
     }
 }
 
 // The dragged tab under the pointer, over what letting go does there.
-function void Prog__TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m)
+function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     u32 from = Prog_PanelIndex(state, state->tabDrop.fromPanel);
     if (from == UINT32_MAX) return;
-    Prog__UsePanel(state, from);
+    Prog_UsePanel(state, from);
     String path = state->tabDrop.fromSlot < state->tabCount ? Prog_TabPath(state, state->tabDrop.fromSlot) : (String){0};
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     b32 copy = (UI->mods & KeyMod_Control) != 0;
     String action = state->tabDrop.kind == Prog_TabDrop_Window && state->tabDropOther ? (copy ? Tr("Copy to that window") : Tr("Move to that window"))
                   : state->tabDrop.kind == Prog_TabDrop_Window ? (copy ? Tr("Copy to a new window") : Tr("Move to a new window"))
@@ -542,12 +542,12 @@ function void Prog__TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m
     // Wide enough for what it says, and kept inside the window, which it cannot draw outside of.
     f32 width = MaxF32(floorf(m->line * 12.0f), words + 2 * m->gap), height = floorf(m->bar * 0.85f), radius = floorf(8.0f * scale + 0.5f);
     // A translucent theme's panels would leave it unreadable over the list, so it takes the menus' color there.
-    R_Color face = theme->panel.a < 1 ? Prog__ReadableFill() : theme->panel, foot = theme->background.a < 1 ? Prog__ReadableFill() : theme->background;
+    R_Color face = theme->panel.a < 1 ? Prog_ReadableFill() : theme->panel, foot = theme->background.a < 1 ? Prog_ReadableFill() : theme->background;
     R_Rect view = UI->root->rect;
     // Outside the window it is a window of its own over the others, at the window's top left to be drawn on its own, and only the tab.
-    b32 outside = !UI__Contains(view, UI->mouse);
-    f32 x = UI__Clamp(floorf(UI->mouse.x - view.x0 - width * 0.3f), 0, MaxF32(0, view.x1 - view.x0 - width));
-    f32 y = UI__Clamp(floorf(UI->mouse.y - view.y0 + m->gap), 0, MaxF32(0, view.y1 - view.y0 - height - m->row));
+    b32 outside = !UI_Contains(view, UI->mouse);
+    f32 x = UI_Clamp(floorf(UI->mouse.x - view.x0 - width * 0.3f), 0, MaxF32(0, view.x1 - view.x0 - width));
+    f32 y = UI_Clamp(floorf(UI->mouse.y - view.y0 + m->gap), 0, MaxF32(0, view.y1 - view.y0 - height - m->row));
     UI_SetNextFloatingOffset(outside ? (UI_Vec2){ 0, 0 } : (UI_Vec2){ x, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(outside ? height : height + m->row));
@@ -578,9 +578,9 @@ function void Prog__TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m
                 UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, 1 });
                 UI_AddBlock(UI_Flag_DrawImage);
             } else {
-                Prog__Icon(Icon_FolderFilled, (f32)state->iconSize + m->gap, height, theme->icon, 0, m);
+                Prog_IconBlock(Icon_FolderFilled, (f32)state->iconSize + m->gap, height, theme->icon, 0, m);
             }
-            Prog__Label(Prog_PathName(state, path), UI_Flex(), height, 0, theme->text, 0);
+            Prog_Label(Prog_PathName(state, path), UI_Flex(), height, 0, theme->text, 0);
         }
         // Outside the window only the tab shows, with nothing to say where it goes.
         if (!outside) {
@@ -594,15 +594,15 @@ function void Prog__TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m
             UI_SetNextColors((UI_Colors){ .background = foot, .border = theme->tabBorder });
             UI_Block *footer = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder);
             UI_Parent(footer) {
-                Prog__Spacer(UI_Flex(), UI_Pixels(m->row));
-                Prog__Label(action, UI_TextContent(), m->row, 0, theme->text, 0);
+                Prog_Spacer(UI_Flex(), UI_Pixels(m->row));
+                Prog_Label(action, UI_TextContent(), m->row, 0, theme->text, 0);
                 if (!copy) {
-                    Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->row));
-                    Prog__Chip(key, m->row, false, false, m);
-                    Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->row));
-                    Prog__Label(hint, UI_TextContent(), m->row, 0, theme->text, 0);
+                    Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(m->row));
+                    Prog_Chip(key, m->row, false, false, m);
+                    Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(m->row));
+                    Prog_Label(hint, UI_TextContent(), m->row, 0, theme->text, 0);
                 }
-                Prog__Spacer(UI_Flex(), UI_Pixels(m->row));
+                Prog_Spacer(UI_Flex(), UI_Pixels(m->row));
             }
         }
     }

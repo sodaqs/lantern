@@ -4,7 +4,7 @@
 // each does and its hotkeys, and the keys that work it at the bottom.
 // The palette's tab mode, Search Tabs: a box hanging from the tab list button with the text typed at the top and under it the
 // panel's tabs it finds, each with its folder's icon, name and path.
-function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
+function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
@@ -20,7 +20,7 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
     f32 field = floorf(32.0f * s + 0.5f), rowHeight = floorf(42.4f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 iconSlot = floorf(28.8f * s + 0.5f), lead = floorf(13.6f * s + 0.5f), textGap = floorf(14.4f * s + 0.5f), trail = floorf(8.0f * s + 0.5f);
     // It opens as the menus do, growing into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("TabSearchReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("TabSearchReveal")));
     rowHeight = floorf(rowHeight * grow + 0.5f);
     R_Rect button = state->tabListRect;
     f32 top = button.y1 + floorf(4.0f * s + 0.5f);
@@ -40,7 +40,7 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
     f32 width = floorf(MinF32(MaxF32(inset + lead + iconSlot + textGap + textWidth + trail + inset, 187.2f * s), view.x1 - view.x0 - 2 * m->gap) * grow);
     f32 height = field + line + 2 * pad + (f32)shown * rowHeight;
     f32 x = floorf(MaxF32(view.x0 + m->gap, button.x1 - width));
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(0, S("TabSearchReveal"))) * state->paletteFade;
+    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("TabSearchReveal"))) * state->paletteFade;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, top - view.y0 });
@@ -48,7 +48,7 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextOpacity(opacity);
     f32 radius = floorf(8.0f * s + 0.5f);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu });
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TabSearch")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
@@ -66,9 +66,9 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
         UI_SetNextChildrenPadding((UI_Padding){ floorf(12.0f * s + 0.5f), 0, floorf(5.6f * s + 0.5f), 0 });
-        UI_Block *box = Prog__Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(box) {
-            Prog__SearchIcon(floorf(23.2f * s + 0.5f), field, theme->textDim, 0, 0, m);
+            Prog_SearchIcon(floorf(23.2f * s + 0.5f), field, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
@@ -80,14 +80,14 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(hint);
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog__EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+                Prog_EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
             }
-            UI_Interaction close = Prog__CloseButton(S("TabSearchClose"), m);
+            UI_Interaction close = Prog_CloseButton(S("TabSearchClose"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, close.clickOrder);
         }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ inset, pad, inset, pad });
-        UI_Block *list = Prog__Box(UI_Flex(), UI_Pixels((f32)shown * rowHeight + 2 * pad), UI_Layout_Vertical, (R_Color){0}, 0);
+        UI_Block *list = Prog_Box(UI_Flex(), UI_Pixels((f32)shown * rowHeight + 2 * pad), UI_Layout_Vertical, (R_Color){0}, 0);
         UI_Parent(list) for (u32 i = first; i < first + shown; ++i) {
             u32 tab = matches[i];
             UI_Key key = UI_KeyFromStr(Prog__TabKey(state, tab), S("Search"));
@@ -122,18 +122,18 @@ function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(Icon_FolderFilled);
                     UI_AddBlock(UI_Flag_DrawText);
                 }
-                Prog__Spacer(UI_Pixels(textGap), UI_Pixels(rowHeight));
+                Prog_Spacer(UI_Pixels(textGap), UI_Pixels(rowHeight));
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(rowHeight));
                 UI_SetNextChildrenLayout(UI_Layout_Vertical);
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
                 UI_Parent(texts) {
-                    Prog__Label(path.length ? Prog_PathName(state, path) : Tr("This PC"), UI_Flex(), m->line, 0, theme->text, 0);
+                    Prog_Label(path.length ? Prog_PathName(state, path) : Tr("This PC"), UI_Flex(), m->line, 0, theme->text, 0);
                     if (where.length) {
-                        Prog__Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
+                        Prog_Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
                         UI_SetNextFont(m->detail);
-                        Prog__Label(where, UI_Flex(), m->detail->lineHeight, 0, highlighted ? theme->text : theme->textDim, 0);
+                        Prog_Label(where, UI_Flex(), m->detail->lineHeight, 0, highlighted ? theme->text : theme->textDim, 0);
                     }
                 }
             }

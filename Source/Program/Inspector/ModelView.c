@@ -21,7 +21,7 @@ function void Prog__ModelAxes(Prog_State *state, f32 width, f32 height, const f3
     for (u32 i = 0; i < 3; ++i) for (u32 j = i + 1; j < 3; ++j) if (tips[order[j]][2] < tips[order[i]][2]) { u32 swap = order[i]; order[i] = order[j]; order[j] = swap; }
     for (u32 i = 0; i < 3; ++i) {
         u32 a = order[i];
-        R_Color color = Prog__HexColor(colors[a]);
+        R_Color color = Prog_HexColor(colors[a]);
         f32 dx = tips[a][0] * length, dy = -tips[a][1] * length, reach = sqrtf(dx * dx + dy * dy);
         // The line in a block around it, from its corner nearest the view's top left.
         f32 left = ox + MinF32(dx, 0) - stroke, top = oy + MinF32(dy, 0) - stroke;
@@ -110,7 +110,7 @@ function void Prog__InspectorModel(Prog_State *state, f32 height, const Prog_Met
         state->model.pitch = MinF32(MaxF32(state->model.pitch + (UI->mouse.y - state->model.dragFrom.y) * turn, -1.5533f), 1.5533f);
         state->model.dragFrom = UI->mouse;
     }
-    i32 notches = Prog__WheelNotches(view);
+    i32 notches = Prog_WheelNotches(view);
     if (notches) state->model.zoom = MinF32(MaxF32(state->model.zoom * powf(1.15f, (f32)notches), 0.2f), 20.0f);
     // What is shown eases to the turn and zoom asked for, as the RAD Debugger's views do, the zoom by its ratio; a new model starts there.
     if (state->model.shownZoom <= 0) {

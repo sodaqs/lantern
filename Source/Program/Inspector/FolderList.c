@@ -6,14 +6,14 @@ function u32 Prog__EnterInspectorPanel(Prog_State *state, u64 owner)
 {
     u32 inner = Prog_InspectorPanel(state, owner, false);
     if (inner == UINT32_MAX) return inner;
-    Prog__UsePanel(state, inner);
+    Prog_UsePanel(state, inner);
     UI->keySeed = Prog_PanelKeySeed(state->panels[inner].id);
     return inner;
 }
 
 function void Prog__LeaveInspectorPanel(Prog_State *state, u64 owner)
 {
-    Prog__UsePanel(state, Prog_PanelIndex(state, owner));
+    Prog_UsePanel(state, Prog_PanelIndex(state, owner));
     UI->keySeed = Prog_PanelKeySeed(owner);
 }
 
@@ -23,11 +23,11 @@ function String Prog_ArchiveSummary(Arena *arena, P_DirectoryTotals totals, u64 
 {
     String size = Prog_FormatSize(arena, packed);
     u64 items = totals.folders + totals.files;
-    if (!totals.complete) return StrFormat(arena, TrN(items, "Over %S item, packed to %S", "Over %S items, packed to %S"), Prog__FormatCount(arena, items), size);
+    if (!totals.complete) return StrFormat(arena, TrN(items, "Over %S item, packed to %S", "Over %S items, packed to %S"), Prog_FormatCount(arena, items), size);
     StrBuilder text = {0};
-    if (totals.folders) StrBuildFormat(arena, &text, TrN(totals.folders, "%S folder", "%S folders"), Prog__FormatCount(arena, totals.folders));
+    if (totals.folders) StrBuildFormat(arena, &text, TrN(totals.folders, "%S folder", "%S folders"), Prog_FormatCount(arena, totals.folders));
     if (totals.folders) StrBuildStr(arena, &text, S(", "));
-    StrBuildFormat(arena, &text, TrN(totals.files, "%S file, %S, packed to %S", "%S files, %S, packed to %S"), Prog__FormatCount(arena, totals.files),
+    StrBuildFormat(arena, &text, TrN(totals.files, "%S file, %S, packed to %S", "%S files, %S, packed to %S"), Prog_FormatCount(arena, totals.files),
                    Prog_FormatSize(arena, totals.bytes), size);
     u32 saved = totals.bytes > packed ? (u32)((f64)(totals.bytes - packed) * 100.0 / (f64)totals.bytes + 0.5) : 0;
     StrBuildChar(arena, &text, ' ');
@@ -48,23 +48,23 @@ function void Prog__InspectorList(Prog_State *state, const Prog_Metrics *m)
     R_Rect rect = body->rect;
     u32 inner = Prog__EnterInspectorPanel(state, owner);
     if (inner == UINT32_MAX) {
-        UI_Parent(body) Prog__Label(Tr("Loading..."), UI_Flex(), m->row, 0, theme->textDim, 0.5f);
+        UI_Parent(body) Prog_Label(Tr("Loading..."), UI_Flex(), m->row, 0, theme->textDim, 0.5f);
         return;
     }
     {
         state->panelRect = rect;
-        if (UI__Contains(rect, UI->mouse)) state->pointerPanel = state->panels[inner].id;
-        Prog_Columns columns = Prog__Columns(state, m->scale, rect.x1 - rect.x0 - 2 * m->inset - (state->listScrolls ? Prog__ScrollGutter(m) : 0));
+        if (UI_Contains(rect, UI->mouse)) state->pointerPanel = state->panels[inner].id;
+        Prog_Columns columns = Prog_ColumnsFor(state, m->scale, rect.x1 - rect.x0 - 2 * m->inset - (state->listScrolls ? Prog_ScrollGutter(m) : 0));
         UI_Parent(body) {
-            UI_Block *column = Prog__Box(UI_Flex(), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
+            UI_Block *column = Prog_Box(UI_Flex(), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
             UI_Parent(column) {
                 if (Prog_ZoomView(state->zoom) == Prog_View_Details) {
-                    Prog__Header(state, &columns, m);
-                    Prog__Box(UI_Flex(), UI_Pixels(floorf(4.8f * m->scale + 0.5f)), UI_Layout_Horizontal, theme->background, 0);
+                    Prog_Header(state, &columns, m);
+                    Prog_Box(UI_Flex(), UI_Pixels(floorf(4.8f * m->scale + 0.5f)), UI_Layout_Horizontal, theme->background, 0);
                 }
-                Prog__List(state, &columns, m);
+                Prog_List(state, &columns, m);
             }
-            if (state->showStatusBar || state->filtering || state->filter.length) Prog__StatusBar(state, m);
+            if (state->showStatusBar || state->filtering || state->filter.length) Prog_StatusBar(state, m);
         }
     }
     Prog__LeaveInspectorPanel(state, owner);
@@ -100,27 +100,27 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
             UI_SetNextColors((UI_Colors){ .background = theme->inner });
             UI_Block *well = UI_AddBlock(UI_Flag_DrawBackground);
             UI_Parent(well) {
-                Prog__SearchIcon(m->iconSlot - m->gap, tall, state->inspectorFilter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
+                Prog_SearchIcon(m->iconSlot - m->gap, tall, state->inspectorFilter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(tall));
                 UI_Block *field = UI_AddBlock(UI_Flag_Clip);
-                UI_Parent(field) Prog__EditContents(&state->inspectorFilter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->inspectorFiltering, m);
+                UI_Parent(field) Prog_EditContents(&state->inspectorFilter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->inspectorFiltering, m);
             }
-            UI_Block *buttons = Prog__Box(UI_Fill(), UI_Pixels(tall), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Block *buttons = Prog_Box(UI_Fill(), UI_Pixels(tall), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(buttons) {
                 // Text finds or filters, lit while it filters; finding goes back and on, and filtering is kept while it is typed.
-                if (!state->previewHex) Prog__PillButton(state, S("InspectorFilterMode"), Icon_Funnel, Prog_CommandKind_InspectorToggleFind, !state->inspectorFind, m);
+                if (!state->previewHex) Prog_PillButton(state, S("InspectorFilterMode"), Icon_Funnel, Prog_CommandKind_InspectorToggleFind, !state->inspectorFind, m);
                 if (state->inspectorFind && !state->previewHex) {
-                    Prog__PillButton(state, S("InspectorFindPrev"), Icon_ChevronUp, Prog_CommandKind_InspectorFindPrev, false, m);
-                    Prog__PillButton(state, S("InspectorFindNext"), Icon_ChevronDown, Prog_CommandKind_InspectorApplyFilter, false, m);
+                    Prog_PillButton(state, S("InspectorFindPrev"), Icon_ChevronUp, Prog_CommandKind_InspectorFindPrev, false, m);
+                    Prog_PillButton(state, S("InspectorFindNext"), Icon_ChevronDown, Prog_CommandKind_InspectorApplyFilter, false, m);
                 } else if (state->inspectorFiltering) {
-                    Prog__PillButton(state, S("InspectorFilterApply"), Icon_Check, Prog_CommandKind_InspectorApplyFilter, false, m);
+                    Prog_PillButton(state, S("InspectorFilterApply"), Icon_Check, Prog_CommandKind_InspectorApplyFilter, false, m);
                 }
-                Prog__PillButton(state, S("InspectorFilterRemove"), Icon_X, Prog_CommandKind_InspectorRemoveFilter, false, m);
+                Prog_PillButton(state, S("InspectorFilterRemove"), Icon_X, Prog_CommandKind_InspectorRemoveFilter, false, m);
             }
         } else {
-            Prog__SearchIcon(m->iconSlot - m->gap, m->pill, theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
-            Prog__Label(prompt, UI_Flex(), m->pill, m->gap * 0.5f, theme->textDim, 0);
+            Prog_SearchIcon(m->iconSlot - m->gap, m->pill, theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
+            Prog_Label(prompt, UI_Flex(), m->pill, m->gap * 0.5f, theme->textDim, 0);
         }
     }
 }

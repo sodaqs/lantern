@@ -4,7 +4,7 @@
 function void Prog_PickCover(Prog_State *state, const String *paths, u64 count)
 {
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_PickCover;
     state->pickingCover = true;
@@ -18,14 +18,14 @@ function void Prog_PickCover(Prog_State *state, const String *paths, u64 count)
 }
 
 // The format the inspector's convert row offers for the files it is on, the several sharing their tags or the one shown.
-function u32 Prog__InspectorConvertFormat(const Prog_State *state)
+function u32 Prog_InspectorConvertFormat(const Prog_State *state)
 {
     if (state->bulk.count) return Prog_ConvertFormat(state->audioFormat, state->bulk.paths, state->bulk.count);
     return Prog_ConvertFormat(state->audioFormat, &state->previewPath, 1);
 }
 
 // Whether the audio field `field` holds a value too long to edit, which is shown but left as it is.
-function b32 Prog__TagFieldLocked(const Prog_State *state, u32 field)
+function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field)
 {
     if (field >= Prog_TagFieldBulk) return ((state->bulk.cut & ~state->bulk.mixed) >> (field - Prog_TagFieldBulk)) & 1;
     return field && field <= Prog_AudioTagCount && ((state->previewTags.cut >> (field - 1)) & 1);
@@ -53,7 +53,7 @@ function void Prog__AudioRows(Prog_State *state)
 
 // Starts reading the tags shared by the audio files the active panel's inspector is on, when they are another set than those read: two or
 // more selected, else those of the folder it shows, when they are most of its files; none without FFmpeg.
-function void Prog__UpdateBulk(Prog_State *state)
+function void Prog_UpdateBulk(Prog_State *state)
 {
     Prog_LookUpPrograms(state);
     Scratch scratch = GetScratch();
@@ -90,7 +90,7 @@ function void Prog__UpdateBulk(Prog_State *state)
             state->bulkCover = (R_TextureHandle){0};
         }
         if (key) {
-            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_BulkTags;
             input->folder = folder.length != 0;
@@ -116,7 +116,7 @@ function void Prog_EndTagEdit(Prog_State *state, b32 keep)
     if (!keep || !field || StrIsEqual(text, before)) return;
     // The folder's name is a setting; one emptied, or the format's own, goes back to following the format.
     if (field == Prog_TagFieldFolder) {
-        String own = Prog_AudioFolder(Prog__InspectorConvertFormat(state), (String){0}), name = Prog__TrimSpaces(text);
+        String own = Prog_AudioFolder(Prog_InspectorConvertFormat(state), (String){0}), name = Prog_TrimSpaces(text);
         b32 invalid = false;
         // Nor only dots, which name the folder itself or the one above.
         b32 dots = name.length != 0;
@@ -126,7 +126,7 @@ function void Prog_EndTagEdit(Prog_State *state, b32 keep)
             Prog_Notify(state, Prog_NoticeKind_Warning, S("audio.folder"), Tr("Not a folder's name"), Tr("A folder's name has no slashes or colons in it, and is not only dots."));
             return;
         }
-        Prog__WriteSetting(state, S("audio.folder"), StrIsEqual(name, own) ? (String){0} : name);
+        Prog_WriteSetting(state, S("audio.folder"), StrIsEqual(name, own) ? (String){0} : name);
         return;
     }
     u32 tag = field >= Prog_TagFieldBulk ? field - Prog_TagFieldBulk : field - 1;
@@ -139,10 +139,10 @@ function void Prog_EndTagEdit(Prog_State *state, b32 keep)
     // A tab would end the line's value early, as the tags go to the job a "key\tvalue" line each.
     StrBuilder value = {0};
     for (u64 i = 0; i < text.length; ++i) StrBuildChar(scratch.arena, &value, text.value[i] == '\t' ? ' ' : text.value[i]);
-    for (u64 i = 0; i < count; ++i) if (state->playerJob && state->playerHash == MapHashBytes(paths[i].value, paths[i].length)) Prog__StopPlayer(state);
+    for (u64 i = 0; i < count; ++i) if (state->playerJob && state->playerHash == MapHashBytes(paths[i].value, paths[i].length)) Prog_StopPlayer(state);
     // An emptied value is written as nothing, which a tag can be, as it takes the tag away.
     String changes = StrFormat(scratch.arena, "%S\t%S", Prog_AudioTagKeys[tag], value.buffer);
-    if (count) Prog__FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, changes, Prog_TransferOp_AudioTags);
+    if (count) Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, changes, Prog_TransferOp_AudioTags);
     ReleaseScratch(scratch);
 }
 
@@ -152,7 +152,7 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
     const String pictures[] = { S("jpg"), S("jpeg"), S("png"), S("webp"), S("bmp"), S("gif"), S("tif"), S("tiff") };
     u64 holding = 0;
     for (u64 i = 0; i < count; ++i) holding += Prog_AudioHoldsCover(paths[i]) ? 1 : 0;
-    if (!holding || !Prog__HasExtension(picture, pictures, CArrayCount(pictures))) {
+    if (!holding || !Prog_HasExtension(picture, pictures, CArrayCount(pictures))) {
         Prog_Notify(state, Prog_NoticeKind_Warning, S("cover.kind"), Tr("Not a cover"), Tr("Drop a picture on an MP3, FLAC or M4A file's cover."));
         return;
     }
@@ -161,10 +161,10 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
     String *given = ArenaPushArray(scratch.arena, count + 1, String);
     for (u64 i = 0; i < count; ++i) {
         given[i] = StrCopy(scratch.arena, paths[i]);
-        if (state->playerJob && state->playerHash == MapHashBytes(given[i].value, given[i].length)) Prog__StopPlayer(state);
+        if (state->playerJob && state->playerHash == MapHashBytes(given[i].value, given[i].length)) Prog_StopPlayer(state);
     }
     given[count] = StrCopy(scratch.arena, picture);
-    Prog__FileJobOp(state, Prog_JobKind_Transfer, given, count + 1, Prog_ParentPath(given[0]), false, (String){0}, Prog_TransferOp_AudioTags);
+    Prog_FileJobOp(state, Prog_JobKind_Transfer, given, count + 1, Prog_ParentPath(given[0]), false, (String){0}, Prog_TransferOp_AudioTags);
     ReleaseScratch(scratch);
 }
 
@@ -179,7 +179,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     UI_SetNextCornerRadius(floorf(4.8f * s + 0.5f));
     UI_SetNextBorderThickness(MaxF32(m->stroke, floorf(1.6f * s + 0.5f)));
     UI_Block *cover = UI_AddBlockFromKey(UI_KeyFromStr(0, shared ? S("InspectorCover/Shared") : S("InspectorCover")), 0);
-    b32 dragged = P_DropPending() && UI__Contains(cover->rect, UI->mouse) && !Prog_Distant(state);
+    b32 dragged = P_DropPending() && UI_Contains(cover->rect, UI->mouse) && !Prog_Distant(state);
     b32 over = dragged && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
     if (over && shared) state->coverDropBulkShown = true;
     else if (over) {
@@ -211,10 +211,10 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
                 UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, hot ? 0.85f : 0.6f }, .text = { 1, 1, 1, hot ? 1.0f : 0.85f } });
                 UI_Interaction save = UI_InteractionFromBlock(UI_AddBlockFromKey(saveKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
                 if (save.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorSaveCover, 0, 0, save.clickOrder);
-                if (hot) Prog__PopupTooltip(state, Tr("Save the album cover as a picture beside the file."));
+                if (hot) Prog_PopupTooltip(state, Tr("Save the album cover as a picture beside the file."));
             }
         } else {
-            Prog__Icon(Icon_Image, side, side, over ? theme->accent : theme->iconDisabled, 0.5f, m);
+            Prog_IconBlock(Icon_Image, side, side, over ? theme->accent : theme->iconDisabled, 0.5f, m);
         }
     }
     // It takes the pointer, which a tooltip needs, though a press does nothing.
@@ -223,7 +223,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     cover->flags |= UI_Flag_LeftMouseClickable;
     UI_Interaction press = UI_InteractionFromBlock(cover);
     if (press.clicked && takes) Prog_QueueCommand(state, Prog_CommandKind_InspectorPickCover, shared ? 1 : 0, 0, press.clickOrder);
-    if (!P_DropPending() && UI->hotKey == cover->key && !UI->activeKey && takes) Prog__PopupTooltip(state, has ? Tr("Click, or drop a picture here, to replace the album cover.") : Tr("Click, or drop a picture here, to add an album cover."));
+    if (!P_DropPending() && UI->hotKey == cover->key && !UI->activeKey && takes) Prog_PopupTooltip(state, has ? Tr("Click, or drop a picture here, to replace the album cover.") : Tr("Click, or drop a picture here, to add an album cover."));
     UI_SetNextPrefWidth(UI_Pixels(m->inset));
     UI_SetNextPrefHeight(UI_Pixels(side));
     UI_AddBlock(0);

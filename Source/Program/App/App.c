@@ -7,16 +7,16 @@ function b32 Prog_ReadyToShow(const Prog_State *state)
 }
 
 // Starts what of the system is slow the first time, for the current panel's folder, off this thread, before it is asked for.
-function void Prog__WarmUp(Prog_State *state)
+function void Prog_WarmUp(Prog_State *state)
 {
     if (state->opening) return;
     // The first PDF listed in the run has a page of it drawn and dropped: the system's renderer takes seconds to start, which the first PDF
     // shown in the inspector would otherwise wait for.
     for (u64 i = 0; state->warmPdf && !Prog_Distant(state) && i < state->directory.count; ++i) {
         String name = state->directory.entries[i].file.name;
-        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog__EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
+        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
         state->warmPdf = false;
-        P_Job *warm = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+        P_Job *warm = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
         Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
         warmInput->kind = Prog_JobKind_WarmPdf;
         warmInput->path = Prog_JoinPath(&warm->arena, state->directory.path, name);
@@ -27,7 +27,7 @@ function void Prog__WarmUp(Prog_State *state)
         state->warmMenus = false;
         u64 file = 0;
         while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
-        P_Job *warm = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+        P_Job *warm = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
         Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
         warmInput->kind = Prog_JobKind_WarmMenu;
         warmInput->path = StrCopy(&warm->arena, state->directory.path);
@@ -42,7 +42,7 @@ function void Prog__WarmUp(Prog_State *state)
 // every state, so that the tests leave them be.
 function void Prog_TidyRunFolders(Prog_State *state)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Tidy;
     input->cache = StrCopy(&job->arena, state->cacheDirectory);
@@ -62,12 +62,12 @@ function void Prog_Opened(Prog_State *state)
     if (!state->opening) return;
     state->opening = false;
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
-        Prog__MeasureFolders(state);
+        Prog_UsePanel(state, panel);
+        Prog_MeasureFolders(state);
         if (state->gitAgain && !state->gitJob) Prog_RequestGitStatus(state, state->directory.path);
-        Prog__WarmUp(state);
+        Prog_WarmUp(state);
     }
-    Prog__UsePanel(state, state->activePanel);
+    Prog_UsePanel(state, state->activePanel);
     Prog_TidyRunFolders(state);
 }
 
@@ -76,17 +76,17 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     ArenaClear(&state->settingsArena);
     state->configDirectory = StrCopy(&state->settingsArena, configDirectory);
     state->cacheDirectory = StrCopy(&state->settingsArena, cacheDirectory);
-    Prog__ReadUpdate(state);
+    Prog_ReadUpdate(state);
     if (!configDirectory.length) return;
     b32 found = false;
-    Prog__LoadList(state, Prog_BookmarksFile, &state->bookmarkArena, &state->bookmarks, &found);
+    Prog_LoadList(state, Prog_BookmarksFile, &state->bookmarkArena, &state->bookmarks, &found);
     Prog_LoadLayouts(state);
     // The sidebar's groups stay open or closed from the last run, whatever the window starts with.
     Scratch session = GetScratch();
     String text = {0};
     if (P_ReadFile(session.arena, Prog_JoinPath(session.arena, configDirectory, Prog_SessionFile), &text)) {
         // The window's size comes back whatever the start opens, the last run's panels or the folders it was given.
-        text = Prog__ApplyWindowLine(text);
+        text = Prog_ApplyWindowLine(text);
         ArrayStr lines = StrSplit(session.arena, text, '\n');
         for (u64 l = 0; l < lines.header.count; ++l) {
             String line = lines.v[l];
@@ -95,7 +95,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
                 line = StrFrom(line, 11);
                 u32 count = Prog_SidebarGroupCount(state), seen = 0, read = 0;
                 u8 order[Prog_SidebarGroupMax] = {0};
-                for (u64 group = 0; read < count && Prog__TakeNumber(&line, &group) && group < count && !(seen & (1u << group)); ++read) {
+                for (u64 group = 0; read < count && Prog_TakeNumber(&line, &group) && group < count && !(seen & (1u << group)); ++read) {
                     seen |= 1u << group;
                     order[read] = (u8)group;
                 }
@@ -109,7 +109,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
             line = StrFrom(line, 7);
             for (u32 g = 0; g < Prog_Group_Count; ++g) {
                 u64 toggled = 0;
-                if (Prog__TakeNumber(&line, &toggled)) state->groupToggled[g] = toggled != 0;
+                if (Prog_TakeNumber(&line, &toggled)) state->groupToggled[g] = toggled != 0;
             }
         }
     }
@@ -123,26 +123,26 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
             String name = places.v[i].name;
             if (StrIsEqual(name, S("Desktop")) || StrIsEqual(name, S("Documents")) || StrIsEqual(name, S("Downloads")) || StrIsEqual(name, S("Pictures"))) paths[count++] = places.v[i].path;
         }
-        Prog__SetList(&state->bookmarkArena, &state->bookmarks, paths, count);
+        Prog_SetList(&state->bookmarkArena, &state->bookmarks, paths, count);
         ReleaseScratch(scratch);
     }
-    Prog__LoadRecents(state);
-    Prog__LoadList(state, Prog_FolderViewsFile, &state->folderViewArena, &state->folderViews, &found);
-    Prog__LoadList(state, Prog_MenuPinsFile, &state->menuPinArena, &state->menuPins, &found);
+    Prog_LoadRecents(state);
+    Prog_LoadList(state, Prog_FolderViewsFile, &state->folderViewArena, &state->folderViews, &found);
+    Prog_LoadList(state, Prog_MenuPinsFile, &state->menuPinArena, &state->menuPins, &found);
     Prog_ListLanguages(state);
-    Prog__LoadList(state, Prog_MenuHiddenFile, &state->menuHiddenArena, &state->menuHidden, &found);
-    Prog__LoadList(state, Prog_MenuOrderFile, &state->menuOrderArena, &state->menuOrder, &found);
-    Prog__LoadList(state, Prog_PlacesHiddenFile, &state->placesHiddenArena, &state->placesHidden, &found);
-    Prog__LoadList(state, Prog_PlacesOrderFile, &state->placesOrderArena, &state->placesOrder, &found);
-    Prog__LoadUserGroups(state);
-    Prog__LoadServers(state);
-    Prog__LoadList(state, Prog_MutedNoticesFile, &state->mutedArena, &state->mutedNotices, &found);
-    Prog__LoadList(state, Prog_TorrentsFile, &state->torrentArena, &state->torrents, &found);
-    Prog__LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
-    if (!found) Prog__DefaultQuick(state);
+    Prog_LoadList(state, Prog_MenuHiddenFile, &state->menuHiddenArena, &state->menuHidden, &found);
+    Prog_LoadList(state, Prog_MenuOrderFile, &state->menuOrderArena, &state->menuOrder, &found);
+    Prog_LoadList(state, Prog_PlacesHiddenFile, &state->placesHiddenArena, &state->placesHidden, &found);
+    Prog_LoadList(state, Prog_PlacesOrderFile, &state->placesOrderArena, &state->placesOrder, &found);
+    Prog_LoadUserGroups(state);
+    Prog_LoadServers(state);
+    Prog_LoadList(state, Prog_MutedNoticesFile, &state->mutedArena, &state->mutedNotices, &found);
+    Prog_LoadList(state, Prog_TorrentsFile, &state->torrentArena, &state->torrents, &found);
+    Prog_LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
+    if (!found) Prog_DefaultQuick(state);
     Prog_ReloadSettingsFile(state);
     // Recents kept only for a run start empty.
-    if (state->storeRecents != Prog_StoreRecents_Persistent) Prog__SetRecents(state, NULL, NULL, 0);
+    if (state->storeRecents != Prog_StoreRecents_Persistent) Prog_SetRecents(state, NULL, NULL, 0);
     P_DirectoryWatchStop(&state->configWatch);
     P_DirectoryWatchStart(&state->configWatch, configDirectory, state->jobs.wake, state->jobs.wakeUser);
 }
@@ -208,8 +208,8 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
         return false;
     }
     // Settings loaded after replace it with the starred commands.
-    Prog__DefaultQuick(state);
-    Prog__EnsureTab(state);
+    Prog_DefaultQuick(state);
+    Prog_EnsureTab(state);
     Arena temporary = {0};
     // This PC is no folder to resolve.
     String absolute = StrIsEqual(path, Prog_ThisPC) ? path : P_AbsolutePath(&temporary, path);
@@ -232,8 +232,8 @@ function void Prog_Release(Prog_State *state)
     }
     // Watch threads wake the window, like the workers, so they stop first.
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
-        Prog__ReleaseCurrentPanel(state);
+        Prog_UsePanel(state, panel);
+        Prog_ReleaseCurrentPanel(state);
     }
     ArenaRelease(&state->menuArena);
     P_DirectoryWatchStop(&state->configWatch);
@@ -255,7 +255,7 @@ function void Prog_Release(Prog_State *state)
         for (u32 i = 0; i < 3; ++i) {
             // The torrents only when there are some or their save was still on its way, so that a run without any leaves no file.
             if (i == 2 && !state->torrents.header.count && !state->saving[8]) continue;
-            String text = i == 1 ? Prog__RecentsText(scratch.arena, state) : Prog__ListText(scratch.arena, lists[i]);
+            String text = i == 1 ? Prog_RecentsText(scratch.arena, state) : Prog_ListText(scratch.arena, lists[i]);
             P_WriteFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, files[i]), text);
         }
         ReleaseScratch(scratch);
@@ -339,26 +339,26 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
         if (StrIsEqual(name, S("theme")) && value.length) theme = value, own = false, system = false;
         else if (StrIsEqual(name, S("theme.light"))) light = value;
         else if (StrIsEqual(name, S("theme.dark"))) dark = value;
-        else if (StrIsEqual(name, S("transparent"))) transparent = Prog__SettingOn(value);
+        else if (StrIsEqual(name, S("transparent"))) transparent = Prog_SettingOn(value);
         else if (StrIsEqual(name, S("window.opening"))) {
-            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionOpenings[i])) opening = (u8)i;
+            for (u32 i = 0; i < Prog_WindowOpening_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionOpenings[i])) opening = (u8)i;
         }
-        else if (StrIsEqual(name, S("glass.window")) && Prog__ParseColor(value, &color)) glass = color, glassOwn = true;
+        else if (StrIsEqual(name, S("glass.window")) && Prog_ParseColor(value, &color)) glass = color, glassOwn = true;
         else if (StrIsEqual(name, S("glass.backdrop"))) {
-            for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog__EqualFolded(value, Prog_OptionBackdrops[i])) backdrop = (u8)i;
+            for (u32 i = 0; i < PlatformBackdrop_Count; ++i) if (Prog_EqualFolded(value, Prog_OptionBackdrops[i])) backdrop = (u8)i;
         }
-        else if (StrIsEqual(name, S("color.window")) && Prog__ParseColor(value, &color)) window = color, own = true;
+        else if (StrIsEqual(name, S("color.window")) && Prog_ParseColor(value, &color)) window = color, own = true;
     }
     b32 lightMode = system && !P_PrefersDarkColors();
     String scheme = lightMode ? (light.length ? light : S("light")) : system ? dark : theme;
     u32 groups[Prog_ColorGroupCount];
-    if (Prog__BuiltInScheme(scheme, groups) == UINT32_MAX && scheme.length) {
+    if (Prog_BuiltInScheme(scheme, groups) == UINT32_MAX && scheme.length) {
         // A custom one's file, by its name in either case.
         P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, configDirectory, NULL);
         for (u64 i = 0; i < listing.files.header.count; ++i) {
             String file = listing.files.v[i].name, colors = {0};
-            if (file.length != scheme.length + Prog_SchemeExtension.length || !Prog__EqualFolded(file, StrFormat(scratch.arena, "%S%S", scheme, Prog_SchemeExtension))) continue;
-            if (P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, configDirectory, file), &colors)) Prog__ReadSchemeText(colors, groups);
+            if (file.length != scheme.length + Prog_SchemeExtension.length || !Prog_EqualFolded(file, StrFormat(scratch.arena, "%S%S", scheme, Prog_SchemeExtension))) continue;
+            if (P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, configDirectory, file), &colors)) Prog_ReadSchemeText(colors, groups);
             break;
         }
     }

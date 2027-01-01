@@ -506,72 +506,72 @@ function void TestTextEditWords(void)
     local_persist Prog_State state;
     Prog_TextEdit edit = {0};
     String text = S("open some/folder now");
-    Prog__EditReplace(&edit, (const u8 *)text.value, (u32)text.length);
+    Prog_EditReplace(&edit, (const u8 *)text.value, (u32)text.length);
     PlatformEvent key = { .kind = PlatformEventKind_KeyDown, .key = Key_Backspace, .mods = KeyMod_Control };
-    Check(Prog__EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S("open some/folder ")));
-    Check(Prog__EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S("open some/")));
+    Check(Prog_EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S("open some/folder ")));
+    Check(Prog_EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S("open some/")));
     key.key = Key_Left;
-    Check(Prog__EditKey(&state, &edit, &key) && edit.cursor == 5 && edit.anchor == 5);
+    Check(Prog_EditKey(&state, &edit, &key) && edit.cursor == 5 && edit.anchor == 5);
     key.mods = KeyMod_Control | KeyMod_Shift;
     key.key = Key_Right;
-    Check(Prog__EditKey(&state, &edit, &key) && edit.cursor == 9 && edit.anchor == 5);
+    Check(Prog_EditKey(&state, &edit, &key) && edit.cursor == 9 && edit.anchor == 5);
     key.mods = 0;
     key.key = Key_Home;
-    Check(Prog__EditKey(&state, &edit, &key) && edit.cursor == 0);
+    Check(Prog_EditKey(&state, &edit, &key) && edit.cursor == 0);
     key.mods = KeyMod_Control;
     key.key = Key_Delete;
-    Check(Prog__EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S(" some/")));
+    Check(Prog_EditKey(&state, &edit, &key) && StrIsEqual(Prog_EditText(&edit), S(" some/")));
 
     Prog_TextEdit typed = {0};
-    Prog__EditInsert(&typed, 'a');
-    Prog__EditInsert(&typed, 'b');
+    Prog_EditInsert(&typed, 'a');
+    Prog_EditInsert(&typed, 'b');
     PlatformEvent undo = { .kind = PlatformEventKind_KeyDown, .key = Key_Z, .mods = KeyMod_Control };
     PlatformEvent redo = { .kind = PlatformEventKind_KeyDown, .key = Key_Z, .mods = KeyMod_Control | KeyMod_Shift };
-    Check(Prog__EditKey(&state, &typed, &undo) && !typed.length);
-    Check(Prog__EditKey(&state, &typed, &redo) && StrIsEqual(Prog_EditText(&typed), S("ab")) && typed.cursor == 2);
+    Check(Prog_EditKey(&state, &typed, &undo) && !typed.length);
+    Check(Prog_EditKey(&state, &typed, &redo) && StrIsEqual(Prog_EditText(&typed), S("ab")) && typed.cursor == 2);
     PlatformEvent back = { .kind = PlatformEventKind_KeyDown, .key = Key_Backspace };
-    Check(Prog__EditKey(&state, &typed, &back) && StrIsEqual(Prog_EditText(&typed), S("a")));
-    Check(Prog__EditKey(&state, &typed, &undo) && StrIsEqual(Prog_EditText(&typed), S("ab")));
+    Check(Prog_EditKey(&state, &typed, &back) && StrIsEqual(Prog_EditText(&typed), S("a")));
+    Check(Prog_EditKey(&state, &typed, &undo) && StrIsEqual(Prog_EditText(&typed), S("ab")));
     typed.anchor = 0;
-    Check(Prog__EditCommand(&typed, Prog_CommandKind_TextUppercase) && StrIsEqual(Prog_EditText(&typed), S("AB")) && typed.anchor == 0 && typed.cursor == 2);
+    Check(Prog_EditCommand(&typed, Prog_CommandKind_TextUppercase) && StrIsEqual(Prog_EditText(&typed), S("AB")) && typed.anchor == 0 && typed.cursor == 2);
     // Ctrl+W takes a path's last part, then the separator and the part before it, as fish's does.
     Prog_TextEdit path = {0};
-    Prog__EditReplace(&path, (const u8 *)"C:/images/exec-ce7b.png", 23);
-    Check(Prog__EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/images/exec-ce7b.")));
-    Check(Prog__EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/images/")));
-    Check(Prog__EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/")));
+    Prog_EditReplace(&path, (const u8 *)"C:/images/exec-ce7b.png", 23);
+    Check(Prog_EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/images/exec-ce7b.")));
+    Check(Prog_EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/images/")));
+    Check(Prog_EditCommand(&path, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&path), S("C:/")));
     // Keys the boxes do not take go on to the browser.
     PlatformEvent letter = { .kind = PlatformEventKind_KeyDown, .key = Key_J };
-    Check(!Prog__EditKey(&state, &typed, &letter));
+    Check(!Prog_EditKey(&state, &typed, &letter));
 
     // The terminal's editing commands, from the caret in "copy of report.txt" after "of"; they have no keys of their own.
     Prog_TextEdit line = {0};
-    Prog__EditReplace(&line, (const u8 *)"copy of report.txt", 18);
+    Prog_EditReplace(&line, (const u8 *)"copy of report.txt", 18);
     line.cursor = line.anchor = 7;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&line), S("copy  report.txt")) && line.cursor == 5);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextDeleteLeftToSpace) && StrIsEqual(Prog_EditText(&line), S("copy  report.txt")) && line.cursor == 5);
     line.cursor = line.anchor = line.length;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextMoveLeft) && line.cursor == line.length - 1);
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextSwapCharacters) && StrIsEqual(Prog_EditText(&line), S("copy  report.ttx")) && line.cursor == line.length);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextMoveLeft) && line.cursor == line.length - 1);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextSwapCharacters) && StrIsEqual(Prog_EditText(&line), S("copy  report.ttx")) && line.cursor == line.length);
     line.cursor = line.anchor = 6;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextDeleteToEnd) && StrIsEqual(Prog_EditText(&line), S("copy  ")) && line.cursor == 6);
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextDeleteToStart) && !line.length && line.cursor == 0);
-    Prog__EditReplace(&line, (const u8 *)"big red ball", 12);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextDeleteToEnd) && StrIsEqual(Prog_EditText(&line), S("copy  ")) && line.cursor == 6);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextDeleteToStart) && !line.length && line.cursor == 0);
+    Prog_EditReplace(&line, (const u8 *)"big red ball", 12);
     line.cursor = line.anchor = 4;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextSwapWords) && StrIsEqual(Prog_EditText(&line), S("red big ball")) && line.cursor == 7);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextSwapWords) && StrIsEqual(Prog_EditText(&line), S("red big ball")) && line.cursor == 7);
     // At a word's end, the case commands change the next one.
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextCapitalizeWord) && StrIsEqual(Prog_EditText(&line), S("red big Ball")) && line.cursor == 12);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextCapitalizeWord) && StrIsEqual(Prog_EditText(&line), S("red big Ball")) && line.cursor == 12);
     line.cursor = line.anchor = 4;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextUppercaseWord) && StrIsEqual(Prog_EditText(&line), S("red BIG Ball")) && line.cursor == 7);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextUppercaseWord) && StrIsEqual(Prog_EditText(&line), S("red BIG Ball")) && line.cursor == 7);
     line.cursor = line.anchor = 0;
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextDeleteRightWord) && StrIsEqual(Prog_EditText(&line), S(" BIG Ball")));
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextMoveRightWord) && line.cursor == 4);
-    Check(Prog__EditCommand(&line, Prog_CommandKind_TextLowercaseWord) && StrIsEqual(Prog_EditText(&line), S(" BIG ball")));
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextDeleteRightWord) && StrIsEqual(Prog_EditText(&line), S(" BIG Ball")));
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextMoveRightWord) && line.cursor == 4);
+    Check(Prog_EditCommand(&line, Prog_CommandKind_TextLowercaseWord) && StrIsEqual(Prog_EditText(&line), S(" BIG ball")));
     // Ctrl+A selects all, and the Emacs keys go on to the browser, as Ctrl+B to the sidebar and Alt+F to its filter.
     PlatformEvent selectAll = { .kind = PlatformEventKind_KeyDown, .key = Key_A, .mods = KeyMod_Control };
-    Check(Prog__EditKey(&state, &line, &selectAll) && line.anchor == 0 && line.cursor == line.length);
+    Check(Prog_EditKey(&state, &line, &selectAll) && line.anchor == 0 && line.cursor == line.length);
     PlatformEvent emacs[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_B, .mods = KeyMod_Control }, { .kind = PlatformEventKind_KeyDown, .key = Key_F, .mods = KeyMod_Alt },
                               { .kind = PlatformEventKind_KeyDown, .key = Key_T, .mods = KeyMod_Control }, { .kind = PlatformEventKind_KeyDown, .key = Key_E, .mods = KeyMod_Control } };
-    for (u32 i = 0; i < CArrayCount(emacs); ++i) Check(!Prog__EditKey(&state, &line, &emacs[i]));
+    for (u32 i = 0; i < CArrayCount(emacs); ++i) Check(!Prog_EditKey(&state, &line, &emacs[i]));
 }
 
 #if defined(_WIN32)
@@ -660,13 +660,13 @@ function void TestContextMenuModel(void)
     Check(shown == 4 && visible[0] == 1 && visible[1] == 3 && visible[2] == 5 && visible[3] == 6);
     // A search keeps the items holding it and drops the separators.
     Check(Prog_MenuVisible(&state.menu, 0, state.menu.rootCount, S("c"), visible) == 1 && visible[0] == 6);
-    Prog__MenuMove(&state, 1);
+    Prog_MenuMove(&state, 1);
     Check(state.menuHighlight == 1);
-    Prog__MenuMove(&state, 1);
+    Prog_MenuMove(&state, 1);
     Check(state.menuHighlight == 6);
-    Prog__MenuMove(&state, 1);
+    Prog_MenuMove(&state, 1);
     Check(state.menuHighlight == 1);
-    Prog__MenuMove(&state, -1);
+    Prog_MenuMove(&state, -1);
     Check(state.menuHighlight == 6);
     // The menu editor's work: B hidden, D and A ordered, which take the places A and D had, D's submenu still found from it.
     {
@@ -676,8 +676,8 @@ function void TestContextMenuModel(void)
         };
         Prog_State shaping = {0};
         String hiddenLabels[] = { S("B") }, orderLabels[] = { S("D"), S("A") };
-        Prog__SetList(&shaping.menuHiddenArena, &shaping.menuHidden, hiddenLabels, 1);
-        Prog__SetList(&shaping.menuOrderArena, &shaping.menuOrder, orderLabels, 2);
+        Prog_SetList(&shaping.menuHiddenArena, &shaping.menuHidden, hiddenLabels, 1);
+        Prog_SetList(&shaping.menuOrderArena, &shaping.menuOrder, orderLabels, 2);
         P_ContextMenu shaped = Prog__ShapeMenu(&shaping, (P_ContextMenu){ .items = edited, .count = CArrayCount(edited), .rootCount = 5 });
         Check(shaped.rootCount == 4 && shaped.count == 5);
         Check(StrIsEqual(shaped.items[0].label, S("D")) && shaped.items[1].separator && StrIsEqual(shaped.items[2].label, S("C")) && StrIsEqual(shaped.items[3].label, S("A")));
@@ -697,7 +697,7 @@ function void TestRecentsRanking(void)
         paths[i] = StrFormat(&arena, "/r/%u", i);
         ranks[i] = (Prog_RecentRank){ .ordinal = i + 1, .score = i == 11 ? Prog_RecentScoreNew : Prog_RecentScoreMax };
     }
-    Prog__SetRecents(&state, paths, ranks, 12);
+    Prog_SetRecents(&state, paths, ranks, 12);
     u64 shown[Prog_ShownRecentCount];
     u32 count = Prog_ShownRecents(&state, shown);
     Check(count == Prog_ShownRecentCount && StrIsEqual(state.recents.v[shown[count - 1]], S("/r/11")));
@@ -714,7 +714,7 @@ function void TestRecentsRanking(void)
     state.recentRanks[state.recents.header.count - 1].hidden = false;
     // The twentieth open.
     state.recentOrdinal = 19;
-    Prog__AddRecent(&state, S("/r/0"), false, false);
+    Prog_AddRecent(&state, S("/r/0"), false, false);
     for (u64 i = 0; i < state.recents.header.count; ++i) {
         u8 expected = StrIsEqual(state.recents.v[i], S("/r/0")) ? Prog_RecentScoreMax : StrIsEqual(state.recents.v[i], S("/r/11")) ? Prog_RecentScoreNew - 1 : Prog_RecentScoreMax - 1;
         Check(state.recentRanks[i].score == expected);
@@ -746,9 +746,9 @@ function void TestContextMenuInline(void)
     Check(shown == 9 && rows[2] == 3 && rows[3] == Prog_MenuLine && rows[4] == 5 && depths[4] == 2 && rows[5] == Prog_MenuLine && rows[6] == 4);
     // The keyboard moves through them, past the lines.
     state.menuHighlight = 3;
-    Prog__MenuMove(&state, 1);
+    Prog_MenuMove(&state, 1);
     Check(state.menuHighlight == 5);
-    Prog__MenuMove(&state, 1);
+    Prog_MenuMove(&state, 1);
     Check(state.menuHighlight == 4);
     Check(Prog_MenuOwner(&state, 5) == 3 && Prog_MenuOwner(&state, 3) == 0 && Prog_MenuOwner(&state, 0) == UINT32_MAX);
     // Closing A closes X with it.

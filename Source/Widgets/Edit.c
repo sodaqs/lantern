@@ -12,7 +12,7 @@ function b32 Prog__PathSeparator(u8 c)
     return c == ' ' || c == '/' || c == '\\' || c == '.' || c == ':' || c == '@' || c == '=' || c == ',' || c == ';' || c == '|' || c == '{' || c == '}' || c == '\'' || c == '"';
 }
 
-function u32 Prog__EditStep(const Prog_TextEdit *edit, u32 at, i32 step)
+function u32 Prog_EditStep(const Prog_TextEdit *edit, u32 at, i32 step)
 {
     if (step < 0) {
         if (at) --at;
@@ -46,7 +46,7 @@ function void Prog__EditReplaceTyped(Prog_TextEdit *edit, const u8 *bytes, u32 c
     ++edit->version;
 }
 
-function void Prog__EditReplace(Prog_TextEdit *edit, const u8 *bytes, u32 count)
+function void Prog_EditReplace(Prog_TextEdit *edit, const u8 *bytes, u32 count)
 {
     Prog__EditReplaceTyped(edit, bytes, count, false);
 }
@@ -69,7 +69,7 @@ function void Prog__EditSwap(Prog_TextEdit *edit, b32 redo)
     ++edit->version;
 }
 
-function void Prog__EditInsert(Prog_TextEdit *edit, rune c)
+function void Prog_EditInsert(Prog_TextEdit *edit, rune c)
 {
     u8 bytes[4];
     u32 count = StrEncodeUtf8(c, bytes);
@@ -83,7 +83,7 @@ function b32 Prog__IsWordByte(u8 c)
 
 // Places the caret at byte `at` from a click.
 // Shift or a drag extends the selection, and a double click selects the word.
-function void Prog__EditClick(Prog_TextEdit *edit, u32 at, KeyMods mods, u32 pressCount)
+function void Prog_EditClick(Prog_TextEdit *edit, u32 at, KeyMods mods, u32 pressCount)
 {
     at = Min(at, edit->length);
     while (at && at < edit->length && (edit->text[at] & 0xC0) == 0x80) --at;
@@ -122,7 +122,7 @@ function void Prog__EditPaste(Prog_TextEdit *edit)
         u32 size = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
         if (lead + size > count) count = lead;
     }
-    Prog__EditReplace(edit, bytes, count);
+    Prog_EditReplace(edit, bytes, count);
     ReleaseScratch(scratch);
 }
 
@@ -144,7 +144,7 @@ function u32 Prog__EditWordStep(const Prog_TextEdit *edit, u32 at, i32 step)
 // Ctrl moves and deletes by word.
 // Runs text command `kind` on `edit`: a caret move, a deletion, the clipboard, case or undo. False for the other commands, Autocomplete among
 // them, which is the box's own to do.
-function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
+function b32 Prog_EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
 {
     u32 from = Min(edit->cursor, edit->anchor), to = Max(edit->cursor, edit->anchor);
     switch (kind) {
@@ -158,7 +158,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
             b32 word = kind >= Prog_CommandKind_TextMoveLeftWord && kind <= Prog_CommandKind_TextExtendRightWord;
             // A plain move from a selection goes to its end on that side.
             if (!extend && !word && from != to) edit->cursor = step < 0 ? from : to;
-            else edit->cursor = word ? Prog__EditWordStep(edit, edit->cursor, step) : Prog__EditStep(edit, edit->cursor, step);
+            else edit->cursor = word ? Prog__EditWordStep(edit, edit->cursor, step) : Prog_EditStep(edit, edit->cursor, step);
             if (!extend) edit->anchor = edit->cursor;
             edit->typing = false;
         } return true;
@@ -171,8 +171,8 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
         case Prog_CommandKind_TextDeleteRightWord: {
             i32 step = kind == Prog_CommandKind_TextDeleteLeft || kind == Prog_CommandKind_TextDeleteLeftWord ? -1 : 1;
             b32 word = kind == Prog_CommandKind_TextDeleteLeftWord || kind == Prog_CommandKind_TextDeleteRightWord;
-            if (from == to) edit->anchor = word ? Prog__EditWordStep(edit, edit->cursor, step) : Prog__EditStep(edit, edit->cursor, step);
-            Prog__EditReplace(edit, NULL, 0);
+            if (from == to) edit->anchor = word ? Prog__EditWordStep(edit, edit->cursor, step) : Prog_EditStep(edit, edit->cursor, step);
+            Prog_EditReplace(edit, NULL, 0);
         } return true;
         case Prog_CommandKind_TextSelectAll: {
             edit->anchor = 0;
@@ -181,7 +181,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
         case Prog_CommandKind_TextCopySelection: case Prog_CommandKind_TextCutSelection: {
             if (from != to) {
                 PlatformClipboardSetText(StrMake((const char *)edit->text + from, to - from));
-                if (kind == Prog_CommandKind_TextCutSelection) Prog__EditReplace(edit, NULL, 0);
+                if (kind == Prog_CommandKind_TextCutSelection) Prog_EditReplace(edit, NULL, 0);
             }
         } return true;
         case Prog_CommandKind_TextPaste: Prog__EditPaste(edit); return true;
@@ -197,7 +197,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
             }
             if (!MemCompare(bytes, edit->text + from, to - from)) return true;
             b32 forward = edit->cursor >= edit->anchor;
-            Prog__EditReplace(edit, bytes, to - from);
+            Prog_EditReplace(edit, bytes, to - from);
             edit->anchor = forward ? from : to;
             edit->cursor = forward ? to : from;
         } return true;
@@ -214,12 +214,12 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
                 while (at && !Prog__PathSeparator(edit->text[at - 1])) --at;
                 edit->anchor = at;
             }
-            if (edit->anchor != edit->cursor) Prog__EditReplace(edit, NULL, 0);
+            if (edit->anchor != edit->cursor) Prog_EditReplace(edit, NULL, 0);
         } return true;
         // The character before the caret with the one after it, or the last two at the end, and the caret on past them.
         case Prog_CommandKind_TextSwapCharacters: {
-            u32 at = edit->cursor == edit->length ? Prog__EditStep(edit, edit->cursor, -1) : edit->cursor;
-            u32 before = Prog__EditStep(edit, at, -1), after = Prog__EditStep(edit, at, 1);
+            u32 at = edit->cursor == edit->length ? Prog_EditStep(edit, edit->cursor, -1) : edit->cursor;
+            u32 before = Prog_EditStep(edit, at, -1), after = Prog_EditStep(edit, at, 1);
             if (before == at || after == at) return true;
             // A character can be more than four bytes long here, as a broken one's stray bytes count with it.
             u8 bytes[sizeof(edit->text)];
@@ -227,7 +227,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
             MemCopy(bytes + (after - at), edit->text + before, at - before);
             edit->anchor = before;
             edit->cursor = after;
-            Prog__EditReplace(edit, bytes, after - before);
+            Prog_EditReplace(edit, bytes, after - before);
         } return true;
         // The word before the caret with the one at or after it, or the last two at the end, and the caret after them.
         case Prog_CommandKind_TextSwapWords: {
@@ -242,7 +242,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
             MemCopy(bytes + count, edit->text + first, firstEnd - first), count += firstEnd - first;
             edit->anchor = first;
             edit->cursor = secondEnd;
-            Prog__EditReplace(edit, bytes, count);
+            Prog_EditReplace(edit, bytes, count);
         } return true;
         // From the caret to the end of its word, or of the next one, the caret going there.
         case Prog_CommandKind_TextUppercaseWord: case Prog_CommandKind_TextLowercaseWord: case Prog_CommandKind_TextCapitalizeWord: {
@@ -261,7 +261,7 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
             }
             edit->anchor = at;
             edit->cursor = end;
-            if (MemCompare(bytes, edit->text + at, end - at)) Prog__EditReplace(edit, bytes, end - at);
+            if (MemCompare(bytes, edit->text + at, end - at)) Prog_EditReplace(edit, bytes, end - at);
             else edit->anchor = end;
         } return true;
         default: return false;
@@ -270,20 +270,20 @@ function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind)
 
 // Runs the text box hotkey `event` presses on `edit`; false for keys the box does not use, which go on to the hotkeys of where it is. A box
 // over the list, as the filter is, leaves it the keys that delete to either end, which page and move its cursor there.
-function b32 Prog__EditKeyOver(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event, b32 overList)
+function b32 Prog_EditKeyOver(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event, b32 overList)
 {
     const Prog_Hotkey *hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
     if (hotkey && overList && (hotkey->command == Prog_CommandKind_TextDeleteToStart || hotkey->command == Prog_CommandKind_TextDeleteToEnd)) return false;
-    return hotkey && Prog__EditCommand(edit, (Prog_CommandKind)hotkey->command);
+    return hotkey && Prog_EditCommand(edit, (Prog_CommandKind)hotkey->command);
 }
 
-function b32 Prog__EditKey(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event)
+function b32 Prog_EditKey(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event)
 {
-    return Prog__EditKeyOver(state, edit, event, false);
+    return Prog_EditKeyOver(state, edit, event, false);
 }
 
 // The list's cursor key `event` is, if any: -1 for the previous item, 1 for the next.
-function i32 Prog__ListCursorKey(const Prog_State *state, const PlatformEvent *event)
+function i32 Prog_ListCursorKey(const Prog_State *state, const PlatformEvent *event)
 {
     const Prog_Hotkey *hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
     return !hotkey || !(event->mods & KeyMod_Control) ? 0 : hotkey->command == Prog_CommandKind_ScrollMoveCursorPrev ? -1 : hotkey->command == Prog_CommandKind_ScrollMoveCursorNext ? 1 : 0;

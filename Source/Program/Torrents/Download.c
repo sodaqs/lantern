@@ -29,18 +29,18 @@ function void Prog__FetchLine(Prog__Fetch *fetch, String line)
     Scratch scratch = GetScratch();
     // The lines the app asked yt-dlp to print, each after its marker; the progress one's marker is a prefix of none of the others.
     String title = S("LANTERNTITLE "), done = S("LANTERNDONE "), item = S("LANTERNITEM "), progress = S("LANTERN ");
-    if (line.length > title.length && Prog__StartsAt(line, 0, title)) {
+    if (line.length > title.length && Prog_StartsAt(line, 0, title)) {
         Prog__FetchKeep(fetch->title, sizeof(fetch->title), &fetch->titleLength, StrFrom(line, title.length));
         if (fetch->progress) P_ProgressName(fetch->progress, StrMake(fetch->title, fetch->titleLength));
-    } else if (line.length > done.length && Prog__StartsAt(line, 0, done)) {
+    } else if (line.length > done.length && Prog_StartsAt(line, 0, done)) {
         ArrayPush(fetch->arena, *fetch->placed, StrCopy(fetch->arena, StrFrom(line, done.length)));
         fetch->partLength = 0;
         if (fetch->progress) atomic_store(&fetch->progress->doneItems, fetch->placed->header.count - fetch->placedBefore);
-    } else if (line.length > item.length && Prog__StartsAt(line, 0, item)) {
+    } else if (line.length > item.length && Prog_StartsAt(line, 0, item)) {
         // A playlist's video count, "NA" for a video alone.
-        u64 count = (u64)Prog__MediaNumber(StrFrom(line, item.length));
+        u64 count = (u64)Prog_MediaNumber(StrFrom(line, item.length));
         if (fetch->progress && count > 1) atomic_store(&fetch->progress->totalItems, count);
-    } else if (line.length > progress.length && Prog__StartsAt(line, 0, progress)) {
+    } else if (line.length > progress.length && Prog_StartsAt(line, 0, progress)) {
         // Downloaded, total, estimated total, speed and seconds left, "NA" for those not known yet, then the part's name, which may hold spaces.
         String fields[5] = {0}, rest = StrFrom(line, progress.length);
         for (u32 i = 0; i < 5; ++i) {
@@ -50,15 +50,15 @@ function void Prog__FetchLine(Prog__Fetch *fetch, String line)
         }
         Prog__FetchKeep(fetch->part, sizeof(fetch->part), &fetch->partLength, rest);
         if (fetch->progress) {
-            u64 total = (u64)Prog__MediaNumber(fields[1]);
-            if (!total) total = (u64)Prog__MediaNumber(fields[2]);
+            u64 total = (u64)Prog_MediaNumber(fields[1]);
+            if (!total) total = (u64)Prog_MediaNumber(fields[2]);
             atomic_store(&fetch->progress->totalBytes, total);
-            atomic_store(&fetch->progress->doneBytes, Min((u64)Prog__MediaNumber(fields[0]), total));
+            atomic_store(&fetch->progress->doneBytes, Min((u64)Prog_MediaNumber(fields[0]), total));
             StrBuilder name = {0};
             StrBuildStr(scratch.arena, &name, fetch->titleLength ? StrMake(fetch->title, fetch->titleLength) : rest);
-            f64 speed = Prog__MediaNumber(fields[3]);
+            f64 speed = Prog_MediaNumber(fields[3]);
             if (speed > 0) StrBuildStr(scratch.arena, &name, StrFormat(scratch.arena, " \u00B7 %S/s", Prog_FormatSize(scratch.arena, (u64)speed)));
-            if (fields[4].length && fields[4].value[0] != 'N') StrBuildStr(scratch.arena, &name, StrFormat(scratch.arena, " \u00B7 %S", Prog__MediaClock(scratch.arena, (u64)Prog__MediaNumber(fields[4]))));
+            if (fields[4].length && fields[4].value[0] != 'N') StrBuildStr(scratch.arena, &name, StrFormat(scratch.arena, " \u00B7 %S", Prog_MediaClock(scratch.arena, (u64)Prog_MediaNumber(fields[4]))));
             P_ProgressName(fetch->progress, name.buffer);
         }
     } else if (line.length > 7 && StrIsEqual(StrFromTo(line, 0, 7), S("ERROR: "))) {
@@ -84,7 +84,7 @@ function void Prog__FetchOutput(void *user, String text)
 // Whether `text` is a web address yt-dlp may download from: http or https, without spaces.
 function b32 Prog_IsWebUrl(String text)
 {
-    b32 web = (text.length > 8 && Prog__EqualFolded(StrFromTo(text, 0, 8), S("https://"))) || (text.length > 7 && Prog__EqualFolded(StrFromTo(text, 0, 7), S("http://")));
+    b32 web = (text.length > 8 && Prog_EqualFolded(StrFromTo(text, 0, 8), S("https://"))) || (text.length > 7 && Prog_EqualFolded(StrFromTo(text, 0, 7), S("http://")));
     return web && !StrIndexChar(text, ' ', SSF_None).exists && !StrIndexChar(text, '\n', SSF_None).exists;
 }
 
@@ -142,20 +142,20 @@ function P_FileError Prog_DownloadUrl(Arena *arena, String url, String folder, b
 
 function b32 Prog_IsMagnet(String text)
 {
-    return text.length > 8 && Prog__EqualFolded(StrFromTo(text, 0, 8), S("magnet:?"));
+    return text.length > 8 && Prog_EqualFolded(StrFromTo(text, 0, 8), S("magnet:?"));
 }
 
 // Whether `text` is a torrent Aria2 Next downloads: a magnet link, or a .torrent file or web address.
 function b32 Prog_IsTorrent(String text)
 {
     if (Prog_IsMagnet(text)) return true;
-    return text.length > 8 && Prog__EqualFolded(StrFrom(text, text.length - 8), S(".torrent")) && !StrIndexChar(text, '\n', SSF_None).exists;
+    return text.length > 8 && Prog_EqualFolded(StrFrom(text, text.length - 8), S(".torrent")) && !StrIndexChar(text, '\n', SSF_None).exists;
 }
 
 // A size as Aria2 Next writes one, "263.0MiB" or "1.4GiB", in bytes; 0 for one no disk holds.
 function u64 Prog__TorrentBytes(String text)
 {
-    f64 number = Prog__MediaNumber(text);
+    f64 number = Prog_MediaNumber(text);
     u64 unit = 1;
     if (StrIndexChar(text, 'K', SSF_None).exists) unit = UINT64_C(1) << 10;
     else if (StrIndexChar(text, 'M', SSF_None).exists) unit = UINT64_C(1) << 20;
@@ -225,7 +225,7 @@ function void Prog__TorrentLine(Prog__Torrent *torrent, String line)
             } else if (field.length > 3 && StrIsEqual(StrFromTo(field, 0, 3), S("CN:"))) {
                 peers = StrFormat(scratch.arena, " \u00B7 %S %S", StrFrom(field, 3), S("peers"));
             } else if (field.length > 4 && StrIsEqual(StrFromTo(field, 0, 4), S("ETA:"))) {
-                StrBuildStr(scratch.arena, &name, StrFormat(scratch.arena, " \u00B7 %S", Prog__MediaClock(scratch.arena, Prog__TorrentSeconds(StrFrom(field, 4)))));
+                StrBuildStr(scratch.arena, &name, StrFormat(scratch.arena, " \u00B7 %S", Prog_MediaClock(scratch.arena, Prog__TorrentSeconds(StrFrom(field, 4)))));
             }
         }
         if (peers.length) StrBuildStr(scratch.arena, &name, peers);
@@ -294,7 +294,7 @@ function P_FileError Prog_DownloadTorrent(Arena *arena, String cache, String sou
     arguments[count++] = source;
     Prog__Torrent *torrent = ArenaPushStruct(scratch.arena, Prog__Torrent);
     torrent->progress = progress;
-    torrent->name = Prog__NameStem(Prog_EntryLeaf(source));
+    torrent->name = Prog_NameStem(Prog_EntryLeaf(source));
     if (progress) {
         atomic_store(&progress->totalItems, 1);
         P_ProgressName(progress, torrent->name);
@@ -375,7 +375,7 @@ function String Prog__SaveMagnetTorrent(Arena *arena, String folder, String byte
     Prog_ReadTorrent(arena, bytes, &info);
     String stem = Prog__TorrentFileName(arena, info.name), path = Prog_JoinPath(arena, folder, StrFormat(arena, "%S.torrent", stem));
     if (P_ReadFile(arena, path, &there) && StrIsEqual(there, bytes)) return path;
-    path = Prog_JoinPath(arena, folder, Prog__FreeName(arena, folder, stem, S(".torrent")));
+    path = Prog_JoinPath(arena, folder, Prog_FreeName(arena, folder, stem, S(".torrent")));
     return !P_WriteFile(arena, path, bytes).code ? path : (String){0};
 }
 
@@ -392,7 +392,7 @@ function P_FileError Prog_FetchTorrent(Arena *arena, String cache, String source
     arguments[count++] = source;
     Prog__Torrent *torrent = ArenaPushStruct(scratch.arena, Prog__Torrent);
     torrent->progress = progress;
-    torrent->name = magnet ? TrMark("Magnet link") : Prog__NameStem(Prog_EntryLeaf(source));
+    torrent->name = magnet ? TrMark("Magnet link") : Prog_NameStem(Prog_EntryLeaf(source));
     if (progress) {
         atomic_store(&progress->totalItems, 1);
         P_ProgressName(progress, torrent->name);

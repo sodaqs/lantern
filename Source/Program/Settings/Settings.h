@@ -307,27 +307,27 @@ function void Prog_SetScheme(Prog_State *state, String name, String text, b32 re
 function b32 Prog_ForkScheme(Prog_State *state, u32 scheme, Prog_Option option);
 function u8 Prog_ShownScheme(const Prog_State *state, String *name);
 function u32 Prog_ChoiceAt(Prog_Option option, u32 place);
-function R_Color Prog__HexColor(u32 hex);
+function R_Color Prog_HexColor(u32 hex);
 function Prog_Theme Prog__ThemeFromScheme(const u32 *groups);
-function b32 Prog__ParseColor(String text, R_Color *color);
-function u32 Prog__BuiltInScheme(String name, u32 *groups);
-function void Prog__ReadSchemeText(String text, u32 *groups);
+function b32 Prog_ParseColor(String text, R_Color *color);
+function u32 Prog_BuiltInScheme(String name, u32 *groups);
+function void Prog_ReadSchemeText(String text, u32 *groups);
 function u8 Prog__UseScheme(const Prog_State *state, String name, u32 *groups);
 function String Prog_SchemeText(Arena *arena, const u32 *groups);
-function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m);
+function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m);
 
 // Settings.c
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function void Prog_ApplySettings(Prog_State *state, String text);
 function void Prog_ReloadSettingsFile(Prog_State *state);
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state);
-function void Prog__ToggleSettings(Prog_State *state);
-function void Prog__OpenSchemes(Prog_State *state, Prog_Option option);
-function b32 Prog__SettingOn(String value);
+function void Prog_ToggleSettings(Prog_State *state);
+function void Prog_OpenSchemes(Prog_State *state, Prog_Option option);
+function b32 Prog_SettingOn(String value);
 function String Prog_SettingFromFile(Arena *arena, String configDirectory, String name);
 
 // Options.c
-function void Prog__WriteSetting(Prog_State *state, String name, String value);
+function void Prog_WriteSetting(Prog_State *state, String name, String value);
 function void Prog_SetTransparent(Prog_State *state, b32 transparent);
 function void Prog_SetOptionText(Prog_State *state, Prog_Option option, String text);
 function void Prog_PickerTyped(Prog_State *state);
@@ -350,18 +350,18 @@ function String Prog__OptionName(Arena *arena, Prog_Option option, String name);
 
 // Fonts.c
 function u32 Prog_FontMatches(const Prog_State *state, u32 *out);
-function String Prog__FontDefault(const Prog_State *state, Prog_Option option);
+function String Prog_FontDefault(const Prog_State *state, Prog_Option option);
 function String Prog__FontChosen(const Prog_State *state, Prog_Option option);
-function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option);
-function void Prog__CloseFontPicker(Prog_State *state);
-function void Prog__OpenColorPicker(Prog_State *state, Prog_Option option);
-function void Prog__ReleaseFontPreviews(Prog_State *state);
-function void Prog__FontsDropdown(Prog_State *state, const Prog_Metrics *m);
+function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option);
+function void Prog_CloseFontPicker(Prog_State *state);
+function void Prog_OpenColorPicker(Prog_State *state, Prog_Option option);
+function void Prog_ReleaseFontPreviews(Prog_State *state);
+function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m);
 
 // HotkeyChips.c
-function f32 Prog__HotkeyChipWidth(const Prog_HotkeyChip *chip, const Prog_Metrics *m);
-function void Prog__HotkeyChipButton(Prog_State *state, String identity, Prog_CommandKind kind, const Prog_HotkeyChip *chip, f32 slotHeight, b32 lit, const Prog_Metrics *m);
-function void Prog__HotkeyQuestion(Prog_State *state, const Prog_Metrics *m);
+function f32 Prog_HotkeyChipWidth(const Prog_HotkeyChip *chip, const Prog_Metrics *m);
+function void Prog_HotkeyChipButton(Prog_State *state, String identity, Prog_CommandKind kind, const Prog_HotkeyChip *chip, f32 slotHeight, b32 lit, const Prog_Metrics *m);
+function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m);
 
 // ColorPicker.c
 function void Prog_PickColor(Prog_State *state, u32 channel, f32 value);
@@ -372,7 +372,7 @@ function void Prog_EndHexEdit(Prog_State *state, b32 keep);
 function R_Color Prog_OptionColor(const Prog_State *state, Prog_Option option);
 function void Prog_RgbToHsb(R_Color color, f32 *hue, f32 *saturation, f32 *brightness);
 function R_Color Prog_HsbToRgb(f32 hue, f32 saturation, f32 brightness, f32 alpha);
-function void Prog__ColorPicker(Prog_State *state, const Prog_Metrics *m);
+function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m);
 
 // SettingsRows.c
 function String Prog_SettingsTabIcon(u32 tab);
@@ -382,11 +382,11 @@ function f32 Prog__SettingsRowSize(Prog_State *state, u32 row, f32 width, const 
 function void Prog__SettingsRow(Prog_State *state, u32 row, f32 x, f32 y, f32 width, f32 height, f32 lit, const Prog_Metrics *m);
 
 // SettingsScreen.c
-function void Prog__SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m);
+function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m);
 
 // Setup.c
-function void Prog__ReadSetup(Prog_State *state);
-function void Prog__OpenSetup(Prog_State *state);
+function void Prog_ReadSetup(Prog_State *state);
+function void Prog_OpenSetup(Prog_State *state);
 function void Prog__LoadLogo(Prog_State *state);
-function void Prog__SetupWindowButtons(Prog_State *state, f32 scale, const Prog_Metrics *m);
-function void Prog__SetupPage(Prog_State *state, const Prog_Metrics *m);
+function void Prog_SetupWindowButtons(Prog_State *state, f32 scale, const Prog_Metrics *m);
+function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m);

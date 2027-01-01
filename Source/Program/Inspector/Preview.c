@@ -8,7 +8,7 @@ function void Prog_InspectFolder(Prog_State *state, String path)
     ArenaClear(&state->tipArena);
     state->tipPath = StrCopy(&state->tipArena, path);
     state->tipKnown = false;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Inspect;
     input->path = StrCopy(&job->arena, path);
@@ -18,7 +18,7 @@ function void Prog_InspectFolder(Prog_State *state, String path)
 }
 
 // Lets go of a model's mesh, its pictures' textures and its arena's lists of them.
-function void Prog__DropModel(Prog_ModelView *model)
+function void Prog_DropModel(Prog_ModelView *model)
 {
     R_MeshRelease(model->mesh);
     for (u32 i = 0; i < model->imageCount; ++i) R_TextureRelease(model->images[i]);
@@ -34,7 +34,7 @@ function void Prog__DropModel(Prog_ModelView *model)
 
 // Lets go of an inspector's preview: its jobs, its textures, its model's mesh and its arena.
 // A big text file's window and line count, and their jobs.
-function void Prog__ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob)
+function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob)
 {
     if (windowJob) P_RequestCancel(&windowJob->cancelToken);
     if (indexJob) P_RequestCancel(&indexJob->cancelToken);
@@ -44,7 +44,7 @@ function void Prog__ReleaseTextWindow(Arena *window, Arena *index, Arena *find, 
     ArenaRelease(find);
 }
 
-function void Prog__ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob)
+function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob)
 {
     R_TextureRelease(cover);
     if (job) P_RequestCancel(&job->cancelToken);
@@ -53,13 +53,13 @@ function void Prog__ReleasePreview(Arena *arena, R_TextureHandle texture, R_Text
     for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(pdf->drawn[i].texture);
     R_TextureRelease(texture);
     R_TextureRelease(model->texture);
-    Prog__DropModel(model);
+    Prog_DropModel(model);
     ArenaRelease(&model->arena);
     ArenaRelease(arena);
 }
 
 // Keeps the drawn `page` of the inspector's PDF in place of the same page at another width, else of the page in sight least recently.
-function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image)
+function void Prog_KeepPdfPage(Prog_State *state, u32 page, P_Image image)
 {
     Prog_PdfPage *slot = &state->pdf.drawn[0];
     for (u32 i = 0; i < Prog_PdfDrawn; ++i) {
@@ -84,7 +84,7 @@ function void Prog__DropPdf(Prog_State *state)
 }
 
 // Puts the picture `preview` brought in the inspector's texture.
-function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
+function void Prog_KeepPicture(Prog_State *state, const Prog_Preview *preview)
 {
     // The texture is made again for a picture of another size.
     if (state->previewTexture.u64[0] && (state->previewTextureWidth != preview->width || state->previewTextureHeight != preview->height)) {
@@ -115,7 +115,7 @@ function b32 Prog_PreviewComing(const Prog_State *state)
 
 // Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
 // the model shown stay.
-function void Prog__ClearPreview(Prog_State *state, String path)
+function void Prog_ClearPreview(Prog_State *state, String path)
 {
     path = StrCopy(&state->frameArena, path);
     ArenaReset(&state->previewArena, Prog_IdleArenaBytes);
@@ -153,7 +153,7 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     state->previewLineStates = NULL;
     state->previewSyntax = Prog_Syntax_None;
     state->previewLineCount = state->previewRowColumns = 0;
-    Prog__ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
+    Prog_ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
     state->textWindowJob = state->textIndexJob = state->textFindJob = NULL;
     state->textIndex = (Prog_TextIndex){0};
     state->textFind = state->textSaved = (Prog_FoundLines){0};
@@ -172,7 +172,7 @@ function b32 Prog__IsPhoto(String path)
         SInit(".avif"), SInit(".jxl"), SInit(".dng"), SInit(".cr2"), SInit(".cr3"), SInit(".nef"), SInit(".arw"), SInit(".orf"), SInit(".raf"), SInit(".rw2"),
     };
     for (u32 i = 0; i < CArrayCount(endings); ++i) {
-        if (path.length > endings[i].length && Prog__EqualFolded(StrFrom(path, path.length - endings[i].length), endings[i])) return true;
+        if (path.length > endings[i].length && Prog_EqualFolded(StrFrom(path, path.length - endings[i].length), endings[i])) return true;
     }
     return false;
 }
@@ -183,15 +183,15 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
     String within = {0}, inside = {0};
     b32 draft = !folder && !archive && !state->inspectorHex && size >= Prog_DraftBytes && (!again || state->previewDropped) && Prog__IsPhoto(path) &&
                 !P_IsServerPath(path) && !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
-    Prog__SubmitPreviewJob(state, path, folder, archive, size, again, draft, false);
+    Prog_SubmitPreviewJob(state, path, folder, archive, size, again, draft, false);
 }
 
-function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole)
+function void Prog_SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Preview;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, path);
     input->folder = folder;
     input->archive = archive;
@@ -233,20 +233,20 @@ function void Prog__RefreshPreview(Prog_State *state, String path, u64 stamp, u6
     state->previewSubmitted = now;
     state->previewSize = size;
     Prog__ReadTextWindow(state, state->previewOffset, state->previewFirstLine, state->textWindowFrom == state->previewOffset ? state->textWindowOpen : 0, false);
-    Prog__RequestTextIndex(state);
+    Prog_RequestTextIndex(state);
 }
 
 // Starts loading the preview of the current panel's focused item when it is another than the one shown; a folder is listed in the inspector's panel.
 // While the keyboard is in that panel, the item is still its owner's; once the inspector no longer lists a folder, the keyboard goes back to the owner.
-function void Prog__UpdatePreview(Prog_State *state)
+function void Prog_UpdatePreview(Prog_State *state)
 {
     u64 inner = state->panels[state->currentPanel].inspectorOf ? state->panels[state->currentPanel].id : 0;
     if (inner) {
-        Prog__UsePanel(state, Prog_PanelIndex(state, state->panels[state->currentPanel].inspectorOf));
-        Prog__UpdatePreview(state);
+        Prog_UsePanel(state, Prog_PanelIndex(state, state->panels[state->currentPanel].inspectorOf));
+        Prog_UpdatePreview(state);
         u32 at = Prog_PanelIndex(state, inner);
-        if (at != UINT32_MAX && state->previewFolder) Prog__UsePanel(state, at);
-        else if (at != UINT32_MAX) Prog__ActivatePanel(state, state->currentPanel);
+        if (at != UINT32_MAX && state->previewFolder) Prog_UsePanel(state, at);
+        else if (at != UINT32_MAX) Prog_ActivatePanel(state, state->currentPanel);
         return;
     }
     if (!state->previewShown) {
@@ -295,18 +295,18 @@ function void Prog__UpdatePreview(Prog_State *state)
     state->previewJob = NULL;
     // A file after a picture or a model keeps that up until its own preview is read, rather than its details showing for a moment between them.
     b32 hold = want.length && !folder && !archive && !online;
-    if (!hold) Prog__DropModel(&state->model);
-    Prog__ClearPreview(state, want);
+    if (!hold) Prog_DropModel(&state->model);
+    Prog_ClearPreview(state, want);
     // What played stops once another item is shown, and a video's frame goes with it, for its still to show when it is back.
     u64 wanted = MapHashBytes(want.value, want.length);
-    if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog__StopPlayer(state);
+    if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog_StopPlayer(state);
     if (state->autoplayedHash != wanted) state->autoplayedHash = 0;
     if (state->videoTexture.u64[0] && state->videoHash != wanted) {
         R_TextureRelease(state->videoTexture);
         state->videoTexture = (R_TextureHandle){0};
         state->videoHash = 0;
     }
-    if (state->strip.hash && state->strip.hash != wanted) Prog__DropStrip(state);
+    if (state->strip.hash && state->strip.hash != wanted) Prog_DropStrip(state);
     if (!hold || !state->previewImage) state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
     state->previewFolder = folder || archive;
     state->imagePan = (UI_Vec2){0};
@@ -361,7 +361,7 @@ function void Prog__DropUnseenPreview(Prog_State *state, Prog__Unseen preview, b
     R_TextureRelease(preview.model->texture);
     preview.model->texture = (R_TextureHandle){0};
     preview.model->textureWidth = preview.model->textureHeight = 0;
-    Prog__DropModel(preview.model);
+    Prog_DropModel(preview.model);
     *preview.held = *preview.since = 0;
     // A PDF's pages are drawn again as they come in sight, and the rest is read again whole.
     *preview.dropped = !preview.pdf->pageCount;
@@ -369,7 +369,7 @@ function void Prog__DropUnseenPreview(Prog_State *state, Prog__Unseen preview, b
 
 // Lets go of the pictures and models of inspectors closed or in the tabs behind the shown ones, and of the thumbnails of sizes no longer shown,
 // which are read again once they are.
-function void Prog__DropUnseen(Prog_State *state)
+function void Prog_DropUnseen(Prog_State *state)
 {
     u64 now = PlatformNowMicroseconds();
     for (u32 i = 0; i < state->panelCount; ++i) {
@@ -382,7 +382,7 @@ function void Prog__DropUnseen(Prog_State *state)
         for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, Prog__UnseenIn(&tabs[t]), false, now);
     }
     // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
-    if (!state->gotoListed || Prog__GoToShows(state)) {
+    if (!state->gotoListed || Prog_GoToShows(state)) {
         state->gotoUnseen = 0;
     } else {
         if (!state->gotoUnseen) state->gotoUnseen = now;
@@ -438,7 +438,7 @@ function f32 Prog__FittedScale(const Prog_State *state, f32 fit)
 
 // Zooms the inspector's image by the ratio a wheel notch does, in or out from the scale it shows, down to no smaller than fitting the view.
 // The pan keeps the same middle in sight.
-function void Prog__ScaleImage(Prog_State *state, b32 up)
+function void Prog_ScaleImage(Prog_State *state, b32 up)
 {
     f32 fit = state->imageFit > 0 ? state->imageFit : 1, least = MinF32(fit, 1);
     f32 shown = state->imageScaleMode == Prog_ImageScale_Custom ? state->imageScale : state->imageScaleMode == Prog_ImageScale_Original ? 1 : Prog__FittedScale(state, fit);

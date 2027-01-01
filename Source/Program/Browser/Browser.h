@@ -433,15 +433,15 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
 function b32 Prog_EntryBrokenLink(const Prog_Entry *entry);
 // When the entry was last changed as the list shows it, in `arena`; made only for the rows shown, since a big tree has millions.
 function String Prog_EntryModified(Arena *arena, const Prog_Entry *entry);
-function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel);
+function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel);
 function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
-function void Prog__TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena);
+function void Prog_TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena);
 
 // Sort.c
-function Prog_Entry *Prog__SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u64 count, Prog_Sort sort, b32 descending, Prog_FolderSort folders,
-                                       const P_CancelToken *cancel);
-function void Prog__RegroupByTotals(Prog_State *state);
-function b32 Prog__SortByTotals(Prog_State *state);
+function Prog_Entry *Prog_SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u64 count, Prog_Sort sort, b32 descending, Prog_FolderSort folders,
+                                      const P_CancelToken *cancel);
+function void Prog_RegroupByTotals(Prog_State *state);
+function b32 Prog_SortByTotals(Prog_State *state);
 
 // Filter.c
 function i32 Prog_EntryScore(String name, String filter, u8 *marks);
@@ -452,15 +452,15 @@ function String Prog_ShownFilter(const Prog_State *state, Arena *arena);
 function b32 Prog_TypeShown(const Prog_TypeFilter *filter, String type);
 function b32 Prog_ToggleType(Prog_TypeFilter *filter, String type);
 function u32 Prog_TypeMatches(const Prog_State *state, u32 *out);
-function b32 Prog__TypesInBox(Key key, KeyMods mods);
+function b32 Prog_TypesInBox(Key key, KeyMods mods);
 
 // Grouping.c
 function u32 Prog_GroupAt(const Prog_State *state, u64 position);
 function void Prog_GroupToggle(Prog_State *state, u32 index);
 function b32 Prog_GroupingApplies(String path, Prog_GroupBy by);
 function b32 Prog__GroupFolded(const Prog_State *state, String label);
-function b32 Prog__PathsEqual(String a, String b);
-function b32 Prog__UnderRoot(String path, String root);
+function b32 Prog_PathsEqual(String a, String b);
+function b32 Prog_UnderRoot(String path, String root);
 function const P_Place *Prog_PlaceHolding(const P_ArrayPlace *places, String path);
 function u64 Prog_ListBytes(const Prog_State *state);
 function u64 Prog_VolumeBytes(const Prog_State *state);
@@ -473,13 +473,13 @@ function u64 Prog_SeenBytes(Arena *arena, Prog_SeenFiles *seen, P_FileId id, u64
 function b32 Prog_MeasureTrees(const String *paths, u64 count, Prog_TreeTotals *trees, const P_CancelToken *cancel);
 function P_DirectoryTotals Prog_TreeTotalsTaken(Prog_TreeTotals *tree, b32 finished);
 function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 count);
-function void Prog__MeasureFolders(Prog_State *state);
-function b32 Prog__AnyMeasuring(const Prog_State *state);
+function void Prog_MeasureFolders(Prog_State *state);
+function b32 Prog_AnyMeasuring(const Prog_State *state);
 
 // Selection.c
 function void Prog_SelectRow(Prog_State *state, u64 row, KeyMods mods);
-function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths);
-function void Prog__TypeToSelect(Prog_State *state, rune codepoint, u64 order);
+function u64 Prog_SelectedPaths(Prog_State *state, Arena *arena, String **paths);
+function void Prog_TypeToSelect(Prog_State *state, rune codepoint, u64 order);
 
 // Navigation.c
 function void Prog_Reload(Prog_State *state);
@@ -488,25 +488,25 @@ function String Prog_UpPath(String path);
 function String Prog_BackPath(const Prog_State *state);
 function void Prog_GoBack(Prog_State *state);
 function String Prog_TrailText(const Prog_State *state);
-function String Prog__FocusedPath(const Prog_State *state, Arena *arena);
-function b32 Prog__WentOn(const Prog_State *state, Arena *arena, String focusedAtStart);
-function String Prog__FolderName(String path);
+function String Prog_FocusedPath(const Prog_State *state, Arena *arena);
+function b32 Prog_WentOn(const Prog_State *state, Arena *arena, String focusedAtStart);
+function String Prog_FolderName(String path);
 function String Prog_PathServer(String path);
 function void Prog__FollowTrail(Prog_State *state, String path);
 function b32 Prog_SelectNext(Prog_State *state, String name);
-function String Prog__ListedName(Arena *arena, const Prog_State *state, String folder, String leaf);
-function void Prog__PassToDirectory(Prog_State *state, String path);
+function String Prog_ListedName(Arena *arena, const Prog_State *state, String folder, String leaf);
+function void Prog_PassToDirectory(Prog_State *state, String path);
 
 // Recents.c
 function void Prog_CheckRecents(Prog_State *state);
-function String Prog__RecentsText(Arena *arena, const Prog_State *state);
-function void Prog__SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count);
+function String Prog_RecentsText(Arena *arena, const Prog_State *state);
+function void Prog_SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count);
 function b32 Prog_RecentFaded(const Prog_State *state, u64 index);
 function b32 Prog_RecentLeftOut(const Prog_State *state, u64 index);
 function u32 Prog_ShownRecents(const Prog_State *state, u64 *indices);
-function void Prog__LoadRecents(Prog_State *state);
-function void Prog__AddRecent(Prog_State *state, String path, b32 file, b32 hidden);
-function void Prog__DecayRecents(Prog_State *state, String folder, String from);
+function void Prog_LoadRecents(Prog_State *state);
+function void Prog_AddRecent(Prog_State *state, String path, b32 file, b32 hidden);
+function void Prog_DecayRecents(Prog_State *state, String folder, String from);
 
 // Columns.c
 function String Prog_ColumnsText(Arena *arena, Prog_ColumnSet set);
@@ -516,10 +516,10 @@ function f32 Prog_ColumnShare(Prog_ColumnKind kind);
 function void Prog_EditColumns(Prog_State *state, Prog_CommandKind kind, u64 column, u64 value);
 function f32 Prog__RecentGutter(f32 scale);
 function b32 Prog__MarksRecents(const Prog_State *state);
-function Prog_Columns Prog__Columns(const Prog_State *state, f32 scale, f32 room);
+function Prog_Columns Prog_ColumnsFor(const Prog_State *state, f32 scale, f32 room);
 function f32 Prog__ColumnLeft(u32 column, const Prog_Metrics *m);
 function f32 Prog__ColumnRight(u32 column, const Prog_Metrics *m);
-function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m);
+function void Prog_Header(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m);
 
 // FolderViews.c
 function b32 Prog_FolderView(const Prog_State *state, String path, Prog_ViewSettings *view);
@@ -553,7 +553,7 @@ function u32 Prog_LayoutPanels(const Prog_State *state);
 function void Prog_CloseTab(Prog_State *state, u32 index);
 function void Prog_MoveTab(Prog_State *state, u32 from, u32 to);
 function u32 Prog_TabMatches(const Prog_State *state, u32 *out);
-function String Prog__TabTraits(Prog_State *state, u32 slot);
+function String Prog_TabTraits(Prog_State *state, u32 slot);
 function void Prog_OpenPaths(Prog_State *state, String text);
 
 // Panels.c
@@ -567,23 +567,23 @@ function void Prog_DropInspectorPanel(Prog_State *state, u64 owner);
 function void Prog_ClosePanel(Prog_State *state, u32 index);
 function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop);
 function void Prog_FocusPanelToward(Prog_State *state, i32 dx, i32 dy);
-function void Prog__EnsureTab(Prog_State *state);
-function void Prog__EnsurePanel(Prog_State *state);
-function void Prog__UsePanel(Prog_State *state, u32 index);
-function void Prog__ActivatePanel(Prog_State *state, u32 index);
-function void Prog__ReleaseCurrentPanel(Prog_State *state);
-function u32 Prog__SplitOf(const Prog_State *state, u64 panel);
-function u32 Prog__PanelsInOrder(const Prog_State *state, u32 node, u64 *out, u32 count);
-function u32 Prog__SplitParent(const Prog_State *state, u32 node);
+function void Prog_EnsureTab(Prog_State *state);
+function void Prog_EnsurePanel(Prog_State *state);
+function void Prog_UsePanel(Prog_State *state, u32 index);
+function void Prog_ActivatePanel(Prog_State *state, u32 index);
+function void Prog_ReleaseCurrentPanel(Prog_State *state);
+function u32 Prog_SplitOf(const Prog_State *state, u64 panel);
+function u32 Prog_PanelsInOrder(const Prog_State *state, u32 node, u64 *out, u32 count);
+function u32 Prog_SplitParent(const Prog_State *state, u32 node);
 function void Prog_EvenPanels(Prog_State *state, b32 all);
 function void Prog_SwapPanels(Prog_State *state);
 function void Prog_KeepOnePanel(Prog_State *state, b32 remember);
 
 // Layouts.c
 function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out);
-function void Prog__LayoutAsk(Prog_State *state, Prog_LayoutAsk ask, String name);
-function void Prog__LayoutSaveButton(Prog_State *state, u32 button);
-function void Prog__LayoutAnswer(Prog_State *state, b32 yes);
+function void Prog_AskLayout(Prog_State *state, Prog_LayoutAsk ask, String name);
+function void Prog_LayoutSaveButton(Prog_State *state, u32 button);
+function void Prog_LayoutAnswer(Prog_State *state, b32 yes);
 
 // Session.c
 function void Prog_LoadLayouts(Prog_State *state);
@@ -594,7 +594,7 @@ function void Prog_SessionWindow(String configDirectory, PlatformWindowDesc *des
 function String Prog_SessionText(Arena *arena, Prog_State *state);
 function b32 Prog_RestoreSession(Prog_State *state, String text);
 function void Prog_LoadSession(Prog_State *state);
-function String Prog__ApplyWindowLine(String text);
+function String Prog_ApplyWindowLine(String text);
 
 // TreeView.c
 function b32 Prog_TreeIsOpen(const Prog_State *state, String name);
@@ -604,28 +604,28 @@ function b32 Prog_TreeShowsNested(const Prog_State *state);
 function u64 Prog__TreeOrder(Prog_Entry *entries, u64 count);
 function void Prog__StopTreeWatches(Prog_State *state);
 function u64 Prog__TreeShownFolders(Arena *arena, const Prog_State *state, String *shown);
-function void Prog__StartTreeWatches(Prog_State *state);
+function void Prog_StartTreeWatches(Prog_State *state);
 
 // Cells.c
 function String Prog_EntryName(const Prog_State *state, const Prog_Entry *entry);
 function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, String *values);
-function R_Color Prog__GitInk(Prog_GitMark mark);
+function R_Color Prog_GitInk(Prog_GitMark mark);
 function R_Color Prog__ItemInk(const Prog_State *state, const Prog_Entry *entry, b32 hot, b32 name);
-function Prog_ItemLook Prog__ItemLook(b32 selected, b32 hot, b32 focused);
+function Prog_ItemLook Prog_ItemLookOf(b32 selected, b32 hot, b32 focused);
 function void Prog__ItemBox(Prog_ItemLook look, UI_Size width, const Prog_Metrics *m);
 function f32 Prog__PencilRoom(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m);
 function void Prog__Pencil(Prog_State *state, const Prog_Entry *entry, f32 at, f32 height, const Prog_Metrics *m);
 function void Prog__ItemIcon(Prog_State *state, const Prog_Entry *entry, f32 size, f32 width, f32 height, f32 alignX, f32 inset, b32 highlighted, const Prog_Metrics *m);
 function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_Key key, b32 onName, b32 renaming);
 function b32 Prog__ItemRenaming(const Prog_State *state, const Prog_Entry *entry);
-function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32 right, R_Color color, const Prog_Metrics *m);
-function void Prog__FullnessCell(String value, f32 width, f32 height, f32 left, const Prog_Metrics *m);
+function void Prog_UsageBarCell(String value, f32 width, f32 height, f32 left, f32 right, R_Color color, const Prog_Metrics *m);
+function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, const Prog_Metrics *m);
 function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 height, const Prog_Metrics *m);
 function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, const Prog_Columns *columns, b32 nameOnly, const Prog_Metrics *m);
 function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key, f32 width, const Prog_Metrics *m);
 
 // ListView.c
-function void Prog__List(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m);
+function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m);
 
 // IconView.c
 function f32 Prog__DriveCellExtra(f32 iconSize, const Prog_Metrics *m);
@@ -633,27 +633,27 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
 function void Prog__Marquee(R_Rect box, const Prog_Metrics *m);
 
 // MillerView.c
-function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open);
+function void Prog_MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open);
 function void Prog__MillerView(Prog_State *state, f32 width, const Prog_Metrics *m);
 
 // TabStrip.c
-function f32 Prog__WindowButtonWidth(f32 scale);
-function void Prog__WindowButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
+function f32 Prog_WindowButtonWidth(f32 scale);
+function void Prog_CaptionButton(Prog_State *state, String identity, Prog_WindowButton kind, Prog_CommandKind command, f32 width, f32 height, f32 scale,
                                  const Prog_Metrics *m);
 function UI_Key Prog__TabKey(Prog_State *state, u32 slot);
-function void Prog__Caption(Prog_State *state, String identity, f32 width, f32 height, f32 y);
-function void Prog__SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m);
-function void Prog__TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m);
-function void Prog__TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m);
+function void Prog_Caption(Prog_State *state, String identity, f32 width, f32 height, f32 y);
+function void Prog_SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m);
+function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m);
+function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m);
 
 // TabSearch.c
-function void Prog__TabSearch(Prog_State *state, const Prog_Metrics *m);
+function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m);
 
 // Toolbar.c
 function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics *m);
-function void Prog__MenuButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, f32 height, const Prog_Metrics *m);
+function void Prog_MenuButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, f32 height, const Prog_Metrics *m);
 function void Prog__ExpandButton(Prog_State *state, b32 on, const Prog_Metrics *m);
-function void Prog__CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offset, UI_Size width, UI_Size height, f32 radius);
+function void Prog_CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offset, UI_Size width, UI_Size height, f32 radius);
 function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m);
 
 // Breadcrumbs.c
@@ -662,39 +662,39 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m);
 function u32 Prog_CrumbEnds(Prog_State *state, Arena *arena, String *path, u64 *shownEnd, u64 **ends);
 function String Prog_CrumbLabel(Prog_State *state, String path, u64 end, b32 drive, b32 first);
 function u32 Prog_FilesMatches(const Prog_State *state, u32 *out);
-function void Prog__CloseFilesPopup(Prog_State *state);
-function String Prog__CrumbFolder(String path, u64 end);
-function void Prog__OpenFilesFolder(Prog_State *state, String folder, String child);
-function void Prog__OpenFilesPopup(Prog_State *state, String path, const u64 *ends, u32 count, u32 at);
-function u64 Prog__CrumbStart(const Prog_State *state, String path, b32 *drive);
-function String Prog__CrumbsPath(Prog_State *state, u64 *shownEnd);
+function void Prog_CloseFilesPopup(Prog_State *state);
+function String Prog_CrumbFolder(String path, u64 end);
+function void Prog_OpenFilesFolder(Prog_State *state, String folder, String child);
+function void Prog_OpenFilesPopup(Prog_State *state, String path, const u64 *ends, u32 count, u32 at);
+function u64 Prog_CrumbStart(const Prog_State *state, String path, b32 *drive);
+function String Prog_CrumbsPath(Prog_State *state, u64 *shownEnd);
 function String Prog__CrumbPath(Prog_State *state, String path);
-function String Prog__GoToWhere(Prog_State *state, String path);
+function String Prog_GoToWhere(Prog_State *state, String path);
 function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, const Prog_Metrics *m);
-function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m);
+function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m);
 
 // TypesPopup.c
-function void Prog__TypesPopup(Prog_State *state, const Prog_Metrics *m);
+function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m);
 
 // Zoom.c
 function Prog_View Prog_ZoomView(u32 zoom);
 function String Prog__ZoomName(u32 zoom);
 function f32 Prog__ZoomIconSize(u32 zoom, f32 scale);
-function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m);
+function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m);
 
 // StatusBar.c
-function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m);
+function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m);
 
 // LayoutViews.c
-function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m);
-function b32 Prog__LayoutButton(Prog_State *state, String key, String label, b32 able, const Prog_Metrics *m);
-function void Prog__LayoutSaveBox(Prog_State *state, const Prog_Metrics *m);
-function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m);
+function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m);
+function b32 Prog_LayoutButton(Prog_State *state, String key, String label, b32 able, const Prog_Metrics *m);
+function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m);
+function void Prog_LayoutQuestion(Prog_State *state, const Prog_Metrics *m);
 
 // Tooltips.c
-function void Prog__NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label);
-function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m);
+function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label);
+function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m);
 
 // PanelView.c
 function UI_Key Prog_PanelKeySeed(u64 id);
-function void Prog__PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect area, f32 scale, const Prog_Metrics *m);
+function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect area, f32 scale, const Prog_Metrics *m);

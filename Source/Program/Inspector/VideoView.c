@@ -1,6 +1,6 @@
 // A video in the inspector: its picture, its controls and the small pictures over its bar.
 
-function void Prog__StopPlayer(Prog_State *state)
+function void Prog_StopPlayer(Prog_State *state)
 {
     if (state->playerJob) P_RequestCancel(&state->playerJob->cancelToken);
     state->playerJob = NULL;
@@ -38,7 +38,7 @@ function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *vid
 }
 
 // Lets go of the small pictures along a video's bar.
-function void Prog__DropStrip(Prog_State *state)
+function void Prog_DropStrip(Prog_State *state)
 {
     Prog_VideoStrip *strip = &state->strip;
     if (strip->coarse) P_RequestCancel(&strip->coarse->cancelToken);
@@ -49,7 +49,7 @@ function void Prog__DropStrip(Prog_State *state)
 
 function P_Job *Prog__ReadStrip(Prog_State *state, const u8 *tiles, u32 count, b32 exact)
 {
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     Prog_VideoTiles *asked = ArenaPushStruct(&job->arena, Prog_VideoTiles);
     *asked = (Prog_VideoTiles){ .width = state->strip.width, .height = state->strip.height, .start = state->previewStart, .seconds = state->previewSeconds, .exact = exact, .count = count };
@@ -68,7 +68,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 {
     Prog_VideoStrip *strip = &state->strip;
     if (strip->hash != hash) {
-        Prog__DropStrip(state);
+        Prog_DropStrip(state);
         f64 fit = (f64)Prog_StripSide / Max(Max(state->previewImageWidth, state->previewImageHeight), 1);
         strip->hash = hash;
         strip->width = Max((i32)(state->previewImageWidth * fit + 0.5) & ~1, 2);
@@ -106,7 +106,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 }
 
 // Puts the small pictures `job` read in their places.
-function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job)
+function void Prog_TakeVideoTiles(Prog_State *state, const P_Job *job)
 {
     Prog_VideoStrip *strip = &state->strip;
     const Prog_VideoTiles *asked = ((const Prog_JobInput *)job->input)->tiles, *read = job->result;
@@ -146,7 +146,7 @@ function void Prog_AutoplayVideo(Prog_State *state)
     u64 hash = MapHashBytes(path.value, path.length);
     if (state->autoplayedHash == hash || ((state->playerJob || state->videoJob) && state->playerHash == hash)) return;
     state->autoplayedHash = hash;
-    Prog__StartPlayer(state, path, 0);
+    Prog_StartPlayer(state, path, 0);
 }
 
 // The time of the video playing, in milliseconds in, at `now` microseconds: the sound's as it plays, smoothed from what it last said for
@@ -203,7 +203,7 @@ function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
 {
     i32 width, height;
     if (!Prog__VideoSize(state, &width, &height)) return false;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Video;
     input->path = StrCopy(&job->arena, path);
@@ -230,17 +230,17 @@ function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
 function b32 Prog__SoundOff(const Prog_State *state, String path) { return Prog_IsVideo(path) ? !state->videoUnmuted : state->audioMuted; }
 
 // Plays the audio file at `path` from `start` milliseconds in, in place of what played.
-function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
+function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
 {
     // Another video starts with its sound as the settings say; seeking in the same one keeps what its speaker set.
     u64 hash = MapHashBytes(path.value, path.length);
     if (Prog_IsVideo(path) && hash != state->playerHash) state->videoUnmuted = state->videoSound;
-    Prog__StopPlayer(state);
+    Prog_StopPlayer(state);
     state->playerSlot ^= 1;
     P_Progress *progress = &state->playerProgress[state->playerSlot];
     *progress = (P_Progress){0};
     atomic_store(&progress->doneBytes, start);
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Play;
     input->path = StrCopy(&job->arena, path);
@@ -272,9 +272,9 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    f32 s = m->scale, side = Prog__ToolbarButtonHeight(m), pad = floorf(6.0f * s + 0.5f), gap = floorf(10.0f * s + 0.5f);
+    f32 s = m->scale, side = Prog_ToolbarButtonHeight(m), pad = floorf(6.0f * s + 0.5f), gap = floorf(10.0f * s + 0.5f);
     f32 height = side + 2 * pad, width = MinF32(roomWidth, MinF32(floorf(560.0f * s + 0.5f), MaxF32(floorf(300.0f * s + 0.5f), shownWidth - 2 * gap)));
-    f32 left = UI__Clamp(floorf(x + (shownWidth - width) * 0.5f), 0, MaxF32(0, roomWidth - width));
+    f32 left = UI_Clamp(floorf(x + (shownWidth - width) * 0.5f), 0, MaxF32(0, roomWidth - width));
     b32 below = roomHeight - (y + shownHeight) >= height + gap;
     f32 top = below ? y + shownHeight + gap : y + shownHeight - height - gap;
     u64 hash = MapHashBytes(state->previewPath.value, state->previewPath.length), now = UI->nowMicroseconds;
@@ -286,16 +286,16 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     u32 level = state->volumeDragging ? state->volumeDragged : state->videoUnmuted ? state->audioVolume : 0;
     atomic_store(&state->playerVolume, level);
     // Over the picture, they show while the pointer moves over it and a little after.
-    b32 over = UI->mouseKnown && UI__Contains(view->rect, UI->mouse);
+    b32 over = UI->mouseKnown && UI_Contains(view->rect, UI->mouse);
     b32 moved = over && (UI->mouse.x != state->videoPointer.x || UI->mouse.y != state->videoPointer.y);
     if (moved) state->videoPointerAt = now;
     state->videoPointer = UI->mouse;
     // The small pictures over the bar are read as the pointer moves over the video, so that they are there once it comes to the bar.
     f64 length = MaxF64(state->previewSeconds * 1000, 1);
     UI_Key seekKey = UI_KeyFromStr(0, S("VideoSeek"));
-    UI_Block *seekBlock = UI__Find(seekKey);
+    UI_Block *seekBlock = UI_Find(seekKey);
     b32 pointing = seekBlock && (UI->hotKey == seekKey || UI->activeKey == seekKey);
-    f32 seekWidth = seekBlock ? MaxF32(1, seekBlock->rect.x1 - seekBlock->rect.x0) : 1, seekAt = seekBlock ? UI__Clamp((UI->mouse.x - seekBlock->rect.x0) / seekWidth, 0, 1) : 0;
+    f32 seekWidth = seekBlock ? MaxF32(1, seekBlock->rect.x1 - seekBlock->rect.x0) : 1, seekAt = seekBlock ? UI_Clamp((UI->mouse.x - seekBlock->rect.x0) / seekWidth, 0, 1) : 0;
     Prog_VideoStrip *strip = &state->strip;
     f64 share = state->previewSeconds / Prog_StripTiles;
     u32 tile = Min((u32)(seekAt * (f32)Prog_StripTiles), (u32)Prog_StripTiles - 1);
@@ -323,31 +323,31 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     UI_SetNextCornerRadius(floorf(height * 0.5f));
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_SetNextBlur(Prog_FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
     UI_Block *bar = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     f32 speakerX = 0;
     i32 notches = 0;
     UI_Parent(bar) {
-        UI_Interaction play = Prog__TextButton(S("VideoPlay"), playing ? Icon_Pause : Icon_Play, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
-                                               theme->iconDisabled, true, m);
+        UI_Interaction play = Prog_TextButton(S("VideoPlay"), playing ? Icon_Pause : Icon_Play, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text,
+                                              theme->iconDisabled, true, m);
         UI->parent->last->props.cornerRadius = side * 0.5f;
         if (play.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorPlay, 0, 0, play.clickOrder);
         // The times either side of the bar, in room for the longer so that the bar keeps its place.
-        String total = Prog__Clock(frame, (u64)length);
+        String total = Prog_Clock(frame, (u64)length);
         f32 clock = ceilf(R_TextWidth(m->detail, total)) + 2 * floorf(8.0f * s + 0.5f);
         // While the bar is dragged, where it is dragged to.
         u64 shownAt = state->scrubbing && seekBlock ? (u64)((f64)seekAt * length) : Min(at, (u64)length);
         UI_SetNextFont(m->detail);
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        Prog__Label(Prog__Clock(frame, shownAt), UI_Pixels(clock), side, 0, theme->text, 0.5f);
+        Prog_Label(Prog_Clock(frame, shownAt), UI_Pixels(clock), side, 0, theme->text, 0.5f);
         // How far it has played: the accent over a track, a knob where it is under the pointer; a press and a drag move it, and letting go
         // plays from there.
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(side));
         UI_Block *track = UI_AddBlockFromKey(seekKey, UI_Flag_LeftMouseClickable);
         UI_Interaction seek = UI_InteractionFromBlock(track);
-        f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI__Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
+        f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI_Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
         // How wide it is, is known only from the frame after its first.
         if (trackWidth <= 1) UI->animating = true;
         if (seek.pressed) state->scrubbing = true;
@@ -375,28 +375,28 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
             }
         }
         seekX = left + track->rect.x0 - bar->rect.x0 + pointed * trackWidth;
-        if ((UI->hotKey == seekKey || seek.active) && !peeking) Prog__DescribeTooltip(state, Prog_CommandKind_None, Prog__Clock(frame, (u64)((f64)pointed * length)));
+        if ((UI->hotKey == seekKey || seek.active) && !peeking) Prog_DescribeTooltip(state, Prog_CommandKind_None, Prog_Clock(frame, (u64)((f64)pointed * length)));
         UI_SetNextFont(m->detail);
-        Prog__Label(total, UI_Pixels(clock), side, 0, theme->textDim, 0.5f);
+        Prog_Label(total, UI_Pixels(clock), side, 0, theme->textDim, 0.5f);
         String speaker = !level ? Icon_VolumeX : level < 34 ? Icon_Volume : level < 67 ? Icon_Volume1 : Icon_Volume2;
-        UI_Interaction mute = Prog__TextButton(S("VideoMute"), speaker, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text, theme->iconDisabled, true, m);
+        UI_Interaction mute = Prog_TextButton(S("VideoMute"), speaker, m->icons, UI_Pixels(side), side, 0, theme->text, theme->text, theme->iconDisabled, true, m);
         UI_Block *speakerBlock = UI->parent->last;
         speakerBlock->props.cornerRadius = side * 0.5f;
         speakerBlock->flags |= UI_Flag_TakesWheel;
         speakerX = left + pad + (speakerBlock->rect.x0 - bar->rect.x0 - pad);
-        notches += Prog__WheelNotches(speakerBlock);
+        notches += Prog_WheelNotches(speakerBlock);
         if (mute.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorMute, 0, 0, mute.clickOrder);
     }
     if (peeking) {
-        f32 boxWidth = MaxF32(peekWidth, ceilf(R_TextWidth(m->detail, Prog__Clock(frame, (u64)length)))) + 2 * rimmed;
-        UI_SetNextFloatingOffset((UI_Vec2){ UI__Clamp(floorf(seekX - boxWidth * 0.5f), 0, MaxF32(0, roomWidth - boxWidth)), peekTop });
+        f32 boxWidth = MaxF32(peekWidth, ceilf(R_TextWidth(m->detail, Prog_Clock(frame, (u64)length)))) + 2 * rimmed;
+        UI_SetNextFloatingOffset((UI_Vec2){ UI_Clamp(floorf(seekX - boxWidth * 0.5f), 0, MaxF32(0, roomWidth - boxWidth)), peekTop });
         UI_SetNextPrefWidth(UI_Pixels(boxWidth));
         UI_SetNextPrefHeight(UI_Pixels(peekBoxHeight));
         UI_SetNextCornerRadius(floorf(6.0f * s + 0.5f));
         UI_SetNextBorderThickness(m->stroke);
         UI_SetNextOpacity(opacity);
-        UI_SetNextBlur(Prog__FloatingBlur(m));
-        UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+        UI_SetNextBlur(Prog_FloatingBlur(m));
+        UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
         UI_Block *box = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
         UI_Parent(box) {
             // Half a pixel in from its edges, so that its neighbors in the texture do not show at them.
@@ -415,7 +415,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextFont(m->detail);
             UI_SetNextColors((UI_Colors){ .text = theme->text });
-            UI_SetNextText(Prog__Clock(frame, (u64)((f64)seekAt * length)));
+            UI_SetNextText(Prog_Clock(frame, (u64)((f64)seekAt * length)));
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
         }
     }
@@ -424,13 +424,13 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     if (volumeOpen || state->volumeDragging) {
         f32 rise = floorf(132.0f * s + 0.5f), inset = floorf(8.0f * s + 0.5f), label = m->detail->lineHeight + floorf(4.0f * s + 0.5f);
         f32 boxWidth = side + 2 * floorf(4.0f * s + 0.5f), boxHeight = label + rise + 2 * inset, rim = floorf(6.0f * s + 0.5f);
-        f32 boxX = UI__Clamp(speakerX + floorf((side - boxWidth) * 0.5f), 0, MaxF32(0, roomWidth - boxWidth));
+        f32 boxX = UI_Clamp(speakerX + floorf((side - boxWidth) * 0.5f), 0, MaxF32(0, roomWidth - boxWidth));
         f32 boxY = MaxF32(0, top + pad - rim - boxHeight);
         UI_SetNextFloatingOffset((UI_Vec2){ boxX, boxY });
         UI_SetNextPrefWidth(UI_Pixels(boxWidth));
         UI_SetNextPrefHeight(UI_Pixels(top + pad - boxY));
         UI_Block *zone = UI_AddBlockFromKey(zoneKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
-        notches += Prog__WheelNotches(zone);
+        notches += Prog_WheelNotches(zone);
         UI_Parent(zone) {
             UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
             UI_SetNextPrefWidth(UI_Pixels(boxWidth));
@@ -438,8 +438,8 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
             UI_SetNextCornerRadius(floorf(boxWidth * 0.5f));
             UI_SetNextBorderThickness(m->stroke);
             UI_SetNextOpacity(opacity);
-            UI_SetNextBlur(Prog__FloatingBlur(m));
-            UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+            UI_SetNextBlur(Prog_FloatingBlur(m));
+            UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
             UI_Block *box = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
             UI_Parent(box) {
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, inset });
@@ -455,9 +455,9 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
                 UI_SetNextPrefHeight(UI_Pixels(rise));
                 UI_Block *slider = UI_AddBlockFromKey(sliderKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
                 UI_Interaction drag = UI_InteractionFromBlock(slider);
-                notches += Prog__WheelNotches(slider);
+                notches += Prog_WheelNotches(slider);
                 if (drag.pressed) state->volumeDragging = true;
-                if (state->volumeDragging && drag.active) state->volumeDragged = (u8)(UI__Clamp((slider->rect.y1 - UI->mouse.y) / MaxF32(1, rise), 0, 1) * 100 + 0.5f);
+                if (state->volumeDragging && drag.active) state->volumeDragged = (u8)(UI_Clamp((slider->rect.y1 - UI->mouse.y) / MaxF32(1, rise), 0, 1) * 100 + 0.5f);
                 if (state->volumeDragging && !drag.active) {
                     state->volumeDragging = false;
                     Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->volumeDragged;
@@ -473,7 +473,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
                         UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : theme->track });
                         if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                     }
-                    UI_SetNextFloatingOffset((UI_Vec2){ floorf((boxWidth - knob) * 0.5f), UI__Clamp(rise - filled - floorf(knob * 0.5f), 0, rise - knob) });
+                    UI_SetNextFloatingOffset((UI_Vec2){ floorf((boxWidth - knob) * 0.5f), UI_Clamp(rise - filled - floorf(knob * 0.5f), 0, rise - knob) });
                     UI_SetNextPrefWidth(UI_Pixels(knob));
                     UI_SetNextPrefHeight(UI_Pixels(knob));
                     UI_SetNextCornerRadius(knob * 0.5f);
@@ -492,10 +492,10 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
 
 // The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late
 // ones before it passed over, and the window wakes for the next one, whether or not anything is animated.
-function void Prog__VideoAdvance(Prog_State *state)
+function void Prog_VideoAdvance(Prog_State *state)
 {
     // The small pictures along its bar go once the bar is no longer drawn.
-    if (state->strip.hash && state->strip.frame + 1 < UI->frameIndex) Prog__DropStrip(state);
+    if (state->strip.hash && state->strip.frame + 1 < UI->frameIndex) Prog_DropStrip(state);
     Prog_VideoFrames *video = state->video;
     if (!video) return;
     u64 now = PlatformNowMicroseconds(), taken = atomic_load(&video->taken), written = atomic_load(&video->written);

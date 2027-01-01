@@ -81,7 +81,7 @@ function void Prog__EncodingLine(Prog__Encoding *encoding, String line)
     while (value.length && value.value[0] == ' ') value = StrFrom(value, 1);
     if (StrIsEqual(key, S("out_time_us")) && encoding->progress) {
         // Done is counted in milliseconds of video, after those of the videos before this one.
-        u64 done = encoding->base + (u64)(Prog__MediaNumber(value) / 1000);
+        u64 done = encoding->base + (u64)(Prog_MediaNumber(value) / 1000);
         atomic_store(&encoding->progress->doneBytes, Min(done, atomic_load(&encoding->progress->totalBytes)));
     } else if (StrIsEqual(key, S("speed")) && encoding->progress && value.length && value.value[0] != 'N') {
         Scratch scratch = GetScratch();
@@ -123,7 +123,7 @@ function P_FileError Prog_CompressVideo(Arena *arena, String path, u32 codec, u3
     }
     // The name is taken by an empty file just before ffmpeg starts, which another compression of the same video then numbers past.
     String folder = Prog_ParentPath(path), made = {0};
-    P_FileError taken = P_CreateItem(arena, folder, StrFormat(scratch.arena, "%S (compressed).mp4", Prog__NameStem(Prog_EntryLeaf(path))), false, &made);
+    P_FileError taken = P_CreateItem(arena, folder, StrFormat(scratch.arena, "%S (compressed).mp4", Prog_NameStem(Prog_EntryLeaf(path))), false, &made);
     if (taken.code) {
         ReleaseScratch(scratch);
         return taken;
@@ -189,7 +189,7 @@ function u32 Prog_ConvertFormat(u32 format, const String *paths, u64 count)
     for (u32 tries = 0; tries < formats; ++tries, format = (format + 1) % formats) {
         String extension = StrFromCStr(Prog_AudioFormatExtensions[format]);
         b32 all = count != 0;
-        for (u64 i = 0; i < count && all; ++i) all = Prog__HasExtension(paths[i], &extension, 1);
+        for (u64 i = 0; i < count && all; ++i) all = Prog_HasExtension(paths[i], &extension, 1);
         if (!all) break;
     }
     return format;
@@ -208,7 +208,7 @@ function P_FileError Prog_ConvertAudio(Arena *arena, String path, u32 format, St
     if (P_PathExists(into) && !P_IsDirectory(into)) result = (P_FileError){ .code = 1, .message = TrMark("A file has the name of the folder converted audio goes into") };
     else if (!P_IsDirectory(into)) result = P_CreateItem(scratch.arena, parent, folder, true, &made);
     String extension = StrFromCStr(Prog_AudioFormatExtensions[format]);
-    if (!result.code) result = P_CreateItem(arena, into, StrFormat(scratch.arena, "%S.%S", Prog__NameStem(Prog_EntryLeaf(path)), extension), false, &made);
+    if (!result.code) result = P_CreateItem(arena, into, StrFormat(scratch.arena, "%S.%S", Prog_NameStem(Prog_EntryLeaf(path)), extension), false, &made);
     if (result.code) {
         ReleaseScratch(scratch);
         return result;

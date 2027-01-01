@@ -870,10 +870,10 @@ function void TestIconNameWrap(void)
     Arena arena = {0};
     String lines[2];
     // The test font is 8 pixels a character, so 80 pixels hold ten.
-    Check(Prog__WrapName(&arena, &TestUIFont, S("short.txt"), 80, lines, 2) == 1 && StrIsEqual(lines[0], S("short.txt")));
-    Check(Prog__WrapName(&arena, &TestUIFont, S("A rather long name"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("A rather")) && StrIsEqual(lines[1], S("long name")));
-    Check(Prog__WrapName(&arena, &TestUIFont, S("report-2026-final.pdf"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("report-")) && StrIsEqual(lines[1], S("2026-fi...")));
-    Check(Prog__WrapName(&arena, &TestUIFont, S("Supercalifragilistic"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("Supercalif")) && StrIsEqual(lines[1], S("ragilistic")));
+    Check(Prog_WrapName(&arena, &TestUIFont, S("short.txt"), 80, lines, 2) == 1 && StrIsEqual(lines[0], S("short.txt")));
+    Check(Prog_WrapName(&arena, &TestUIFont, S("A rather long name"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("A rather")) && StrIsEqual(lines[1], S("long name")));
+    Check(Prog_WrapName(&arena, &TestUIFont, S("report-2026-final.pdf"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("report-")) && StrIsEqual(lines[1], S("2026-fi...")));
+    Check(Prog_WrapName(&arena, &TestUIFont, S("Supercalifragilistic"), 80, lines, 2) == 2 && StrIsEqual(lines[0], S("Supercalif")) && StrIsEqual(lines[1], S("ragilistic")));
     ArenaRelease(&arena);
 }
 
@@ -915,19 +915,19 @@ function void TestDriveOrder(void)
     P_ArrayPlace drives = {0};
     ArrayPush(&arena, drives, ((P_Place){ .path = S("/") }));
     ArrayPush(&arena, drives, ((P_Place){ .path = S("/run/media/disk") }));
-    Prog__OrderDrives(&state, &drives);
+    Prog_OrderDrives(&state, &drives);
     P_ArrayPlace later = {0};
     ArrayPush(&arena, later, ((P_Place){ .path = S("/") }));
     ArrayPush(&arena, later, ((P_Place){ .path = S("/run/media/stick") }));
     ArrayPush(&arena, later, ((P_Place){ .path = S("/run/media/disk") }));
-    Prog__OrderDrives(&state, &later);
+    Prog_OrderDrives(&state, &later);
     Check(StrIsEqual(later.v[0].path, S("/")) && StrIsEqual(later.v[1].path, S("/run/media/disk")) && StrIsEqual(later.v[2].path, S("/run/media/stick")));
     // This PC's listing sorts by the same order without adding to it, one not seen yet after the rest.
     P_ArrayPlace listed = {0};
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/dev/sdc1") }));
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/run/media/stick") }));
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/") }));
-    Prog__SortDrives(&arena, state.drivesSeen, &listed);
+    Prog_SortDrives(&arena, state.drivesSeen, &listed);
     Check(StrIsEqual(listed.v[0].path, S("/")) && StrIsEqual(listed.v[1].path, S("/run/media/stick")) && StrIsEqual(listed.v[2].path, S("/dev/sdc1")));
     Check(state.drivesSeen.header.count == 3);
     ArenaRelease(&state.drivesSeenArena);
@@ -1052,7 +1052,7 @@ function void TestProgramVirtualRows(void)
     }
     Prog_ApplyFilter(&state, false);
     // The panel's blocks are keyed from its seed.
-    Prog__EnsureTab(&state);
+    Prog_EnsureTab(&state);
     UI_Key listKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("Files"));
     UI_Key directoryKey = UI_KeyFromStr(listKey, state.directory.path);
     for (u32 frame = 0; frame < 2; ++frame) {
@@ -1064,7 +1064,7 @@ function void TestProgramVirtualRows(void)
         TestUIBegin(&state.ui, &state.frameArena, (PlatformEventList){0}, frame);
         Prog_BuildUI(&state, &TestUIFont, &TestUIFont, 1);
         UI_EndFrame();
-        UI_Block *list = UI__Find(listKey);
+        UI_Block *list = UI_Find(listKey);
         // The rows, and past them the overscroll's room, which once laid out is half the view.
         f32 tall = (f32)state.directory.count * Prog_RowHeight(&TestUIFont, 1), view = list ? list->rect.y1 - list->rect.y0 : 0;
         Check(list && (list->contentSize.y == tall || (frame && list->contentSize.y == tall + floorf(view * 0.5f))));
@@ -1084,12 +1084,12 @@ function void TestProgramVirtualRows(void)
         }
         Check(rows > 0 && rows < 20 && retained == rows);
         u64 row = frame ? state.directory.count - 1 : 0;
-        UI_Block *visible = UI__Find(UI_KeyFromStr(directoryKey, state.directory.entries[row].file.name));
+        UI_Block *visible = UI_Find(UI_KeyFromStr(directoryKey, state.directory.entries[row].file.name));
         Check(visible && visible->clipRect.y1 > visible->clipRect.y0);
         if (frame) {
             Check(list->scrollOffset.y > 0 && !state.revealFocus);
             Check(visible && visible->first && FlagIntersects(visible->first->flags, UI_Flag_DrawBorder));
-            Check(!UI__Find(UI_KeyFromStr(directoryKey, state.directory.entries[0].file.name)));
+            Check(!UI_Find(UI_KeyFromStr(directoryKey, state.directory.entries[0].file.name)));
         }
     }
     Prog_Release(&state);

@@ -78,25 +78,25 @@ typedef struct Prog_Created {
 } Prog_Created;
 
 // FileCommands.c
-function Prog_Transfer *Prog__FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op);
-function String Prog__FreeName(Arena *arena, String directory, String stem, String extension);
-function void Prog__FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name);
-function ArrayStr Prog__OpenFolders(Prog_State *state, Arena *arena);
-function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind);
-function b32 Prog__RunsDropped(const Prog_Entry *entry);
+function Prog_Transfer *Prog_FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op);
+function String Prog_FreeName(Arena *arena, String directory, String stem, String extension);
+function void Prog_FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name);
+function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena);
+function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind);
+function b32 Prog_RunsDropped(const Prog_Entry *entry);
 
 // Transfers.c
-function P_FileError Prog__Transfer(Arena *arena, const Prog_JobInput *input, ArrayStr *placed, const P_CancelToken *cancel);
+function P_FileError Prog_RunTransfer(Arena *arena, const Prog_JobInput *input, ArrayStr *placed, const P_CancelToken *cancel);
 
 // Archives.c
 function String Prog_ArchiveListing(Arena *arena, const P_FileArray *items, b32 cut);
 function P_DirectoryTotals Prog_ArchiveTotals(const P_FileArray *items);
 function b32 Prog_PreviewsArchive(const Prog_State *state, const Prog_Entry *entry);
-function b32 Prog__IsArchive(String path);
+function b32 Prog_IsArchive(String path);
 function b32 Prog_IsArchiveName(String name);
 function b32 Prog_ArchiveSplit(String path, String *archive, String *inner);
 function b32 Prog_InArchive(String path, String *archive, String *inner);
-function String Prog__WatchedFolder(Prog_State *state);
+function String Prog_WatchedFolder(Prog_State *state);
 function b32 Prog_ArchiveNested(String path);
 function b32 Prog_ResolveArchive(Arena *arena, String path, String *archive, String *inner, const P_CancelToken *cancel);
 function String Prog_ArchiveCopy(Arena *arena, String path, P_Progress *progress, const P_CancelToken *cancel);
@@ -107,42 +107,42 @@ function void Prog_ClosePassword(Prog_State *state);
 function void Prog_PushUndo(Prog_State *state, Prog_UndoKind kind, const String *from, const String *to, u64 count);
 function void Prog_UndoLast(Prog_State *state);
 function void Prog_RedoLast(Prog_State *state);
-function void Prog__PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count);
-function b32 Prog__SamePath(String a, String b);
-function void Prog__ReverseLast(Prog_State *state, b32 redo);
+function void Prog_PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count);
+function b32 Prog_SamePath(String a, String b);
+function void Prog_ReverseLast(Prog_State *state, b32 redo);
 
 // Rename.c
 function void Prog_BeginRename(Prog_State *state, u64 row);
-function void Prog__EndRename(Prog_State *state, b32 commit);
-function void Prog__RenamePath(Prog_State *state, String path, String name);
-function void Prog__RenameInsert(Prog_State *state, Prog_CommandKind kind);
-function void Prog__RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m);
+function void Prog_EndRename(Prog_State *state, b32 commit);
+function void Prog_RenamePath(Prog_State *state, String path, String name);
+function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind);
+function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m);
 
 // Moved.c
-function void Prog__NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count);
-function String Prog__MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count);
-function void Prog__FollowMoved(Prog_State *state, const String *from, const String *to, u64 count);
+function void Prog_NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count);
+function String Prog_MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count);
+function void Prog_FollowMoved(Prog_State *state, const String *from, const String *to, u64 count);
 
 // Open.c
 function void Prog_OpenRow(Prog_State *state, u64 row);
 function void Prog_OpenFile(Prog_State *state, String path);
-function void Prog__Reveal(Prog_State *state, String folder, String item, b32 inspect);
+function void Prog_Reveal(Prog_State *state, String folder, String item, b32 inspect);
 
 // Drag.c
 function void Prog_DragSelection(Prog_State *state);
-function void Prog__OpenInTabs(Prog_State *state, u64 row);
-function b32 Prog__Dragged(const Prog_State *state, String path);
+function void Prog_OpenInTabs(Prog_State *state, u64 row);
+function b32 Prog_Dragged(const Prog_State *state, String path);
 function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, String *text);
 
 // TransferCards.c
-function String Prog__TransferName(Arena *arena, P_Progress *progress);
-function String Prog__Clock(Arena *arena, u64 milliseconds);
-function Prog__CardStack Prog__Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m);
+function String Prog_TransferName(Arena *arena, P_Progress *progress);
+function String Prog_Clock(Arena *arena, u64 milliseconds);
+function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m);
 
 // DropZones.c
-function void Prog__DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m);
+function void Prog_DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m);
 
 // Questions.c
-function const Prog_TextEdit *Prog__SecretEdit(Prog_State *state, const Prog_TextEdit *typed);
-function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m);
-function void Prog__DeleteConfirmation(Prog_State *state, const Prog_Metrics *m);
+function const Prog_TextEdit *Prog_SecretEdit(Prog_State *state, const Prog_TextEdit *typed);
+function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m);
+function void Prog_DeleteConfirmation(Prog_State *state, const Prog_Metrics *m);

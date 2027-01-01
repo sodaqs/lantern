@@ -144,7 +144,7 @@ function void TestServerForm(Prog_State *state)
         Prog__SetEdit(address, wrongs[i].typed);
         Prog__SetEdit(port, wrongs[i].port);
         Prog__SetEdit(user, wrongs[i].user);
-        Prog__ServerAnswer(state, 1);
+        Prog_ServerAnswer(state, 1);
         Check(state->serverAsk == Prog_ServerAsk_Connect && state->serverWrong == wrongs[i].wrong && state->serverField == wrongs[i].wrong);
     }
     // Tab goes round the boxes, the key's among them only once it holds one.
@@ -155,7 +155,7 @@ function void TestServerForm(Prog_State *state)
     Check(state->serverField == Prog_ServerField_Address);
     Prog_ServerFieldStep(state, -1);
     Check(state->serverField == Prog_ServerField_Password);
-    Prog__ServerKeyPicked(state, S("C:/keys/web"));
+    Prog_ServerKeyPicked(state, S("C:/keys/web"));
     Check(Prog_ServerFields(state, fields) == without + (P_ServerTakesKeys() ? 1u : 0u));
     // The hosts offered: all but those in the list, narrowed by the address.
     u32 found[Prog_ShownSshHosts];
@@ -185,7 +185,7 @@ function void TestServerForm(Prog_State *state)
     Prog_ProcessCommands(state);
     Check(!state->serverAsk);
     Prog__ServerForm(state, (String){0}, (String){0});
-    Prog__ServerAnswer(state, 0);
+    Prog_ServerAnswer(state, 0);
     Check(!state->serverAsk && !address->length && !state->serverWrong);
 }
 
@@ -199,7 +199,7 @@ function void TestServerList(String folder)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (!state.jobs.initialized) return;
     state.configDirectory = folder;
-    Prog__LoadServers(&state);
+    Prog_LoadServers(&state);
     Check(state.serverCount == 3);
     if (state.serverCount == 3) {
         Check(StrIsEqual(state.servers[0].name, S("Shop")) && StrIsEqual(state.servers[0].root, S("sftp://deploy@web:2222")) && StrIsEqual(state.servers[0].folder, S("/srv")) &&
@@ -211,13 +211,13 @@ function void TestServerList(String folder)
         Prog_EditServer(&state, &state.servers[1]);
         Check(state.serverAsk == Prog_ServerAsk_Edit && TestServerFields(&state, S("nas"), S("22"), S("")));
         Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("pi@10.0.0.7"));
-        Prog__ServerAnswer(&state, 1);
+        Prog_ServerAnswer(&state, 1);
         Check(state.serverAsk == Prog_ServerAsk_Edit && state.serverWrong == Prog_ServerField_Address);
         Prog__SetEdit(&state.serverFields[Prog_ServerField_Name], S("Box"));
         Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("nas/data"));
         Prog__SetEdit(&state.serverFields[Prog_ServerField_Port], S("2022"));
         Prog__SetEdit(&state.serverFields[Prog_ServerField_User], S("me"));
-        Prog__ServerAnswer(&state, 1);
+        Prog_ServerAnswer(&state, 1);
         Check(!state.serverAsk && state.serverCount == 3);
         Prog_RemoveServer(&state, Prog_ServerOf(&state, S("sftp://pi@10.0.0.7")));
         u32 slot = Prog__SaveSlot(Prog_ServersFile);
@@ -445,7 +445,7 @@ function void TestSftpDrops(String local)
             DWORD effect = all;
             b32 move = false, taken = P__DropDrop(shift ? MK_SHIFT : 0, (POINTL){0}, &effect);
             ArrayStr files = P_TakeDroppedFiles(&arena, &directory, &move);
-            Check(taken && effect == DROPEFFECT_COPY && move == (shift != 0) && files.header.count == 1 && StrIsEqual(directory, folder) && Prog__SamePath(files.v[0], dragged));
+            Check(taken && effect == DROPEFFECT_COPY && move == (shift != 0) && files.header.count == 1 && StrIsEqual(directory, folder) && Prog_SamePath(files.v[0], dragged));
         }
         data->lpVtbl->Release(data);
     }
@@ -565,19 +565,19 @@ function void TestSftpForm(Prog_State *state, String remote, String known)
         Prog__ServerForm(state, (String){0}, (String){0});
         Prog__SetEdit(&state->serverFields[Prog_ServerField_Address], shown);
         Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], wrong ? S("wrong") : S("open sesame"));
-        Prog__ServerAnswer(state, 1);
+        Prog_ServerAnswer(state, 1);
         Prog_Server *server = Prog_ServerOf(state, remote);
         Check(!state->serverAsk && server && server->opens && server->password.length && !state->serverFields[Prog_ServerField_Password].length);
         if (!server) break;
         // Nothing is sent before the server is trusted.
         TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Trust);
         Check(!server->answerCount && server->password.length);
-        Prog__ServerAnswer(state, 1);
+        Prog_ServerAnswer(state, 1);
         if (wrong) {
             TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password);
             Check(state->serverWrong == Prog_ServerField_Password && !server->password.length);
             Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("open sesame"));
-            Prog__ServerAnswer(state, 1);
+            Prog_ServerAnswer(state, 1);
         }
         TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password || P_ServerStateOf(remote) == P_ServerState_On);
         TestSftpUntil(state, !server->job && !state->directoryJob);
@@ -587,10 +587,10 @@ function void TestSftpForm(Prog_State *state, String remote, String known)
     TestSftpScript(S("refused"));
     Prog__ServerForm(state, remote, (String){0});
     Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("typed"));
-    Prog__ServerAnswer(state, 1);
+    Prog_ServerAnswer(state, 1);
     TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Connect);
     Check(state->serverError.length && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Password]), S("typed")) && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_User]), S("me")));
-    Prog__ServerAnswer(state, 0);
+    Prog_ServerAnswer(state, 0);
     Check(!state->serverAsk && !Prog_SavedServer(state, 0));
     ArenaRelease(&arena);
 }
@@ -611,18 +611,18 @@ function void TestSftpProgram(String local, String remote, String known)
     Prog_OpenServer(&state, remote, (String){0}, false);
     Check(state.serverCount == 1 && Prog_SavedServer(&state, 0));
     TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Trust);
-    Prog__ServerAnswer(&state, 0);
+    Prog_ServerAnswer(&state, 0);
     Check(!state.serverAsk && !Prog_SavedServer(&state, 0) && StrIsEqual(state.directory.path, local));
     Prog_OpenServer(&state, remote, (String){0}, false);
     TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Trust);
-    Prog__ServerAnswer(&state, 1);
+    Prog_ServerAnswer(&state, 1);
     TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Password);
     Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("wrong"));
-    Prog__ServerAnswer(&state, 1);
+    Prog_ServerAnswer(&state, 1);
     TestSftpUntil(&state, state.serverWrong);
     Check(state.serverAsk == Prog_ServerAsk_Password);
     Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("open sesame"));
-    Prog__ServerAnswer(&state, 1);
+    Prog_ServerAnswer(&state, 1);
     TestSftpUntil(&state, !state.serverAsk && StrIsEqual(state.directory.path, remote) && !state.directoryJob);
     Prog_Server *server = Prog_ServerOf(&state, remote);
     Check(server && server->saved && !server->answerCount && !state.error.length && !state.serverFields[Prog_ServerField_Password].length);
@@ -686,7 +686,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     Check(state.opened.header.count == 1);
     TestSftpUntil(&state, state.opened.header.count && !state.opened.v[0].job);
     Prog_OpenedFile *file = &state.opened.v[0];
-    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("one")) && StrIsEqual(Prog__FolderName(file->copy), S("site.conf")) && !file->unsent);
+    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("one")) && StrIsEqual(Prog_FolderName(file->copy), S("site.conf")) && !file->unsent);
     // Brought down to preview, it is one file until the server's changes, and not brought down unasked.
     String shown = Prog_ServerCopy(&arena, path, false, NULL, NULL);
     Check(!shown.length);
@@ -717,7 +717,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     TestSftpUntil(&state, file->asks);
     Prog_AnswerOpened(&state, 2);
     TestSftpUntil(&state, !file->unsent && !file->job);
-    Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && StrIsEqual(TestSftpText(&arena, beside), S("mine again")) && StrIsEqual(Prog__FolderName(file->path), S("site (2).conf")));
+    Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && StrIsEqual(TestSftpText(&arena, beside), S("mine again")) && StrIsEqual(Prog_FolderName(file->path), S("site (2).conf")));
     P_WriteFile(&arena, file->copy, S("mine once more"));
     TestSftpUntil(&state, file->unsent);
     TestSftpUntil(&state, !file->unsent && !file->job);
@@ -782,20 +782,20 @@ function void TestSftpLists(String remote, String folder)
     Prog_RequestDirectory(&state, remote, true, 0);
     TestSftpUntil(&state, !state.directoryJob && StrIsEqual(state.directory.path, remote));
     u64 count = state.directory.count;
-    Prog__UsePanel(&state, 0);
+    Prog_UsePanel(&state, 0);
     Check(state.directory.count == count);
-    Prog__UsePanel(&state, 1);
+    Prog_UsePanel(&state, 1);
     // The other panel's own look at it is a minute away.
-    Prog__FileJobOp(&state, Prog_JobKind_Delete, &mine, 1, remote, false, (String){0}, Prog_TransferOp_None);
+    Prog_FileJobOp(&state, Prog_JobKind_Delete, &mine, 1, remote, false, (String){0}, Prog_TransferOp_None);
     TestSftpUntil(&state, state.directory.count == count - 1);
-    Prog__UsePanel(&state, 0);
+    Prog_UsePanel(&state, 0);
     TestSftpUntil(&state, state.directory.count == count - 1);
-    Prog__UsePanel(&state, 1);
+    Prog_UsePanel(&state, 1);
     // Listed anew, and changed before the first look at it.
     String inner = StrFormat(&arena, "%S/inner", folder), made = {0};
     P_CreateItem(&arena, folder, S("inner"), true, &made);
     Prog_RequestDirectory(&state, StrFormat(&arena, "%S/inner", remote), true, 0);
-    TestSftpUntil(&state, !state.directoryJob && StrIsEqual(Prog__FolderName(state.directory.path), S("inner")) && !state.directory.count);
+    TestSftpUntil(&state, !state.directoryJob && StrIsEqual(Prog_FolderName(state.directory.path), S("inner")) && !state.directory.count);
     P_WriteFile(&arena, StrFormat(&arena, "%S/late.txt", inner), S("late"));
     TestSftpUntil(&state, state.directory.count == 1);
     Prog_Release(&state);

@@ -1,7 +1,7 @@
 // What floats over the rest: how a popup comes, its shadow, and the tip of what the pointer rests on.
 
 // The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
-function i32 Prog__WheelNotches(const UI_Block *block)
+function i32 Prog_WheelNotches(const UI_Block *block)
 {
     if (UI->hotKey != block->key || UI->wheel.y == 0 || (UI->mods & KeyMod_Control)) return 0;
     i32 notches = (i32)roundf(UI->wheel.y);
@@ -9,7 +9,7 @@ function i32 Prog__WheelNotches(const UI_Block *block)
 }
 
 // How far a popup has faded in under `key`: evenly over 85 ms.
-function f32 Prog__FadeIn(UI_Key key)
+function f32 Prog_FadeIn(UI_Key key)
 {
     if (!UI->animate) return 1;
     f32 shown = MinF32(1, (f32)UI_TimeSince(key) / 85000.0f);
@@ -19,7 +19,7 @@ function f32 Prog__FadeIn(UI_Key key)
 
 // How far a popup that opened as `key` was first used has grown into place, from 0 to 1, easing with an 18 ms time constant.
 // Menus, context menus and Go To all open so: a tenth smaller, growing into place while they fade in.
-function f32 Prog__PopupReveal(UI_Key key)
+function f32 Prog_PopupReveal(UI_Key key)
 {
     if (!UI->animate) return 1;
     f32 reveal = 1 - expf(-(f32)UI_TimeSince(key) / 18000.0f);
@@ -29,10 +29,10 @@ function f32 Prog__PopupReveal(UI_Key key)
 }
 
 // The size a popup opening as `key` takes of its own, as it grows from a tenth smaller into place.
-function f32 Prog__PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog__PopupReveal(key); }
+function f32 Prog_PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog_PopupReveal(key); }
 
 // A cubic Bezier easing from 0 to 1 through the control points (x1, y1) and (x2, y2), as CSS's cubic-bezier(), at `t` of the way.
-function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
+function f32 Prog_Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
 {
     if (t <= 0) return 0;
     if (t >= 1) return 1;
@@ -54,25 +54,25 @@ function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
 // The palette's, Go To's and the layouts' look, as Sonora's menus rise: from 2% smaller and clear into place over 250 ms, easing out
 // sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `paletteFade` says, a little smaller.
 // Their rows and size stay as they are throughout, so that nothing shifts as they come and go.
-function Prog__PopupLook Prog__PaletteLook(const Prog_State *state, UI_Key key)
+function Prog_PopupLook Prog_PaletteLook(const Prog_State *state, UI_Key key)
 {
     f32 in = 1;
     if (UI->animate) {
         f32 t = MinF32(1, (f32)UI_TimeSince(key) / 250000.0f);
         if (t < 1) UI_KeepAnimating();
-        in = Prog__Bezier(t, 0.16f, 1, 0.3f, 1);
+        in = Prog_Bezier(t, 0.16f, 1, 0.3f, 1);
     }
     f32 out = 1 - state->paletteFade;
-    return (Prog__PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * state->paletteFade };
+    return (Prog_PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * state->paletteFade };
 }
 
 // How far from its place a slide starts at most, whatever the distance.
-function f32 Prog__SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
+function f32 Prog_SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
 
 // Gives the tip of the button just added, when it is under the pointer, `words` over its command `kind`, a line each; with kind None only the words.
-function void Prog__DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words)
+function void Prog_DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words)
 {
-    Prog__NoteTooltip(state, kind, (String){0});
+    Prog_NoteTooltip(state, kind, (String){0});
     UI_Block *button = UI->parent->last;
     if (!button || state->tooltipKey != button->key) return;
     state->tooltipDetail = words;
@@ -80,9 +80,9 @@ function void Prog__DescribeTooltip(Prog_State *state, Prog_CommandKind kind, St
 }
 
 // The same for a button inside a menu or the palette, whose tip shows over them.
-function void Prog__PopupTooltip(Prog_State *state, String words)
+function void Prog_PopupTooltip(Prog_State *state, String words)
 {
-    Prog__DescribeTooltip(state, Prog_CommandKind_None, words);
+    Prog_DescribeTooltip(state, Prog_CommandKind_None, words);
     UI_Block *button = UI->parent->last;
     if (button && state->tooltipKey == button->key) state->tooltipAbove = true;
 }
@@ -90,14 +90,14 @@ function void Prog__PopupTooltip(Prog_State *state, String words)
 // The same with `key`, which does what the button does, in a chip after the words.
 function void Prog__PopupTooltipKey(Prog_State *state, String words, String key)
 {
-    Prog__PopupTooltip(state, words);
+    Prog_PopupTooltip(state, words);
     UI_Block *button = UI->parent->last;
     if (button && state->tooltipKey == button->key) state->tooltipChip = key;
 }
 
 // The shadow of menus, the palette and Go To: only to the right and below, a fifth dark at the box's edge and fading out over 10.4 logical pixels.
 // Offsets are from the root.
-function void Prog__DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m)
+function void Prog_DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m)
 {
     f32 reach = floorf(10.4f * m->scale + 0.5f), shift = floorf(0.8f * m->scale + 0.5f);
     UI_SetNextPrefWidth(UI_Pixels(width + reach));
@@ -111,11 +111,11 @@ function void Prog__DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, 
 }
 
 // A card's shadow, at `x`, `y` from `view`'s corner, kept within its stack's corner, so that a card in the sidebar casts none over the panel beside it.
-function void Prog__CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m)
+function void Prog_CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m)
 {
     UI_SetNextFloatingOffset((UI_Vec2){ corner.x0 - view.x0, corner.y0 - view.y0 });
     UI_SetNextPrefWidth(UI_Pixels(corner.x1 - corner.x0));
     UI_SetNextPrefHeight(UI_Pixels(corner.y1 - corner.y0));
     UI_Block *clip = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-    UI_Parent(clip) Prog__DropShadow(x - (corner.x0 - view.x0), y - (corner.y0 - view.y0), width, height, m->radius * 2, opacity, m);
+    UI_Parent(clip) Prog_DropShadow(x - (corner.x0 - view.x0), y - (corner.y0 - view.y0), width, height, m->radius * 2, opacity, m);
 }

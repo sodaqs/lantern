@@ -17,7 +17,7 @@ function u32 Prog_FilesMatches(const Prog_State *state, u32 *out)
     return count;
 }
 
-function void Prog__CloseFilesPopup(Prog_State *state)
+function void Prog_CloseFilesPopup(Prog_State *state)
 {
     state->filesOpen = false;
     if (state->filesJob) P_RequestCancel(&state->filesJob->cancelToken);
@@ -25,7 +25,7 @@ function void Prog__CloseFilesPopup(Prog_State *state)
 }
 
 // The folder of the crumb ending at `end` of the crumbs' `path`: a drive's crumb is its root.
-function String Prog__CrumbFolder(String path, u64 end)
+function String Prog_CrumbFolder(String path, u64 end)
 {
     String folder = StrFromTo(path, 0, (i64)end);
     // A server's root ends with a slash, as a drive's does.
@@ -34,11 +34,11 @@ function String Prog__CrumbFolder(String path, u64 end)
 }
 
 // Opens the folder dropdown of `folder`, listing it in a job, with its item `child` marked.
-function void Prog__OpenFilesFolder(Prog_State *state, String folder, String child)
+function void Prog_OpenFilesFolder(Prog_State *state, String folder, String child)
 {
     Prog_CloseMenu(state);
     state->typesOpen = false;
-    Prog__CloseFilesPopup(state);
+    Prog_CloseFilesPopup(state);
     ArenaClear(&state->filesArena);
     state->filesFolder = StrCopy(&state->filesArena, folder);
     state->filesChild = StrCopy(&state->filesArena, child);
@@ -51,7 +51,7 @@ function void Prog__OpenFilesFolder(Prog_State *state, String folder, String chi
     ++state->filesSearch.version;
     state->filesHighlight = 0;
     state->filesLit = state->filesReveal = false;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_FilesList;
     input->path = StrCopy(&job->arena, state->filesFolder);
@@ -63,9 +63,9 @@ function void Prog__OpenFilesFolder(Prog_State *state, String folder, String chi
 }
 
 // Opens the dropdown of crumb `at` of the `count` ending at `ends` in `path`, with the next crumb's folder marked.
-function void Prog__OpenFilesPopup(Prog_State *state, String path, const u64 *ends, u32 count, u32 at)
+function void Prog_OpenFilesPopup(Prog_State *state, String path, const u64 *ends, u32 count, u32 at)
 {
-    Prog__OpenFilesFolder(state, Prog__CrumbFolder(path, ends[at]), at + 1 < count ? StrFromTo(path, ends[at] + 1, (i64)ends[at + 1]) : (String){0});
+    Prog_OpenFilesFolder(state, Prog_CrumbFolder(path, ends[at]), at + 1 < count ? StrFromTo(path, ends[at] + 1, (i64)ends[at + 1]) : (String){0});
 }
 
 // A crumb goes to its folder, or opens it in a new tab with the middle button or Ctrl.
@@ -77,12 +77,12 @@ function Prog_CommandKind Prog__CrumbCommand(UI_Interaction interaction)
 
 // Where a folder's crumbs start in `path`: the deepest path root it is inside, from that root's own folder name on, else the whole path, with `drive`
 // set for a drive letter's.
-function u64 Prog__CrumbStart(const Prog_State *state, String path, b32 *drive)
+function u64 Prog_CrumbStart(const Prog_State *state, String path, b32 *drive)
 {
     u64 rootLength = 0;
     // A server's start with it, whatever root its folder is in, as the server is what tells them from the folders here.
     *drive = false;
-    if (P_IsServerPath(path)) return Prog__SchemeLength(path);
+    if (P_IsServerPath(path)) return Prog_SchemeLength(path);
     // Without shortened paths, every crumb from the drive shows.
     for (u64 i = 0; !state->fullPaths && i < state->pathRoots.header.count; ++i) {
         String root = state->pathRoots.v[i];
@@ -98,7 +98,7 @@ function u64 Prog__CrumbStart(const Prog_State *state, String path, b32 *drive)
 }
 
 // The path the crumbs show: the trail of folders visited below the shown one goes on past it.
-function String Prog__CrumbsPath(Prog_State *state, u64 *shownEnd)
+function String Prog_CrumbsPath(Prog_State *state, u64 *shownEnd)
 {
     String shown = state->directory.path;
     b32 thisPC = StrIsEqual(shown, Prog_ThisPC);
@@ -110,9 +110,9 @@ function String Prog__CrumbsPath(Prog_State *state, u64 *shownEnd)
 
 function u32 Prog_CrumbEnds(Prog_State *state, Arena *arena, String *path, u64 *shownEnd, u64 **ends)
 {
-    *path = Prog__CrumbsPath(state, shownEnd);
+    *path = Prog_CrumbsPath(state, shownEnd);
     b32 drive;
-    u64 start = Prog__CrumbStart(state, *path, &drive), most = 1;
+    u64 start = Prog_CrumbStart(state, *path, &drive), most = 1;
     // As many as the path has folders, however deep it goes.
     for (u64 i = start; i < path->length; ++i) most += path->value[i] == '/';
     *ends = ArenaPushArrayNoZero(arena, most, u64);
@@ -130,7 +130,7 @@ function String Prog__DriveName(const Prog_State *state, String path)
 {
     for (u64 i = 0; i < state->drives.header.count; ++i) {
         const P_Place *place = &state->drives.v[i];
-        if (place->path.length >= 2 && Prog__FoldAscii((u8)place->path.value[0]) == Prog__FoldAscii((u8)path.value[0]) && place->path.value[1] == ':') return place->name;
+        if (place->path.length >= 2 && Prog_FoldAscii((u8)place->path.value[0]) == Prog_FoldAscii((u8)path.value[0]) && place->path.value[1] == ':') return place->name;
     }
     return StrFromTo(path, 0, 2);
 }
@@ -158,7 +158,7 @@ function String Prog__CrumbPath(Prog_State *state, String path)
         return StrFormat(&state->frameArena, "%S%S", Prog_ServerName(state, path), inside);
     }
     b32 drive;
-    u64 start = Prog__CrumbStart(state, path, &drive);
+    u64 start = Prog_CrumbStart(state, path, &drive);
     String rest = StrFrom(path, drive ? 2 : start);
     while (rest.length && rest.value[rest.length - 1] == '/') --rest.length;
     String text = drive ? StrFormat(&state->frameArena, "%S%S", Prog__DriveName(state, path), rest) : rest;
@@ -166,10 +166,10 @@ function String Prog__CrumbPath(Prog_State *state, String path)
 }
 
 // Go To writes a folder outside the path roots from its drive letter, "C:\Program Files".
-function String Prog__GoToWhere(Prog_State *state, String path)
+function String Prog_GoToWhere(Prog_State *state, String path)
 {
     b32 drive;
-    Prog__CrumbStart(state, path, &drive);
+    Prog_CrumbStart(state, path, &drive);
     if (!drive) return Prog__CrumbPath(state, path);
     // A drive's own root is just its letter, "C:".
     while (path.length > 2 && path.value[path.length - 1] == '/') --path.length;
@@ -185,9 +185,9 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
     const Prog_Theme *theme = Prog_CurrentTheme();
     b32 thisPC = StrIsEqual(state->directory.path, Prog_ThisPC);
     u64 shownEnd;
-    String path = Prog__CrumbsPath(state, &shownEnd);
+    String path = Prog_CrumbsPath(state, &shownEnd);
     b32 drive;
-    u64 start = Prog__CrumbStart(state, path, &drive);
+    u64 start = Prog_CrumbStart(state, path, &drive);
     // The slot of the chevron between two crumbs.
     f32 chevron = floorf(m->line * 1.6f - 4.0f * m->scale);
     // Too long for its room, the path leaves out whole crumbs from its start, with This PC and the Network's, for a "…" that lists them, rather than cutting the first one shown in two.
@@ -233,9 +233,9 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
     if (skip) {
         // Keyed by its path, as the crumbs are, so that each panel's is its own.
         String key = StrFormat(&state->frameArena, "Crumb/More/%S", path);
-        UI_Interaction button = Prog__TextButton(key, NoTr("\u2026"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text, theme->textDim, true, m);
+        UI_Interaction button = Prog_TextButton(key, NoTr("\u2026"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text, theme->textDim, true, m);
         if (button.clicked) {
-            UI_Block *more = UI__Find(UI_KeyFromStr(0, key));
+            UI_Block *more = UI_Find(UI_KeyFromStr(0, key));
             Prog_QueueCommand(state, Prog_CommandKind_CrumbsMenu, skip, 0, button.clickOrder)->at = more ? (UI_Vec2){ more->rect.x0, more->rect.y1 } : UI->mouse;
         }
         start = ends[skip - 1];
@@ -256,30 +256,30 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         UI_SetNextColors((UI_Colors){ .background = theme->selection });
         UI_Block *lit = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Crumb/ThisPC")), UI_Flag_DrawBackground);
         UI_Parent(lit) {
-            Prog__Label(name, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
-            Prog__SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
+            Prog_Label(name, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
+            Prog_SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
         }
         state->filesAnchor = lit->rect;
     } else if (drive || thisPC) {
-        UI_Interaction button = Prog__TextButton(S("Crumb/ThisPC"), Tr("This PC"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text,
-                                                 thisPC ? theme->text : theme->textDim, !thisPC, m);
+        UI_Interaction button = Prog_TextButton(S("Crumb/ThisPC"), Tr("This PC"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text,
+                                                thisPC ? theme->text : theme->textDim, !thisPC, m);
         if (button.clicked) Prog_QueueCommand(state, Prog__CrumbCommand(button), 0, 0, button.clickOrder);
         if (UI->hotKey == UI_KeyFromStr(0, S("Crumb/ThisPC"))) hovered = 0;
     }
     // A server's crumbs follow the Network's, where there is one, which goes to it.
     b32 server = !skip && Prog_PathServer(path).length && P_NetworkFolder().length;
     if (server) {
-        UI_Interaction button = Prog__TextButton(S("Crumb/Network"), Tr("Network"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text,
-                                                 theme->textDim, true, m);
+        UI_Interaction button = Prog_TextButton(S("Crumb/Network"), Tr("Network"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text,
+                                                theme->textDim, true, m);
         if (button.clicked) Prog_QueueCommand(state, Prog__CrumbCommand(button), Prog_NetworkCrumb, 0, button.clickOrder);
-        Prog__SmallIcon(Icon_ChevronRight, chevron, m->bar * 0.75f, theme->textDim, 0.5f, m);
+        Prog_SmallIcon(Icon_ChevronRight, chevron, m->bar * 0.75f, theme->textDim, 0.5f, m);
         start = 2;
     }
-    if (!skip && P_IsServerPath(path)) Prog__SmallIcon(Icon_Server, floorf(m->line * 1.4f + 0.5f), m->bar * 0.75f, theme->textDim, 1, m);
+    if (!skip && P_IsServerPath(path)) Prog_SmallIcon(Icon_Server, floorf(m->line * 1.4f + 0.5f), m->bar * 0.75f, theme->textDim, 1, m);
     if (drive || thisPC) {
         drive = drive || (thisPC && path.length);
     } else if (start == 1 && !skip) {
-        Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(Prog__StripHeight(m)));
+        Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(Prog_StripHeight(m)));
     }
     for (u64 at = start; at < path.length && at <= stopAt;) {
         Index slash = StrIndexChar(StrFrom(path, at), '/', SSF_CountOnFail);
@@ -288,22 +288,22 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         b32 current = end == shownEnd;
         if (segment.length) {
             // The separator after a crumb opens that crumb's folder dropdown; while it is open, it is drawn turned down inside the crumb.
-            b32 afterOpen = at > start && state->filesOpen && StrIsEqual(Prog__CrumbFolder(path, at - 1), state->filesFolder);
+            b32 afterOpen = at > start && state->filesOpen && StrIsEqual(Prog_CrumbFolder(path, at - 1), state->filesFolder);
             if (at > start && !afterOpen) {
-                UI_Interaction separator = Prog__TextButton(StrFormat(&state->frameArena, "CrumbSeparator/%S", StrFromTo(path, 0, (i64)at - 1)), Icon_ChevronRight,
-                                                            m->iconsSmall, UI_Pixels(chevron), m->bar * 0.75f, 0, theme->textDim, theme->text,
-                                                            theme->textDim, true, m);
+                UI_Interaction separator = Prog_TextButton(StrFormat(&state->frameArena, "CrumbSeparator/%S", StrFromTo(path, 0, (i64)at - 1)), Icon_ChevronRight,
+                                                           m->iconsSmall, UI_Pixels(chevron), m->bar * 0.75f, 0, theme->textDim, theme->text,
+                                                           theme->textDim, true, m);
                 if (separator.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupOpen, 0, 0, separator.clickOrder)->target = at - 1;
             } else if (drive && at == start && !thisOpen) {
-                UI_Interaction separator = Prog__TextButton(S("CrumbSeparator/ThisPC"), Icon_ChevronRight, m->iconsSmall, UI_Pixels(chevron), m->bar * 0.75f, 0, theme->textDim, theme->text,
-                                                            theme->textDim, true, m);
+                UI_Interaction separator = Prog_TextButton(S("CrumbSeparator/ThisPC"), Icon_ChevronRight, m->iconsSmall, UI_Pixels(chevron), m->bar * 0.75f, 0, theme->textDim, theme->text,
+                                                           theme->textDim, true, m);
                 if (separator.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupOpen, 0, 0, separator.clickOrder)->target = Prog_ThisPCCrumb;
             }
             segment = Prog_CrumbLabel(state, path, end, drive, at == 0);
             // A walk through the whole tree is marked after the folder walked.
             if (current && state->expanded) segment = StrFormat(&state->frameArena, "%S [...]", segment);
             String identity = StrFormat(&state->frameArena, "Crumb/%S", StrFromTo(path, 0, (i64)end));
-            if (state->filesOpen && StrIsEqual(Prog__CrumbFolder(path, end), state->filesFolder)) {
+            if (state->filesOpen && StrIsEqual(Prog_CrumbFolder(path, end), state->filesFolder)) {
                 b32 more = end < path.length;
                 UI_SetNextPrefWidth(UI_Pixels(m->gap * 0.5f + R_TextWidth(m->font, segment) + (more ? chevron : m->gap * 0.5f)));
                 UI_SetNextPrefHeight(UI_Pixels(m->bar * 0.75f));
@@ -314,21 +314,21 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                 UI_SetNextColors((UI_Colors){ .background = theme->selection });
                 UI_Block *lit = UI_AddBlockFromKey(UI_KeyFromStr(0, identity), UI_Flag_DrawBackground);
                 UI_Parent(lit) {
-                    Prog__Label(segment, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
-                    if (more) Prog__SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
+                    Prog_Label(segment, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
+                    if (more) Prog_SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
                 }
                 state->filesAnchor = lit->rect;
             } else {
-                UI_Interaction interaction = Prog__TextButton(identity, segment, NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f,
-                                                              theme->textDim, theme->text, current ? theme->text : theme->textDim, !current, m);
+                UI_Interaction interaction = Prog_TextButton(identity, segment, NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f,
+                                                             theme->textDim, theme->text, current ? theme->text : theme->textDim, !current, m);
                 if (interaction.clicked) Prog_QueueCommand(state, Prog__CrumbCommand(interaction), end, 0, interaction.clickOrder);
                 // The shown folder's crumb takes no clicks, so it is found under the pointer by its place.
                 UI_Block *crumb = UI->parent->last;
                 if (UI->hotKey == UI_KeyFromStr(0, identity) || (UI->mouseKnown && UI->mouse.x >= crumb->rect.x0 && UI->mouse.x < crumb->rect.x1 &&
                                                                   UI->mouse.y >= crumb->rect.y0 && UI->mouse.y < crumb->rect.y1)) hovered = end;
                 // Under a drag, a folder up the path takes it, lit, and opens if it is held there.
-                if (!current && P_DropPending() && UI__Contains(crumb->rect, UI->mouse)) {
-                    state->dropPlace = StrCopy(&state->dropPlaceArena, Prog__CrumbFolder(path, end));
+                if (!current && P_DropPending() && UI_Contains(crumb->rect, UI->mouse)) {
+                    state->dropPlace = StrCopy(&state->dropPlaceArena, Prog_CrumbFolder(path, end));
                     crumb->props.colors.background = theme->selection;
                     crumb->flags |= UI_Flag_DrawBackground;
                 }
@@ -342,7 +342,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
 // The folder dropdown under its crumb: a box that finds in the folder's listing over a row for each item it finds, as wide as the widest name
 // needs, the folder the path goes on into marked with an arrow. A click on a row goes to its folder or opens its file. It reaches down to the
 // window's bottom at most, and only the rows in sight are built.
-function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
+function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->filesOpen) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -363,7 +363,7 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
     }
     f32 pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f), line = MaxF32(1, floorf(1.6f * s + 0.5f));
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("FilesPopupReveal"))), opacity = Prog__FadeIn(UI_KeyFromStr(0, S("FilesPopupReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("FilesPopupReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("FilesPopupReveal")));
     pitch = floorf(pitch * grow + 0.5f);
     f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->iconSize;
     // Under its crumb; before the first layout has placed the crumb, under the top of the window.
@@ -373,22 +373,22 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad));
     u32 fits = (u32)MaxF32(1, floorf((view.y1 - pad - y - fieldHeight - line - above - pad) / pitch)), visible = Min(Max(count, 1u), fits);
     f32 listHeight = (f32)visible * pitch, height = fieldHeight + line + above + listHeight + pad;
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextOpacity(opacity);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, y - view.y0 });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FilesPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
     UI_Parent(box) {
-        UI_Block *field = Prog__Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {
-            Prog__Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
-            Prog__SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
+            Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
@@ -403,13 +403,13 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(StrFormat(frame, TrF("Filter %S items..."), many));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog__EditContents(&state->filesSearch, 0, top, true, m);
+                Prog_EditContents(&state->filesSearch, 0, top, true, m);
             }
-            UI_Interaction close = Prog__CloseButton(S("FilesClose"), m);
+            UI_Interaction close = Prog_CloseButton(S("FilesClose"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupClose, 0, 0, close.clickOrder);
-            Prog__Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_Spacer(UI_Pixels(floorf(4.0f * s + 0.5f)), UI_Pixels(fieldHeight));
         }
-        Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         UI_SetNextChildrenPadding((UI_Padding){ pad, above, pad, pad });
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(listHeight + above + pad));
@@ -427,7 +427,7 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
         b32 moved = UI->mouse.x != state->filesMouse.x || UI->mouse.y != state->filesMouse.y;
         state->filesMouse = UI->mouse;
         String typed = Prog_EditText(&state->filesSearch);
-        f32 rowWidth = width - 2 * pad - (scrolls ? Prog__ScrollGutter(m) : 0), shown = list->scrollShown.y;
+        f32 rowWidth = width - 2 * pad - (scrolls ? Prog_ScrollGutter(m) : 0), shown = list->scrollShown.y;
         u32 first = (u32)MinF32((f32)count, MaxF32(0, floorf(shown / pitch))), last = Min(count, first + visible + 1);
         UI_Parent(list) {
             for (u32 i = first; i < last; ++i) {
@@ -442,7 +442,7 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                 }
                 UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Files/%S", entry->file.name));
-                if (UI->hotKey == rowKey && moved && UI__Contains(list->rect, UI->mouse)) {
+                if (UI->hotKey == rowKey && moved && UI_Contains(list->rect, UI->mouse)) {
                     state->filesHighlight = i;
                     state->filesLit = true;
                 }
@@ -472,13 +472,13 @@ function void Prog__FilesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextChildrenLayout(UI_Layout_Vertical);
                     UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((pitch - line - m->line) * 0.5f), 0, 0 });
                     UI_Block *name = UI_AddBlock(UI_Flag_Clip);
-                    UI_Parent(name) Prog__MarkedText(shownName, marks, m->font, m->line, theme->text);
-                    if (state->filesChild.length && StrIsEqual(entry->file.name, state->filesChild)) Prog__Icon(Icon_ArrowLeft, 0, pitch - line, theme->text, 0.5f, m);
+                    UI_Parent(name) Prog_MarkedText(shownName, marks, m->font, m->line, theme->text);
+                    if (state->filesChild.length && StrIsEqual(entry->file.name, state->filesChild)) Prog_IconBlock(Icon_ArrowLeft, 0, pitch - line, theme->text, 0.5f, m);
                 }
             }
             // The rows float, so the list scrolls by a stand-in as tall as they are.
-            Prog__Spacer(UI_Pixels(rowWidth), UI_Pixels((f32)count * pitch));
+            Prog_Spacer(UI_Pixels(rowWidth), UI_Pixels((f32)count * pitch));
         }
-        if (scrolls) Prog__ScrollBar(list, pitch, S("FilesList"), 1, m);
+        if (scrolls) Prog_ScrollBar(list, pitch, S("FilesList"), 1, m);
     }
 }

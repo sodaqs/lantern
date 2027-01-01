@@ -13,7 +13,7 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ -pad, 0, 0, 0 });
     UI_Block *cell = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SidebarNameCell")), 0);
-    f32 room = cell->rect.x1 - cell->rect.x0 + pad, wide = R_TextWidth(m->font, Prog_EditText(&state->layoutName)) + 2 * pad + Prog__CaretWidth(m);
+    f32 room = cell->rect.x1 - cell->rect.x0 + pad, wide = R_TextWidth(m->font, Prog_EditText(&state->layoutName)) + 2 * pad + Prog_CaretWidth(m);
     UI_Key key = UI_KeyFromStr(0, S("SidebarNameBox"));
     UI_Parent(cell) {
         UI_SetNextPrefWidth(UI_Pixels(room > pad ? MinF32(wide, room) : wide));
@@ -21,11 +21,11 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
         UI_SetNextCornerRadius(m->radius);
         UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->focus });
         UI_Block *box = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-        UI_Parent(box) Prog__EditContents(&state->layoutName, pad, above, true, m);
+        UI_Parent(box) Prog_EditContents(&state->layoutName, pad, above, true, m);
     }
     state->nameShown = true;
     // The sidebar scrolls to keep it in sight.
-    UI_Block *sidebar = UI__Find(UI_KeyFromStr(0, S("Sidebar")));
+    UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
     if (sidebar && cell->rect.y1 > cell->rect.y0) {
         f32 top = cell->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (cell->rect.y1 - cell->rect.y0);
         sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->gap - (sidebar->rect.y1 - sidebar->rect.y0)), top);
@@ -58,14 +58,14 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, true, (String){0});
     UI_Key connectKey = UI_KeyFromStr(0, S("GroupConnect"));
     b32 connects = group == Prog_Group_Storage && UI->hotKey == connectKey, hot = UI->hotKey == key || connects || state->groupDrag == (u32)group + 1 || keyed;
-    f32 height = Prog__ToolbarButtonHeight(m);
-    Prog__Spacer(UI_Flex(), UI_Pixels(floorf(8.0f * m->scale + 0.5f)));
+    f32 height = Prog_ToolbarButtonHeight(m);
+    Prog_Spacer(UI_Flex(), UI_Pixels(floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ Prog__SidebarIndent(m), 0, floorf(4.0f * m->scale + 0.5f), 0 });
-    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+    UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, floorf(4.0f * m->scale + 0.5f), 0 });
+    UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // The keyboard's row is lit as the items' are.
     UI_SetNextColors((UI_Colors){ .background = keyed ? theme->selection : theme->alternateRow });
     UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | (hot ? UI_Flag_DrawBackground : 0));
@@ -89,7 +89,7 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
             Prog__SidebarNameBox(state, height, m);
         } else {
             UI_SetNextFont(m->section);
-            Prog__Label(title, UI_Flex(), height, 0, color, 0);
+            Prog_Label(title, UI_Flex(), height, 0, color, 0);
         }
         // Under the pointer the drives' title has a button that connects to a server.
         if (group == Prog_Group_Storage && hot) {
@@ -101,14 +101,14 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
             UI_SetNextChildrenPadding((UI_Padding){ 0, ceilf((height - ring) * 0.5f), 0, 0 });
             UI_Block *slot = UI_AddBlock(0);
             UI_Parent(slot) {
-                UI_Interaction connect = Prog__TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(ring), ring, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
+                UI_Interaction connect = Prog_TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(ring), ring, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
                 slot->last->props.cornerRadius = ring * 0.5f;
                 if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
-                Prog__NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
+                Prog_NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
             }
         }
         UI_SetNextFont(m->iconsSmall);
-        Prog__Label(Prog__FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
+        Prog_Label(Prog_FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
     }
 }
 
@@ -137,9 +137,9 @@ function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Bloc
     // The row the keyboard went to as it came into the sidebar flashes, as a copied item does.
     // Over the whole row, as its light is, rather than inside its padding, from the row's last layout; a row new this frame has none yet.
     UI_Padding pad = row->props.childrenPadding;
-    if (result && row->rect.x1 > row->rect.x0) UI_Parent(row) Prog__CopyFlash(state->sidebarKeysTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -pad.left, -pad.top }, UI_Pixels(row->rect.x1 - row->rect.x0), UI_Pixels(row->rect.y1 - row->rect.y0), m->radius);
+    if (result && row->rect.x1 > row->rect.x0) UI_Parent(row) Prog_CopyFlash(state->sidebarKeysTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -pad.left, -pad.top }, UI_Pixels(row->rect.x1 - row->rect.x0), UI_Pixels(row->rect.y1 - row->rect.y0), m->radius);
     if (result && state->sidebarReveal && row->rect.y1 > row->rect.y0) {
-        UI_Block *sidebar = UI__Find(UI_KeyFromStr(0, S("Sidebar")));
+        UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
         if (sidebar) {
             f32 top = row->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (row->rect.y1 - row->rect.y0);
             sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->row - (sidebar->rect.y1 - sidebar->rect.y0)), MaxF32(0, top - m->row));
@@ -170,7 +170,7 @@ function void Prog__ServerDot(Prog_State *state, const Prog_Server *server, P_Se
             UI_AddBlock(UI_Flag_DrawImage);
         } else {
             b32 off = connection == P_ServerState_Off;
-            R_Color color = off ? theme->textDim : Prog__GitInk(connection == P_ServerState_Lost ? Prog_GitMark_Modified : Prog_GitMark_Untracked);
+            R_Color color = off ? theme->textDim : Prog_GitInk(connection == P_ServerState_Lost ? Prog_GitMark_Modified : Prog_GitMark_Untracked);
             UI_SetNextCornerRadius(size * 0.5f);
             UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * m->scale + 0.5f)));
             UI_SetNextColors((UI_Colors){ .background = color, .border = color });
@@ -207,7 +207,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     // A server's is lit in all of its folders, as nothing under it in the sidebar shows them.
     P_ServerState connection = server ? Prog_ServerStateOf(state, server) : P_ServerState_Off;
     const P_Place *mounted = server ? Prog_ServerMount(state, server) : NULL;
-    b32 onServer = server && (mounted ? Prog__IsUnder(state->directory.path, mounted->path) : P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), server->root));
+    b32 onServer = server && (mounted ? Prog_IsUnder(state->directory.path, mounted->path) : P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), server->root));
     current |= onServer && !P_DropPending();
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(m->row));
@@ -221,8 +221,8 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         f32 target = !state->bookmarkGap ? 0 : index + 1 == state->bookmarkGap ? apart : index + 2 == state->bookmarkGap ? -apart : 0;
         if (target != 0 || UI_Kept(shiftKey) != 0) shift = floorf(UI_Animate(shiftKey, target, 0) + 0.5f);
     }
-    UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, Prog__SidebarIndent(m) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
-    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
+    UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, Prog_SidebarIndent(m) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
+    UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // While the keyboard is in the sidebar, the row it is on is lit fully and the folder shown dimly, as the list lights its focus and its selection.
     R_Color fill = theme->selection;
     if (state->sidebarKeys && !hot) fill.a *= theme->hoverAmount.r;
@@ -231,8 +231,8 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     UI_Interaction interaction = UI_InteractionFromBlock(row);
     Prog__SidebarStop(state, (Prog_SidebarStop){ .group = (u32)group, .index = index, .node = node, .depth = 1 + depth, .path = path }, row, m);
     // The folder the tree unfolded down to scrolls into sight once it is laid out.
-    if (state->treeReveal && group == Prog_Group_Tree && Prog__PathsEqual(path, state->directory.path) && row->rect.y1 > row->rect.y0) {
-        UI_Block *sidebar = UI__Find(UI_KeyFromStr(0, S("Sidebar")));
+    if (state->treeReveal && group == Prog_Group_Tree && Prog_PathsEqual(path, state->directory.path) && row->rect.y1 > row->rect.y0) {
+        UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
         if (sidebar) {
             f32 top = row->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (row->rect.y1 - row->rect.y0);
             sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->row - (sidebar->rect.y1 - sidebar->rect.y0)), MaxF32(0, top - m->row));
@@ -242,7 +242,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     if (UI->hotKey == key && path.length && !server) state->hoverMenuPath = path;
     // Under a drag the middle of a row takes it into its folder, lit; a bookmark's edges put it between the bookmarks instead. A server takes
     // it once its folder is known.
-    if (P_DropPending() && path.length && (!server || (connection == P_ServerState_On && server->home.length)) && !StrIsEqual(path, Prog_ThisPC) && UI__Contains(row->rect, UI->mouse)) {
+    if (P_DropPending() && path.length && (!server || (connection == P_ServerState_On && server->home.length)) && !StrIsEqual(path, Prog_ThisPC) && UI_Contains(row->rect, UI->mouse)) {
         f32 edge = group == Prog_Group_Bookmarks || own ? (row->rect.y1 - row->rect.y0) * 0.25f : 0;
         if (UI->mouse.y >= row->rect.y0 + edge && UI->mouse.y < row->rect.y1 - edge) {
             state->dropPlace = StrCopy(&state->dropPlaceArena, path);
@@ -278,7 +278,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarOpen, (u64)group, 0, interaction.clickOrder);
         command->target = index;
         // One on the folder shown that is no double click's renames it, once the double-click time shows it is none, as in Explorer.
-        if (interaction.pressCount == 1 && StrIsEqual(path, state->directory.path) && Prog__SidebarRenamable(group, path) && !Prog__PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
+        if (interaction.pressCount == 1 && StrIsEqual(path, state->directory.path) && Prog_SidebarRenamable(group, path) && !Prog_PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
     }
     if (UI->hotKey == key && !UI->activeKey && path.length && !StrIsEqual(path, Prog_ThisPC)) {
         state->tooltipKey = key;
@@ -292,18 +292,18 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     UI_Parent(row) {
         // A folder listed without subfolders it would show has no arrow, nor has the bin, which opens as a list of its own.
         if (node != UINT32_MAX && ((state->treeNodes.v[node].listed && !Prog__TreeHasRows(state, node)) || P_IsTrashFolder(path))) {
-            Prog__Spacer(UI_Pixels(arrow), UI_Pixels(m->row));
+            Prog_Spacer(UI_Pixels(arrow), UI_Pixels(m->row));
         } else if (node != UINT32_MAX) {
             UI_SetNextPrefWidth(UI_Pixels(arrow));
             UI_SetNextPrefHeight(UI_Pixels(m->row));
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextFont(m->iconsSmall);
             UI_SetNextColors((UI_Colors){ .text = UI->hotKey == arrowKey ? theme->text : theme->icon });
-            UI_SetNextText(Prog__FoldGlyph(arrowKey, state->treeNodes.v[node].open));
+            UI_SetNextText(Prog_FoldGlyph(arrowKey, state->treeNodes.v[node].open));
             UI_Interaction unfold = UI_InteractionFromBlock(UI_AddBlockFromKey(arrowKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (unfold.clicked) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, node, 0, unfold.clickOrder);
         }
-        f32 slot = (f32)state->iconSize + Prog__SidebarIconGap(m);
+        f32 slot = (f32)state->iconSize + Prog_SidebarIconGap(m);
         // A drive spinning up a disc shows a spinner until it answers.
         const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
         if (spinner) UI_KeepAnimating();
@@ -311,7 +311,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         b32 remembered = drive && drive->device && state->devicesRemembered;
         const Prog_Icon *icon = spinner ? spinner : remembered || server ? NULL : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
         if (remembered) {
-            Prog__Spacer(UI_Pixels(slot), UI_Pixels(m->row));
+            Prog_Spacer(UI_Pixels(slot), UI_Pixels(m->row));
         } else if (icon) {
             UI_SetNextPrefWidth(UI_Pixels(slot));
             UI_SetNextPrefHeight(UI_Pixels(m->row));
@@ -319,7 +319,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
             UI_AddBlock(UI_Flag_DrawImage);
         } else {
-            Prog__Icon(server ? Icon_Server : drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
+            Prog_IconBlock(server ? Icon_Server : drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
         }
         // Names are dim, as Sonora's sidebar has them, under the pointer too, and in the text's color only for the folder shown; one whose
         // folder is gone, or a recent the list fades, is dimmer still. What the sidebar's filter found is in the match color.
@@ -342,7 +342,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
                 UI_SetNextPrefWidth(UI_Percent(1));
                 UI_SetNextPrefHeight(UI_Pixels(m->line));
                 UI_Block *named = UI_AddBlock(UI_Flag_Floating);
-                UI_Parent(named) Prog__MarkedText(name, marks, m->font, m->line, color);
+                UI_Parent(named) Prog_MarkedText(name, marks, m->font, m->line, color);
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, top + m->line + bar });
                 UI_SetNextPrefWidth(UI_Pixels(width));
                 UI_SetNextPrefHeight(UI_Pixels(bar));
@@ -359,14 +359,14 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         } else {
             // A server's address can be long, and ends in dots before its own dot.
             if (server && !marks && row->rect.x1 > row->rect.x0) {
-                f32 taken = Prog__SidebarIndent(m) + slot + floorf(m->line * 1.3f) + floorf(m->gap * 0.5f);
-                name = Prog__Ellipsize(&state->frameArena, m->font, name, row->rect.x1 - row->rect.x0 - taken);
+                f32 taken = Prog_SidebarIndent(m) + slot + floorf(m->line * 1.3f) + floorf(m->gap * 0.5f);
+                name = Prog_Ellipsize(&state->frameArena, m->font, name, row->rect.x1 - row->rect.x0 - taken);
             }
-            Prog__MarkedText(name, marks, m->font, m->row, color);
+            Prog_MarkedText(name, marks, m->font, m->row, color);
         }
         if (server) Prog__ServerDot(state, server, connection, m);
         // A bookmark's x removes it, as a folder's in a group of the user's does; a place's eye hides it, or shows it again while hidden ones show.
-        if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebarDrag && !Prog__PinnedRow(state, group, index)) {
+        if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebarDrag && !Prog_PinnedRow(state, group, index)) {
             b32 removeHot = UI->hotKey == removeKey;
             f32 size = floorf(m->line * 1.3f);
             UI_SetNextPrefWidth(UI_Pixels(size));

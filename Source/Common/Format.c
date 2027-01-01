@@ -25,7 +25,7 @@ function void Prog_UseUnits(void)
 }
 
 // `keepTenths` shows a whole unit's tenth too, as "36.0 GB", so that a size counting up keeps its width.
-function String Prog__FormatSize(Arena *arena, u64 bytes, b32 keepTenths)
+function String Prog_FormatSizeTenths(Arena *arena, u64 bytes, b32 keepTenths)
 {
     if (bytes < 1024) return StrFormat(arena, "%" PRIu64 " %S", bytes, Prog_UnitText(Prog_Unit_Bytes));
     // In whole numbers: the whole units, then the tenths the rest holds.
@@ -39,7 +39,7 @@ function String Prog__FormatSize(Arena *arena, u64 bytes, b32 keepTenths)
     return tenths || keepTenths ? StrFormat(arena, "%" PRIu64 "%c%" PRIu64 " %S", whole, Prog_DecimalMark, tenths, Prog_UnitText((Prog_UnitKind)unit)) : StrFormat(arena, "%" PRIu64 " %S", whole, Prog_UnitText((Prog_UnitKind)unit));
 }
 
-function String Prog_FormatSize(Arena *arena, u64 bytes) { return Prog__FormatSize(arena, bytes, false); }
+function String Prog_FormatSize(Arena *arena, u64 bytes) { return Prog_FormatSizeTenths(arena, bytes, false); }
 
 // `text` with every byte but letters, digits and -._~ written as %XX, for a web address.
 function String Prog_UrlEncode(Arena *arena, String text)
@@ -55,7 +55,7 @@ function String Prog_UrlEncode(Arena *arena, String text)
 }
 
 // The digits at the start of `*text`, which moves past them and one space.
-function b32 Prog__TakeNumber(String *text, u64 *value)
+function b32 Prog_TakeNumber(String *text, u64 *value)
 {
     u64 at = 0, result = 0;
     while (at < text->length && text->value[at] >= '0' && text->value[at] <= '9' && at < 19) result = result * 10 + (u64)(text->value[at++] - '0');
@@ -65,20 +65,20 @@ function b32 Prog__TakeNumber(String *text, u64 *value)
     return true;
 }
 
-// A whole number, negative after a minus, as a window left of the main display has; as Prog__TakeNumber, past the character after it.
-function b32 Prog__TakeSigned(String *text, i64 *value)
+// A whole number, negative after a minus, as a window left of the main display has; as Prog_TakeNumber, past the character after it.
+function b32 Prog_TakeSigned(String *text, i64 *value)
 {
     b32 minus = text->length && text->value[0] == '-';
     String rest = minus ? StrFrom(*text, 1) : *text;
     u64 number = 0;
-    if (!Prog__TakeNumber(&rest, &number) || number > INT32_MAX) return false;
+    if (!Prog_TakeNumber(&rest, &number) || number > INT32_MAX) return false;
     *value = minus ? -(i64)number : (i64)number;
     *text = rest;
     return true;
 }
 
 // `text` without the spaces around it.
-function String Prog__TrimSpaces(String text)
+function String Prog_TrimSpaces(String text)
 {
     while (text.length && text.value[0] == ' ') text = StrFrom(text, 1);
     while (text.length && text.value[text.length - 1] == ' ') --text.length;
@@ -176,7 +176,7 @@ function b32 Prog_EvaluateExpression(String text, f64 *value)
 
 // After the pointer rests on a button for a moment, a tip under it with the command the button runs and its hotkeys, fading in.
 // "1.5K" for 1599, cut off rather than rounded as sizes are.
-function String Prog__FormatCount(Arena *arena, u64 count)
+function String Prog_FormatCount(Arena *arena, u64 count)
 {
     if (count < 1000) return StrFormat(arena, "%" PRIu64, count);
     u64 unit = count < 1000000 ? 1000 : 1000000, tenths = count * 10 / unit;

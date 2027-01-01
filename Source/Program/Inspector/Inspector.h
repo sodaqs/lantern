@@ -301,7 +301,7 @@ typedef struct Prog_PdfView {
 //     image file's own, previewImageWidth by previewImageHeight; previewDraft: only a rough copy of it so far, with previewJob reading it whole;
 //     previewFolder: a folder, which the inspector's panel lists
 //   previewHeld: the bytes its picture and model take, which go once it has been out of sight a while, since previewUnseen, and previewDropped
-//     has them read again as it shows (Prog__DropUnseen)
+//     has them read again as it shows (Prog_DropUnseen)
 //   previewHex: the file shows as hex from hexPages, its pages kept, NULL for the rest, hexPageCount of them out of hexSize bytes, each in
 //     one of the hexSlots, which hold the pages hexSlotPage says, in previewArena; hexPageJob the page on its way, one at a time; hexBase the
 //     byte the view's rows start from; previewAnchor to previewCaret the bytes selected, from the one pressed, hexPress; hexFindJob a find
@@ -357,22 +357,22 @@ typedef struct Prog_PdfView {
 
 // Preview.c
 function void Prog_InspectFolder(Prog_State *state, String path);
-function void Prog__DropModel(Prog_ModelView *model);
-function void Prog__ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
-function void Prog__ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob);
-function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image);
-function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview);
+function void Prog_DropModel(Prog_ModelView *model);
+function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
+function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob);
+function void Prog_KeepPdfPage(Prog_State *state, u32 page, P_Image image);
+function void Prog_KeepPicture(Prog_State *state, const Prog_Preview *preview);
 function b32 Prog_PreviewComing(const Prog_State *state);
-function void Prog__ClearPreview(Prog_State *state, String path);
-function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
-function void Prog__UpdatePreview(Prog_State *state);
-function void Prog__DropUnseen(Prog_State *state);
+function void Prog_ClearPreview(Prog_State *state, String path);
+function void Prog_SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
+function void Prog_UpdatePreview(Prog_State *state);
+function void Prog_DropUnseen(Prog_State *state);
 function f32 Prog__FittedScale(const Prog_State *state, f32 fit);
-function void Prog__ScaleImage(Prog_State *state, b32 up);
+function void Prog_ScaleImage(Prog_State *state, b32 up);
 
 // TextFile.c
-function b32 Prog__LooksLikeText(String start);
-function void Prog__RequestTextIndex(Prog_State *state);
+function b32 Prog_LooksLikeText(String start);
+function void Prog_RequestTextIndex(Prog_State *state);
 function void Prog_RequestTextFind(Prog_State *state);
 function void Prog_ShowTextWindow(Prog_State *state);
 function void Prog__ReadTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump);
@@ -423,9 +423,9 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m);
 function void Prog_EndTagEdit(Prog_State *state, b32 keep);
 function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, String picture);
 function void Prog_PickCover(Prog_State *state, const String *paths, u64 count);
-function u32 Prog__InspectorConvertFormat(const Prog_State *state);
-function b32 Prog__TagFieldLocked(const Prog_State *state, u32 field);
-function void Prog__UpdateBulk(Prog_State *state);
+function u32 Prog_InspectorConvertFormat(const Prog_State *state);
+function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field);
+function void Prog_UpdateBulk(Prog_State *state);
 function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b32 shared, f32 side, const Prog_Metrics *m);
 
 // VideoView.c
@@ -435,13 +435,13 @@ function void Prog_AutoplayVideo(Prog_State *state);
 function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function u64 Prog_VideoNext(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock, u64 now);
-function void Prog__StopPlayer(Prog_State *state);
-function void Prog__DropStrip(Prog_State *state);
-function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job);
-function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
+function void Prog_StopPlayer(Prog_State *state);
+function void Prog_DropStrip(Prog_State *state);
+function void Prog_TakeVideoTiles(Prog_State *state, const P_Job *job);
+function void Prog_StartPlayer(Prog_State *state, String path, u64 start);
 function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 y, f32 shownWidth, f32 shownHeight, f32 roomWidth, f32 roomHeight,
                                   const Prog_Metrics *m);
-function void Prog__VideoAdvance(Prog_State *state);
+function void Prog_VideoAdvance(Prog_State *state);
 
 // ModelView.c
 function void Prog__InspectorModel(Prog_State *state, f32 height, const Prog_Metrics *m);
@@ -456,10 +456,10 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
 
 // UsageView.c
 function String Prog_UsageChosen(Prog_State *state, Arena *arena, b32 any);
-function b32 Prog__UsageHasChoice(const Prog_State *state);
-function u64 Prog__GroupedLineStep(const Prog_State *state, u64 position, u64 step, b32 down);
+function b32 Prog_UsageHasChoice(const Prog_State *state);
+function u64 Prog_GroupedLineStep(const Prog_State *state, u64 position, u64 step, b32 down);
 function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m);
 
 // Inspector.c
-function u32 Prog__InspectorAt(const Prog_State *state, f32 x, f32 y);
-function void Prog__Inspector(Prog_State *state, f32 size, b32 below, const Prog_Metrics *m);
+function u32 Prog_InspectorAt(const Prog_State *state, f32 x, f32 y);
+function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_Metrics *m);

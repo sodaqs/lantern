@@ -1,7 +1,7 @@
 // A text file too long to hold: its window, its lines counted and searched.
 
 // Whether the start of a file reads as text: no NUL bytes, and nearly all of it UTF-8; the end may cut a character.
-function b32 Prog__LooksLikeText(String start)
+function b32 Prog_LooksLikeText(String start)
 {
     if (!start.length) return false;
     u64 runes = 0, invalid = 0;
@@ -15,13 +15,13 @@ function b32 Prog__LooksLikeText(String start)
 }
 
 // Counts the lines of the big text file the inspector shows a window of, in a job, for the numbers and the scroll bar of the whole file.
-function void Prog__RequestTextIndex(Prog_State *state)
+function void Prog_RequestTextIndex(Prog_State *state)
 {
     if (state->textIndexJob) P_RequestCancel(&state->textIndexJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TextIndex;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, state->textReadPath);
     input->name = StrCopy(&job->arena, state->previewPath);
     input->size = state->previewSize;
@@ -34,10 +34,10 @@ function void Prog__RequestTextIndex(Prog_State *state)
 function void Prog_RequestTextFind(Prog_State *state)
 {
     if (state->textFindJob) P_RequestCancel(&state->textFindJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TextFind;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, state->textReadPath);
     input->name = StrCopy(&job->arena, state->previewPath);
     input->newName = StrCopy(&job->arena, Prog_EditText(&state->inspectorFilter));
@@ -70,10 +70,10 @@ function void Prog_ShowTextWindow(Prog_State *state)
 // Reads the big text file's window from `offset`, the line numbered `line`, which starts inside `open`; `jump` starts the view at its top.
 function void Prog__ReadTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TextWindow;
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, state->textReadPath);
     input->name = StrCopy(&job->arena, state->previewPath);
     input->size = state->previewSize;

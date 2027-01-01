@@ -7,9 +7,9 @@ function b32 Prog__DropZone(R_Rect box, R_Rect panel, u32 parts, b32 across, u32
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 width = box.x1 - box.x0, height = box.y1 - box.y0, pad = floorf(7.2f * m->scale + 0.5f), radius = floorf(6.0f * m->scale + 0.5f);
-    b32 hot = UI__Contains((R_Rect){ panel.x0 + box.x0, panel.y0 + box.y0, panel.x0 + box.x1, panel.y0 + box.y1 }, UI->mouse);
+    b32 hot = UI_Contains((R_Rect){ panel.x0 + box.x0, panel.y0 + box.y0, panel.x0 + box.x1, panel.y0 + box.y1 }, UI->mouse);
     // Lifted off the list under it by a menu's shadow.
-    Prog__DropShadow(box.x0, box.y0, width, height, radius * 1.5f, 1, m);
+    Prog_DropShadow(box.x0, box.y0, width, height, radius * 1.5f, 1, m);
     UI_SetNextFloatingOffset((UI_Vec2){ box.x0, box.y0 });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -37,9 +37,9 @@ function b32 Prog__DropZone(R_Rect box, R_Rect panel, u32 parts, b32 across, u32
 
 // While a tab is dragged over a panel, its drop zones: beside it on the left and right with into it between them in the middle, above it at the top and below it at the bottom.
 // The tab's own panel has no "into", which would leave it where it is, and none at all while the tab is its only one, which a split would only move.
-function void Prog__DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m)
+function void Prog_DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m)
 {
-    b32 own = Prog__PanelId(state) == state->tabDrop.fromPanel;
+    b32 own = Prog_PanelId(state) == state->tabDrop.fromPanel;
     if (own && state->tabCount <= 1) return;
     f32 s = m->scale, width = panel.x1 - panel.x0, height = panel.y1 - panel.y0;
     f32 side = floorf(70 * s), middle = floorf(96 * s), tall = floorf(94 * s), gap = floorf(12 * s), wide = floorf(118 * s), low = floorf(66 * s);
@@ -54,11 +54,11 @@ function void Prog__DropZones(Prog_State *state, R_Rect panel, f32 top, const Pr
     // The part of the panel the tab would take, washed under the zones while the pointer is over one: the body's half or all of it, and but for the bottom half a tab's height of the strip above it, shaped as a tab.
     for (u32 i = 0; i < CArrayCount(zones); ++i) {
         R_Rect box = zones[i].box;
-        if ((own && zones[i].drop == Prog_TabDrop_Into) || !UI__Contains((R_Rect){ panel.x0 + box.x0, panel.y0 + box.y0, panel.x0 + box.x1, panel.y0 + box.y1 }, UI->mouse)) continue;
+        if ((own && zones[i].drop == Prog_TabDrop_Into) || !UI_Contains((R_Rect){ panel.x0 + box.x0, panel.y0 + box.y0, panel.x0 + box.x1, panel.y0 + box.y1 }, UI->mouse)) continue;
         Prog_TabDrop drop = zones[i].drop;
         // Over the panel's list and its column titles, its half or all of it, reaching a little up over the path bar's bottom, so that the titles
         // keep room under its edge, and a little in from its sides and the footer; the whole panel where it shows no list.
-        u32 index = Prog_PanelIndex(state, Prog__PanelId(state));
+        u32 index = Prog_PanelIndex(state, Prog_PanelId(state));
         R_Rect list = index != UINT32_MAX ? state->panels[index].listRect : (R_Rect){0};
         if (list.y1 > list.y0) list.y0 -= state->panels[index].listHeader;
         // With the inspector open the split takes the panel as a whole, the inspector moving with the list, so its preview spans both.
@@ -75,7 +75,7 @@ function void Prog__DropZones(Prog_State *state, R_Rect panel, f32 top, const Pr
         if (drop == Prog_TabDrop_Top) y1 = midY;
         if (drop == Prog_TabDrop_Bottom) y0 = midY;
         // It grows out of the zone under the pointer into its place, easing out, afresh for each zone.
-        UI_Key growKey = UI_KeyFromStr(UI_KeyFromStr(0, StrFormat(&state->frameArena, "SplitPreview/%" PRIu64, Prog__PanelId(state))), StrFormat(&state->frameArena, "%u", (u32)drop));
+        UI_Key growKey = UI_KeyFromStr(UI_KeyFromStr(0, StrFormat(&state->frameArena, "SplitPreview/%" PRIu64, Prog_PanelId(state))), StrFormat(&state->frameArena, "%u", (u32)drop));
         if (UI_KeptOr(growKey, -1) < 0) UI_Animate(growKey, 0, 0);
         f32 grow = UI_Steady(growKey, 1, 0.12f), eased = 1 - (1 - grow) * (1 - grow) * (1 - grow);
         x0 = floorf(box.x0 + (x0 - box.x0) * eased + 0.5f), x1 = floorf(box.x1 + (x1 - box.x1) * eased + 0.5f);
@@ -96,7 +96,7 @@ function void Prog__DropZones(Prog_State *state, R_Rect panel, f32 top, const Pr
         if (own && zones[i].drop == Prog_TabDrop_Into) continue;
         if (Prog__DropZone(zones[i].box, panel, zones[i].parts, zones[i].across, zones[i].target, m)) {
             state->tabDrop.kind = (u8)zones[i].drop;
-            state->tabDrop.panel = Prog__PanelId(state);
+            state->tabDrop.panel = Prog_PanelId(state);
         }
     }
 }

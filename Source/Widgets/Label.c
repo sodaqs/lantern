@@ -1,12 +1,12 @@
 // Text that has to fit: cut short with an ellipsis, wrapped, or with the letters a search found marked.
 
-function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most)
+function u32 Prog_WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most)
 {
     u32 count = 0;
     for (u64 start = 0; start < text.length && count < most;) {
         String rest = StrFrom(text, start);
         if (count + 1 == most) {
-            lines[count++] = Prog__Ellipsize(arena, font, rest, width);
+            lines[count++] = Prog_Ellipsize(arena, font, rest, width);
             break;
         }
         u64 fit = 0, broken = 0;
@@ -37,7 +37,7 @@ function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 w
     return count;
 }
 
-function String Prog__Ellipsize(Arena *arena, const R_Font *font, String text, f32 width)
+function String Prog_Ellipsize(Arena *arena, const R_Font *font, String text, f32 width)
 {
     if (R_TextWidth(font, text) <= width) return text;
     String dots = S("...");
@@ -54,7 +54,7 @@ function String Prog__Ellipsize(Arena *arena, const R_Font *font, String text, f
 }
 
 // `text` cut to `width` in its middle, keeping its start and more of its end, as a path's last folders say most about it.
-function String Prog__EllipsizeMiddle(Arena *arena, const R_Font *font, String text, f32 width)
+function String Prog_EllipsizeMiddle(Arena *arena, const R_Font *font, String text, f32 width)
 {
     if (R_TextWidth(font, text) <= width) return text;
     String dots = S("...");
@@ -68,12 +68,12 @@ function String Prog__EllipsizeMiddle(Arena *arena, const R_Font *font, String t
         from = at;
     }
     String tail = StrFrom(text, from);
-    String head = Prog__Ellipsize(arena, font, StrMake(text.value, from), room - R_TextWidth(font, tail) + R_TextWidth(font, dots));
+    String head = Prog_Ellipsize(arena, font, StrMake(text.value, from), room - R_TextWidth(font, tail) + R_TextWidth(font, dots));
     return StrFormat(arena, "%S%S", head, tail);
 }
 
 // `text` in `color` with the bytes flagged in `marks`, when not NULL, in the match color.
-function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color)
+function void Prog_MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color)
 {
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -84,14 +84,14 @@ function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font,
             b32 match = marks && marks[start];
             while (end < text.length && (marks && marks[end]) == match) ++end;
             UI_SetNextFont(font);
-            Prog__Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, match ? Prog_CurrentTheme()->textMatch : color, 0);
+            Prog_Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, match ? Prog_CurrentTheme()->textMatch : color, 0);
         }
     }
 }
 
 // `text` in `color` with what `search` finds in it in the match color, faded with the text when `faded` is set: the first place it appears
 // whole, else its letters in order. On a highlighted row the match color goes to its full blue, which stands out from the highlight's.
-function void Prog__MarkedLabel(Prog_State *state, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m)
+function void Prog_MarkedLabel(Prog_State *state, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m)
 {
     R_Color match = Prog_CurrentTheme()->textMatch;
     if (lit) match.b = 1.0f;
@@ -99,7 +99,7 @@ function void Prog__MarkedLabel(Prog_State *state, String text, String search, c
     u8 *marks = search.length ? ArenaPushArray(&state->frameArena, Max(text.length, (u64)1), u8) : NULL;
     b32 whole = false;
     for (u64 start = 0; marks && !whole && start + search.length <= text.length; ++start) {
-        if (!Prog__ContainsFolded(StrFromTo(text, start, (i64)(start + search.length)), search)) continue;
+        if (!Prog_ContainsFolded(StrFromTo(text, start, (i64)(start + search.length)), search)) continue;
         for (u64 i = 0; i < search.length; ++i) marks[start + i] = 1;
         whole = true;
     }
@@ -109,12 +109,12 @@ function void Prog__MarkedLabel(Prog_State *state, String text, String search, c
         while (end < text.length && (marks && marks[end]) == isMatch) ++end;
         R_Color matched = isMatch ? match : color;
         UI_SetNextFont(font);
-        Prog__Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, matched, 0);
+        Prog_Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, matched, 0);
     }
 }
 
 // `text` broken at its spaces into lines no wider than `width`, the first no wider than `first`, at most `most`, the last one cut with an ellipsis when more is left.
-function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most)
+function u32 Prog_WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most)
 {
     u32 count = 0;
     u64 at = 0;
@@ -124,7 +124,7 @@ function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 
         while (at < text.length && text.value[at] == ' ') ++at;
         if (at >= text.length) break;
         if (count + 1 == most) {
-            lines[count++] = Prog__Ellipsize(arena, font, StrFrom(text, at), width);
+            lines[count++] = Prog_Ellipsize(arena, font, StrFrom(text, at), width);
             break;
         }
         // As many words as fit, or the first one whole however long.
@@ -136,7 +136,7 @@ function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 
             if (fit > at && R_TextWidth(font, StrFromTo(text, at, (i64)next)) > width) break;
             fit = end = next;
         }
-        lines[count++] = Prog__Ellipsize(arena, font, StrFromTo(text, at, (i64)fit), width);
+        lines[count++] = Prog_Ellipsize(arena, font, StrFromTo(text, at, (i64)fit), width);
         at = fit;
     }
     return count;

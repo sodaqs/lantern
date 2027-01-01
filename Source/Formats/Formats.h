@@ -67,9 +67,9 @@ typedef struct Prog_BulkTags {
 
 // Syntax.c
 function Prog_Syntax Prog_SyntaxForPath(String path);
-function b32 Prog__StartsAt(String line, u64 at, String with);
+function b32 Prog_StartsAt(String line, u64 at, String with);
 function u32 Prog_TextLines(Arena *arena, String text, Prog_Syntax syntax, u8 open, u32 **lines, u8 **states);
-function String Prog__WholeLines(String text, b32 atEnd);
+function String Prog_WholeLines(String text, b32 atEnd);
 // Marks what each byte of `line` is in `syntax` into `classes` when it is not NULL (a byte each), starting inside what `open` says the lines
 // before left open; returns what this one leaves open. A line at a time, so that only the lines in sight are worked out, after one pass that
 // keeps only what each line starts inside of.
@@ -86,9 +86,9 @@ function String Prog_MediaDetails(Arena *arena, String path, const P_CancelToken
 function b32 Prog_MediaWaveform(Arena *arena, String path, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function b32 Prog_MediaFrame(Arena *arena, String path, f64 duration, const P_CancelToken *cancel, i32 side, P_Image *image, i32 *width, i32 *height);
 function u64 Prog_MediaLength(Arena *arena, String path, const P_CancelToken *cancel);
-function b32 Prog__HasExtension(String path, const String *extensions, u32 count);
-function f64 Prog__MediaNumber(String text);
-function String Prog__MediaClock(Arena *arena, u64 seconds);
+function b32 Prog_HasExtension(String path, const String *extensions, u32 count);
+function f64 Prog_MediaNumber(String text);
+function String Prog_MediaClock(Arena *arena, u64 seconds);
 
 // AudioTags.c
 function b32 Prog_AudioHoldsCover(String path);

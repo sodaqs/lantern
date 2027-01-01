@@ -27,7 +27,7 @@ function void Prog_SelectRow(Prog_State *state, u64 row, KeyMods mods)
 }
 
 // Full paths of the selected rows, or of the focused row when nothing is selected.
-function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths)
+function u64 Prog_SelectedPaths(Prog_State *state, Arena *arena, String **paths)
 {
     u64 count = state->selectedCount ? state->selectedCount : state->hasFocus ? 1 : 0;
     *paths = ArenaPushArray(arena, Max(count, (u64)1), String);
@@ -40,11 +40,11 @@ function u64 Prog__SelectedPaths(Prog_State *state, Arena *arena, String **paths
 }
 
 // Select Typed Item: adds `codepoint` to what was typed, which starts over after a pause, and queues the selection of the item it begins.
-function void Prog__TypeToSelect(Prog_State *state, rune codepoint, u64 order)
+function void Prog_TypeToSelect(Prog_State *state, rune codepoint, u64 order)
 {
     u64 now = PlatformNowMicroseconds();
     if (now - Min(state->typedTime, now) > 1000000) state->typed.length = state->typed.cursor = state->typed.anchor = 0;
     state->typedTime = now;
-    Prog__EditInsert(&state->typed, codepoint);
+    Prog_EditInsert(&state->typed, codepoint);
     Prog_QueueCommand(state, Prog_CommandKind_SelectTyped, 0, 0, order);
 }

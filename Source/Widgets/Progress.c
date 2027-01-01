@@ -1,7 +1,7 @@
 // The bar that says how full a drive is.
 
 // A bar filled to `fraction` with `label` over it, as the zoom shows in the status bar.
-function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
+function void Prog_FillBar(String label, f32 fraction, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 barWidth = floorf(40.8f * m->scale + 0.5f), barHeight = floorf(m->line * 1.2f), radius = floorf(4.0f * m->scale + 0.5f);
@@ -31,7 +31,7 @@ function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
                 UI_SetNextFloatingOffset((UI_Vec2){ -from[i], 0 });
                 UI_SetNextPrefWidth(UI_Pixels(barWidth));
                 UI_SetNextPrefHeight(UI_Pixels(barHeight));
-                UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__Label(label, UI_Pixels(barWidth), barHeight, 0, i ? theme->text : Prog__OnAccent(), 0.5f);
+                UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog_Label(label, UI_Pixels(barWidth), barHeight, 0, i ? theme->text : Prog_OnAccent(), 0.5f);
             }
         }
     }

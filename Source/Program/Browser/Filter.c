@@ -223,7 +223,7 @@ function u32 Prog_TypeMatches(const Prog_State *state, u32 *out)
 }
 
 // What a text box types rather than hands to the hotkeys: a character key, and Space or '/' without modifiers.
-function b32 Prog__TypesInBox(Key key, KeyMods mods)
+function b32 Prog_TypesInBox(Key key, KeyMods mods)
 {
     mods &= KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super;
     return Prog_IsCharacterKey(key, mods) || ((key == Key_Space || key == Key_Slash) && !mods);

@@ -20,10 +20,10 @@ function void Prog__GroupHeading(Prog_State *state, UI_Key seed, u32 index, f32 
     UI_Parent(heading) {
         R_Color color = hot ? theme->text : theme->textHeading;
         // Folded as soon as it is clicked, while its items ease shut.
-        Prog__Icon(Prog__FoldGlyph(key, !Prog__GroupFolded(state, group->label) || !group->total), m->iconSlot, height, color, 0.5f, m);
-        Prog__Label(Prog_Tr(group->label), UI_TextContent(), height, 0, color, 0);
-        Prog__Label(StrFormat(&state->frameArena, "%" PRIu64, group->total), UI_TextContent(), height, m->gap, theme->textDim, 0);
-        UI_Block *rule = Prog__Box(UI_Flex(), UI_Pixels(height), UI_Layout_Horizontal, (R_Color){0}, 0);
+        Prog_IconBlock(Prog_FoldGlyph(key, !Prog__GroupFolded(state, group->label) || !group->total), m->iconSlot, height, color, 0.5f, m);
+        Prog_Label(Prog_Tr(group->label), UI_TextContent(), height, 0, color, 0);
+        Prog_Label(StrFormat(&state->frameArena, "%" PRIu64, group->total), UI_TextContent(), height, m->gap, theme->textDim, 0);
+        UI_Block *rule = Prog_Box(UI_Flex(), UI_Pixels(height), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(rule) {
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(m->stroke));
@@ -33,11 +33,11 @@ function void Prog__GroupHeading(Prog_State *state, UI_Key seed, u32 index, f32 
     }
 }
 
-function void Prog__List(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
+function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     // The rename a slow click asked for, unless another press came, the listing changed or the item is no longer the one focused.
-    if (state->listRenameAt && state->listRenamePanel == Prog__PanelId(state)) {
+    if (state->listRenameAt && state->listRenamePanel == Prog_PanelId(state)) {
         b32 stale = UI->lastPressTime != state->listRenamePress || state->listing != state->listRenameListing || state->renaming ||
                     !state->hasFocus || state->focusedRow != state->listRenameRow;
         if (stale) {
@@ -57,12 +57,12 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Flex());
     // While the items run past the bottom, the rows leave room on the right for the scroll bar.
-    UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset + (state->listScrolls ? Prog__ScrollGutter(m) : 0), 0 });
+    UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset + (state->listScrolls ? Prog_ScrollGutter(m) : 0), 0 });
     // While a drag over the window would drop into the panel's folder, the list fades into the selection color's wash, as a hovered row's.
-    f32 dropping = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "DropWash/%" PRIu64, Prog__PanelId(state))), state->dropPanel == Prog__PanelId(state) ? 1.0f : 0.0f, 0);
+    f32 dropping = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "DropWash/%" PRIu64, Prog_PanelId(state))), state->dropPanel == Prog_PanelId(state) ? 1.0f : 0.0f, 0);
     // The tinted rows take the same wash, so that they stay a shade off the list rather than show as dark bands over it.
     state->listWash = theme->hoverAmount.r * theme->selection.a * dropping;
-    R_Color background = Prog__DropWashed(theme->background, state->listWash);
+    R_Color background = Prog_DropWashed(theme->background, state->listWash);
     UI_SetNextColors((UI_Colors){ .background = background });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
     // What a server had shows dimmed until it is connected again.
@@ -70,9 +70,9 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Files")), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable |
                                         (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     UI_Interaction listInteraction = UI_InteractionFromBlock(list);
-    u32 listPanel = Prog_PanelIndex(state, Prog__PanelId(state));
+    u32 listPanel = Prog_PanelIndex(state, Prog_PanelId(state));
     if (listPanel != UINT32_MAX) state->panels[listPanel].listRect = list->rect;
-    if (UI->hotKey == list->key && !state->loading) state->hoverSpacePanel = Prog__PanelId(state);
+    if (UI->hotKey == list->key && !state->loading) state->hoverSpacePanel = Prog_PanelId(state);
     // A box drawn from the empty space leaves it the marquee's block, which only that drag's release is kept from clicking.
     if (listInteraction.pressed && state->marqueeKey == list->key) state->marqueeKey = 0;
     if (listInteraction.pressed && listInteraction.button == MouseButton_Right) {
@@ -99,7 +99,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     // The grid: one item per line in Details and List, and as many cells as fit across in Columns and the icon views, stretched to fill the line.
     // Miller columns list the panel's folder by name.
     Prog_View view = state->miller ? Prog_View_List : Prog_ZoomView(state->zoom);
-    f32 width = MaxF32(1, list->rect.x1 - list->rect.x0), inner = MaxF32(1, width - 2 * m->inset - (state->listScrolls ? Prog__ScrollGutter(m) : 0));
+    f32 width = MaxF32(1, list->rect.x1 - list->rect.x0), inner = MaxF32(1, width - 2 * m->inset - (state->listScrolls ? Prog_ScrollGutter(m) : 0));
     u64 perLine = 1;
     UI_Vec2 pitch = { width, m->row };
     R_Rect item = { 0, 0, width, m->row };
@@ -137,7 +137,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     // clip, and the groups after it move up by what is hidden. A long one eases over no more than the list's height.
     u32 easeGroup = UINT32_MAX;
     f32 easeShown = 0;
-    if (state->groupEaseStart && state->groupEasePanel == Prog__PanelId(state)) {
+    if (state->groupEaseStart && state->groupEasePanel == Prog_PanelId(state)) {
         b32 folding = state->groupEaseFolding;
         f32 since = (f32)(UI->nowMicroseconds - Min(state->groupEaseStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
         if (!UI->animate || state->groupEaseIndex >= state->groupCount) eased = 1;
@@ -194,13 +194,13 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     // clip is `treeOpen` tall. A long one eases over no more than the list's height, past which the rows after it are out of sight anyway.
     f32 treeShift = 0, treeOpen = 0;
     u64 treeRow = UINT64_MAX, treeNew = 0;
-    b32 folding = state->treeEaseFolding && state->treeEasePanel == Prog__PanelId(state);
-    if (state->treeEaseStart && state->treeEasePanel == Prog__PanelId(state) && (perLine != 1 || view == Prog_View_Columns || heading > 0 || !UI->animate ||
+    b32 folding = state->treeEaseFolding && state->treeEasePanel == Prog_PanelId(state);
+    if (state->treeEaseStart && state->treeEasePanel == Prog_PanelId(state) && (perLine != 1 || view == Prog_View_Columns || heading > 0 || !UI->animate ||
                                                                                    state->treeEaseRow >= state->viewCount)) {
         state->treeEaseStart = 0;
         if (folding && !state->treeEaseRelisted) Prog_QueueCommand(state, Prog_CommandKind_Refresh, 0, 0, 0);
         state->treeEaseFolding = false;
-    } else if (state->treeEaseStart && state->treeEasePanel == Prog__PanelId(state)) {
+    } else if (state->treeEaseStart && state->treeEasePanel == Prog_PanelId(state)) {
         f32 since = (f32)(UI->nowMicroseconds - Min(state->treeEaseStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
         // A folder folded up is listed again once its rows are shut, and stays shut until that listing comes.
         if (folding && eased > 0.999f) {
@@ -228,7 +228,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
             const Prog_ListGroup *group = &groups[g];
             f32 below = group->top + heading;
             if (heading > 0 && below > viewFrom) {
-                if (group->top > drawn) Prog__Spacer(UI_Flex(), UI_Pixels(group->top - drawn));
+                if (group->top > drawn) Prog_Spacer(UI_Flex(), UI_Pixels(group->top - drawn));
                 Prog__GroupHeading(state, groupKey, g, heading, m);
                 drawn = below;
             }
@@ -238,8 +238,8 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
             UI_Block *easing = NULL, *outside = NULL;
             if (g == easeGroup) {
                 end = Min(end, (u64)ceilf(easeShown / pitch.y));
-                if (below > drawn) Prog__Spacer(UI_Flex(), UI_Pixels(below - drawn));
-                easing = Prog__Box(UI_Flex(), UI_Pixels(easeShown), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
+                if (below > drawn) Prog_Spacer(UI_Flex(), UI_Pixels(below - drawn));
+                easing = Prog_Box(UI_Flex(), UI_Pixels(easeShown), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
                 outside = UI_PushParent(easing);
                 drawn = below;
             }
@@ -253,7 +253,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
                     y += treeShift;
                     if (y + pitch.y < viewFrom || y > viewTo) continue;
                 }
-                if (y > drawn) Prog__Spacer(UI_Flex(), UI_Pixels(y - drawn));
+                if (y > drawn) Prog_Spacer(UI_Flex(), UI_Pixels(y - drawn));
                 drawn = y + pitch.y;
                 u64 from = group->start + line * perLine, to = Min(group->start + group->count, from + perLine);
                 // Columns and the icon views keep their cells when only one fits across.
@@ -280,7 +280,7 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
                     }
                     continue;
                 }
-                UI_Block *cells = Prog__Box(UI_Flex(), UI_Pixels(pitch.y), UI_Layout_Horizontal, (R_Color){0}, 0);
+                UI_Block *cells = Prog_Box(UI_Flex(), UI_Pixels(pitch.y), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(cells) {
                     for (u64 at = from; at < to; ++at) {
                         u64 row = state->view[at];
@@ -331,8 +331,8 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
             f32 over = UI->mouse.y < list->rect.y0 ? UI->mouse.y - list->rect.y0 : UI->mouse.y > list->rect.y1 ? UI->mouse.y - list->rect.y1 : 0;
             list->scrollOffset.y = MaxF32(0, list->scrollOffset.y + over * 0.25f);
             UI_Vec2 anchor = state->marqueeAnchor;
-            UI_Vec2 point = { UI__Clamp(UI->mouse.x - list->rect.x0, 0, width), UI->mouse.y - list->rect.y0 + list->scrollShown.y };
-            point.y = UI__Clamp(point.y, 0, MaxF32(list->contentSize.y, list->rect.y1 - list->rect.y0 + list->scrollShown.y));
+            UI_Vec2 point = { UI_Clamp(UI->mouse.x - list->rect.x0, 0, width), UI->mouse.y - list->rect.y0 + list->scrollShown.y };
+            point.y = UI_Clamp(point.y, 0, MaxF32(list->contentSize.y, list->rect.y1 - list->rect.y0 + list->scrollShown.y));
             R_Rect box = { MinF32(anchor.x, point.x), MinF32(anchor.y, point.y), MaxF32(anchor.x, point.x), MaxF32(anchor.y, point.y) };
             state->marqueeBox = box;
             Prog_QueueCommand(state, Prog_CommandKind_MarqueeSelect, 0, point.y >= anchor.y, 0);
@@ -340,20 +340,20 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
         }
         // A tree's folder easing open or shut takes as much room as it shows, so that the scroll bar comes and goes with it.
         if (treeRow != UINT64_MAX) contentHeight = MaxF32(drawn, contentHeight + treeShift);
-        if (contentHeight > drawn) Prog__Spacer(UI_Flex(), UI_Pixels(contentHeight - drawn));
+        if (contentHeight > drawn) Prog_Spacer(UI_Flex(), UI_Pixels(contentHeight - drawn));
         // Cells that sit lower in their slot, as Columns' do, reach past the last one.
-        if (state->viewCount && item.y1 > pitch.y) Prog__Spacer(UI_Flex(), UI_Pixels(item.y1 - pitch.y));
+        if (state->viewCount && item.y1 > pitch.y) Prog_Spacer(UI_Flex(), UI_Pixels(item.y1 - pitch.y));
         // A list longer than its view scrolls on by half the view, so that its last line stops just above the middle.
         f32 viewHeight = list->rect.y1 - list->rect.y0;
-        if (!state->noOverscroll && contentHeight > viewHeight && viewHeight > 2 * pitch.y) Prog__Spacer(UI_Flex(), UI_Pixels(floorf(viewHeight * 0.5f)));
+        if (!state->noOverscroll && contentHeight > viewHeight && viewHeight > 2 * pitch.y) Prog_Spacer(UI_Flex(), UI_Pixels(floorf(viewHeight * 0.5f)));
         if (!state->viewCount && !state->groupCount && !state->loading && !state->directory.offline) {
             // Centered a little below the top.
             String empty = state->directory.count ? Tr("All items are currently hidden by view settings.") : Tr("This folder is empty.");
-            Prog__Spacer(UI_Flex(), UI_Pixels(floorf(m->row * 0.65f)));
-            Prog__Label(empty, UI_Flex(), m->row, 0, theme->textDim, 0.5f);
+            Prog_Spacer(UI_Flex(), UI_Pixels(floorf(m->row * 0.65f)));
+            Prog_Label(empty, UI_Flex(), m->row, 0, theme->textDim, 0.5f);
         }
     }
     // The scroll bar sits in the window's coordinates, since the boxes around the list have no layout of their own yet.
     state->listScrolls = list->contentSize.y > list->rect.y1 - list->rect.y0 + 0.5f && list->rect.y1 > list->rect.y0;
-    UI_Parent(UI->root) Prog__ScrollBar(list, pitch.y, NoTr("Files"), 1, m);
+    UI_Parent(UI->root) Prog_ScrollBar(list, pitch.y, NoTr("Files"), 1, m);
 }

@@ -41,7 +41,7 @@ function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index)
 // The open system menu in its pinned order: the pinned items first, in the order they were pinned, then a line and the rest as the system gave
 // them; their submenus' children follow unchanged. Its icons are worked out again for the new places.
 // Where `label` is in `list`, or -1.
-function i64 Prog__ListPlace(const ArrayStr *list, String label)
+function i64 Prog_ListPlace(const ArrayStr *list, String label)
 {
     for (u64 i = 0; label.length && i < list->header.count; ++i) if (StrIsEqual(list->v[i], label)) return (i64)i;
     return -1;
@@ -57,7 +57,7 @@ function P_ContextMenu Prog__ShapeMenu(Prog_State *state, P_ContextMenu base)
     Arena *frame = &state->frameArena;
     u32 *roots = ArenaPushArray(frame, base.rootCount + 1, u32), kept = 0;
     for (u32 i = 0; i < base.rootCount; ++i) {
-        if (!base.items[i].separator && Prog__ListPlace(&state->menuHidden, base.items[i].label) >= 0) continue;
+        if (!base.items[i].separator && Prog_ListPlace(&state->menuHidden, base.items[i].label) >= 0) continue;
         if (state->menuQuick && Prog__QuickActionItem(state, &base.items[i])) continue;
         roots[kept++] = i;
     }
@@ -65,13 +65,13 @@ function P_ContextMenu Prog__ShapeMenu(Prog_State *state, P_ContextMenu base)
     u32 *slots = ArenaPushArray(frame, kept + 1, u32), *moved = ArenaPushArray(frame, kept + 1, u32), count = 0;
     for (u32 k = 0; k < kept; ++k) {
         const P_MenuItem *item = &base.items[roots[k]];
-        if (!item->separator && Prog__ListPlace(&state->menuOrder, item->label) >= 0) slots[count] = k, moved[count++] = roots[k];
+        if (!item->separator && Prog_ListPlace(&state->menuOrder, item->label) >= 0) slots[count] = k, moved[count++] = roots[k];
     }
     for (u32 a = 1; a < count; ++a) {
         u32 take = moved[a];
-        i64 rank = Prog__ListPlace(&state->menuOrder, base.items[take].label);
+        i64 rank = Prog_ListPlace(&state->menuOrder, base.items[take].label);
         u32 b = a;
-        for (; b > 0 && Prog__ListPlace(&state->menuOrder, base.items[moved[b - 1]].label) > rank; --b) moved[b] = moved[b - 1];
+        for (; b > 0 && Prog_ListPlace(&state->menuOrder, base.items[moved[b - 1]].label) > rank; --b) moved[b] = moved[b - 1];
         moved[b] = take;
     }
     for (u32 j = 0; j < count; ++j) roots[slots[j]] = moved[j];
@@ -88,7 +88,7 @@ global const String Prog__OwnMenuWords[] = { TrInit("Open"), TrInit("Open With")
                                              TrInit("Copy As Path"), TrInit("Rename"), TrInit("Trash"), TrInit("Delete"), TrInit("Paste"), TrInit("New"),
                                              TrInit("Folder"), TrInit("File"), TrInit("Eject"), TrInit("Disconnect"), TrInit("Set as Default"), TrInit("Scripts"), TrInit("Open as Root") };
 
-function void Prog__TranslateOwnItems(Prog_State *state)
+function void Prog_TranslateOwnItems(Prog_State *state)
 {
     (void)Prog__OwnMenuWords;
     for (u32 i = 0; state->menuOpen && i < state->menu.count; ++i) {
@@ -96,7 +96,7 @@ function void Prog__TranslateOwnItems(Prog_State *state)
     }
 }
 
-function void Prog__ApplyMenuPins(Prog_State *state)
+function void Prog_ApplyMenuPins(Prog_State *state)
 {
     if (state->menuCommands || !state->menuOpen) return;
     if (!state->menuBase.items) state->menuBase = state->menu;
@@ -159,7 +159,7 @@ function u32 Prog_MenuVisible(const P_ContextMenu *menu, u32 first, u32 count, S
     for (u32 i = first; i < first + count && i < menu->count; ++i) {
         const P_MenuItem *item = &menu->items[i];
         if (filter.length) {
-            if (!item->separator && Prog__ContainsFolded(item->label, filter)) out[result++] = i;
+            if (!item->separator && Prog_ContainsFolded(item->label, filter)) out[result++] = i;
         } else if (item->separator) {
             if (result && !menu->items[out[result - 1]].separator) out[result++] = i;
         } else if (item->label.length) {
@@ -267,7 +267,7 @@ function void Prog__MenuLevel(const Prog_State *state, u32 *first, u32 *count)
     }
 }
 
-function void Prog__MenuMove(Prog_State *state, i32 step)
+function void Prog_MenuMove(Prog_State *state, i32 step)
 {
     u32 first = 0, count = 0;
     Prog__MenuLevel(state, &first, &count);
@@ -292,18 +292,18 @@ function void Prog__MenuMove(Prog_State *state, i32 step)
     ReleaseScratch(scratch);
 }
 
-function void Prog__MenuEnter(Prog_State *state)
+function void Prog_MenuEnter(Prog_State *state)
 {
     if (state->menuHighlight >= state->menu.count || state->menuDepth >= CArrayCount(state->menuPath)) return;
     state->menuPath[state->menuDepth++] = state->menuHighlight;
     state->menuHighlight = UINT32_MAX;
-    Prog__MenuMove(state, 1);
+    Prog_MenuMove(state, 1);
 }
 
 // Shell menus and drags take items of one folder.
 // In an expanded listing that is the folder of the first row; rows in other folders are dropped from `rows`.
 // Fills `names` with the rows' names inside that folder and returns its path.
-function String Prog__RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names)
+function String Prog_RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names)
 {
     // This PC's drives are named by their paths, which their menus take whole.
     if (StrIsEqual(state->directory.path, Prog_ThisPC)) {

@@ -3,7 +3,7 @@
 // Model previews: small readers for the common 3D formats, which gather a file's triangles into one mesh placed as the file places its
 // parts, and a software rasterizer that draws the mesh. All of it runs in the preview job.
 
-typedef struct Prog__Json Prog__Json;
+typedef struct Prog_Json Prog_Json;
 typedef struct Prog__Xml Prog__Xml;
 
 // A run of a model's triangles drawn alike: `count` indices from `first`, in `color`, straight RGBA, times the model's picture `image`
@@ -96,11 +96,11 @@ typedef struct Prog__Corners {
     u64 count, capacity;
 } Prog__Corners;
 
-struct Prog__Json {
+struct Prog_Json {
     String key;          // its name, in an object
     String text;         // a string's characters with escapes as written, or a number's or keyword's
     String raw;          // the whole value as written, as the MCP server hands a call's params on
-    Prog__Json **items;  // an object's or array's members
+    Prog_Json **items;  // an object's or array's members
     u64 count;
     u8 kind;             // '{', '[', '"', or 'v' for a number, true, false or null
 };
@@ -216,10 +216,10 @@ function b32 Prog__ReadStl(Arena *arena, String data, const P_CancelToken *cance
 function b32 Prog__ReadPly(Arena *arena, String data, const P_CancelToken *cancel, Prog_Mesh *mesh);
 
 // Gltf.c
-function Prog__Json *Prog__JsonValue(Arena *arena, const char **at, const char *end, u32 depth);
-function Prog__Json *Prog__JsonGet(const Prog__Json *object, String key);
-function u64 Prog__JsonCount(const Prog__Json *node, u64 fallback);
-function i32 Prog__Hex(char c);
+function Prog_Json *Prog_JsonValue(Arena *arena, const char **at, const char *end, u32 depth);
+function Prog_Json *Prog_JsonGet(const Prog_Json *object, String key);
+function u64 Prog_JsonCount(const Prog_Json *node, u64 fallback);
+function i32 Prog_HexDigit(char c);
 function String Prog__UriName(Arena *arena, String text);
 function b32 Prog__ReadGltf(Arena *arena, String path, String data, b32 binary, const P_CancelToken *cancel, Prog_Mesh *mesh);
 
@@ -279,4 +279,4 @@ function b32 Prog_ReadModel(Arena *arena, Prog_ModelKind kind, String path, Stri
 function b32 Prog_ModelMesh(Arena *arena, String path, u64 size, const P_CancelToken *cancel, Prog_ModelShape *shape);
 function void Prog_SortByKey(Arena *arena, const f32 *keys, u32 *order, u64 count);
 function u32 *Prog_DrawMesh(Arena *arena, const Prog_ModelShape *shape, i32 size, const P_CancelToken *cancel);
-function b32 Prog__ModelShape(Arena *arena, const Prog_Mesh *mesh, Prog_ModelShape *shape);
+function b32 Prog_ShapeModel(Arena *arena, const Prog_Mesh *mesh, Prog_ModelShape *shape);

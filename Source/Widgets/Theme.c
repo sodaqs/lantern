@@ -52,7 +52,7 @@ global const Prog_Theme *Prog_Theme_ = &Prog_ThemeCustom;
 function const Prog_Theme *Prog_CurrentTheme(void) { return Prog_Theme_; }
 
 // The title bar's icons, brighter than the toolbar's: the text color at three quarters.
-function R_Color Prog__CaptionInk(const Prog_Theme *theme)
+function R_Color Prog_CaptionInk(const Prog_Theme *theme)
 {
     R_Color result = theme->text;
     result.a *= 0.75f;
@@ -101,13 +101,13 @@ function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
 
 // Over a see-through window, what the panels lie on: the scheme's background as a tint of the window that keeps its alpha, as Sonora's page
 // is as see-through as its chrome. Clear over an opaque window, whose panels are opaque, and over one tinted its own color.
-function R_Color Prog__SheetTint(const Prog_State *state)
+function R_Color Prog_SheetTint(const Prog_State *state)
 {
     R_Color background = Prog_ThemeUser.background;
     return state->transparent && !Prog_GlassWindowOwn ? (R_Color){ background.r, background.g, background.b, 1 } : (R_Color){0};
 }
 
-function void Prog__ApplyTheme(Prog_State *state)
+function void Prog_ApplyTheme(Prog_State *state)
 {
     Prog_ThemeGlassUser = Prog__GlassTheme(&Prog_ThemeUser);
     // An opaque scheme's floating boxes are tinted over their blur too, at the popups' opacity, while they blur at all; unblurred they stay
@@ -119,7 +119,7 @@ function void Prog__ApplyTheme(Prog_State *state)
 }
 
 // Text over the accent color: white over a dark accent, a near black over a light one, as a scheme's text may be neither.
-function R_Color Prog__OnAccent(void)
+function R_Color Prog_OnAccent(void)
 {
     R_Color accent = Prog_CurrentTheme()->accent;
     f32 light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;

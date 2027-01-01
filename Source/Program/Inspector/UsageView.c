@@ -2,7 +2,7 @@
 
 // Where a line up or down from view position `position` goes in a grouped grid: the same column in the line above or below, which may be the
 // last line of the group before or the first of the one after, or its last item when that line is shorter.
-function u64 Prog__GroupedLineStep(const Prog_State *state, u64 position, u64 step, b32 down)
+function u64 Prog_GroupedLineStep(const Prog_State *state, u64 position, u64 step, b32 down)
 {
     u32 at = Prog_GroupAt(state, position);
     const Prog_ListGroup *group = &state->groups[at];
@@ -19,7 +19,7 @@ function u64 Prog__GroupedLineStep(const Prog_State *state, u64 position, u64 st
 }
 
 // The item the inspector's disk usage chose, a file or a folder below the one scanned, while the last press was on it or with `any`; empty otherwise, and for the folder scanned itself, which the list has.
-function b32 Prog__UsageHasChoice(const Prog_State *state)
+function b32 Prog_UsageHasChoice(const Prog_State *state)
 {
     const Prog_Usage *usage = &state->usage;
     return state->inspectorUsage && usage->folderCount && state->usagePress && state->usageSelected < usage->folderCount && (state->usageSelected || state->usageFile != UINT32_MAX);
@@ -28,7 +28,7 @@ function b32 Prog__UsageHasChoice(const Prog_State *state)
 function String Prog_UsageChosen(Prog_State *state, Arena *arena, b32 any)
 {
     Prog_Usage *usage = &state->usage;
-    if (!Prog__UsageHasChoice(state) || (!any && state->usagePress != UI->lastPressTime)) return (String){0};
+    if (!Prog_UsageHasChoice(state) || (!any && state->usagePress != UI->lastPressTime)) return (String){0};
     String path = Prog_UsageFolderPath(arena, usage, state->usageSelected);
     if (state->usageFile < usage->fileCount) path = Prog_JoinPath(arena, path, usage->files[state->usageFile].name);
     return path;
@@ -52,7 +52,7 @@ function String Prog__UsageShownPath(Prog_State *state, String path, const R_Fon
     String dots = S("...");
     f32 room = width - R_TextWidth(font, dots);
     u64 from = text.length;
-    // ponytail: measures every suffix, as Prog__Ellipsize does every prefix; a path is short enough for that.
+    // ponytail: measures every suffix, as Prog_Ellipsize does every prefix; a path is short enough for that.
     while (from > 0) {
         u64 at = from - 1;
         while (at > 0 && (text.value[at] & 0xC0) == 0x80) --at;
@@ -91,7 +91,7 @@ function UI_Quad Prog__UsageQuad(R_Rect rect, R_Color color)
 function void Prog__UsagePercent(Arena *frame, u64 part, u64 whole, f32 width, f32 height, const Prog_Metrics *m)
 {
     f32 fraction = whole ? (f32)((f64)part / (f64)whole) : 0;
-    Prog__FullnessCell(StrFormat(frame, "%.1f%%", (f64)fraction * 100), width, height, 0, m);
+    Prog_FullnessCell(StrFormat(frame, "%.1f%%", (f64)fraction * 100), width, height, 0, m);
 }
 
 // The inspector's disk usage view of the folder it shows: what it holds in all, a treemap of everything in it by size, its folders as a tree and its kinds of file, with what the pointer is over in a line under the treemap.
@@ -111,25 +111,25 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
     f32 width = MaxF32(0, body->rect.x1 - body->rect.x0 - 2 * m->inset), height = body->rect.y1 - body->rect.y0;
     UI_Parent(body) {
         // What it holds in all, or what the scan has found so far, which the next frames bring up to date.
-        UI_Block *summary = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *summary = Prog_Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(summary) {
             String text;
             if (scanning) {
                 u64 folders = atomic_load(&scanning->usage.folders), files = atomic_load(&scanning->usage.files), bytes = atomic_load(&scanning->usage.bytes);
-                text = StrFormat(frame, TrF("Scanning... %S, %S, %S"), StrFormat(frame, TrN(files, "%S file", "%S files"), Prog__FormatCount(frame, files)),
-                                 StrFormat(frame, TrN(folders, "%S folder", "%S folders"), Prog__FormatCount(frame, folders)), Prog_FormatSize(frame, bytes));
+                text = StrFormat(frame, TrF("Scanning... %S, %S, %S"), StrFormat(frame, TrN(files, "%S file", "%S files"), Prog_FormatCount(frame, files)),
+                                 StrFormat(frame, TrN(folders, "%S folder", "%S folders"), Prog_FormatCount(frame, folders)), Prog_FormatSize(frame, bytes));
                 Prog_WakeAt(state, UI->nowMicroseconds + 100000);
             } else if (shown) {
                 const Prog_UsageFolder *root = &usage->folders[0];
                 text = StrFormat(frame, TrF("%S in %S and %S, scanned in %S"), Prog_FormatSize(frame, root->bytes),
-                                 StrFormat(frame, TrN(root->files, "%S file", "%S files"), Prog__FormatCount(frame, root->files)),
-                                 StrFormat(frame, TrN(root->folders, "%S folder", "%S folders"), Prog__FormatCount(frame, root->folders)),
+                                 StrFormat(frame, TrN(root->files, "%S file", "%S files"), Prog_FormatCount(frame, root->files)),
+                                 StrFormat(frame, TrN(root->folders, "%S folder", "%S folders"), Prog_FormatCount(frame, root->folders)),
                                  StrFormat(frame, TrF("%.1f s"), (f64)usage->microseconds / 1e6));
             } else {
                 text = Tr("Scanning...");
             }
             UI_SetNextFont(m->detail);
-            Prog__Label(Prog__Ellipsize(frame, m->detail, text, MaxF32(0, width - Prog__ToolbarButtonWidth(m))), UI_Flex(), m->bar, 0, theme->textDim, 0);
+            Prog_Label(Prog_Ellipsize(frame, m->detail, text, MaxF32(0, width - Prog_ToolbarButtonWidth(m))), UI_Flex(), m->bar, 0, theme->textDim, 0);
             if (shown || scanning) Prog__ToolbarRowButton(state, S("UsageRescan"), Icon_RotateCcw, Prog_CommandKind_InspectorUsageRescan, 0, (String){0}, m);
         }
         if (!shown) continue;
@@ -180,7 +180,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
         UI_Block *map = UI_AddBlockFromKey(mapKey, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | UI_Flag_Clip);
         UI_Interaction pick = UI_InteractionFromBlock(map);
         u32 over = UINT32_MAX;
-        if ((pick.hot || pick.active) && UI__Contains(map->rect, UI->mouse)) {
+        if ((pick.hot || pick.active) && UI_Contains(map->rect, UI->mouse)) {
             f32 x = UI->mouse.x - map->rect.x0, y = UI->mouse.y - map->rect.y0;
             for (u32 i = state->usageCellCount; i-- > 0 && over == UINT32_MAX;) {
                 R_Rect r = state->usageCells[i].rect;
@@ -213,7 +213,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                 about = Prog_JoinPath(frame, about, usage->files[cell->file].name);
                 size = Prog_FormatSize(frame, usage->files[cell->file].bytes);
             } else if (cell->rest) {
-                size = StrFormat(frame, TrN(at->restFiles, "%S smaller file, %S", "%S smaller files, %S"), Prog__FormatCount(frame, at->restFiles), Prog_FormatSize(frame, at->restBytes));
+                size = StrFormat(frame, TrN(at->restFiles, "%S smaller file, %S", "%S smaller files, %S"), Prog_FormatCount(frame, at->restFiles), Prog_FormatSize(frame, at->restBytes));
             } else {
                 size = Prog_FormatSize(frame, at->bytes);
             }
@@ -221,13 +221,13 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
             about = Prog_UsageFolderPath(frame, usage, state->usageSelected);
             size = Prog_FormatSize(frame, usage->folders[state->usageSelected].bytes);
         }
-        UI_Block *status = Prog__Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *status = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(status) {
             f32 sizeShown = R_TextWidth(m->detail, size) + m->gap;
             UI_SetNextFont(m->detail);
-            Prog__Label(Prog__UsageShownPath(state, about, m->detail, MaxF32(0, width - sizeShown)), UI_Flex(), row, 0, hover != UINT32_MAX ? theme->text : theme->textDim, 0);
+            Prog_Label(Prog__UsageShownPath(state, about, m->detail, MaxF32(0, width - sizeShown)), UI_Flex(), row, 0, hover != UINT32_MAX ? theme->text : theme->textDim, 0);
             UI_SetNextFont(m->detail);
-            Prog__Label(size, UI_TextContent(), row, 0, theme->textDim, 1);
+            Prog_Label(size, UI_TextContent(), row, 0, theme->textDim, 1);
         }
 
         // The folders, as a tree, and the kinds of file, each a list under its column titles; the details that do not fit the width are left out.
@@ -237,29 +237,29 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
         f32 listsHeight = MaxF32(0, height - m->bar - mapHeight - row - 2 * line - 2 * row);
         f32 treeHeight = floorf(listsHeight * 0.6f), typesHeight = listsHeight - treeHeight;
         for (u32 list = 0; list < 2; ++list) {
-            Prog__Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
+            Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
             // Column titles.
-            UI_Block *titles = Prog__Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Block *titles = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(titles) {
-                if (list) Prog__Spacer(UI_Pixels(floorf(10.4f * s + 0.5f) + m->gap), UI_Pixels(row));
-                else Prog__Spacer(UI_Pixels(chevron), UI_Pixels(row));
+                if (list) Prog_Spacer(UI_Pixels(floorf(10.4f * s + 0.5f) + m->gap), UI_Pixels(row));
+                else Prog_Spacer(UI_Pixels(chevron), UI_Pixels(row));
                 UI_SetNextFont(m->detail);
-                Prog__LabelPadded(list ? Tr("Type") : Tr("Folder"), UI_Flex(), row, floorf(m->gap * 0.5f), 0, theme->textDim, 0);
+                Prog_LabelPadded(list ? Tr("Type") : Tr("Folder"), UI_Flex(), row, floorf(m->gap * 0.5f), 0, theme->textDim, 0);
                 UI_SetNextFont(m->detail);
-                Prog__LabelPadded(Tr("Percent"), UI_Pixels(percentWidth), row, 0, floorf(6.4f * s + 0.5f), theme->textDim, 1);
+                Prog_LabelPadded(Tr("Percent"), UI_Pixels(percentWidth), row, 0, floorf(6.4f * s + 0.5f), theme->textDim, 1);
                 UI_SetNextFont(m->detail);
-                Prog__Label(Tr("Size"), UI_Pixels(sizeWidth), row, 0, theme->textDim, 1);
+                Prog_Label(Tr("Size"), UI_Pixels(sizeWidth), row, 0, theme->textDim, 1);
                 if (counts) {
                     UI_SetNextFont(m->detail);
-                    Prog__Label(Tr("Files"), UI_Pixels(countWidth), row, 0, theme->textDim, 1);
+                    Prog_Label(Tr("Files"), UI_Pixels(countWidth), row, 0, theme->textDim, 1);
                 }
                 if (counts && !list) {
                     UI_SetNextFont(m->detail);
-                    Prog__Label(Tr("Folders"), UI_Pixels(countWidth), row, 0, theme->textDim, 1);
+                    Prog_Label(Tr("Folders"), UI_Pixels(countWidth), row, 0, theme->textDim, 1);
                 }
                 if (dates && !list) {
                     UI_SetNextFont(m->detail);
-                    Prog__LabelPadded(Tr("Modified"), UI_Pixels(dateWidth), row, m->gap, 0, theme->textDim, 0);
+                    Prog_LabelPadded(Tr("Modified"), UI_Pixels(dateWidth), row, m->gap, 0, theme->textDim, 0);
                 }
             }
             u32 most = list ? usage->typeCount : Min(usage->folderCount * 2 + 1, 20000u);
@@ -282,7 +282,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                 }
                 state->usageReveal = false;
             }
-            f32 rowWidth = width - (scrolls ? Prog__ScrollGutter(m) : 0), scrolled = view->scrollShown.y;
+            f32 rowWidth = width - (scrolls ? Prog_ScrollGutter(m) : 0), scrolled = view->scrollShown.y;
             u32 first = (u32)MinF32((f32)rowCount, MaxF32(0, floorf(scrolled / row))), last = Min(rowCount, first + (u32)(listHeight / row) + 2);
             UI_Parent(view) {
                 for (u32 i = first; i < last; ++i) {
@@ -298,7 +298,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextCornerRadius(m->radius);
                     // Lit and outlined as the list's rows are, with their text in the colors that read on that: the selection's while chosen, the pointer's under it.
                     b32 hot = UI->hotKey == key;
-                    Prog_ItemLook look = Prog__ItemLook(picked, hot, false);
+                    Prog_ItemLook look = Prog_ItemLookOf(picked, hot, false);
                     R_Color ink = picked ? theme->contentSelection : hot ? theme->contentHover : theme->text, dim = picked || hot ? ink : theme->textDim;
                     UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
                     UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (list ? 0 : UI_Flag_RightMouseClickable) |
@@ -312,17 +312,17 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                             UI_Quad *mark = ArenaPushStruct(frame, UI_Quad);
                             *mark = Prog__UsageQuad((R_Rect){ 0, top, swatch, top + swatch }, Prog__UsageColor(index));
                             UI_SetNextQuads(mark, 1);
-                            Prog__Spacer(UI_Pixels(swatch + m->gap), UI_Pixels(row));
+                            Prog_Spacer(UI_Pixels(swatch + m->gap), UI_Pixels(row));
                             String name = type->extension.length ? StrFormat(frame, ".%S", type->extension) : Tr("(No extension)");
                             if (type->name.length) name = StrFormat(frame, "%S  %S", name, type->name);
                             f32 fixed = swatch + m->gap + percentWidth + sizeWidth + (counts ? countWidth : 0);
-                            Prog__LabelPadded(Prog__Ellipsize(frame, m->font, name, MaxF32(0, rowWidth - fixed - m->gap)), UI_Flex(), row, floorf(m->gap * 0.5f), 0, ink, 0);
+                            Prog_LabelPadded(Prog_Ellipsize(frame, m->font, name, MaxF32(0, rowWidth - fixed - m->gap)), UI_Flex(), row, floorf(m->gap * 0.5f), 0, ink, 0);
                             Prog__UsagePercent(frame, type->bytes, usage->folders[0].bytes, percentWidth, row, m);
                             UI_SetNextFont(m->detail);
-                            Prog__Label(Prog_FormatSize(frame, type->bytes), UI_Pixels(sizeWidth), row, 0, ink, 1);
+                            Prog_Label(Prog_FormatSize(frame, type->bytes), UI_Pixels(sizeWidth), row, 0, ink, 1);
                             if (counts) {
                                 UI_SetNextFont(m->detail);
-                                Prog__Label(Prog__FormatCount(frame, type->files), UI_Pixels(countWidth), row, 0, dim, 1);
+                                Prog_Label(Prog_FormatCount(frame, type->files), UI_Pixels(countWidth), row, 0, dim, 1);
                             }
                             continue;
                         }
@@ -335,7 +335,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                             u64 below = 0;
                             for (u32 child = folder->firstChild; child != UINT32_MAX; child = usage->folders[child].nextSibling) below += usage->folders[child].bytes;
                             parentBytes = bytes, bytes -= below, files = folder->fileCount + folder->restFiles, folders = 0;
-                            name = StrFormat(frame, TrN(files, "[%S file]", "[%S files]"), Prog__FormatCount(frame, files));
+                            name = StrFormat(frame, TrN(files, "[%S file]", "[%S files]"), Prog_FormatCount(frame, files));
                         } else if (act.pressed && act.button == MouseButton_Right) {
                             // The right button chooses it and opens its menu.
                             state->usageSelected = index, state->usageFile = UINT32_MAX, state->usagePress = UI->lastPressTime;
@@ -346,32 +346,32 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                             if ((picked && state->usageFile == UINT32_MAX) || act.pressCount == 2 || UI->mouse.x < arrowEnd) state->usageOpen[index] = !state->usageOpen[index];
                             state->usageSelected = index, state->usageFile = UINT32_MAX, state->usagePress = UI->lastPressTime;
                         }
-                        Prog__Spacer(UI_Pixels((f32)depths[i] * indent), UI_Pixels(row));
+                        Prog_Spacer(UI_Pixels((f32)depths[i] * indent), UI_Pixels(row));
                         b32 opens = !filesRow && (folder->firstChild != UINT32_MAX || folder->fileCount || folder->restFiles);
-                        if (opens) Prog__SmallIcon(Prog__FoldGlyph(key, state->usageOpen[index]), chevron, row, dim, 0.5f, m);
-                        else Prog__Spacer(UI_Pixels(chevron), UI_Pixels(row));
+                        if (opens) Prog_SmallIcon(Prog_FoldGlyph(key, state->usageOpen[index]), chevron, row, dim, 0.5f, m);
+                        else Prog_Spacer(UI_Pixels(chevron), UI_Pixels(row));
                         R_Color nameColor = filesRow || folder->hidden || folder->system || folder->unreadable ? dim : ink;
                         f32 fixed = (f32)depths[i] * indent + chevron + percentWidth + sizeWidth + (counts ? 2 * countWidth : 0) + (dates ? dateWidth : 0);
-                        Prog__LabelPadded(Prog__Ellipsize(frame, m->font, name, MaxF32(0, rowWidth - fixed - m->gap)), UI_Flex(), row, floorf(m->gap * 0.5f), 0, nameColor, 0);
+                        Prog_LabelPadded(Prog_Ellipsize(frame, m->font, name, MaxF32(0, rowWidth - fixed - m->gap)), UI_Flex(), row, floorf(m->gap * 0.5f), 0, nameColor, 0);
                         Prog__UsagePercent(frame, bytes, parentBytes, percentWidth, row, m);
                         UI_SetNextFont(m->detail);
-                        Prog__Label(Prog_FormatSize(frame, bytes), UI_Pixels(sizeWidth), row, 0, ink, 1);
+                        Prog_Label(Prog_FormatSize(frame, bytes), UI_Pixels(sizeWidth), row, 0, ink, 1);
                         if (counts) {
                             UI_SetNextFont(m->detail);
-                            Prog__Label(Prog__FormatCount(frame, files), UI_Pixels(countWidth), row, 0, dim, 1);
+                            Prog_Label(Prog_FormatCount(frame, files), UI_Pixels(countWidth), row, 0, dim, 1);
                             UI_SetNextFont(m->detail);
-                            Prog__Label(filesRow ? (String){0} : Prog__FormatCount(frame, folders), UI_Pixels(countWidth), row, 0, dim, 1);
+                            Prog_Label(filesRow ? (String){0} : Prog_FormatCount(frame, folders), UI_Pixels(countWidth), row, 0, dim, 1);
                         }
                         if (dates) {
                             UI_SetNextFont(m->detail);
-                            Prog__LabelPadded(!filesRow && folder->modified ? P_FormatFileTime(frame, folder->modified) : (String){0}, UI_Pixels(dateWidth), row, m->gap, 0, dim, 0);
+                            Prog_LabelPadded(!filesRow && folder->modified ? P_FormatFileTime(frame, folder->modified) : (String){0}, UI_Pixels(dateWidth), row, m->gap, 0, dim, 0);
                         }
                     }
                 }
                 // The rows float, so the list scrolls by a stand-in as tall as they are.
-                Prog__Spacer(UI_Pixels(rowWidth), UI_Pixels((f32)rowCount * row));
+                Prog_Spacer(UI_Pixels(rowWidth), UI_Pixels((f32)rowCount * row));
             }
-            if (scrolls) Prog__ScrollBar(view, row, list ? S("UsageTypes") : S("UsageTree"), 1, m);
+            if (scrolls) Prog_ScrollBar(view, row, list ? S("UsageTypes") : S("UsageTree"), 1, m);
         }
     }
 }

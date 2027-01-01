@@ -15,7 +15,7 @@ function void Prog_CheckCrashes(Prog_State *state)
     P_DirectoryResult listing = folder.length ? P_EnumerateDirectory(scratch.arena, folder, NULL) : (P_DirectoryResult){0};
     for (u64 i = 0; i < listing.files.header.count; ++i) {
         const P_File *file = &listing.files.v[i];
-        if (file->kind != P_FileKind_File || Prog__ContainsFolded(file->name, S(".seen."))) continue;
+        if (file->kind != P_FileKind_File || Prog_ContainsFolded(file->name, S(".seen."))) continue;
         Index dot = StrIndexChar(file->name, '.', SSF_SearchBackwards);
         String seen = dot.exists ? StrFormat(scratch.arena, "%S.seen%S", StrFromTo(file->name, 0, (i64)dot.value), StrFrom(file->name, dot.value)) : StrFormat(scratch.arena, "%S.seen.", file->name);
         if (P_RenamePath(scratch.arena, folder, file->name, seen).code) continue;
@@ -114,13 +114,13 @@ function Prog_LatestRelease Prog_ParseRelease(Arena *arena, String json)
 }
 
 // Update.conf: when GitHub was last asked, the latest release it gave and the version offered last, a line each.
-function String Prog__UpdateText(Arena *arena, i64 checked, const Prog_LatestRelease *release, String shown)
+function String Prog_UpdateText(Arena *arena, i64 checked, const Prog_LatestRelease *release, String shown)
 {
     return StrFormat(arena, "checked %" PRId64 "\nversion %S\npage %S\nasset %S\nshown %S\n", checked, release->version, release->page, release->asset, shown);
 }
 
 // What the last run learned of the latest release, kept only while it is newer than this build, as it is not once this build is that release.
-function void Prog__ReadUpdate(Prog_State *state)
+function void Prog_ReadUpdate(Prog_State *state)
 {
     ArenaClear(&state->updateArena);
     state->update = (Prog_LatestRelease){0};
@@ -137,7 +137,7 @@ function void Prog__ReadUpdate(Prog_State *state)
         Index space = StrIndexChar(line, ' ', SSF_None);
         String word = space.exists ? StrFromTo(line, 0, (i64)space.value) : line, value = space.exists ? StrFrom(line, space.value + 1) : (String){0};
         u64 number = 0;
-        if (StrIsEqual(word, S("checked")) && Prog__TakeNumber(&value, &number)) state->updateChecked = (i64)number;
+        if (StrIsEqual(word, S("checked")) && Prog_TakeNumber(&value, &number)) state->updateChecked = (i64)number;
         else if (StrIsEqual(word, S("version"))) state->update.version = value;
         else if (StrIsEqual(word, S("page"))) state->update.page = value;
         else if (StrIsEqual(word, S("asset"))) state->update.asset = value;
@@ -161,7 +161,7 @@ function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
     if (state->updateJob || !state->cacheDirectory.length) return;
     // Not again for a day, whatever the answer.
     state->updateChecked = P_NowUnix();
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_UpdateCheck;
     input->path = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
@@ -186,7 +186,7 @@ function void Prog_InstallUpdate(Prog_State *state)
         P_OpenUrl(&state->frameArena, state->update.page);
         return;
     }
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_UpdateInstall;
     input->path = P_ExecutablePath(&job->arena);

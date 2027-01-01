@@ -1,7 +1,7 @@
 // The tips: of a command, with its hotkeys, and of a folder, with what is in it.
 
-// Notes the button just added as the one under the pointer, for Prog__Tooltip.
-function void Prog__NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label)
+// Notes the button just added as the one under the pointer, for Prog_Tooltip.
+function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label)
 {
     UI_Block *button = UI->parent->last;
     if (!button || UI->hotKey != button->key || UI->activeKey) return;
@@ -26,7 +26,7 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     String path = state->tooltipPath;
     // A drive's tip is its room, which is known, rather than what it holds, which would walk all of it.
     const P_Place *drive = NULL;
-    for (u64 i = 0; i < state->drives.header.count && !drive; ++i) if (Prog__PathsEqual(state->drives.v[i].path, path)) drive = &state->drives.v[i];
+    for (u64 i = 0; i < state->drives.header.count && !drive; ++i) if (Prog_PathsEqual(state->drives.v[i].path, path)) drive = &state->drives.v[i];
     // A folder on a server is not walked either, over its connection, for a tip: it says whose it is and whether that is connected.
     b32 server = !drive && P_IsServerPath(path);
     if (!drive && !server) Prog_InspectFolder(state, path);
@@ -38,8 +38,8 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     String values[] = {
         Prog__CrumbPath(state, path),
         known && state->tip.created ? P_FormatFileTime(frame, state->tip.created) : known ? S("--") : waiting,
-        known ? Prog__FormatCount(frame, state->tip.totals.folders) : waiting,
-        known ? Prog__FormatCount(frame, state->tip.totals.files) : waiting,
+        known ? Prog_FormatCount(frame, state->tip.totals.folders) : waiting,
+        known ? Prog_FormatCount(frame, state->tip.totals.files) : waiting,
         known ? Prog_FormatSize(frame, state->tip.totals.bytes) : waiting,
         Tr("Open In New Tab"),
     };
@@ -82,24 +82,24 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     UI_SetNextCornerRadius(floorf(8.0f * s + 0.5f));
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *tip = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
     UI_Parent(tip) for (u32 i = 0; i < shown; ++i) {
-        UI_Block *line = Prog__Box(UI_Fill(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *line = Prog_Box(UI_Fill(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(line) {
-            Prog__Label(labels[i], UI_Pixels(column), row, 0, theme->text, 0);
+            Prog_Label(labels[i], UI_Pixels(column), row, 0, theme->text, 0);
             UI_SetNextFont(m->detail);
-            Prog__Label(values[i], UI_TextContent(), row, 0, theme->textDim, 0);
+            Prog_Label(values[i], UI_TextContent(), row, 0, theme->textDim, 0);
             for (u32 c = 0; i + 1 == shown && c < CArrayCount(chips); ++c) {
-                Prog__Spacer(UI_Pixels(chipGap), UI_Pixels(row));
-                Prog__Chip(chips[c], row, false, false, m);
+                Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(row));
+                Prog_Chip(chips[c], row, false, false, m);
             }
         }
     }
 }
 
-function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m)
+function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
 {
     // A folder's tip gone, or another's shown, as a drive's, what it was counting stops, as a big folder's walk would go on to its end for nothing.
     // A press hides the tip only while it is held, which keeps the count.
@@ -154,7 +154,7 @@ function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m)
     if (y + height > view.y1) y = button.y0 - height - margin;
     x = floorf(MaxF32(view.x0 + margin, MinF32(x, view.x1 - margin - width)));
     f32 radius = floorf(8.0f * s + 0.5f);
-    Prog__DropShadow(x - view.x0, floorf(y) - view.y0, width, height, radius, opacity, m);
+    Prog_DropShadow(x - view.x0, floorf(y) - view.y0, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, floorf(y) - view.y0 });
@@ -164,13 +164,13 @@ function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextOpacity(opacity);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *tip = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
     UI_Parent(tip) {
         for (u64 i = 0; i < lines.header.count; ++i) {
             if (i + 1 < lines.header.count || !chip.length) {
-                Prog__Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0.5f);
+                Prog_Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0.5f);
                 continue;
             }
             UI_SetNextPrefWidth(UI_Pixels(R_TextWidth(m->font, lines.v[i]) + chipWidth));
@@ -178,9 +178,9 @@ function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_Parent(UI_AddBlock(0)) {
-                Prog__Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0);
-                Prog__Spacer(UI_Pixels(chipGap), UI_Pixels(pitch));
-                Prog__Chip(chip, pitch, false, false, m);
+                Prog_Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0);
+                Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(pitch));
+                Prog_Chip(chip, pitch, false, false, m);
             }
         }
         if (!plain) {
@@ -190,12 +190,12 @@ function void Prog__Tooltip(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_Block *command = UI_AddBlock(0);
             UI_Parent(command) {
-                Prog__Label(lead, UI_TextContent(), commandRow, 0, theme->text, 0);
-                Prog__Spacer(UI_Pixels(gap), UI_Pixels(commandRow));
-                Prog__Label(label, UI_TextContent(), commandRow, 0, theme->textDim, 0);
+                Prog_Label(lead, UI_TextContent(), commandRow, 0, theme->text, 0);
+                Prog_Spacer(UI_Pixels(gap), UI_Pixels(commandRow));
+                Prog_Label(label, UI_TextContent(), commandRow, 0, theme->textDim, 0);
                 for (u32 i = 0; i < hotkeyCount; ++i) {
-                    Prog__Spacer(UI_Pixels(chipGap), UI_Pixels(commandRow));
-                    Prog__Chip(hotkeys[i], commandRow, false, idle[i], m);
+                    Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(commandRow));
+                    Prog_Chip(hotkeys[i], commandRow, false, idle[i], m);
                 }
             }
         }

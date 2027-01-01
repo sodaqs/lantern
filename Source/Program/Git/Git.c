@@ -4,8 +4,8 @@
 function String Prog_GitBranch(String head)
 {
     while (head.length && (head.value[head.length - 1] == '\n' || head.value[head.length - 1] == '\r' || head.value[head.length - 1] == ' ')) --head.length;
-    if (Prog__StartsAt(head, 0, S("ref: refs/heads/"))) return StrFrom(head, 16);
-    if (Prog__StartsAt(head, 0, S("ref: "))) return StrFrom(head, 5);
+    if (Prog_StartsAt(head, 0, S("ref: refs/heads/"))) return StrFrom(head, 16);
+    if (Prog_StartsAt(head, 0, S("ref: "))) return StrFrom(head, 5);
     return StrFromTo(head, 0, (i64)Min(head.length, (u64)7));
 }
 
@@ -37,7 +37,7 @@ function void Prog_ReadGitChanges(Arena *arena, String root, String folder, Stri
         ++status->counts[mark];
         while (path.length && path.value[path.length - 1] == '/') --path.length;
         if (inside.length) {
-            if (path.length <= inside.length || !Prog__StartsAt(path, 0, inside) || path.value[inside.length] != '/') continue;
+            if (path.length <= inside.length || !Prog_StartsAt(path, 0, inside) || path.value[inside.length] != '/') continue;
             path = StrFrom(path, inside.length + 1);
         }
         // A deleted file is no longer listed; the folders it was in are.
@@ -54,11 +54,11 @@ function void Prog_ReadGitChanges(Arena *arena, String root, String folder, Stri
 // The repository around `folder`: the nearest folder, it or one above it, holding .git, a folder or, for a worktree, a file naming one.
 // The counts and changes come from git itself, which may be missing; the branch is read from HEAD either way.
 // Reads the HEAD of a repository whose top is `at`, holding .git, a folder or, for a worktree, a file naming one.
-function b32 Prog__ReadGitHead(Arena *arena, String at, String *head)
+function b32 Prog_ReadGitHead(Arena *arena, String at, String *head)
 {
     String dotGit = Prog_JoinPath(arena, at, S(".git")), link = {0};
     b32 found = P_ReadFileStart(arena, Prog_JoinPath(arena, dotGit, S("HEAD")), 512, head);
-    if (!found && P_ReadFileStart(arena, dotGit, 1024, &link) && Prog__StartsAt(link, 0, S("gitdir: "))) {
+    if (!found && P_ReadFileStart(arena, dotGit, 1024, &link) && Prog_StartsAt(link, 0, S("gitdir: "))) {
         String gitDir = StrFrom(link, 8);
         while (gitDir.length && (gitDir.value[gitDir.length - 1] == '\n' || gitDir.value[gitDir.length - 1] == '\r')) --gitDir.length;
         b32 absolute = (gitDir.length && gitDir.value[0] == '/') || (gitDir.length > 1 && gitDir.value[1] == ':');
@@ -72,7 +72,7 @@ function b32 Prog__ReadGitHead(Arena *arena, String at, String *head)
 // For a `remote` command ssh gets BatchMode too, added to the ssh command git would run.
 // That is GIT_SSH_COMMAND, else core.sshCommand, else GIT_SSH's program, else ssh.
 // Only ssh itself takes its options; another program, as PuTTY's plink or a wrapper, is left as it is.
-function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *environment)
+function u32 Prog_GitQuiet(Arena *arena, String folder, b32 remote, String *environment)
 {
     u32 count = 0;
     environment[count++] = S("GIT_TERMINAL_PROMPT=0");
@@ -102,7 +102,7 @@ function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *env
     }
     Index slash = StrIndexChar(program, '/', SSF_SearchBackwards), backslash = StrIndexChar(program, '\\', SSF_SearchBackwards);
     String leaf = StrFrom(program, Max(slash.exists ? slash.value + 1 : 0, backslash.exists ? backslash.value + 1 : 0));
-    if (program.length && !Prog__EqualFolded(leaf, S("ssh")) && !Prog__EqualFolded(leaf, S("ssh.exe"))) return count;
+    if (program.length && !Prog_EqualFolded(leaf, S("ssh")) && !Prog_EqualFolded(leaf, S("ssh.exe"))) return count;
     environment[count++] = StrFormat(arena, "GIT_SSH_COMMAND=%S -o BatchMode=yes", ssh);
     return count;
 }
@@ -112,7 +112,7 @@ function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *env
 // and fetch in folders only shown, so `-c` options in `arguments` turn those set there off; the user's own, as Git LFS's filter, stay. The
 // upload-pack program, which several lines can name, is given to the fetch itself.
 // An ssh command of the repository's own is kept only when it runs ssh, as one choosing a key does.
-function u32 Prog__GitDistrust(Arena *arena, String folder, b32 fetching, String *arguments)
+function u32 Prog_GitDistrust(Arena *arena, String folder, b32 fetching, String *arguments)
 {
     u32 count = 0;
     arguments[count++] = S("-c");
@@ -139,7 +139,7 @@ function u32 Prog__GitDistrust(Arena *arena, String folder, b32 fetching, String
             String program = StrFromTo(value, 0, (i64)StrIndexChar(value, ' ', SSF_CountOnFail).value);
             Index slash = StrIndexChar(program, '/', SSF_SearchBackwards);
             String leaf = slash.exists ? StrFrom(program, slash.value + 1) : program;
-            if (Prog__EqualFolded(leaf, S("ssh")) || Prog__EqualFolded(leaf, S("ssh.exe"))) continue;
+            if (Prog_EqualFolded(leaf, S("ssh")) || Prog_EqualFolded(leaf, S("ssh.exe"))) continue;
             arguments[count++] = S("-c");
             arguments[count++] = S("core.sshCommand=ssh");
         } else {
@@ -156,11 +156,11 @@ function u32 Prog__GitDistrust(Arena *arena, String folder, b32 fetching, String
 
 // The status command for the repository `folder` is in, which runs whenever its folder is shown, trusting none of the commands its own
 // config names; a submodule's work tree, whose config is its own, is left out.
-function u32 Prog__GitStatusCommand(Arena *arena, String folder, String untracked, String *arguments)
+function u32 Prog_GitStatusCommand(Arena *arena, String folder, String untracked, String *arguments)
 {
     u32 count = 0;
     arguments[count++] = S("git");
-    count += Prog__GitDistrust(arena, folder, false, arguments + count);
+    count += Prog_GitDistrust(arena, folder, false, arguments + count);
     arguments[count++] = S("--no-optional-locks");
     arguments[count++] = S("status");
     arguments[count++] = S("--porcelain=v1");
@@ -224,7 +224,7 @@ function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder)
     if (!folder.length || StrIsEqual(folder, Prog_ThisPC)) return result;
     for (String at = folder; at.length && !StrIsEqual(at, Prog_ThisPC); at = Prog_UpPath(at)) {
         String head = {0};
-        if (!Prog__ReadGitHead(arena, at, &head)) continue;
+        if (!Prog_ReadGitHead(arena, at, &head)) continue;
         result.branch = Prog_GitBranch(head);
         result.root = at;
         String arguments[] = { S("git"), S("rev-list"), S("--left-right"), S("--count"), S("HEAD...@{upstream}") };
@@ -232,14 +232,14 @@ function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder)
         if (P_RunCommand(arena, folder, arguments, CArrayCount(arguments), 3000, &counts, false)) {
             u64 ahead = 0, behind = 0;
             String rest = counts;
-            if (Prog__TakeNumber(&rest, &ahead) && Prog__TakeNumber(&rest, &behind)) {
+            if (Prog_TakeNumber(&rest, &ahead) && Prog_TakeNumber(&rest, &behind)) {
                 result.ahead = (i32)Min(ahead, (u64)INT32_MAX);
                 result.behind = (i32)Min(behind, (u64)INT32_MAX);
             }
         }
         // Without the index's optional lock, which would get in the way of the user's own git commands.
         String status[Prog_GitStatusMost], changes = {0};
-        u32 statusCount = Prog__GitStatusCommand(arena, folder, S("--untracked-files=normal"), status);
+        u32 statusCount = Prog_GitStatusCommand(arena, folder, S("--untracked-files=normal"), status);
         b32 listed = P_RunCommand(arena, folder, status, statusCount, 5000, &changes, false);
         if (listed) Prog_ReadGitChanges(arena, at, folder, changes, &result);
         result.pullable = listed && result.behind > 0 && result.ahead == 0 && !Prog__PullClashes(arena, folder, changes);
@@ -257,9 +257,9 @@ function void Prog_RequestGitStatus(Prog_State *state, String folder)
     }
     state->gitAgain = false;
     state->gitTime = PlatformNowMicroseconds();
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Git;
     input->path = StrCopy(&job->arena, folder);
     job->input = input;
@@ -287,15 +287,15 @@ function b32 Prog__MarkFetched(Prog_State *state, u64 hash)
 
 // Fetches the repository at `root` from its remote in a job, at most every five minutes, after its status shows; one fetch at a time, and none
 // while the same repository is pulled, which would lock the same refs.
-function b32 Prog__FetchGit(Prog_State *state, String root)
+function b32 Prog_FetchGit(Prog_State *state, String root)
 {
     if (!state->gitFetch || state->gitFetchJob || !root.length) return false;
     u64 hash = MapHashBytes(root.value, root.length);
     if ((state->gitPullJob && state->gitPullHash == hash) || !Prog__MarkFetched(state, hash)) return false;
     state->gitFetchHash = hash;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitFetch;
     input->path = StrCopy(&job->arena, root);
     job->input = input;
@@ -315,9 +315,9 @@ function b32 Prog_ShowsGit(const Prog_State *state)
 // Finds out the shown folder's repositories among its subfolders `names`, or with `status` how changed one of them is, one job at a time.
 function void Prog__RepoJob(Prog_State *state, const String *names, u64 count, b32 status)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Repos;
     input->path = StrCopy(&job->arena, state->directory.path);
     input->offset = status ? 1 : 0;
@@ -352,7 +352,7 @@ function void Prog_RequestRepos(Prog_State *state)
 }
 
 // Starts on the next repository whose changes are not known yet.
-function void Prog__NextRepoStatus(Prog_State *state)
+function void Prog_NextRepoStatus(Prog_State *state)
 {
     if (state->reposJob || P_IsServerPath(state->directory.path) || state->directory.driveKind == P_DriveKind_Network) return;
     for (; state->reposNext < state->repos.header.count; ++state->reposNext) {
@@ -366,14 +366,14 @@ function void Prog__NextRepoStatus(Prog_State *state)
 
 // With the settings' git.fetch, the Git column's repositories that have an upstream are fetched too, one at a time once every status is
 // known, each at most every five minutes as the shown folder's own is; the status of each is asked again after.
-function void Prog__NextRepoFetch(Prog_State *state)
+function void Prog_NextRepoFetch(Prog_State *state)
 {
     if (!state->gitFetch || state->gitFetchJob || state->reposJob || !Prog_ShowsGit(state) || state->directory.driveKind == P_DriveKind_Network) return;
     if (state->reposNext < state->repos.header.count) return;
     for (; state->reposFetchNext < state->repos.header.count; ++state->reposFetchNext) {
         if (state->repos.v[state->reposFetchNext].value.behind < 0) continue;
         String root = Prog_JoinPath(&state->frameArena, state->reposPath, state->repos.v[state->reposFetchNext].key);
-        if (Prog__FetchGit(state, root)) {
+        if (Prog_FetchGit(state, root)) {
             ++state->reposFetchNext;
             return;
         }
@@ -383,20 +383,20 @@ function void Prog__NextRepoFetch(Prog_State *state)
 // The dropdown of the branches of the repository the panel shows, or closed again.
 function void Prog_ToggleBranches(Prog_State *state)
 {
-    if (state->branchesOpen && state->branchesPanel == Prog__PanelId(state)) {
+    if (state->branchesOpen && state->branchesPanel == Prog_PanelId(state)) {
         state->branchesOpen = false;
         return;
     }
     state->branchesOpen = true;
-    state->branchesPanel = Prog__PanelId(state);
+    state->branchesPanel = Prog_PanelId(state);
     state->branchesSearch = (Prog_TextEdit){0};
     state->branchesHighlight = state->branchesScroll = 0;
     ArenaClear(&state->branchesArena);
     state->branches = (ArrayStr){0};
     if (state->branchesJob) P_RequestCancel(&state->branchesJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitBranches;
     input->path = StrCopy(&job->arena, state->directory.path);
     job->input = input;
@@ -417,9 +417,9 @@ function void Prog_GitPull(Prog_State *state)
     if (!Prog_CanPull(state)) return;
     state->gitPullHash = MapHashBytes(state->git.root.value, state->git.root.length);
     Prog__MarkFetched(state, state->gitPullHash);
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitPull;
     input->path = StrCopy(&job->arena, state->directory.path);
     input->name = StrCopy(&job->arena, state->git.root);
@@ -431,9 +431,9 @@ function void Prog_GitPull(Prog_State *state)
 // Switches the shown folder's repository to `branch` in a job.
 function void Prog_SwitchBranch(Prog_State *state, String branch)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitSwitch;
     input->path = StrCopy(&job->arena, state->directory.path);
     input->name = StrCopy(&job->arena, branch);

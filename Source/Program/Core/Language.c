@@ -167,7 +167,7 @@ function void Prog__TranslateMenuLists(Prog_State *state, b32 toEnglish)
     for (u32 l = 0; l < CArrayCount(lists); ++l) {
         String *items = ArenaPushArray(scratch.arena, lists[l].list->header.count + 1, String);
         for (u64 i = 0; i < lists[l].list->header.count; ++i) items[i] = toEnglish ? Prog_Untr(lists[l].list->v[i]) : Prog_Tr(lists[l].list->v[i]);
-        Prog__SetList(lists[l].arena, lists[l].list, items, lists[l].list->header.count);
+        Prog_SetList(lists[l].arena, lists[l].list, items, lists[l].list->header.count);
     }
     ReleaseScratch(scratch);
 }
@@ -194,7 +194,7 @@ function void Prog__LoadLanguage(Prog_State *state, String name)
     Prog_LanguagePlural = Prog_Plural_Forms;
     ArenaClear(&Prog__CommandTextArena);
     MemZero(Prog__CommandTexts, sizeof(Prog__CommandTexts));
-    if (!name.length || Prog__EqualFolded(name, S("English"))) return;
+    if (!name.length || Prog_EqualFolded(name, S("English"))) return;
     for (u64 i = 0; i < CArrayCount(Prog_BuiltInLanguages); ++i) {
         if (StrIsEqual(name, Prog_BuiltInLanguages[i].name)) Prog_AddLanguageText(StrMake((const char *)Prog_BuiltInLanguages[i].text, Prog_BuiltInLanguages[i].size));
     }
@@ -208,7 +208,7 @@ function void Prog__LoadLanguage(Prog_State *state, String name)
 // Any other name than English's and a built-in language's is a custom language's.
 function b32 Prog_LanguageIsCustom(String name)
 {
-    b32 result = name.length && !Prog__EqualFolded(name, S("English"));
+    b32 result = name.length && !Prog_EqualFolded(name, S("English"));
     for (u64 i = 0; i < CArrayCount(Prog_BuiltInLanguages); ++i) result &= !StrIsEqual(name, Prog_BuiltInLanguages[i].name);
     return result;
 }
@@ -223,7 +223,7 @@ function void Prog_ListLanguages(Prog_State *state)
     P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, state->configDirectory, NULL);
     for (u64 i = 0; i < listing.files.header.count; ++i) {
         String file = listing.files.v[i].name;
-        if (listing.files.v[i].kind != P_FileKind_File || file.length <= 5 || !Prog__EqualFolded(StrFrom(file, file.length - 5), S(".lang"))) continue;
+        if (listing.files.v[i].kind != P_FileKind_File || file.length <= 5 || !Prog_EqualFolded(StrFrom(file, file.length - 5), S(".lang"))) continue;
         String name = StrFromTo(file, 0, (i64)file.length - 5);
         if (Prog_LanguageIsCustom(name)) ArrayPush(&state->languagesArena, state->languageNames, StrCopy(&state->languagesArena, name));
     }

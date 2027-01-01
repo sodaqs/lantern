@@ -71,10 +71,10 @@ function void Prog_DownloadTorrentFile(Prog_State *state, String path);
 function void Prog_ResumeTorrents(Prog_State *state);
 function u32 Prog_TorrentSlot(const Prog_State *state, String path);
 function u64 Prog_TorrentWaiting(const Prog_State *state, String path);
-function void Prog__NoteTorrent(Prog_State *state, String path, String selection, b32 keep);
-function b32 Prog__TorrentWhole(String path, String selection);
-function void Prog__PollTorrentProgress(Prog_State *state);
-function void Prog__StartWaitingTorrents(Prog_State *state);
+function void Prog_NoteTorrent(Prog_State *state, String path, String selection, b32 keep);
+function b32 Prog_TorrentWhole(String path, String selection);
+function void Prog_PollTorrentProgress(Prog_State *state);
+function void Prog_StartWaitingTorrents(Prog_State *state);
 
 // TorrentView.c
-function void Prog__InspectorTorrent(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m);
+function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m);

@@ -20,9 +20,9 @@ function void Prog_ToggleBookmark(Prog_State *state, String path)
         if (!StrIsEqual(state->bookmarks.v[i], path)) paths[kept++] = state->bookmarks.v[i];
     }
     if (kept == count) paths[kept++] = path;
-    Prog__SetList(&state->bookmarkArena, &state->bookmarks, paths, kept);
+    Prog_SetList(&state->bookmarkArena, &state->bookmarks, paths, kept);
     ReleaseScratch(scratch);
-    Prog__SaveList(state, Prog_BookmarksFile, state->bookmarks);
+    Prog_SaveList(state, Prog_BookmarksFile, state->bookmarks);
 }
 
 // Puts `paths` into the bookmarks before position `at`; ones already there move.
@@ -43,9 +43,9 @@ function void Prog_PinBookmarks(Prog_State *state, const ArrayStr *paths, u64 at
         for (u64 j = 0; j < paths->header.count && !moving; ++j) moving = StrIsEqual(state->bookmarks.v[i], paths->v[j]);
         if (!moving) result[kept++] = state->bookmarks.v[i];
     }
-    Prog__SetList(&state->bookmarkArena, &state->bookmarks, result, kept);
+    Prog_SetList(&state->bookmarkArena, &state->bookmarks, result, kept);
     ReleaseScratch(scratch);
-    Prog__SaveList(state, Prog_BookmarksFile, state->bookmarks);
+    Prog_SaveList(state, Prog_BookmarksFile, state->bookmarks);
 }
 
 // Whether the place at `path` is hidden from the sidebar.
@@ -58,7 +58,7 @@ function b32 Prog_PlaceHidden(const Prog_State *state, String path)
 // Puts the places in the order they were moved to; those it does not name, as a folder new to them, follow in the order they came.
 // Orders `drives` as they were first listed in, those new to it last in the system's order, so that one connected later comes last.
 // `drives` in the order of `seen`, by their paths, with the ones not in it after, as they came.
-function void Prog__SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives)
+function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives)
 {
     u64 count = drives->header.count;
     u64 *ranks = ArenaPushArray(arena, Max(count, (u64)1), u64);
@@ -78,17 +78,17 @@ function void Prog__SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives
     }
 }
 
-function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives)
+function void Prog_OrderDrives(Prog_State *state, P_ArrayPlace *drives)
 {
     for (u64 i = 0; i < drives->header.count; ++i) {
         b32 seen = false;
         for (u64 k = 0; k < state->drivesSeen.header.count && !seen; ++k) seen = StrIsEqual(state->drivesSeen.v[k], drives->v[i].path);
         if (!seen) ArrayPush(&state->drivesSeenArena, state->drivesSeen, StrCopy(&state->drivesSeenArena, drives->v[i].path));
     }
-    Prog__SortDrives(&state->frameArena, state->drivesSeen, drives);
+    Prog_SortDrives(&state->frameArena, state->drivesSeen, drives);
 }
 
-function void Prog__OrderPlaces(Prog_State *state)
+function void Prog_OrderPlaces(Prog_State *state)
 {
     u64 count = state->places.header.count, at = 0;
     if (!state->placesOrder.header.count || !count) return;
@@ -119,8 +119,8 @@ function void Prog_TogglePlaceHidden(Prog_State *state, u64 index)
     u64 count = 0;
     for (u64 i = 0; i < state->placesHidden.header.count; ++i) if (!StrIsEqual(state->placesHidden.v[i], path)) kept[count++] = state->placesHidden.v[i];
     if (!hidden) kept[count++] = path;
-    Prog__SetList(&state->placesHiddenArena, &state->placesHidden, kept, count);
-    Prog__SaveList(state, Prog_PlacesHiddenFile, state->placesHidden);
+    Prog_SetList(&state->placesHiddenArena, &state->placesHidden, kept, count);
+    Prog_SaveList(state, Prog_PlacesHiddenFile, state->placesHidden);
     ReleaseScratch(scratch);
 }
 
@@ -141,18 +141,18 @@ function void Prog_MovePlace(Prog_State *state, u64 from, u64 before)
     Scratch scratch = GetScratch();
     String *paths = ArenaPushArray(scratch.arena, count, String);
     for (u64 i = 0; i < count; ++i) paths[i] = places[i].path;
-    Prog__SetList(&state->placesOrderArena, &state->placesOrder, paths, count);
-    Prog__SaveList(state, Prog_PlacesOrderFile, state->placesOrder);
+    Prog_SetList(&state->placesOrderArena, &state->placesOrder, paths, count);
+    Prog_SaveList(state, Prog_PlacesOrderFile, state->placesOrder);
     ReleaseScratch(scratch);
 }
 
 // Every place shown again in the order they come in, which the next listing of them brings.
 function void Prog_RestorePlaces(Prog_State *state)
 {
-    Prog__SetList(&state->placesHiddenArena, &state->placesHidden, NULL, 0);
-    Prog__SetList(&state->placesOrderArena, &state->placesOrder, NULL, 0);
-    Prog__SaveList(state, Prog_PlacesHiddenFile, state->placesHidden);
-    Prog__SaveList(state, Prog_PlacesOrderFile, state->placesOrder);
+    Prog_SetList(&state->placesHiddenArena, &state->placesHidden, NULL, 0);
+    Prog_SetList(&state->placesOrderArena, &state->placesOrder, NULL, 0);
+    Prog_SaveList(state, Prog_PlacesHiddenFile, state->placesHidden);
+    Prog_SaveList(state, Prog_PlacesOrderFile, state->placesOrder);
     state->placesShowHidden = false;
     state->drivesChanged = true;
 }
@@ -167,10 +167,10 @@ function const P_Place *Prog__PinnedBookmark(const Prog_State *state, u64 index)
         String path = state->pinned.v[i].path;
         // Not those the bookmarks or the places have already.
         b32 known = false;
-        for (u64 k = 0; k < state->bookmarks.header.count && !known; ++k) known = Prog__EqualFolded(state->bookmarks.v[k], path);
+        for (u64 k = 0; k < state->bookmarks.header.count && !known; ++k) known = Prog_EqualFolded(state->bookmarks.v[k], path);
         // A place hidden from the sidebar does not show it.
         for (u64 k = 0; k < state->places.header.count && !known; ++k) {
-            known = Prog__EqualFolded(state->places.v[k].path, path) && (state->placesShowHidden || !Prog_PlaceHidden(state, state->places.v[k].path));
+            known = Prog_EqualFolded(state->places.v[k].path, path) && (state->placesShowHidden || !Prog_PlaceHidden(state, state->places.v[k].path));
         }
         if (known) continue;
         if (!wanted--) return &state->pinned.v[i];
@@ -180,13 +180,13 @@ function const P_Place *Prog__PinnedBookmark(const Prog_State *state, u64 index)
 
 // Whether the sidebar row `index` of `group` is one of Explorer's pinned folders, which the bookmarks show but do not keep: not moved, removed
 // or renamed there.
-function b32 Prog__PinnedRow(const Prog_State *state, Prog_Group group, u64 index)
+function b32 Prog_PinnedRow(const Prog_State *state, Prog_Group group, u64 index)
 {
     return group == Prog_Group_Bookmarks && index >= state->bookmarks.header.count;
 }
 
 // The folder of sidebar item `index` in `group`; empty when there is no such item.
-function String Prog__SidebarPath(const Prog_State *state, Prog_Group group, u64 index)
+function String Prog_SidebarPath(const Prog_State *state, Prog_Group group, u64 index)
 {
     if (group == Prog_Group_Tree) return (index & UINT32_MAX) < state->treeNodes.header.count ? state->treeNodes.v[index & UINT32_MAX].path : (String){0};
     switch (group) {
@@ -214,7 +214,7 @@ function String Prog__SidebarPath(const Prog_State *state, Prog_Group group, u64
 
 // Whether the sidebar folder `path` of `group` is renamed by a slow click and its menu: a bookmark, a recent or one in a group of the user's,
 // which the user put there, rather than a place, a drive or This PC; not a drive's root, a folder inside an archive or one of the system's.
-function b32 Prog__SidebarRenamable(Prog_Group group, String path)
+function b32 Prog_SidebarRenamable(Prog_Group group, String path)
 {
     b32 own = group == Prog_Group_Bookmarks || group == Prog_Group_Recents || ((u32)group >= Prog_Group_Count && group != Prog_Group_Tree);
     String parent = Prog_ParentPath(path), archive = {0}, inner = {0};
@@ -224,11 +224,11 @@ function b32 Prog__SidebarRenamable(Prog_Group group, String path)
 
 // Edits a name in its sidebar row, `text` selected to be typed over, as a list rename does: with `naming` 1 the name of the group of the
 // user's `group`, with 2 that of the folder `path`, row `index` of sidebar group `group`.
-function void Prog__BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path)
+function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path)
 {
     Prog_CloseMenu(state);
     state->paletteOpen = false;
-    if (state->renaming) Prog__EndRename(state, true);
+    if (state->renaming) Prog_EndRename(state, true);
     state->layoutSaving = true;
     state->nameFor = naming;
     state->nameGroup = group;
@@ -243,12 +243,12 @@ function void Prog__BeginSidebarName(Prog_State *state, u8 naming, u32 group, u6
 }
 
 // A new group's name: "New group", numbered past one a group of the user's has.
-function String Prog__NewGroupName(Prog_State *state)
+function String Prog_NewGroupName(Prog_State *state)
 {
     String base = Tr("New group"), name = base;
     for (u32 n = 2; n < 1000; ++n) {
         b32 taken = false;
-        for (u32 g = 0; g < state->userGroupCount && !taken; ++g) taken = Prog__EqualFolded(state->userGroups[g].name, name);
+        for (u32 g = 0; g < state->userGroupCount && !taken; ++g) taken = Prog_EqualFolded(state->userGroups[g].name, name);
         if (!taken) break;
         name = StrFormat(&state->frameArena, "%S (%u)", base, n);
     }

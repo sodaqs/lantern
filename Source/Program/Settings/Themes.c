@@ -17,7 +17,7 @@ global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = 
     { 0x070707, 0x070707, 0x0B0B0B, 0x141414, 0x262626, 0x171717, 0x181818, 0x272727, 0x1E1E1E, 0x0F0F0F, 0x919191, 0xFAFAFA, 0x919191, 0x8A8A8A, 0xFAFAFA, 0xFAFAFA, 0x7F1D1D, 0xF5F5F5, 0x262626, 0xA3A3A3, 0x60A5FA, 0x707070, 0x8C8C8C, 0x5E5E5E, 0xFAFAFA, 0xFAFAFA, 0xA3A3A3, 0x505050, 0x3A3A3A, 0x262626, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
 };
 
-function R_Color Prog__HexColor(u32 hex) { return (R_Color){ (f32)((hex >> 16) & 255) / 255.0f, (f32)((hex >> 8) & 255) / 255.0f, (f32)(hex & 255) / 255.0f, 1 }; }
+function R_Color Prog_HexColor(u32 hex) { return (R_Color){ (f32)((hex >> 16) & 255) / 255.0f, (f32)((hex >> 8) & 255) / 255.0f, (f32)(hex & 255) / 255.0f, 1 }; }
 
 // `from` moved toward `to` by `amount`, from 0 to 1, to the nearest byte.
 function u32 Prog__ShiftHex(u32 from, u32 to, f32 amount)
@@ -25,7 +25,7 @@ function u32 Prog__ShiftHex(u32 from, u32 to, f32 amount)
     u32 result = 0;
     for (u32 shift = 0; shift < 24; shift += 8) {
         f32 a = (f32)((from >> shift) & 255), b = (f32)((to >> shift) & 255);
-        result |= (u32)floorf(UI__Clamp(a + (b - a) * amount, 0, 255) + 0.5f) << shift;
+        result |= (u32)floorf(UI_Clamp(a + (b - a) * amount, 0, 255) + 0.5f) << shift;
     }
     return result;
 }
@@ -44,15 +44,15 @@ function u32 Prog__RaiseHex(u32 hex, u32 levels)
 function Prog_Theme Prog__ThemeFromScheme(const u32 *groups)
 {
 #define Prog__Group(name) groups[Prog_Option_Color##name - Prog_Option_ColorClear]
-#define Prog__GroupColor(name) Prog__HexColor(Prog__Group(name))
+#define Prog__GroupColor(name) Prog_HexColor(Prog__Group(name))
     Prog_Theme theme = {
         .window = Prog__GroupColor(Clear), .background = Prog__GroupColor(Background), .inner = Prog__GroupColor(Inner), .caption = Prog__GroupColor(Caption),
         .menu = Prog__GroupColor(Surface), .panel = Prog__GroupColor(Surface), .alternateRow = Prog__GroupColor(AlternatingRow), .separator = Prog__GroupColor(Separator),
         .hover = Prog__GroupColor(Hover), .selection = Prog__GroupColor(Selection), .focus = Prog__GroupColor(Selection), .tabBorder = Prog__GroupColor(Border),
-        .text = Prog__GroupColor(Text), .textDim = Prog__GroupColor(Secondary), .textHeading = Prog__HexColor(Prog__RaiseHex(Prog__Group(Group), 8)),
+        .text = Prog__GroupColor(Text), .textDim = Prog__GroupColor(Secondary), .textHeading = Prog_HexColor(Prog__RaiseHex(Prog__Group(Group), 8)),
         .textMatch = Prog__GroupColor(Match), .marquee = Prog__GroupColor(RectSelection), .accent = Prog__GroupColor(Progress), .track = Prog__GroupColor(Foreground),
         .outline = Prog__GroupColor(Outline), .danger = Prog__GroupColor(Warning), .icon = Prog__GroupColor(IconTint),
-        .iconDisabled = Prog__HexColor(Prog__ShiftHex(Prog__Group(Background), Prog__Group(IconTint), (f32)(Prog__Group(Disabled) & 255) / 255.0f)),
+        .iconDisabled = Prog_HexColor(Prog__ShiftHex(Prog__Group(Background), Prog__Group(IconTint), (f32)(Prog__Group(Disabled) & 255) / 255.0f)),
         .file = Prog__GroupColor(File), .folder = Prog__GroupColor(Folder), .contentHover = Prog__GroupColor(ContentHover), .contentSelection = Prog__GroupColor(ContentSelection),
         .contentDisabledSelection = Prog__GroupColor(ContentDisabledSelection), .outlineHover = Prog__GroupColor(OutlineHover), .outlineSelection = Prog__GroupColor(OutlineSelection),
         .outlineDisabledSelection = Prog__GroupColor(OutlineDisabledSelection), .matchHover = Prog__GroupColor(MatchHover), .matchSelection = Prog__GroupColor(MatchSelection),
@@ -66,12 +66,12 @@ function Prog_Theme Prog__ThemeFromScheme(const u32 *groups)
 }
 
 // The hex digits of `text`, "#rrggbb" or "#rrggbbaa".
-function b32 Prog__ParseColor(String text, R_Color *color)
+function b32 Prog_ParseColor(String text, R_Color *color)
 {
     if (!text.length || text.value[0] != '#' || (text.length != 7 && text.length != 9)) return false;
     u32 channels[4] = { 0, 0, 0, 255 };
     for (u64 i = 1; i < text.length; ++i) {
-        u32 digit = (u32)Prog__Hex(text.value[i]);
+        u32 digit = (u32)Prog_HexDigit(text.value[i]);
         if (digit > 15) return false;
         channels[(i - 1) / 2] = (i - 1) % 2 ? channels[(i - 1) / 2] + digit : digit * 16;
     }
@@ -99,12 +99,12 @@ global const char *const Prog_ColorGroupNames[Prog_ColorGroupCount] = {
 };
 
 // Gives `groups` the colors of the built-in scheme named `name`, or the default scheme's for an unknown one; "light" is the light one. Returns its place among the built-in schemes and UINT32_MAX for an unknown name.
-function u32 Prog__BuiltInScheme(String name, u32 *groups)
+function u32 Prog_BuiltInScheme(String name, u32 *groups)
 {
     MemCopy(groups, Prog_SchemeColors[0], sizeof(Prog_SchemeColors[0]));
-    if (Prog__EqualFolded(name, S("light"))) name = Prog_OptionSchemes[Prog_LightScheme];
+    if (Prog_EqualFolded(name, S("light"))) name = Prog_OptionSchemes[Prog_LightScheme];
     for (u32 i = 0; i < CArrayCount(Prog_OptionSchemes); ++i) {
-        if (!Prog__EqualFolded(name, Prog_OptionSchemes[i])) continue;
+        if (!Prog_EqualFolded(name, Prog_OptionSchemes[i])) continue;
         MemCopy(groups, Prog_SchemeColors[i], sizeof(Prog_SchemeColors[i]));
         return i;
     }
@@ -112,7 +112,7 @@ function u32 Prog__BuiltInScheme(String name, u32 *groups)
 }
 
 // Gives `groups` the colors a custom scheme's lines `text` set, "Group = #rrggbb" each, leaving the others as they are.
-function void Prog__ReadSchemeText(String text, u32 *groups)
+function void Prog_ReadSchemeText(String text, u32 *groups)
 {
     for (u64 at = 0; at < text.length;) {
         u64 end = at + StrIndexChar(StrFrom(text, at), '\n', SSF_CountOnFail).value;
@@ -126,7 +126,7 @@ function void Prog__ReadSchemeText(String text, u32 *groups)
         while (value.length && value.value[0] == ' ') value = StrFrom(value, 1);
         R_Color color;
         for (u32 g = 0; g < Prog_ColorGroupCount; ++g) {
-            if (!StrIsEqual(field, StrFromCStr(Prog_ColorGroupNames[g])) || !Prog__ParseColor(value, &color)) continue;
+            if (!StrIsEqual(field, StrFromCStr(Prog_ColorGroupNames[g])) || !Prog_ParseColor(value, &color)) continue;
             groups[g] = (u32)(color.r * 255 + 0.5f) << 16 | (u32)(color.g * 255 + 0.5f) << 8 | (u32)(color.b * 255 + 0.5f);
         }
     }
@@ -136,14 +136,14 @@ function void Prog__ReadSchemeText(String text, u32 *groups)
 // Returns its place among the built-in schemes and then the custom ones, 0 for an unknown name.
 function u8 Prog__UseScheme(const Prog_State *state, String name, u32 *groups)
 {
-    u32 builtIn = Prog__BuiltInScheme(name, groups);
+    u32 builtIn = Prog_BuiltInScheme(name, groups);
     if (builtIn != UINT32_MAX) return (u8)builtIn;
     for (u64 i = 0; i < state->schemeNames.header.count; ++i) {
-        if (!Prog__EqualFolded(state->schemeNames.v[i], name)) continue;
+        if (!Prog_EqualFolded(state->schemeNames.v[i], name)) continue;
         // A light scheme from before the code colors takes the light built-in scheme's, as the default dark one's are too pale on it.
         String text = state->schemeTexts.v[i];
-        Prog__ReadSchemeText(text, groups);
-        R_Color under = Prog__HexColor(groups[Prog_Option_ColorBackground - Prog_Option_ColorClear]);
+        Prog_ReadSchemeText(text, groups);
+        R_Color under = Prog_HexColor(groups[Prog_Option_ColorBackground - Prog_Option_ColorClear]);
         if (!StrIndexStr(text, S("Code"), SSF_None).exists && under.r + under.g + under.b > 1.5f) {
             u32 first = Prog_Option_ColorCodeKeyword - Prog_Option_ColorClear;
             MemCopy(groups + first, Prog_SchemeColors[Prog_LightScheme] + first, (Prog_ColorGroupCount - first) * sizeof(u32));
@@ -174,7 +174,7 @@ function u8 Prog_ShownScheme(const Prog_State *state, String *name)
 function b32 Prog__BeforeFolded(String a, String b)
 {
     for (u64 i = 0; i < Min(a.length, b.length); ++i) {
-        u8 x = Prog__FoldAscii((u8)a.value[i]), y = Prog__FoldAscii((u8)b.value[i]);
+        u8 x = Prog_FoldAscii((u8)a.value[i]), y = Prog_FoldAscii((u8)b.value[i]);
         if (x != y) return x < y;
     }
     return a.length < b.length;
@@ -204,7 +204,7 @@ function void Prog_LoadSchemes(Prog_State *state)
     u64 extension = Prog_SchemeExtension.length;
     for (u64 i = 0; i < listing.files.header.count; ++i) {
         String file = listing.files.v[i].name, text = {0};
-        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog__EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
+        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog_EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
         String name = StrFromTo(file, 0, (i64)(file.length - extension));
         if (name.length > sizeof(state->schemeName.text) || !P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, file), &text)) continue;
         // Without the carriage returns an editor or Matugen on Windows ends its lines with.
@@ -228,7 +228,7 @@ function void Prog_SetScheme(Prog_State *state, String name, String text, b32 re
     Arena kept = {0};
     ArrayStr names = {0}, texts = {0};
     for (u64 i = 0; i < state->schemeNames.header.count; ++i) {
-        if (Prog__EqualFolded(state->schemeNames.v[i], name)) continue;
+        if (Prog_EqualFolded(state->schemeNames.v[i], name)) continue;
         ArrayPush(&kept, names, StrCopy(&kept, state->schemeNames.v[i]));
         ArrayPush(&kept, texts, StrCopy(&kept, state->schemeTexts.v[i]));
     }
@@ -256,7 +256,7 @@ function b32 Prog_ForkScheme(Prog_State *state, u32 scheme, Prog_Option option)
     for (u32 n = 1; n < 1000 && !name.length; ++n) {
         String candidate = StrFormat(scratch.arena, NoTrF("Custom%u"), n);
         b32 taken = false;
-        for (u64 i = 0; i < state->schemeNames.header.count && !taken; ++i) taken = Prog__EqualFolded(state->schemeNames.v[i], candidate);
+        for (u64 i = 0; i < state->schemeNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->schemeNames.v[i], candidate);
         if (!taken) name = candidate;
     }
     u32 groups[Prog_ColorGroupCount];
@@ -281,12 +281,12 @@ function u32 Prog_ChoiceAt(Prog_Option option, u32 place)
 // The dropdown under the choice option it opened from: each choice's name, and a ring that the chosen one's is filled with a dot. For the
 // schemes each has its background color in a circle before its name, the highlighted row offers to fork its scheme and, for a custom one,
 // to delete it, and a line parts the custom schemes from the built-in ones.
-function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
+function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->schemesOpen) return;
     Prog_Option option = (Prog_Option)(state->schemesOpen - 1);
     Arena *frame = &state->frameArena;
-    UI_Block *button = UI__Find(UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option)));
+    UI_Block *button = UI_Find(UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option)));
     if (!button || button->rect.x1 <= button->rect.x0) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
@@ -299,7 +299,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 lead = floorf((schemes ? 16.0f : 14.4f) * s + 0.5f) - inset, trail = floorf(10.0f * s + 0.5f) + circle + floorf(7.2f * s + 0.5f);
     b32 parted = schemes && count > Prog_BuiltInSchemes;
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog__PopupGrow(UI_KeyFromStr(0, S("SchemesReveal"))), opacity = Prog__FadeIn(UI_KeyFromStr(0, S("SchemesReveal")));
+    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("SchemesReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("SchemesReveal")));
     row = floorf(row * grow + 0.5f);
     // The schemes' is as wide as their names and buttons need; another a little wider than its button, or than its longest name.
     f32 width = floorf(205.6f * s + 0.5f);
@@ -318,7 +318,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
     UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(0, S("SchemesCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
     if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, outside.pressOrder);
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextOpacity(opacity);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -327,7 +327,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenPadding((UI_Padding){ 0, pad, 0, pad });
     UI_SetNextCornerRadius(radius);
     UI_SetNextBorderThickness(line);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Schemes")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Parent(panel) {
@@ -347,7 +347,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
             }
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Scheme/%u", i));
             b32 lit = pointed == UINT32_MAX ? i == state->schemesHighlight : i == pointed, picked = i == shown;
-            UI_Block *slotBox = Prog__Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Block *slotBox = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(slotBox) {
                 UI_SetNextFloatingOffset((UI_Vec2){ inset, 0 });
                 UI_SetNextPrefWidth(UI_Pixels(width - 2 * inset));
@@ -360,7 +360,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                 UI_Interaction interaction = UI_InteractionFromBlock(entry);
                 if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesPick, i, 0, interaction.clickOrder);
                 UI_Parent(entry) {
-                    Prog__Spacer(UI_Pixels(lead), UI_Pixels(row));
+                    Prog_Spacer(UI_Pixels(lead), UI_Pixels(row));
                     if (schemes) {
                         u32 groups[Prog_ColorGroupCount];
                         Prog__UseScheme(state, names[i], groups);
@@ -368,24 +368,24 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                         UI_SetNextPrefHeight(UI_Pixels(circle));
                         UI_SetNextCornerRadius(circle * 0.5f);
                         UI_SetNextBorderThickness(line);
-                        UI_SetNextColors((UI_Colors){ .background = Prog__HexColor(groups[Prog_Option_ColorBackground - Prog_Option_ColorClear]), .border = theme->outline });
+                        UI_SetNextColors((UI_Colors){ .background = Prog_HexColor(groups[Prog_Option_ColorBackground - Prog_Option_ColorClear]), .border = theme->outline });
                         UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder);
-                        Prog__Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(row));
+                        Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(row));
                     }
                     R_Color ink = lit ? theme->contentSelection : theme->text;
                     String label = Prog__OptionName(frame, option, names[i]);
-                    Prog__Label(schemes ? Prog__Ellipsize(frame, m->font, label, width - 2 * inset - 4 * slot) : label, UI_Flex(), row, 0, ink, 0);
+                    Prog_Label(schemes ? Prog_Ellipsize(frame, m->font, label, width - 2 * inset - 4 * slot) : label, UI_Flex(), row, 0, ink, 0);
                     if (lit && schemes) {
-                        UI_Interaction fork = Prog__TextButton(StrFormat(frame, "Scheme/%u/Fork", i), Icon_Copy, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
+                        UI_Interaction fork = Prog_TextButton(StrFormat(frame, "Scheme/%u/Fork", i), Icon_Copy, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
                         if (fork.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeFork, i, 0, fork.clickOrder);
-                        Prog__PopupTooltip(state, Tr("Create an editable copy of this theme."));
+                        Prog_PopupTooltip(state, Tr("Create an editable copy of this theme."));
                         if (i >= Prog_BuiltInSchemes) {
-                            UI_Interaction drop = Prog__TextButton(StrFormat(frame, "Scheme/%u/Delete", i), Icon_X, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
+                            UI_Interaction drop = Prog_TextButton(StrFormat(frame, "Scheme/%u/Delete", i), Icon_X, m->icons, UI_Pixels(slot), row, 0, ink, theme->text, theme->iconDisabled, true, m);
                             if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeDelete, i, 0, drop.clickOrder);
-                            Prog__PopupTooltip(state, Tr("Delete theme."));
+                            Prog_PopupTooltip(state, Tr("Delete theme."));
                         }
                     }
-                    Prog__Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
+                    Prog_Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
                     // The ring, filled with the selection color around a dot for the scheme shown; on the highlight it keeps only its ring.
                     UI_SetNextPrefWidth(UI_Pixels(circle));
                     UI_SetNextPrefHeight(UI_Pixels(circle));
@@ -402,7 +402,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                         UI_SetNextColors((UI_Colors){ .background = theme->contentSelection });
                         UI_AddBlock(UI_Flag_DrawBackground);
                     }
-                    Prog__Spacer(UI_Pixels(floorf(7.2f * s + 0.5f)), UI_Pixels(row));
+                    Prog_Spacer(UI_Pixels(floorf(7.2f * s + 0.5f)), UI_Pixels(row));
                 }
             }
         }

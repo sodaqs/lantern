@@ -14,7 +14,7 @@ function b32 Prog_EntryBrokenLink(const Prog_Entry *entry)
 
 // Lists the folder `input` names into `result`, whose rows are kept in `arena`; what the listing is made from, several times their size, goes
 // into `drafts`.
-function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel)
+function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel)
 {
     P_DirectoryResult listing = {0};
     // A folder inside an archive is listed from the archive, or from the copy taken out of one inside another.
@@ -33,7 +33,7 @@ function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input
         // Not out of the drive it was on, which is gone with it when it was taken away, until the drives are listed again and its tabs go
         // where a new tab would.
         for (String up = Prog_UpPath(input->path); up.length && !StrIsEqual(up, Prog_ThisPC) && !P_IsCancelled(cancel); up = Prog_UpPath(up)) {
-            if (input->driveRoot.length && !Prog__IsUnder(up, input->driveRoot)) break;
+            if (input->driveRoot.length && !Prog_IsUnder(up, input->driveRoot)) break;
             if (!P_IsDirectory(up)) continue;
             listing = P_EnumerateDirectory(drafts, up, cancel);
             if (listing.errorCode) break;
@@ -67,7 +67,7 @@ function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input
                                                        : P_EnumerateDirectory(drafts, Prog_JoinPath(drafts, input->path, folder), cancel);
             if (inside.errorCode || inside.cancelled) continue;
             b32 everything = false;
-            for (u64 a = 0; a < input->treeAllCount && !everything; ++a) everything = Prog__PathInside(folder, input->treeAll[a]);
+            for (u64 a = 0; a < input->treeAllCount && !everything; ++a) everything = Prog_PathInside(folder, input->treeAll[a]);
             for (u64 i = 0; i < inside.files.header.count; ++i) {
                 P_File file = inside.files.v[i];
                 file.name = StrFormat(drafts, "%S/%S", folder, file.name);
@@ -199,7 +199,7 @@ function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput
     }
     result->entries = ArenaPushArrayNoZero(arena, Max(result->count, (u64)1), Prog_Entry);
     Prog_Entry *sorted = NULL;
-    ProfileScope("SortEntries") sorted = Prog__SortEntries(rows, result->entries, result->count, input->sort, input->descending, input->folderSort, cancel);
+    ProfileScope("SortEntries") sorted = Prog_SortEntries(rows, result->entries, result->count, input->sort, input->descending, input->folderSort, cancel);
     result->tree = input->tree;
     if (!sorted) {
         result->cancelled = true;
@@ -242,7 +242,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     // selects the drive.
     String from = state->directory.path, child = {0};
     if (StrIsEqual(path, Prog_ThisPC) && StrIsEqual(Prog_UpPath(from), Prog_ThisPC)) child = from;
-    else if (!StrIsEqual(from, path) && Prog__IsUnder(from, path)) {
+    else if (!StrIsEqual(from, path) && Prog_IsUnder(from, path)) {
         child = StrFrom(from, path.length + (path.value[path.length - 1] == '/' ? 0 : 1));
         Index slash = StrIndexChar(child, '/', SSF_None);
         if (slash.exists) child = StrFromTo(child, 0, (i64)slash.value);
@@ -251,9 +251,9 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     // Another folder brings its kept view, or the panel's own back; a reload keeps what is shown.
     if (!StrIsEqual(path, state->directory.path)) Prog__ApplyFolderView(state, path);
     if (state->directoryJob) P_RequestCancel(&state->directoryJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->path = StrCopy(&job->arena, path);
     input->generation = ++state->generation;
     input->sort = state->sort;
@@ -264,9 +264,9 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     if (state->directory.path.length && !StrIsEqual(path, state->directory.path) && !state->filterSticky) state->expanded = false;
     // A tree starts folded in another folder.
     if (state->directory.path.length && !StrIsEqual(path, state->directory.path)) {
-        Prog__SetList(&state->treeArena, &state->treeOpen, NULL, 0);
-        Prog__SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
-        Prog__SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
+        Prog_SetList(&state->treeArena, &state->treeOpen, NULL, 0);
+        Prog_SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
+        Prog_SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
         // The groupings only the bin or This PC have end with leaving them.
         if (!Prog_GroupingApplies(path, (Prog_GroupBy)state->groupBy)) state->groupBy = Prog_GroupBy_None;
     }
@@ -292,7 +292,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     // The innermost drive's: the system's root holds them all.
     for (u64 i = 0; i < state->drives.header.count; ++i) {
         String root = state->drives.v[i].path;
-        if (root.length > input->driveRoot.length && Prog__IsUnder(path, root) && Prog_UpPath(root).length && !StrIsEqual(Prog_UpPath(root), Prog_ThisPC)) {
+        if (root.length > input->driveRoot.length && Prog_IsUnder(path, root) && Prog_UpPath(root).length && !StrIsEqual(Prog_UpPath(root), Prog_ThisPC)) {
             input->driveRoot = StrCopy(&job->arena, root);
         }
     }
@@ -326,7 +326,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
 }
 
 // Shows the rows an expanded listing has found so far in place of the shown ones, keeping the focus and the selection by name.
-function void Prog__TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena)
+function void Prog_TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena)
 {
     if (!StrIsEqual(state->directory.path, listed->path)) {
         ArenaRelease(&arena);

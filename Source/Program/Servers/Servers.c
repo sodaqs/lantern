@@ -7,8 +7,8 @@ function b32 Prog_Distant(const Prog_State *state) { return state->directory.arc
 // Whether `path` is an address to connect to rather than a folder: one with a scheme, as "sftp://host/folder".
 function b32 Prog_IsServerAddress(String path)
 {
-    u64 scheme = Prog__SchemeLength(path);
-    return scheme && path.length > scheme && !Prog__StartsFolded(path, S("file:"));
+    u64 scheme = Prog_SchemeLength(path);
+    return scheme && path.length > scheme && !Prog_StartsFolded(path, S("file:"));
 }
 
 // Whether a user's name or a host's holds only what one can. A host that starts with a dash is refused, though ssh is told not to take one for
@@ -17,7 +17,7 @@ function b32 Prog__ServerNameValid(String name, b32 host)
 {
     if (!name.length || name.length > 255 || name.value[0] == '-') return false;
     for (u64 i = 0; i < name.length; ++i) {
-        u8 c = (u8)name.value[i], folded = Prog__FoldAscii(c);
+        u8 c = (u8)name.value[i], folded = Prog_FoldAscii(c);
         b32 plain = (folded >= 'a' && folded <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_';
         // Users come with a domain too, as DOMAIN\user and user@domain.
         if (!plain && (host || !(c == '\\' || c == '@' || c == '+' || c == '$' || c == '='))) return false;
@@ -45,7 +45,7 @@ function String Prog_PercentDecoded(Arena *arena, String text)
         u32 value = 0;
         b32 coded = text.value[i] == '%' && i + 2 < text.length;
         for (u32 d = 1; coded && d <= 2; ++d) {
-            u8 c = Prog__FoldAscii((u8)text.value[i + d]);
+            u8 c = Prog_FoldAscii((u8)text.value[i + d]);
             u32 digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10u : 16;
             coded = digit < 16;
             value = value * 16 + digit;
@@ -63,7 +63,7 @@ function String Prog_PercentEncoded(Arena *arena, String path)
     StrBuilder out = {0};
     StrBuildStr(arena, &out, StrFromTo(path, 0, (i64)root));
     for (u64 i = root; i < path.length; ++i) {
-        u8 c = (u8)path.value[i], folded = Prog__FoldAscii(c);
+        u8 c = (u8)path.value[i], folded = Prog_FoldAscii(c);
         b32 plain = (folded >= 'a' && folded <= 'z') || (c >= '0' && c <= '9') || (c && StrIndexChar(S("/-._~!$&'()*+,;=:@"), (char)c, SSF_None).exists);
         if (plain) StrBuildChar(arena, &out, (char)c);
         else StrBuildF(arena, &out, "%%%02X", (u32)c);
@@ -83,12 +83,12 @@ function void Prog__ServerNameRoot(Arena *arena, Prog_ServerAddress *address)
 function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *address)
 {
     *address = (Prog_ServerAddress){0};
-    String text = Prog__TrimSpaces(typed), user = {0}, folder = {0}, port = {0};
-    u64 scheme = Prog__SchemeLength(text);
+    String text = Prog_TrimSpaces(typed), user = {0}, folder = {0}, port = {0};
+    u64 scheme = Prog_SchemeLength(text);
     if (scheme) {
-        if (!Prog__StartsFolded(text, S("sftp://")) && !Prog__StartsFolded(text, S("ssh://"))) return false;
+        if (!Prog_StartsFolded(text, S("sftp://")) && !Prog_StartsFolded(text, S("ssh://"))) return false;
         text = StrFrom(text, scheme);
-    } else if (Prog__StartsFolded(text, S("ssh ")) || Prog__StartsFolded(text, S("sftp "))) {
+    } else if (Prog_StartsFolded(text, S("ssh ")) || Prog_StartsFolded(text, S("sftp "))) {
         ArrayStr words = StrSplit(arena, StrFrom(text, StrIndexChar(text, ' ', SSF_None).value), ' ');
         text = (String){0};
         for (u64 i = 0; i < words.header.count; ++i) {
@@ -128,7 +128,7 @@ function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *ad
     if (bracketed) {
         if (end.value + 1 != text.length || end.value < 3) return false;
         for (u64 i = 1; i < end.value; ++i) {
-            u8 c = Prog__FoldAscii((u8)text.value[i]);
+            u8 c = Prog_FoldAscii((u8)text.value[i]);
             if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == ':' || c == '.')) return false;
         }
     } else if (!Prog__ServerNameValid(text, true)) {
@@ -151,7 +151,7 @@ function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *ad
 // The server's address without its scheme, as a person writes it: "deploy@web.example.org:2222".
 function String Prog_ServerShown(String root)
 {
-    return Prog__StartsFolded(root, S("sftp://")) ? StrFrom(root, 7) : root;
+    return Prog_StartsFolded(root, S("sftp://")) ? StrFrom(root, 7) : root;
 }
 
 // ~/.ssh/config.
@@ -180,9 +180,9 @@ function void Prog_ParseSshHosts(Arena *arena, String text, Prog_SshHosts *hosts
         String line = lines.v[l];
         if (line.length && line.value[line.length - 1] == '\r') --line.length;
         String key = Prog__SshWord(&line);
-        if (Prog__EqualFolded(key, S("Host")) || Prog__EqualFolded(key, S("Match"))) {
+        if (Prog_EqualFolded(key, S("Host")) || Prog_EqualFolded(key, S("Match"))) {
             first = count = hosts->count;
-            if (Prog__EqualFolded(key, S("Match"))) continue;
+            if (Prog_EqualFolded(key, S("Match"))) continue;
             for (String name = Prog__SshWord(&line); name.length && hosts->count < Prog_MaxSshHosts; name = Prog__SshWord(&line)) {
                 // A pattern is no server's name, nor is what ssh would take only from a command line.
                 if (!Prog__ServerNameValid(name, true)) continue;
@@ -194,11 +194,11 @@ function void Prog_ParseSshHosts(Arena *arena, String text, Prog_SshHosts *hosts
             count = hosts->count;
             continue;
         }
-        if (Prog__EqualFolded(key, S("Include"))) {
+        if (Prog_EqualFolded(key, S("Include"))) {
             for (String path = Prog__SshWord(&line); path.length; path = Prog__SshWord(&line)) ArrayPush(arena, *includes, StrCopy(arena, path));
             continue;
         }
-        b32 host = Prog__EqualFolded(key, S("HostName")), user = Prog__EqualFolded(key, S("User")), port = Prog__EqualFolded(key, S("Port"));
+        b32 host = Prog_EqualFolded(key, S("HostName")), user = Prog_EqualFolded(key, S("User")), port = Prog_EqualFolded(key, S("Port"));
         if (!host && !user && !port) continue;
         String value = Prog__SshWord(&line);
         u32 number = 0;
@@ -263,7 +263,7 @@ function void Prog_ReadSshHosts(Arena *arena, String folder, Prog_SshHosts *host
 function void Prog_RefreshSshHosts(Prog_State *state)
 {
     if (state->sshJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_SshHosts;
     input->path = StrCopy(&job->arena, state->sshFolder);
@@ -273,7 +273,7 @@ function void Prog_RefreshSshHosts(Prog_State *state)
 }
 
 // The job's part: from the folder given or LANTERN_SSH_DIR names, as in tests, or from .ssh in the user's home.
-function void Prog__SshHostsJob(P_Job *job)
+function void Prog_SshHostsJob(P_Job *job)
 {
     const Prog_JobInput *input = job->input;
     Prog_SshHosts *result = ArenaPushStruct(&job->arena, Prog_SshHosts);
@@ -309,7 +309,7 @@ function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Ser
 function b32 Prog_DriveIsServer(const Prog_State *state, u64 index)
 {
     String remote = index < state->drives.header.count ? state->drives.v[index].remote : (String){0};
-    if (!Prog__StartsFolded(remote, S("sftp://"))) return false;
+    if (!Prog_StartsFolded(remote, S("sftp://"))) return false;
     for (u32 i = 0; i < state->serverCount; ++i) if (state->servers[i].saved && StrIsEqual(state->servers[i].root, remote)) return true;
     return false;
 }
@@ -323,7 +323,7 @@ function P_ServerState Prog_ServerStateOf(const Prog_State *state, const Prog_Se
 }
 
 // Whether `server`, which is not in the list, is being connected to and will be.
-function b32 Prog__ServerArriving(const Prog_Server *server) { return server->opens && Prog__StartsFolded(server->root, S("sftp://")); }
+function b32 Prog__ServerArriving(const Prog_Server *server) { return server->opens && Prog_StartsFolded(server->root, S("sftp://")); }
 
 // The path the row of `server` opens: its folder, or the address to connect to while that is not known.
 function String Prog_ServerPath(Prog_State *state, const Prog_Server *server)
@@ -414,15 +414,15 @@ function void Prog_SaveServers(Prog_State *state)
         const Prog_Server *server = &state->servers[i];
         if (server->saved) ArrayPush(&state->frameArena, lines, StrFormat(&state->frameArena, "%S\t%S%S\t%S", server->name, server->root, server->folder, server->keyFile));
     }
-    Prog__SaveList(state, Prog_ServersFile, lines);
+    Prog_SaveList(state, Prog_ServersFile, lines);
 }
 
-function void Prog__LoadServers(Prog_State *state)
+function void Prog_LoadServers(Prog_State *state)
 {
     Arena arena = {0};
     ArrayStr lines = {0};
     b32 found = false;
-    Prog__LoadList(state, Prog_ServersFile, &arena, &lines, &found);
+    Prog_LoadList(state, Prog_ServersFile, &arena, &lines, &found);
     for (u64 l = 0; l < lines.header.count && state->serverCount < Prog_MaxServers; ++l) {
         ArrayStr fields = StrSplit(&arena, lines.v[l], '\t');
         String address = fields.header.count > 1 ? fields.v[1] : fields.v[0];
@@ -430,7 +430,7 @@ function void Prog__LoadServers(Prog_State *state)
         Prog_ServerAddress parts = {0};
         if (!Prog_ParseServer(&arena, Prog_ServerRoot(address), &parts) || Prog_ServerOf(state, parts.root)) continue;
         String folder = StrFrom(address, Prog_ServerRoot(address).length);
-        if (!Prog__SchemeLength(address)) Prog_ParseServer(&arena, address, &parts), folder = parts.folder;
+        if (!Prog_SchemeLength(address)) Prog_ParseServer(&arena, address, &parts), folder = parts.folder;
         Prog_Server *server = Prog__ServerMake(state, parts.root);
         if (!server) break;
         server->saved = true;
@@ -450,12 +450,12 @@ function void Prog_ReleaseServers(Prog_State *state)
 // Connecting.
 
 // Starts connecting to `server`. An attempt the user did not ask for opens no dialog: what it wants is told where the folder would show.
-function void Prog__ServerConnect(Prog_State *state, Prog_Server *server, b32 asks)
+function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 asks)
 {
     server->asks |= (b8)asks;
     server->parted = false;
     if (server->job) return;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     P_ServerLogin *login = ArenaPushStruct(&job->arena, P_ServerLogin);
     P_ServerAnswer *answers = ArenaPushArray(&job->arena, Prog_MaxServerAnswers, P_ServerAnswer);
@@ -487,12 +487,12 @@ function void Prog_OpenServer(Prog_State *state, String address, String keyFile,
     if (keyFile.length && !StrIsEqual(keyFile, server->keyFile)) Prog__ServerSet(server, server->root, server->folder, server->name, keyFile);
     ArenaClear(&server->openArena);
     server->openFolder = StrCopy(&server->openArena, address);
-    server->openPanel = Prog__PanelId(state);
+    server->openPanel = Prog_PanelId(state);
     server->openInTab = (b8)inTab;
     server->opens = true;
     // An attempt under way goes to where it was asked to; one that waits for an answer asks again.
     if (!server->job) Prog__ServerSettle(server);
-    Prog__ServerConnect(state, server, true);
+    Prog_ServerConnect(state, server, true);
     // The sidebar's row shows it, when there is one to see.
     if (state->sidebarHidden) Prog_Notify(state, Prog_NoticeKind_Info, S("server.connecting"), StrFormat(&state->frameArena, TrF("Connecting to %S"), server->name), (String){0});
 }
@@ -503,10 +503,10 @@ function b32 Prog__ServerShows(Prog_State *state, const Prog_Server *server)
     b32 result = Prog__OpenedWaits(state, server->root);
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount && !result; ++p) {
-        Prog__UsePanel(state, p);
+        Prog_UsePanel(state, p);
         result = P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), server->root);
     }
-    Prog__UsePanel(state, panel);
+    Prog_UsePanel(state, panel);
     return result;
 }
 
@@ -516,18 +516,18 @@ function void Prog__ServerReload(Prog_State *state, const Prog_Server *server)
     String root = server->root;
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount; ++p) {
-        Prog__UsePanel(state, p);
+        Prog_UsePanel(state, p);
         if (P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), root)) Prog_Reload(state);
     }
-    Prog__UsePanel(state, panel);
+    Prog_UsePanel(state, panel);
 }
 
 // A listing found its server not connected: it is connected to without asking, unless the user ended the connection or it waits for an answer.
-function void Prog__ServerWanted(Prog_State *state, String path)
+function void Prog_ServerWanted(Prog_State *state, String path)
 {
     Prog_Server *server = Prog__ServerMake(state, path);
     if (!server || server->job || server->parted || server->waiting || server->retryAt) return;
-    Prog__ServerConnect(state, server, false);
+    Prog_ServerConnect(state, server, false);
 }
 
 // Whether the user ended the connection to the server `path` is on.

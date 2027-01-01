@@ -128,7 +128,7 @@ function P_FileError Prog__TransferOp(Arena *arena, const Prog_JobInput *input, 
     return result;
 }
 
-function P_FileError Prog__Transfer(Arena *arena, const Prog_JobInput *input, ArrayStr *placed, const P_CancelToken *cancel)
+function P_FileError Prog_RunTransfer(Arena *arena, const Prog_JobInput *input, ArrayStr *placed, const P_CancelToken *cancel)
 {
     if (input->transferOp) return Prog__TransferOp(arena, input, placed, cancel);
     String toArchive = {0}, toInner = {0}, fromArchive = {0}, fromInner = {0};

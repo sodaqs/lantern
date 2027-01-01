@@ -31,7 +31,7 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
                 at += height + gap;
                 continue;
             }
-            if (skipped > 0) Prog__Spacer(UI_Pixels(width), UI_Pixels(skipped));
+            if (skipped > 0) Prog_Spacer(UI_Pixels(width), UI_Pixels(skipped));
             skipped = 0;
             Prog_PdfPage *drawn = NULL;
             for (u32 d = 0; d < Prog_PdfDrawn && !drawn; ++d) if (state->pdf.drawn[d].texture.u64[0] && state->pdf.drawn[d].page == i) drawn = &state->pdf.drawn[d];
@@ -49,16 +49,16 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextColors((UI_Colors){ .background = (R_Color){ 1, 1, 1, 1 } });
                 UI_AddBlock(UI_Flag_DrawBackground);
             }
-            Prog__Spacer(UI_Pixels(width), UI_Pixels(gap));
+            Prog_Spacer(UI_Pixels(width), UI_Pixels(gap));
             at += height + gap;
         }
-        if (skipped > 0) Prog__Spacer(UI_Pixels(width), UI_Pixels(skipped));
+        if (skipped > 0) Prog_Spacer(UI_Pixels(width), UI_Pixels(skipped));
     }
     if (wanted != UINT32_MAX && !state->pdf.job && view->rect.y1 > view->rect.y0) {
-        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_PdfPage;
-        input->panel = Prog__PanelId(state);
+        input->panel = Prog_PanelId(state);
         input->path = StrCopy(&job->arena, state->previewPath);
         input->copy = StrCopy(&job->arena, state->previewCopy);
         input->offset = wanted;
@@ -68,5 +68,5 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
         P_JobSubmit(job);
     }
     (void)theme;
-    Prog__ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
+    Prog_ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
 }

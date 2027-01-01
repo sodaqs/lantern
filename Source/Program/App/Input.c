@@ -2,7 +2,7 @@
 
 function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
 {
-    Prog__HoldGlobalKeys(state);
+    Prog_HoldGlobalKeys(state);
     // The control channel listens while the settings turn it on, in the main window, as the agents' server asks the settings folder's.
     // One another window held is tried again every few seconds, for when that one closes.
     b32 wanted = state->mcp && !state->separateWindow && state->configDirectory.length;
@@ -38,13 +38,13 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (event->kind == PlatformEventKind_KeyDown) state->swallowText = false;
         // A press anywhere but on the inspector's text drops what is selected in it, and gives Select All back to the files.
         // A press on the find box keeps the match it is on, which its buttons step from.
-        b32 onFind = state->inspectorFind && UI__Contains(state->inspectorFilterRect, (UI_Vec2){ event->x, event->y });
-        if (event->kind == PlatformEventKind_MouseDown && !UI__Contains(state->inspectorTextRect, (UI_Vec2){ event->x, event->y }) && !onFind) {
+        b32 onFind = state->inspectorFind && UI_Contains(state->inspectorFilterRect, (UI_Vec2){ event->x, event->y });
+        if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->inspectorTextRect, (UI_Vec2){ event->x, event->y }) && !onFind) {
             state->previewAnchor = state->previewCaret;
             state->previewTextFocus = false;
         }
         // A press in another panel's inspector gives that panel the keyboard, as one in its list does.
-        u32 inspected = Prog__InspectorAt(state, event->x, event->y);
+        u32 inspected = Prog_InspectorAt(state, event->x, event->y);
         if (event->kind == PlatformEventKind_MouseDown && inspected != UINT32_MAX) {
             u64 active = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
             if (active != state->panels[inspected].id) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, order)->panel = state->panels[inspected].id;
@@ -54,7 +54,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             b32 modifier = event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
             if (event->key == Key_Escape) {
                 Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, order);
-            } else if (!modifier && !state->hotkeyAsking && !event->isRepeat && Prog__KeyBinds((Prog_CommandKind)state->hotkeyKind, event->mods)) {
+            } else if (!modifier && !state->hotkeyAsking && !event->isRepeat && Prog_KeyBinds((Prog_CommandKind)state->hotkeyKind, event->mods)) {
                 Prog_Command *bind = Prog_QueueCommand(state, Prog_CommandKind_HotkeyBind, state->hotkeyKind, 0, order);
                 bind->target = state->hotkeySlot;
                 bind->pressCount = event->key;
@@ -68,7 +68,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // A right click outside the open menu closes it before what it is on opens its own, or anywhere without one of its own.
         if (state->menuOpen && event->kind == PlatformEventKind_MouseDown && event->button == MouseButton_Right) {
             b32 inside = false;
-            for (u32 i = 0; i < CArrayCount(state->menuRects); ++i) inside |= UI__Contains(state->menuRects[i], (UI_Vec2){ event->x, event->y });
+            for (u32 i = 0; i < CArrayCount(state->menuRects); ++i) inside |= UI_Contains(state->menuRects[i], (UI_Vec2){ event->x, event->y });
             if (!inside) Prog_CloseMenu(state);
         }
         if (state->tabDrag && event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) {
@@ -109,12 +109,12 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 rune c = event->codepoint;
                 u32 selected = hex->cursor > hex->anchor ? hex->cursor - hex->anchor : hex->anchor - hex->cursor;
                 b32 digit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-                if (digit && hex->length - selected < 6) Prog__EditInsert(hex, c >= 'a' ? c - 32 : c);
+                if (digit && hex->length - selected < 6) Prog_EditInsert(hex, c >= 'a' ? c - 32 : c);
             } else if (event->key == Key_Escape || event->key == Key_Enter) {
                 Prog_EndHexEdit(state, event->key == Key_Enter);
                 state->swallowText = true;
             } else {
-                Prog__EditKey(state, hex, event);
+                Prog_EditKey(state, hex, event);
             }
             continue;
         }
@@ -122,10 +122,10 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // saves it and goes on to the next tag, Shift+Tab to the one before. It ends as another item shows.
         // An item read again after a save has no path for a moment, which keeps it typing.
         if (state->tagField && state->previewPath.length && !StrIsEqual(state->previewPath, StrMake((const char *)state->tagPath, state->tagPathLength))) state->tagField = 0;
-        if (state->tagField && event->kind == PlatformEventKind_MouseDown && !UI__Contains(state->tagFieldRect, (UI_Vec2){ event->x, event->y })) Prog_EndTagEdit(state, true);
+        if (state->tagField && event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->tagFieldRect, (UI_Vec2){ event->x, event->y })) Prog_EndTagEdit(state, true);
         if (state->tagField && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_Text) {
-                if (event->codepoint >= ' ' && event->codepoint != 0x7F) Prog__EditInsert(&state->tagEdit, event->codepoint);
+                if (event->codepoint >= ' ' && event->codepoint != 0x7F) Prog_EditInsert(&state->tagEdit, event->codepoint);
             } else if (event->key == Key_Escape || event->key == Key_Enter) {
                 Prog_EndTagEdit(state, event->key == Key_Enter);
                 state->swallowText = true;
@@ -136,14 +136,14 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 // Nor those too long to edit, all of which leave nothing to go on to.
                 u32 tries = 0;
                 do next = first + (next - first + ((event->mods & KeyMod_Shift) ? Prog_AudioTagCount - 1 : 1)) % Prog_AudioTagCount;
-                while (++tries < Prog_AudioTagCount && (Prog__TagFieldLocked(state, next) ||
+                while (++tries < Prog_AudioTagCount && (Prog_TagFieldLocked(state, next) ||
                        (first == Prog_TagFieldBulk && (StrIsEqual(Prog_AudioTagKeys[next - first], S("title")) || StrIsEqual(Prog_AudioTagKeys[next - first], S("track"))))));
                 if (tries >= Prog_AudioTagCount) next = field;
                 Prog_EndTagEdit(state, true);
                 if (field != Prog_TagFieldFolder && next != field) Prog_QueueCommand(state, Prog_CommandKind_InspectorTagEdit, next - 1, 0, order);
                 state->swallowText = true;
             } else {
-                Prog__EditKey(state, &state->tagEdit, event);
+                Prog_EditKey(state, &state->tagEdit, event);
             }
             continue;
         }
@@ -162,14 +162,14 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (state->sliderOption && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             Prog_TextEdit *typed = &state->sliderEdit;
             if (event->kind == PlatformEventKind_Text) {
-                if (typed->length < 64) Prog__EditInsert(typed, event->codepoint);
+                if (typed->length < 64) Prog_EditInsert(typed, event->codepoint);
                 state->sliderInvalid = false;
             } else if (event->key == Key_Escape || event->key == Key_Enter) {
                 Prog_EndSliderEdit(state, event->key == Key_Enter);
                 state->swallowText = true;
             } else {
                 u32 version = typed->version;
-                Prog__EditKey(state, typed, event);
+                Prog_EditKey(state, typed, event);
                 if (typed->version != version) state->sliderInvalid = false;
             }
             continue;
@@ -180,7 +180,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             u32 *found = ArenaPushArray(&state->frameArena, state->branches.header.count + 1, u32);
             u32 count = Prog_BranchMatches(state, found);
             if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->branchesSearch, event->codepoint);
+                Prog_EditInsert(&state->branchesSearch, event->codepoint);
                 state->branchesHighlight = 0;
             } else if (event->key == Key_Escape) {
                 if (state->branchesSearch.length) state->branchesSearch = (Prog_TextEdit){0};
@@ -189,7 +189,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 if (state->branchesHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_GitBranchSwitch, found[state->branchesHighlight], 0, order);
             } else if ((event->key == Key_Up || event->key == Key_Down) && count) {
                 state->branchesHighlight = (state->branchesHighlight + (event->key == Key_Up ? count - 1 : 1)) % count;
-            } else if (Prog__EditKey(state, &state->branchesSearch, event)) {
+            } else if (Prog_EditKey(state, &state->branchesSearch, event)) {
                 state->branchesHighlight = 0;
             }
             continue;
@@ -204,7 +204,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                     b32 digit = (c >= '0' && c <= '9') || (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')));
                     u32 selected = state->pickerEdit.cursor > state->pickerEdit.anchor ? state->pickerEdit.cursor - state->pickerEdit.anchor : state->pickerEdit.anchor - state->pickerEdit.cursor;
                     if (digit && state->pickerEdit.length - selected < (hex ? 6u : 3u)) {
-                        Prog__EditInsert(&state->pickerEdit, hex && c >= 'a' ? c - 32 : c);
+                        Prog_EditInsert(&state->pickerEdit, hex && c >= 'a' ? c - 32 : c);
                         Prog_PickerTyped(state);
                     }
                 } else if (event->key == Key_Tab) {
@@ -212,7 +212,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 } else if (event->key == Key_Escape || event->key == Key_Enter) {
                     state->pickerField = 0;
                     state->swallowText = true;
-                } else if (Prog__EditKey(state, &state->pickerEdit, event)) {
+                } else if (Prog_EditKey(state, &state->pickerEdit, event)) {
                     Prog_PickerTyped(state);
                 }
                 continue;
@@ -248,7 +248,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             if (event->kind == PlatformEventKind_Text) {
                 // A port has digits only.
                 b32 fits = event->codepoint != '\t' && (state->serverField != Prog_ServerField_Port || (event->codepoint >= '0' && event->codepoint <= '9'));
-                if (typed && fits) Prog__EditInsert(field, event->codepoint);
+                if (typed && fits) Prog_EditInsert(field, event->codepoint);
             } else if (event->key == Key_Escape) {
                 Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, order);
             } else if (event->key == Key_Enter) {
@@ -260,10 +260,10 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             } else if (offered && (event->key == Key_Down || event->key == Key_Up)) {
                 state->serverPick = (state->serverPick + (event->key == Key_Down ? 1 : offered)) % (offered + 1);
             } else if (typed && !(secret && copies)) {
-                Prog__EditKey(state, field, event);
+                Prog_EditKey(state, field, event);
                 // An address pasted whole goes into the boxes it has the parts for.
                 const Prog_Hotkey *hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
-                if (hotkey && hotkey->command == Prog_CommandKind_TextPaste && state->serverField == Prog_ServerField_Address) Prog__ServerSpread(state);
+                if (hotkey && hotkey->command == Prog_CommandKind_TextPaste && state->serverField == Prog_ServerField_Address) Prog_ServerSpread(state);
             }
             if (typed && field->version != version) state->serverWrong = 0, state->serverPick = 0;
             continue;
@@ -271,22 +271,22 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.
         if (state->passwordArchive.length && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
-            if (event->kind == PlatformEventKind_Text) Prog__EditInsert(&state->password, event->codepoint);
+            if (event->kind == PlatformEventKind_Text) Prog_EditInsert(&state->password, event->codepoint);
             else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, order);
             else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, order);
-            else if (!copies) Prog__EditKey(state, &state->password, event);
+            else if (!copies) Prog_EditKey(state, &state->password, event);
             continue;
         }
         if (state->layoutSaving && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
-            if (event->kind == PlatformEventKind_Text) Prog__EditInsert(&state->layoutName, event->codepoint);
+            if (event->kind == PlatformEventKind_Text) Prog_EditInsert(&state->layoutName, event->codepoint);
             else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 0, 0, order);
             else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, order);
-            else Prog__EditKey(state, &state->layoutName, event);
+            else Prog_EditKey(state, &state->layoutName, event);
             continue;
         }
         // The palette takes the keyboard: typing finds commands, Up and Down pick one, Enter runs it and Escape closes.
         if (state->paletteOpen) {
-            Prog__PaletteInput(state, event, order);
+            Prog_PaletteInput(state, event, order);
             continue;
         }
         // The Settings screen takes the keyboard while it shows, and the wheel over its page. Typing goes into its search box, which Ctrl+F or /
@@ -295,14 +295,14 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // pointer back to its default, and the window's own hotkeys work, as the palette's, the sidebar's and the screen's own.
         if (state->settingsOpen) {
             UI_Vec2 at = { event->x, event->y };
-            if (event->kind == PlatformEventKind_MouseDown && state->settingsTyping && !UI__Contains(state->settingsSearchRect, at)) state->settingsTyping = false;
+            if (event->kind == PlatformEventKind_MouseDown && state->settingsTyping && !UI_Contains(state->settingsSearchRect, at)) state->settingsTyping = false;
             f32 page = MaxF32(0, state->settingsPageRect.y1 - state->settingsPageRect.y0), notch = floorf(120.0f * (state->iconScale > 0 ? state->iconScale : 1.0f));
-            if (event->kind == PlatformEventKind_MouseWheel && UI__Contains(state->settingsPageRect, at) && !(event->mods & KeyMod_Control)) {
+            if (event->kind == PlatformEventKind_MouseWheel && UI_Contains(state->settingsPageRect, at) && !(event->mods & KeyMod_Control)) {
                 // A slider under the pointer takes the wheel.
-                UI_Block *hot = UI ? UI__Find(UI->hotKey) : NULL;
+                UI_Block *hot = UI ? UI_Find(UI->hotKey) : NULL;
                 if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) continue;
                 f32 turn = state->reverseScroll ? -1.0f : 1.0f;
-                state->settingsScroll = UI__Clamp(state->settingsScroll - event->wheelY * turn * notch, 0, state->settingsScrollMax);
+                state->settingsScroll = UI_Clamp(state->settingsScroll - event->wheelY * turn * notch, 0, state->settingsScrollMax);
                 continue;
             }
             if (event->kind == PlatformEventKind_Text) {
@@ -312,7 +312,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                     state->schemesOpen = 0, state->mutedOpen = false;
                     if (event->codepoint == '/') continue;
                 }
-                Prog__EditInsert(&state->settingsSearch, event->codepoint);
+                Prog_EditInsert(&state->settingsSearch, event->codepoint);
                 state->settingsHighlight = 0;
                 continue;
             }
@@ -343,17 +343,17 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                     } else if (event->key == Key_Enter && !event->isRepeat) {
                         if (state->settingsHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_SettingsGo, found[state->settingsHighlight], 0, order);
                         state->swallowText = true;
-                    } else if ((event->key == Key_Up || Prog__ListCursorKey(state, event) < 0) && count) {
+                    } else if ((event->key == Key_Up || Prog_ListCursorKey(state, event) < 0) && count) {
                         state->settingsHighlight = (state->settingsHighlight + count - 1) % count;
-                    } else if ((event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) && count) {
+                    } else if ((event->key == Key_Down || Prog_ListCursorKey(state, event) > 0) && count) {
                         state->settingsHighlight = (state->settingsHighlight + 1) % count;
                     } else {
                         // The window's hotkeys with Ctrl or Alt, as Ctrl+Comma's, work while it types; the rest edit the box.
                         const Prog_Hotkey *window = (held & (KeyMod_Control | KeyMod_Alt)) ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, held) : NULL;
-                        if (window && Prog__SettingsHotkey(window->command) && !Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, held)) {
+                        if (window && Prog_SettingsHotkey(window->command) && !Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, held)) {
                             if (!event->isRepeat || !Prog_Commands[window->command].noRepeat) Prog_QueueCommand(state, window->command, 0, 0, order)->mods = event->mods;
                             state->swallowText = true;
-                        } else if (Prog__EditKey(state, &state->settingsSearch, event)) {
+                        } else if (Prog_EditKey(state, &state->settingsSearch, event)) {
                             state->settingsHighlight = 0;
                         }
                     }
@@ -372,11 +372,11 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 if (!held && (event->key == Key_PageUp || event->key == Key_PageDown || event->key == Key_Home || event->key == Key_End || event->key == Key_Up || event->key == Key_Down)) {
                     f32 step = event->key == Key_PageUp ? -page * 0.9f : event->key == Key_PageDown ? page * 0.9f : event->key == Key_Up ? -notch / 3 : event->key == Key_Down ? notch / 3 : 0;
                     f32 to = event->key == Key_Home ? 0 : event->key == Key_End ? state->settingsScrollMax : state->settingsScroll + step;
-                    state->settingsScroll = UI__Clamp(to, 0, state->settingsScrollMax);
+                    state->settingsScroll = UI_Clamp(to, 0, state->settingsScrollMax);
                     continue;
                 }
                 const Prog_Hotkey *window = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, held);
-                if (window && Prog__SettingsHotkey(window->command)) {
+                if (window && Prog_SettingsHotkey(window->command)) {
                     if (!event->isRepeat || !Prog_Commands[window->command].noRepeat) Prog_QueueCommand(state, window->command, 0, 0, order)->mods = event->mods;
                     state->swallowText = true;
                 }
@@ -386,7 +386,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // The Types popup takes the keyboard: typing finds types, Up and Down pick one, Enter toggles it and closes, and Escape or its own hotkey close.
         if (state->typesOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->typesSearch, event->codepoint);
+                Prog_EditInsert(&state->typesSearch, event->codepoint);
                 state->typesHighlight = 0;
                 continue;
             }
@@ -404,7 +404,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             } else if (event->key == Key_Down && count) {
                 state->typesHighlight = state->typesHighlight + 1 < count ? state->typesHighlight + 1 : 0;
             } else {
-                Prog__EditKey(state, &state->typesSearch, event);
+                Prog_EditKey(state, &state->typesSearch, event);
                 if (state->typesSearch.version != version) state->typesHighlight = 0;
             }
             continue;
@@ -412,10 +412,10 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // The Quick Access filter's box takes the keyboard: typing finds sidebar items, Enter opens the first, and Escape clears it.
         // A press anywhere else hands the keyboard back and goes on.
         if (state->sidebarFiltering) {
-            if (event->kind == PlatformEventKind_MouseDown && !UI__Contains(state->sidebarFilterRect, (UI_Vec2){ event->x, event->y })) {
+            if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->sidebarFilterRect, (UI_Vec2){ event->x, event->y })) {
                 state->sidebarFiltering = false;
             } else if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->sidebarFilter, event->codepoint);
+                Prog_EditInsert(&state->sidebarFilter, event->codepoint);
                 continue;
             } else if (event->kind == PlatformEventKind_KeyDown) {
                 if (event->key == Key_Escape) {
@@ -435,12 +435,12 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 }
                 // Down or Up, or the list's own keys for them such as Ctrl+J and Ctrl+K, go from the box to what it found, with the keyboard in the sidebar.
                 b32 plainArrow = (event->key == Key_Down || event->key == Key_Up) && !(event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
-                if (plainArrow || Prog__ListCursorKey(state, event)) {
+                if (plainArrow || Prog_ListCursorKey(state, event)) {
                     state->sidebarPending = 2;
                     continue;
                 }
                 // Other hotkeys still reach the browser.
-                if (Prog__EditKey(state, &state->sidebarFilter, event) || Prog__TypesInBox(event->key, event->mods)) continue;
+                if (Prog_EditKey(state, &state->sidebarFilter, event) || Prog_TypesInBox(event->key, event->mods)) continue;
             }
         }
         // The keyboard in the sidebar: the arrows go through its rows, Left and Right fold and unfold, Enter opens, Alt with Up or Down moves what it is on among the others, and typing filters it.
@@ -450,16 +450,16 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (state->sidebarKeys && !state->menuOpen) {
             if (state->sidebarHidden || state->uiHidden) {
                 state->sidebarKeys = false;
-            } else if (event->kind == PlatformEventKind_MouseDown && !UI__Contains(state->sidebarRect, (UI_Vec2){ event->x, event->y })) {
+            } else if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->sidebarRect, (UI_Vec2){ event->x, event->y })) {
                 state->sidebarKeys = false;
             } else if (event->kind == PlatformEventKind_Text) {
                 // Typing goes into the filter's box, which then has the keyboard.
                 if (!state->sidebarFiltering) state->sidebarFilterBefore = state->sidebarFilter;
                 state->sidebarFiltering = true;
                 state->sidebarKeys = false;
-                Prog__EditInsert(&state->sidebarFilter, event->codepoint);
+                Prog_EditInsert(&state->sidebarFilter, event->codepoint);
                 continue;
-            } else if (event->kind == PlatformEventKind_KeyDown && Prog__SidebarKey(state, event, order)) {
+            } else if (event->kind == PlatformEventKind_KeyDown && Prog_SidebarKey(state, event, order)) {
                 continue;
             }
         }
@@ -467,7 +467,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // hotkeys move it to the crumbs beside, and Escape or the hotkey that opened it close it.
         if (state->filesOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->filesSearch, event->codepoint);
+                Prog_EditInsert(&state->filesSearch, event->codepoint);
                 state->filesHighlight = 0;
                 state->filesLit = state->filesReveal = true;
                 continue;
@@ -489,7 +489,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 state->filesHighlight = event->key == Key_Up ? (at ? at - 1 : count - 1) : (at + 1 < count ? at + 1 : 0);
                 state->filesLit = state->filesReveal = true;
             } else {
-                Prog__EditKey(state, &state->filesSearch, event);
+                Prog_EditKey(state, &state->filesSearch, event);
                 if (state->filesSearch.version != version) {
                     state->filesHighlight = 0;
                     state->filesLit = state->filesReveal = true;
@@ -513,7 +513,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                     Prog_QueueCommand(state, historyButton ? Prog_CommandKind_RenameCancel : Prog_CommandKind_RenameCommit, 0, 0, order);
                 }
             } else if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->rename, event->codepoint);
+                Prog_EditInsert(&state->rename, event->codepoint);
             } else if (event->kind == PlatformEventKind_KeyDown) {
                 // Of the hotkeys only the rename box's own reach it.
                 KeyMods held = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
@@ -529,7 +529,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 }
                 else if (event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_RenameCommit, 0, 0, order);
                 else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_RenameCancel, 0, 0, order);
-                else Prog__EditKey(state, &state->rename, event);
+                else Prog_EditKey(state, &state->rename, event);
             }
             continue;
         }
@@ -541,17 +541,17 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // Typing in a system menu searches it, from its first match on.
         if (event->kind == PlatformEventKind_Text && state->menuOpen) {
             if (!state->menuCommands) {
-                Prog__EditInsert(&state->menuSearch, event->codepoint);
+                Prog_EditInsert(&state->menuSearch, event->codepoint);
                 state->menuDepth = 0;
                 state->menuHighlight = UINT32_MAX;
-                Prog__MenuMove(state, 1);
+                Prog_MenuMove(state, 1);
             }
             continue;
         }
         // The inspector's filter box takes the keyboard while it is in it: Enter keeps what it holds, Escape clears it.
         if (state->inspectorFiltering && !state->menuOpen) {
             if (event->kind == PlatformEventKind_Text) {
-                Prog__EditInsert(&state->inspectorFilter, event->codepoint);
+                Prog_EditInsert(&state->inspectorFilter, event->codepoint);
                 continue;
             }
             if (event->kind == PlatformEventKind_KeyDown) {
@@ -560,7 +560,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 if (event->key == Key_Enter && state->inspectorFind && !state->previewHex && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_InspectorFindPrev, 0, 0, order);
                 else if (event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_InspectorApplyFilter, 0, 0, order);
                 else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_InspectorRemoveFilter, 0, 0, order);
-                else used = Prog__EditKey(state, &state->inspectorFilter, event) || Prog__TypesInBox(event->key, event->mods) ||
+                else used = Prog_EditKey(state, &state->inspectorFilter, event) || Prog_TypesInBox(event->key, event->mods) ||
                             (event->key == Key_Space && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super)));
                 if (used) continue;
             }
@@ -572,11 +572,11 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             b32 opens = !state->filtering && event->codepoint == '/';
             if (!state->filtering && !opens && state->characterKeys == Prog_CharacterKeys_TriggerHotkey) continue;
             if (!state->filtering && !opens && state->characterKeys == Prog_CharacterKeys_SelectTypedItem) {
-                Prog__TypeToSelect(state, event->codepoint, order);
+                Prog_TypeToSelect(state, event->codepoint, order);
                 continue;
             }
             state->filtering = true;
-            if (!opens) Prog__EditInsert(&state->filter, event->codepoint);
+            if (!opens) Prog_EditInsert(&state->filter, event->codepoint);
             if (state->filter.version != version) Prog_ApplyFilter(state, true);
             continue;
         }
@@ -588,7 +588,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             state->zoomWheel += event->wheelY;
             if (!inspector) state->zoomWheelTime = PlatformNowMicroseconds();
             // The inspector under the pointer zooms, its panel taking the keyboard.
-            u64 panel = inspector ? state->panels[inspected].id : Prog__PanelId(state);
+            u64 panel = inspector ? state->panels[inspected].id : Prog_PanelId(state);
             for (; state->zoomWheel >= 1; state->zoomWheel -= 1) Prog_QueueCommand(state, in, 0, 0, order)->panel = panel;
             for (; state->zoomWheel <= -1; state->zoomWheel += 1) Prog_QueueCommand(state, out, 0, 0, order)->panel = panel;
             continue;
@@ -620,7 +620,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         if (!state->menuOpen && state->filtering) {
             u32 version = state->filter.version;
-            if (Prog__EditKeyOver(state, &state->filter, event, true)) {
+            if (Prog_EditKeyOver(state, &state->filter, event, true)) {
                 if (state->filter.version != version) Prog_ApplyFilter(state, true);
                 continue;
             }
@@ -636,7 +636,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             } else if (parent && (event->key == Key_Enter || !Prog_MenuIsExpanded(state, at))) {
                 Prog_MenuToggleExpanded(state, at);
             } else if (parent) {
-                Prog__MenuMove(state, 1);
+                Prog_MenuMove(state, 1);
             } else if (event->key == Key_Enter && at < state->menu.count) {
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, at, 0, order);
             }
@@ -648,30 +648,30 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                     if (state->menuDepth) state->menuHighlight = state->menuPath[--state->menuDepth];
                     else Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, order);
                 } break;
-                case Key_Up: Prog__MenuMove(state, -1); break;
-                case Key_Down: Prog__MenuMove(state, 1); break;
+                case Key_Up: Prog_MenuMove(state, -1); break;
+                case Key_Down: Prog_MenuMove(state, 1); break;
                 case Key_Left: if (state->menuDepth) state->menuHighlight = state->menuPath[--state->menuDepth]; break;
                 case Key_Right: {
-                    if (state->menuHighlight < state->menu.count && state->menu.items[state->menuHighlight].childCount) Prog__MenuEnter(state);
+                    if (state->menuHighlight < state->menu.count && state->menu.items[state->menuHighlight].childCount) Prog_MenuEnter(state);
                 } break;
                 case Key_Enter: {
                     if (state->menuHighlight >= state->menu.count) break;
-                    if (state->menu.items[state->menuHighlight].childCount) Prog__MenuEnter(state);
+                    if (state->menu.items[state->menuHighlight].childCount) Prog_MenuEnter(state);
                     else Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, state->menuHighlight, 0, order);
                 } break;
                 default: {
                     u32 version = state->menuSearch.version;
-                    if (!state->menuCommands && Prog__EditKey(state, &state->menuSearch, event) && state->menuSearch.version != version) {
+                    if (!state->menuCommands && Prog_EditKey(state, &state->menuSearch, event) && state->menuSearch.version != version) {
                         state->menuDepth = 0;
                         state->menuHighlight = UINT32_MAX;
-                        Prog__MenuMove(state, 1);
+                        Prog_MenuMove(state, 1);
                     }
                 } break;
             }
             continue;
         }
         // While filtering, what types a character is typed; outside the box, a character key types unless Character Key Action runs its hotkey.
-        if (state->filtering && Prog__TypesInBox(event->key, mods)) continue;
+        if (state->filtering && Prog_TypesInBox(event->key, mods)) continue;
         if (state->characterKeys != Prog_CharacterKeys_TriggerHotkey && Prog_IsCharacterKey(event->key, mods)) {
             state->hotkeyLead = Key_None;
             continue;
@@ -680,7 +680,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         const Prog_Hotkey *hotkey = state->hotkeyLead && !event->isRepeat ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, state->hotkeyLead, event->key, mods) : NULL;
         state->hotkeyLead = Key_None;
         if (!hotkey) hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, mods);
-        if (!hotkey && !mods && !event->isRepeat && Prog__HotkeyLeads(state, Prog_HotkeyScope_Browser, event->key)) {
+        if (!hotkey && !mods && !event->isRepeat && Prog_HotkeyLeads(state, Prog_HotkeyScope_Browser, event->key)) {
             state->hotkeyLead = event->key;
             state->swallowText = true;
             continue;

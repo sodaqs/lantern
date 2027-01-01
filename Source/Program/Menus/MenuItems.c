@@ -75,7 +75,7 @@ function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
 
 // The folder of the crumb a path command carries, the length of its path in the crumbs' path, as a crumb's click does: the trail's while it
 // goes on from the shown folder; 0 is This PC, before a drive's name.
-function String Prog__CrumbTarget(Prog_State *state, u64 row)
+function String Prog_CrumbTarget(Prog_State *state, u64 row)
 {
     String trail = state->noTrail ? (String){0} : Prog_TrailText(state);
     String path = trail.length ? trail : state->directory.path;
@@ -88,7 +88,7 @@ function String Prog__CrumbTarget(Prog_State *state, u64 row)
 }
 
 // Lantern's menus beside the views and tabs: the view, the folder's history, the tabs and everything else.
-function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
+function void Prog_OpenProgramMenu(Prog_State *state, Prog_Command *command)
 {
     Scratch scratch = GetScratch();
     u32 crumbs = command->kind == Prog_CommandKind_CrumbsMenu ? (u32)Min(command->row, (u64)UINT32_MAX - 64) : 0;
@@ -129,7 +129,7 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             u64 shownEnd, *ends;
             u32 total = Prog_CrumbEnds(state, scratch.arena, &path, &shownEnd, &ends);
             b32 drive;
-            Prog__CrumbStart(state, path, &drive);
+            Prog_CrumbStart(state, path, &drive);
             if (drive || StrIsEqual(state->directory.path, Prog_ThisPC)) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = 0, .label = Tr("This PC"), .icon = Icon_Monitor);
             if (Prog_PathServer(path).length && P_NetworkFolder().length) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = Prog_NetworkCrumb, .label = Tr("Network"), .icon = Icon_FolderFilled);
             for (u32 i = 0; i < total && i < command->row; ++i) {
@@ -161,12 +161,12 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
             u32 owner = state->currentPanel, inner = folder && !(state->inspectorUsage && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
             if (inner != UINT32_MAX) {
                 u64 id = state->panels[inner].id;
-                Prog__UsePanel(state, inner);
+                Prog_UsePanel(state, inner);
                 String path = state->directory.path;
                 b32 bookmarked = Prog_IsBookmarked(state, path);
                 Prog_ViewSettings kept;
                 Prog_ViewScope scope = path.length ? Prog_FolderViewScope(state, path, &kept, NULL) : Prog_ViewScope_None;
-                Prog__UsePanel(state, owner);
+                Prog_UsePanel(state, owner);
                 Prog__Item(.kind = Prog_CommandKind_None);
                 Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = bookmarked, .disabled = (b8)!path.length, .panel = id);
                 Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
@@ -255,7 +255,7 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
         // The path bar's, for the crumb right-clicked or the shown folder: opening it elsewhere, its path, and how paths show.
         case Prog_CommandKind_PathMenu: {
             u64 at = command->row;
-            String target = Prog__CrumbTarget(state, at);
+            String target = Prog_CrumbTarget(state, at);
             b32 folder = target.length && !StrIsEqual(target, Prog_ThisPC);
             Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled, .disabled = (b8)(!target.length || StrIsEqual(target, state->directory.path)));
             Prog__Item(.kind = Prog_CommandKind_PanelHeaderDirInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .disabled = (b8)!target.length, .mouse = Tr("Middle Click"));
@@ -304,7 +304,7 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
         } break;
         // The disk usage's, for the item chosen.
         case Prog_CommandKind_InspectorUsageMenu: {
-            b32 none = !Prog__UsageHasChoice(state);
+            b32 none = !Prog_UsageHasChoice(state);
             Prog__Item(.kind = Prog_CommandKind_InspectorUsageShowInFolder, .icon = Icon_FolderSearch, .disabled = (b8)none);
             Prog__Item(.kind = Prog_CommandKind_None);
             // Delete sends it to the bin, as Explorer's does, and Delete Permanently removes it for good.
@@ -346,7 +346,7 @@ function void Prog__OpenProgramMenu(Prog_State *state, Prog_Command *command)
 }
 
 // Leaves out the system menu's top-level items that repeat one before them, as some handlers add theirs twice; those with submenus stay, as do those that do something else, and a disabled copy does not hide one that works.
-function void Prog__MenuDropRepeats(Prog_State *state)
+function void Prog_MenuDropRepeats(Prog_State *state)
 {
     P_MenuItem *items = state->menu.items;
     u32 roots = state->menu.rootCount, kept = 0;
@@ -369,7 +369,7 @@ function void Prog__MenuDropRepeats(Prog_State *state)
 }
 
 // Puts Lantern's own `item`, with `icon` when one is given, and a line after it at the top of the open menu.
-function void Prog__MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
+function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
 {
     // A line parts it from the rest, where there is any.
     u32 shift = state->menu.count ? 2 : 1;
@@ -393,13 +393,13 @@ function void Prog__MenuAddArchive(Prog_State *state)
     if (!state->menuRowCount || Prog_Distant(state) || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
     Arena *arena = &state->menuArena;
     const Prog_Entry *first = &state->directory.entries[state->menuRows[0]];
-    String stem = state->menuRowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog__NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
+    String stem = state->menuRowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog_NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
     b32 archive = state->menuRowCount == 1 && first->file.kind != P_FileKind_Directory && Prog_IsArchiveName(first->file.name);
     P_MenuItem children[4];
     u32 childCount = 0;
     if (archive) {
         children[childCount++] = (P_MenuItem){ .label = Tr("Extract Here"), .action = P_MenuAction_ExtractHere };
-        children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Extract to \"%S\""), Prog__NameStem(first->file.name)), .action = P_MenuAction_ExtractToFolder };
+        children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Extract to \"%S\""), Prog_NameStem(first->file.name)), .action = P_MenuAction_ExtractToFolder };
     }
     children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Add to \"%S.zip\""), stem), .action = P_MenuAction_CompressZip };
     children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Add to \"%S.7z\""), stem), .action = P_MenuAction_Compress7z };
@@ -438,7 +438,7 @@ function void Prog__MenuAddVideo(Prog_State *state)
 }
 
 // Adding the folders the menu is for to each of the user's groups, when they are all folders.
-function void Prog__MenuAddGroups(Prog_State *state, b32 folders)
+function void Prog_MenuAddGroups(Prog_State *state, b32 folders)
 {
     for (u32 g = 0; folders && g < state->userGroupCount; ++g) {
         Prog__MenuAddLast(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Add to %S"), state->userGroups[g].name), .action = P_MenuAction_AddToGroup, .id = g });
@@ -538,11 +538,11 @@ function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item)
 
 // The folder and the name a menu of the item at `path` itself is opened with, rather than one of the list's selection: a drive's root is
 // named by its own path, as it has no folder above it, and This PC is the system's computer item; false where it has none.
-function b32 Prog__PathMenuArgs(String path, String *folder, String *name)
+function b32 Prog_PathMenuArgs(String path, String *folder, String *name)
 {
     String parent = Prog_ParentPath(path);
     b32 root = StrIsEqual(parent, path) || !parent.length;
-    *name = root ? path : Prog__FolderName(path);
+    *name = root ? path : Prog_FolderName(path);
     if (StrIsEqual(path, Prog_ThisPC)) {
         *name = P_ComputerIconPath();
         root = true;

@@ -1,9 +1,9 @@
 // Panels: split, closed, resized and moved between, each with fields of its own in the state while it is current.
 
 // `{0}` state has one tab: the shown one.
-function void Prog__EnsureTab(Prog_State *state)
+function void Prog_EnsureTab(Prog_State *state)
 {
-    Prog__EnsurePanel(state);
+    Prog_EnsurePanel(state);
     if (!state->tabs) state->tabs = ArenaPushArray(&state->tabArena, Prog_MaxTabs, Prog_Tab);
     if (state->tabCount) return;
     state->tabCount = 1;
@@ -11,7 +11,7 @@ function void Prog__EnsureTab(Prog_State *state)
 }
 
 // `{0}` state has one panel, current and active, filling the whole layout.
-function void Prog__EnsurePanel(Prog_State *state)
+function void Prog_EnsurePanel(Prog_State *state)
 {
     if (state->panelCount) return;
     state->panelCount = 1;
@@ -38,9 +38,9 @@ function void Prog__SwapPanel(Prog_State *state, Prog_Panel *panel)
 
 // Makes panel `index` current: its fields move into Prog_State and the current one's go back to its slot.
 // Other panels are current only briefly, to build their UI or take their jobs' results; the active one is current between frames.
-function void Prog__UsePanel(Prog_State *state, u32 index)
+function void Prog_UsePanel(Prog_State *state, u32 index)
 {
-    Prog__EnsurePanel(state);
+    Prog_EnsurePanel(state);
     if (index >= state->panelCount || index == state->currentPanel) return;
     Prog__SwapPanel(state, &state->panels[state->currentPanel]);
     Prog__SwapPanel(state, &state->panels[index]);
@@ -48,20 +48,20 @@ function void Prog__UsePanel(Prog_State *state, u32 index)
 }
 
 // Gives panel `index` the keyboard: a rename commits and a menu closes, since both belong to the panel they were in.
-function void Prog__ActivatePanel(Prog_State *state, u32 index)
+function void Prog_ActivatePanel(Prog_State *state, u32 index)
 {
-    Prog__EnsurePanel(state);
+    Prog_EnsurePanel(state);
     if (index >= state->panelCount) return;
     if (index != state->activePanel) {
-        if (state->renaming) Prog__EndRename(state, true);
+        if (state->renaming) Prog_EndRename(state, true);
         Prog_CloseMenu(state);
         state->hasHoverRow = false;
     }
-    Prog__UsePanel(state, index);
+    Prog_UsePanel(state, index);
     state->activePanel = index;
 }
 
-function void Prog__ReleaseCurrentPanel(Prog_State *state)
+function void Prog_ReleaseCurrentPanel(Prog_State *state)
 {
     for (u32 i = 0; state->millerColumns && i < Prog_MillerSlots; ++i) {
         Prog_MillerColumn *column = &state->millerColumns->v[i];
@@ -86,8 +86,8 @@ function void Prog__ReleaseCurrentPanel(Prog_State *state)
     ArenaRelease(&state->viewArena);
     ArenaRelease(&state->errorArena);
     ArenaRelease(&state->pickArena);
-    Prog__ReleasePreview(&state->previewArena, state->previewTexture, state->previewCover, &state->model, &state->pdf, state->previewJob, state->hexPageJob);
-    Prog__ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
+    Prog_ReleasePreview(&state->previewArena, state->previewTexture, state->previewCover, &state->model, &state->pdf, state->previewJob, state->hexPageJob);
+    Prog_ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
     for (u32 i = 0; i < state->tabCount; ++i) {
         if (i != state->activeTab) Prog__ReleaseTab(&state->tabs[i]);
     }
@@ -98,7 +98,7 @@ function void Prog__ReleaseCurrentPanel(Prog_State *state)
 #undef Prog__ZeroField
 }
 
-function u32 Prog__SplitOf(const Prog_State *state, u64 panel)
+function u32 Prog_SplitOf(const Prog_State *state, u64 panel)
 {
     for (u32 i = 0; i < Prog_MaxSplits; ++i) {
         if (state->splits[i].kind == Prog_SplitKind_Panel && state->splits[i].panel == panel) return i;
@@ -122,7 +122,7 @@ function u64 Prog__FirstPanelOf(const Prog_State *state, u32 node)
 }
 
 // The panels below layout node `node` in reading order, left to right and top to bottom, into `out`; returns how many there are.
-function u32 Prog__PanelsInOrder(const Prog_State *state, u32 node, u64 *out, u32 count)
+function u32 Prog_PanelsInOrder(const Prog_State *state, u32 node, u64 *out, u32 count)
 {
     if (node >= Prog_MaxSplits || count >= Prog_MaxPanels) return count;
     const Prog_Split *split = &state->splits[node];
@@ -131,8 +131,8 @@ function u32 Prog__PanelsInOrder(const Prog_State *state, u32 node, u64 *out, u3
         return count;
     }
     if (split->kind != Prog_SplitKind_Horizontal && split->kind != Prog_SplitKind_Vertical) return count;
-    count = Prog__PanelsInOrder(state, split->first, out, count);
-    return Prog__PanelsInOrder(state, split->second, out, count);
+    count = Prog_PanelsInOrder(state, split->first, out, count);
+    return Prog_PanelsInOrder(state, split->second, out, count);
 }
 
 // How many panels the splits of `kind` at `node` lay side by side: a split of that kind adds up its two sides, and anything else is one.
@@ -156,7 +156,7 @@ function void Prog__EvenSplits(Prog_State *state, u32 node, b32 all)
 }
 
 // The split that holds layout node `node`, or UINT32_MAX for the root.
-function u32 Prog__SplitParent(const Prog_State *state, u32 node)
+function u32 Prog_SplitParent(const Prog_State *state, u32 node)
 {
     for (u32 i = 0; i < Prog_MaxSplits; ++i) {
         const Prog_Split *split = &state->splits[i];
@@ -174,8 +174,8 @@ function void Prog_EvenPanels(Prog_State *state, b32 all)
     }
     // A panel's inspector is laid out inside it.
     const Prog_Panel *panel = &state->panels[state->activePanel];
-    u32 run = Prog__SplitParent(state, Prog__SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id));
-    for (u32 up; run != UINT32_MAX && (up = Prog__SplitParent(state, run)) != UINT32_MAX && state->splits[up].kind == state->splits[run].kind;) run = up;
+    u32 run = Prog_SplitParent(state, Prog_SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id));
+    for (u32 up; run != UINT32_MAX && (up = Prog_SplitParent(state, run)) != UINT32_MAX && state->splits[up].kind == state->splits[run].kind;) run = up;
     if (run != UINT32_MAX) Prog__EvenSplits(state, run, false);
 }
 
@@ -183,7 +183,7 @@ function void Prog_EvenPanels(Prog_State *state, b32 all)
 function void Prog_SwapPanels(Prog_State *state)
 {
     const Prog_Panel *panel = &state->panels[state->activePanel];
-    u32 parent = Prog__SplitParent(state, Prog__SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id));
+    u32 parent = Prog_SplitParent(state, Prog_SplitOf(state, panel->inspectorOf ? panel->inspectorOf : panel->id));
     if (parent == UINT32_MAX) return;
     Prog_Split *split = &state->splits[parent];
     u8 first = split->first;
@@ -196,7 +196,7 @@ function void Prog_SwapPanels(Prog_State *state)
 // Returns the new panel's index, or UINT32_MAX when there is no room.
 function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, b32 before, String path)
 {
-    Prog__EnsureTab(state);
+    Prog_EnsureTab(state);
     if (state->panelCount >= Prog_MaxPanels || index >= state->panelCount || !path.length) return UINT32_MAX;
     // Halves too narrow or too short to show a list in are not made; a panel not laid out yet has no size to go by.
     R_Rect rect = index == state->currentPanel ? state->panelRect : state->panels[index].panelRect;
@@ -207,7 +207,7 @@ function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, 
         Prog_Notify(state, Prog_NoticeKind_Warning, S("split.room"), Tr("No room to split"), Tr("The panel is too small to split this way."));
         return UINT32_MAX;
     }
-    u32 leaf = Prog__SplitOf(state, state->panels[index].id);
+    u32 leaf = Prog_SplitOf(state, state->panels[index].id);
     u32 kept = Prog__FreeSplit(state);
     if (leaf == UINT32_MAX || kept == UINT32_MAX) return UINT32_MAX;
     state->splits[kept] = state->splits[leaf];
@@ -227,8 +227,8 @@ function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, 
     };
     state->splits[added] = (Prog_Split){ .kind = Prog_SplitKind_Panel, .panel = state->panels[at].id };
     state->splits[leaf] = (Prog_Split){ .kind = (u8)kind, .first = (u8)(before ? added : kept), .second = (u8)(before ? kept : added), .ratio = 0.5f };
-    Prog__ActivatePanel(state, at);
-    Prog__EnsureTab(state);
+    Prog_ActivatePanel(state, at);
+    Prog_EnsureTab(state);
     Prog_RequestDirectory(state, path, true, 0);
     return at;
 }
@@ -266,7 +266,7 @@ function void Prog_RequestUsage(Prog_State *state, String path, b32 again)
     } else if (!again && StrIsEqual(state->usage.path, path)) {
         return;
     }
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Usage;
     input->path = StrCopy(&job->arena, path);
@@ -281,10 +281,10 @@ function void Prog_ListInInspector(Prog_State *state, String path)
     u64 owner = state->panels[state->currentPanel].id;
     u32 inner = Prog_InspectorPanel(state, owner, true);
     if (inner == UINT32_MAX) return;
-    Prog__UsePanel(state, inner);
-    Prog__EnsureTab(state);
+    Prog_UsePanel(state, inner);
+    Prog_EnsureTab(state);
     Prog_RequestDirectory(state, path, true, 0);
-    Prog__UsePanel(state, Prog_PanelIndex(state, owner));
+    Prog_UsePanel(state, Prog_PanelIndex(state, owner));
 }
 
 // Closes the inspector's panel of panel `owner` (an id), if it has one; the keyboard goes back to the owner from it.
@@ -294,19 +294,19 @@ function void Prog_DropInspectorPanel(Prog_State *state, u64 owner)
     if (index == UINT32_MAX) return;
     u64 active = state->panels[state->activePanel].id, current = state->panels[state->currentPanel].id;
     if (active == state->panels[index].id) {
-        if (state->renaming) Prog__EndRename(state, false);
+        if (state->renaming) Prog_EndRename(state, false);
         Prog_CloseMenu(state);
         active = owner;
     }
     if (current == state->panels[index].id) current = owner;
-    Prog__UsePanel(state, index);
+    Prog_UsePanel(state, index);
     // The owner keeps how it listed folders, for the next time.
     Prog_ViewSettings view = Prog_CurrentView(state);
-    Prog__UsePanel(state, Prog_PanelIndex(state, owner));
+    Prog_UsePanel(state, Prog_PanelIndex(state, owner));
     state->inspectorView = view;
-    Prog__UsePanel(state, index);
-    Prog__ReleaseCurrentPanel(state);
-    Prog__UsePanel(state, Prog_PanelIndex(state, current));
+    Prog_UsePanel(state, index);
+    Prog_ReleaseCurrentPanel(state);
+    Prog_UsePanel(state, Prog_PanelIndex(state, current));
     MemMove(&state->panels[index], &state->panels[index + 1], (state->panelCount - index - 1) * sizeof(Prog_Panel));
     --state->panelCount;
     state->panels[state->panelCount] = (Prog_Panel){0};
@@ -317,10 +317,10 @@ function void Prog_DropInspectorPanel(Prog_State *state, u64 owner)
 // Closes panel `index`, whose neighbor in the layout takes its space; the last panel stays.
 function void Prog_ClosePanel(Prog_State *state, u32 index)
 {
-    Prog__EnsurePanel(state);
+    Prog_EnsurePanel(state);
     if (state->panelCount <= 1 || index >= state->panelCount) return;
     u64 id = state->panels[index].id;
-    u32 leaf = Prog__SplitOf(state, id), parent = UINT32_MAX;
+    u32 leaf = Prog_SplitOf(state, id), parent = UINT32_MAX;
     for (u32 i = 0; i < Prog_MaxSplits && leaf != UINT32_MAX; ++i) {
         Prog_Split *split = &state->splits[i];
         if ((split->kind == Prog_SplitKind_Horizontal || split->kind == Prog_SplitKind_Vertical) && (split->first == leaf || split->second == leaf)) parent = i;
@@ -335,11 +335,11 @@ function void Prog_ClosePanel(Prog_State *state, u32 index)
     u32 next = Prog_PanelIndex(state, Prog__FirstPanelOf(state, parent));
     // Released while current, so that its fields are live; the slot left behind is empty.
     // A menu opens in the active panel, so one open in another panel, as during a closing panel's slide, stays open.
-    if (state->renaming && index == state->activePanel) Prog__EndRename(state, false);
+    if (state->renaming && index == state->activePanel) Prog_EndRename(state, false);
     if (index == state->activePanel) Prog_CloseMenu(state);
-    Prog__UsePanel(state, index);
-    Prog__ReleaseCurrentPanel(state);
-    Prog__UsePanel(state, next);
+    Prog_UsePanel(state, index);
+    Prog_ReleaseCurrentPanel(state);
+    Prog_UsePanel(state, next);
     MemMove(&state->panels[index], &state->panels[index + 1], (state->panelCount - index - 1) * sizeof(Prog_Panel));
     --state->panelCount;
     state->panels[state->panelCount] = (Prog_Panel){0};
@@ -366,12 +366,12 @@ function void Prog_ClosePanelSliding(Prog_State *state, u32 index)
     state->closingPanel = id;
     state->closingSince = UI->nowMicroseconds;
     // The side it leaves to takes the keyboard at once.
-    u32 leaf = Prog__SplitOf(state, id);
+    u32 leaf = Prog_SplitOf(state, id);
     for (u32 i = 0; i < Prog_MaxSplits && leaf != UINT32_MAX; ++i) {
         const Prog_Split *split = &state->splits[i];
         if ((split->kind != Prog_SplitKind_Horizontal && split->kind != Prog_SplitKind_Vertical) || (split->first != leaf && split->second != leaf)) continue;
         u32 next = Prog_PanelIndex(state, Prog__FirstPanelOf(state, split->first == leaf ? split->second : split->first));
-        if (next != UINT32_MAX) Prog__ActivatePanel(state, next);
+        if (next != UINT32_MAX) Prog_ActivatePanel(state, next);
         break;
     }
 }
@@ -381,7 +381,7 @@ function void Prog_ClosePanelSliding(Prog_State *state, u32 index)
 function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
 {
     Prog_CloseMenu(state);
-    if (state->renaming) Prog__EndRename(state, false);
+    if (state->renaming) Prog_EndRename(state, false);
     u64 keep = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
     u64 owners[Prog_MaxPanels] = {0};
     u32 ownerCount = 0;
@@ -390,7 +390,7 @@ function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
     for (u32 guard = 0; state->panelCount > 1 && guard < Prog_MaxPanels; ++guard) {
         u32 index = Prog_PanelIndex(state, keep) == 0 ? 1 : 0;
         if (remember) {
-            Prog__UsePanel(state, index);
+            Prog_UsePanel(state, index);
             for (u32 i = 0; i < state->tabCount; ++i) {
                 String path = Prog_TabPath(state, i);
                 if (path.length) ArrayPush(&state->closedArena, state->closedTabs, StrCopy(&state->closedArena, path));
@@ -398,7 +398,7 @@ function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
         }
         Prog_ClosePanel(state, index);
     }
-    Prog__ActivatePanel(state, 0);
+    Prog_ActivatePanel(state, 0);
     state->zoomedPanel = 0;
 }
 
@@ -406,11 +406,11 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
 {
     u32 from = Prog_PanelIndex(state, drop.fromPanel), into = Prog_PanelIndex(state, drop.panel);
     if (from == UINT32_MAX) return;
-    Prog__ActivatePanel(state, from);
+    Prog_ActivatePanel(state, from);
     if (drop.fromSlot >= state->tabCount) return;
     String path = StrCopy(&state->frameArena, Prog_TabPath(state, drop.fromSlot));
     if (!path.length) return;
-    String traits = Prog__TabTraits(state, drop.fromSlot);
+    String traits = Prog_TabTraits(state, drop.fromSlot);
     b32 shown = drop.fromSlot == state->activeTab;
     ArrayStr history = shown ? state->history : state->tabs[drop.fromSlot].history;
     u64 historyAt = shown ? state->historyAt : state->tabs[drop.fromSlot].historyAt;
@@ -432,13 +432,13 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
                 if (drop.kind == Prog_TabDrop_Strip) Prog_MoveTab(state, drop.fromSlot, drop.slot > drop.fromSlot ? drop.slot - 1 : drop.slot);
                 return;
             }
-            Prog__ActivatePanel(state, into);
+            Prog_ActivatePanel(state, into);
             u32 at = Min(drop.kind == Prog_TabDrop_Into ? state->tabCount : drop.slot, state->tabCount);
             u32 count = state->tabCount;
             Prog_OpenTab(state, path, at, false);
             if (state->tabCount == count) return;
             Prog_Tab *tab = &state->tabs[at];
-            Prog__SetList(&tab->historyArena, &tab->history, saved, history.header.count);
+            Prog_SetList(&tab->historyArena, &tab->history, saved, history.header.count);
             tab->historyAt = historyAt;
             Prog_SelectTab(state, at);
             Prog_ApplyTabTraits(state, traits);
@@ -453,7 +453,7 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
             b32 before = drop.kind == Prog_TabDrop_Left || drop.kind == Prog_TabDrop_Top;
             if (Prog_SplitPanel(state, into, across ? Prog_SplitKind_Horizontal : Prog_SplitKind_Vertical, before, path) == UINT32_MAX) return;
             // The listing on its way finds `path` already in the history, where it adds nothing.
-            Prog__SetList(&state->historyArena, &state->history, saved, history.header.count);
+            Prog_SetList(&state->historyArena, &state->history, saved, history.header.count);
             state->historyAt = historyAt;
             Prog_ApplyTabTraits(state, traits);
         } break;
@@ -470,19 +470,19 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
     }
     if (drop.copy) return;
     // The tab leaves where it was; its panel closes when it was the only one there.
-    u64 landed = Prog__PanelId(state);
+    u64 landed = Prog_PanelId(state);
     from = Prog_PanelIndex(state, drop.fromPanel);
     if (from == UINT32_MAX) return;
-    Prog__ActivatePanel(state, from);
+    Prog_ActivatePanel(state, from);
     Prog_CloseTab(state, drop.fromSlot);
     u32 back = Prog_PanelIndex(state, landed);
-    if (back != UINT32_MAX) Prog__ActivatePanel(state, back);
+    if (back != UINT32_MAX) Prog_ActivatePanel(state, back);
 }
 
 // Activates the panel beside the active one toward (`dx`, `dy`) in the last layout: the nearest one past that edge that overlaps it across, the most overlapping among equally near ones.
 function void Prog_FocusPanelToward(Prog_State *state, i32 dx, i32 dy)
 {
-    Prog__ActivatePanel(state, state->activePanel);
+    Prog_ActivatePanel(state, state->activePanel);
     R_Rect from = state->panelRect;
     u32 best = UINT32_MAX;
     f32 bestGap = 0, bestOverlap = 0;
@@ -498,5 +498,5 @@ function void Prog_FocusPanelToward(Prog_State *state, i32 dx, i32 dy)
             bestOverlap = overlap;
         }
     }
-    if (best != UINT32_MAX) Prog__ActivatePanel(state, best);
+    if (best != UINT32_MAX) Prog_ActivatePanel(state, best);
 }

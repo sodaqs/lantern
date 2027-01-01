@@ -27,10 +27,10 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
     if (back) column->revealed = false;
     if (!column->job && (!column->listed || column->stale || (back && now - Min(column->listedAt, now) > UINT64_C(2000000)))) {
         column->stale = false;
-        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_FilesList;
-        input->panel = Prog__PanelId(state);
+        input->panel = Prog_PanelId(state);
         input->miller = true;
         input->path = StrCopy(&job->arena, path);
         input->showHidden = state->showHidden;
@@ -45,7 +45,7 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
 // Lantern's own file commands; Windows context menus run the shell's versions instead.
 // A press on row `row` of Miller column `slot` goes to that column's folder with the item selected, as a press on it there would; a double
 // press opens the item.
-function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
+function void Prog_MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
 {
     if (!state->millerColumns || slot >= Prog_MillerSlots || row >= state->millerColumns->v[slot].count || state->renaming) return;
     const Prog_MillerColumn *column = &state->millerColumns->v[slot];
@@ -56,7 +56,7 @@ function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
     if (open && opensAsFolder) {
         Prog_RequestDirectory(state, path, true, 0);
     } else if (open) {
-        Prog__AddRecent(state, path, true, entry->file.hidden);
+        Prog_AddRecent(state, path, true, entry->file.hidden);
         Prog_OpenFile(state, path);
     } else if (Prog_SelectNext(state, name)) {
         Prog_RequestDirectory(state, folder, true, 0);
@@ -76,7 +76,7 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
     UI_SetNextColors((UI_Colors){ .background = theme->background });
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "Miller/%S", column->path)), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable);
     if (!column->listed) {
-        UI_Parent(list) Prog__Label(Tr("Loading..."), UI_Flex(), m->row, m->gap, theme->textDim, 0);
+        UI_Parent(list) Prog_Label(Tr("Loading..."), UI_Flex(), m->row, m->gap, theme->textDim, 0);
         return;
     }
     u64 litRow = UINT64_MAX;
@@ -93,7 +93,7 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
     first = first > 2 ? first - 2 : 0;
     end = Min(end, first + (u64)((height + fabsf(list->scrollOffset.y - list->scrollShown.y)) / pitch) + 6);
     UI_Parent(list) {
-        if (first) Prog__Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
+        if (first) Prog_Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
         for (u64 row = Min(first, column->count); row < end; ++row) {
             const Prog_Entry *entry = &column->items[row];
             UI_Key key = UI_KeyFromStr(list->key, entry->file.name);
@@ -115,10 +115,10 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
             if (press.pressed && press.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_MillerMenu, row, 0, press.pressOrder)->target = slot;
             if (hot) state->hoverMenuPath = path;
             // Under a drag, a folder takes it in, lit, as the list's folders do.
-            b32 dropping = folder && P_DropPending() && UI__Contains(line->rect, UI->mouse);
+            b32 dropping = folder && P_DropPending() && UI_Contains(line->rect, UI->mouse);
             if (dropping) state->dropPlace = StrCopy(&state->dropPlaceArena, path);
             UI_Parent(line) {
-                Prog__ItemBox(Prog__ItemLook(row == litRow || dropping, hot, false), UI_Percent(1), m);
+                Prog__ItemBox(Prog_ItemLookOf(row == litRow || dropping, hot, false), UI_Percent(1), m);
                 const Prog_Icon *icon = entry->file.ownIcon ? Prog_FolderIcon(state, path) : Prog_PathIcon(state, path, entry->file.kind);
                 f32 size = (f32)state->iconSize;
                 if (icon) {
@@ -128,14 +128,14 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
                     UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ size, size }, (R_Color){ 1, 1, 1, entry->file.hidden ? theme->hiddenAmount.r : 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog__Icon(folder ? Icon_FolderFilled : Icon_File, m->iconSlot - m->gap, pitch, theme->icon, 1, m);
+                    Prog_IconBlock(folder ? Icon_FolderFilled : Icon_File, m->iconSlot - m->gap, pitch, theme->icon, 1, m);
                 }
-                Prog__Label(entry->file.name, UI_Flex(), pitch, m->gap, entry->file.hidden ? theme->textDim : theme->text, 0);
+                Prog_Label(entry->file.name, UI_Flex(), pitch, m->gap, entry->file.hidden ? theme->textDim : theme->text, 0);
                 // A folder goes on into another column.
-                if (folder) Prog__Icon(Icon_ChevronRight, m->iconSlot - m->gap, pitch, theme->iconDisabled, 0.5f, m);
+                if (folder) Prog_IconBlock(Icon_ChevronRight, m->iconSlot - m->gap, pitch, theme->iconDisabled, 0.5f, m);
             }
         }
-        if (end < column->count) Prog__Spacer(UI_Flex(), UI_Pixels((f32)(column->count - end) * pitch));
+        if (end < column->count) Prog_Spacer(UI_Flex(), UI_Pixels((f32)(column->count - end) * pitch));
     }
 }
 
@@ -163,16 +163,16 @@ function void Prog__MillerView(Prog_State *state, f32 width, const Prog_Metrics 
     f32 share = floorf((width - (f32)(count - 1) * m->separator) / (f32)count), own = width - (f32)(count - 1) * (share + m->separator);
     for (u32 i = parentCount; i-- > 0;) {
         String below = i ? parents[i - 1] : state->directory.path;
-        Prog__MillerColumnUI(state, Prog_MillerList(state, parents[i]), Prog__FolderName(below), share, m);
-        Prog__Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
+        Prog__MillerColumnUI(state, Prog_MillerList(state, parents[i]), Prog_FolderName(below), share, m);
+        Prog_Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
     }
-    UI_Block *middle = Prog__Box(UI_Pixels(own), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
+    UI_Block *middle = Prog_Box(UI_Pixels(own), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
     UI_Parent(middle) {
-        Prog_Columns columns = Prog__Columns(state, m->scale, own - 2 * m->inset - (state->listScrolls ? Prog__ScrollGutter(m) : 0));
-        Prog__List(state, &columns, m);
+        Prog_Columns columns = Prog_ColumnsFor(state, m->scale, own - 2 * m->inset - (state->listScrolls ? Prog_ScrollGutter(m) : 0));
+        Prog_List(state, &columns, m);
     }
     if (fit < 2) return;
-    Prog__Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
+    Prog_Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
     if (next.length) Prog__MillerColumnUI(state, Prog_MillerList(state, next), (String){0}, share, m);
-    else Prog__Box(UI_Pixels(share), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
+    else Prog_Box(UI_Pixels(share), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
 }

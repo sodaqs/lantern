@@ -32,12 +32,12 @@ enum { Prog_MaxNotices = 5 };
 function String Prog_CutUtf8(String text, u64 most);
 function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
 function void Prog_NotifyWinEKey(Prog_State *state);
-function String Prog__NoticeKey(Arena *arena, String verb);
+function String Prog_NoticeKey(Arena *arena, String verb);
 function String Prog_NoticeKindName(Arena *arena, String key);
 function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label);
 
 // NoticeCards.c
 function u64 Prog_NoticeLeft(const Prog_Notice *notice, u64 now);
-function void Prog__MutedDropdown(Prog_State *state, const Prog_Metrics *m);
-function b32 Prog__NarrowCard(f32 width, const Prog_Metrics *m);
-function void Prog__Notices(Prog_State *state, Prog__CardStack stack, const Prog_Metrics *m);
+function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m);
+function b32 Prog_NarrowCard(f32 width, const Prog_Metrics *m);
+function void Prog_Notices(Prog_State *state, Prog_CardStack stack, const Prog_Metrics *m);

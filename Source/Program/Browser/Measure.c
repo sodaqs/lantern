@@ -243,7 +243,7 @@ function b32 Prog_MeasuresFolders(const Prog_State *state)
 }
 
 // Measures the shown folder's subfolders that have no totals yet, one job at a time; when the settings measure none, only those asked for again.
-function void Prog__MeasureFolders(Prog_State *state)
+function void Prog_MeasureFolders(Prog_State *state)
 {
     if (state->opening) return;
     b32 all = Prog_MeasuresFolders(state);
@@ -257,9 +257,9 @@ function void Prog__MeasureFolders(Prog_State *state)
         count += entry->file.kind == P_FileKind_Directory && (all ? !entry->measured || entry->remeasure : entry->remeasure);
     }
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog__PanelId(state);
+    input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Measure;
     input->path = StrCopy(&job->arena, state->directory.path);
     input->listing = state->listing;
@@ -277,7 +277,7 @@ function void Prog__MeasureFolders(Prog_State *state)
     P_JobSubmit(job);
 }
 
-function b32 Prog__AnyMeasuring(const Prog_State *state)
+function b32 Prog_AnyMeasuring(const Prog_State *state)
 {
     b32 result = state->measureJob != NULL;
     for (u32 i = 0; i < state->panelCount; ++i) result |= i != state->currentPanel && state->panels[i].measureJob != NULL;

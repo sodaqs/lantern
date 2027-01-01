@@ -586,7 +586,7 @@ int main(void)
     // A run an update started takes the window over once the one it replaces has quit and saved its session, and removes the copy it was.
     String after = P_StartupOption(startup.arena, S("--after="));
     u64 replaced = 0;
-    if (after.length && Prog__TakeNumber(&after, &replaced)) {
+    if (after.length && Prog_TakeNumber(&after, &replaced)) {
         P_WaitForExit((u32)replaced, 15000);
         P_RemoveReplaced(P_ExecutablePath(startup.arena));
     }
@@ -624,7 +624,7 @@ int main(void)
     }
     // A file given, as Explorer's Show in Lantern passes one, opens its folder with it selected.
     String first = startPaths.header.count ? startPaths.v[0] : S(""), picked = {0};
-    if (first.length && P_PathExists(first) && !P_IsDirectory(first)) picked = Prog__FolderName(first), first = Prog_ParentPath(first);
+    if (first.length && P_PathExists(first) && !P_IsDirectory(first)) picked = Prog_FolderName(first), first = Prog_ParentPath(first);
     ProfileScope("InitProgram") ok = Prog_Init(&loop.state, first, Prog__Wake, NULL);
     if (ok) Prog_LoadSettings(&loop.state, configDirectory, P_CacheDirectory(startup.arena));
     // A crash from here on leaves a report in the cache folder, and one the last run left is offered to be reported.
@@ -648,7 +648,7 @@ int main(void)
         if (P_PathExists(path) && !P_IsDirectory(path)) Prog_ShowInFolder(&loop.state, path, true);
         else Prog_OpenTab(&loop.state, path, (u32)i, false);
     }
-    if (ok && uninstall) Prog__OpenSetup(&loop.state);
+    if (ok && uninstall) Prog_OpenSetup(&loop.state);
     // Without folders to open, the last run's panels and tabs come back, or the place the settings start from.
     // A start set to a place rather than the last session, or with none saved yet, shows the folders alone, the first in the shown tab.
     b32 session = loop.state.startup == Prog_Startup_LastSession && P_PathExists(Prog_JoinPath(startup.arena, configDirectory, S("Session.conf")));

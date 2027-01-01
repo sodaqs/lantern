@@ -82,7 +82,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             // and letting go plays from there, so that ffmpeg starts again once rather than at every step; a faint line under the pointer
             // shows where a press would go.
             f32 start = view->rect.x0 + left + x;
-            f32 pointed = UI__Clamp((UI->mouse.x - start) / MaxF32(shownWidth, 1), 0, 1);
+            f32 pointed = UI_Clamp((UI->mouse.x - start) / MaxF32(shownWidth, 1), 0, 1);
             // A video plays under controls of its own, Prog__VideoControls.
             b32 video = !audio && Prog_IsVideo(state->previewPath);
             b32 across = UI->mouse.x >= start && UI->mouse.x < start + shownWidth;
@@ -143,7 +143,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             }
             // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform.
             if (audio && state->previewSeconds > 0 && (state->scrubbing || (UI->hotKey == view->key && across))) {
-                String at = Prog__Clock(&state->frameArena, (u64)((f64)pointed * state->previewSeconds * 1000));
+                String at = Prog_Clock(&state->frameArena, (u64)((f64)pointed * state->previewSeconds * 1000));
                 f32 pad = floorf(4.8f * s + 0.5f), tagWidth = R_TextWidth(m->detail, at) + 2 * pad, tagHeight = floorf(m->line * 1.3f), lineX = x + floorf(pointed * shownWidth);
                 UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, y + pad });
                 UI_SetNextPrefWidth(UI_Pixels(tagWidth));
@@ -190,7 +190,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
             UI_SetNextCornerRadius(m->radius);
             UI_SetNextBorderThickness(m->stroke);
-            UI_SetNextColors((UI_Colors){ .background = Prog__ReadableFill(), .border = theme->tabBorder });
+            UI_SetNextColors((UI_Colors){ .background = Prog_ReadableFill(), .border = theme->tabBorder });
             UI_Block *card = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
             UI_Parent(card) {
                 UI_SetNextPrefWidth(UI_Pixels(swatch));
@@ -199,12 +199,12 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextBorderThickness(m->stroke);
                 UI_SetNextColors((UI_Colors){ .background = { (f32)r / 255.0f, (f32)g / 255.0f, (f32)b / 255.0f, 1 }, .border = theme->tabBorder });
                 UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder);
-                Prog__Spacer(UI_Pixels(pad), UI_Pixels(tall));
+                Prog_Spacer(UI_Pixels(pad), UI_Pixels(tall));
                 UI_SetNextFont(m->detail);
-                Prog__Label(value, UI_TextContent(), tall, 0, theme->text, 0);
-                Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(tall));
+                Prog_Label(value, UI_TextContent(), tall, 0, theme->text, 0);
+                Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(tall));
                 UI_SetNextFont(m->detail);
-                Prog__Label(where, UI_TextContent(), tall, 0, theme->textDim, 0);
+                Prog_Label(where, UI_TextContent(), tall, 0, theme->textDim, 0);
             }
         }
         // The minimap: the whole picture dimmed in the bottom right corner, with the part in sight bright and outlined.

@@ -124,12 +124,12 @@ function void Prog_OpenServer(Prog_State *state, String address, String keyFile,
 function void Prog_SaveServers(Prog_State *state);
 function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Server *server);
 function String Prog_PercentEncoded(Arena *arena, String path);
-function void Prog__ServerConnect(Prog_State *state, Prog_Server *server, b32 asks);
-function void Prog__LoadServers(Prog_State *state);
+function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 asks);
+function void Prog_LoadServers(Prog_State *state);
 function void Prog_ReleaseServers(Prog_State *state);
 function void Prog_RefreshSshHosts(Prog_State *state);
-function void Prog__ServerWanted(Prog_State *state, String path);
-function void Prog__SshHostsJob(P_Job *job);
+function void Prog_ServerWanted(Prog_State *state, String path);
+function void Prog_SshHostsJob(P_Job *job);
 function Prog_Server *Prog__ServerMake(Prog_State *state, String address);
 function b32 Prog_Distant(const Prog_State *state);
 function b32 Prog__ServerNameValid(String name, b32 host);
@@ -145,29 +145,29 @@ function void Prog__ServerReload(Prog_State *state, const Prog_Server *server);
 
 // Connect.c
 function b32 Prog_AsksPassword(String question, String *who);
-function void Prog__ServerKeyPicked(Prog_State *state, String path);
+function void Prog_ServerKeyPicked(Prog_State *state, String path);
 function u32 Prog_SshMatches(Prog_State *state, u32 *found, u32 most);
 function u32 Prog_ServerFields(const Prog_State *state, u32 *fields);
 function void Prog_ServerFieldStep(Prog_State *state, i32 step);
-function void Prog__ServerSpread(Prog_State *state);
+function void Prog_ServerSpread(Prog_State *state);
 function void Prog_AskServer(Prog_State *state);
 function void Prog_ConnectSshHost(Prog_State *state, u64 index);
 function void Prog_EditServer(Prog_State *state, const Prog_Server *server);
 function void Prog_DisconnectServer(Prog_State *state, Prog_Server *server);
 function void Prog_RemoveServer(Prog_State *state, Prog_Server *server);
 function void Prog_PickServerKey(Prog_State *state);
-function void Prog__ServerAskUser(Prog_State *state, Prog_Server *server);
-function void Prog__ServerAnswer(Prog_State *state, u32 answer);
+function void Prog_ServerAskUser(Prog_State *state, Prog_Server *server);
+function void Prog_ServerAnswer(Prog_State *state, u32 answer);
 function b32 Prog_ServersTick(Prog_State *state, u64 now);
-function void Prog__ServerReplied(Prog_State *state, P_Job *job);
+function void Prog_ServerReplied(Prog_State *state, P_Job *job);
 function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server);
 
 // ServerFiles.c
 function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress *progress, const P_CancelToken *cancel);
-function void Prog__ServerOpenJob(P_Job *job);
-function void Prog__ServerSaveJob(P_Job *job);
-function void Prog__ServerFileOpened(Prog_State *state, P_Job *job);
-function void Prog__ServerFileSaved(Prog_State *state, P_Job *job);
+function void Prog_ServerOpenJob(P_Job *job);
+function void Prog_ServerSaveJob(P_Job *job);
+function void Prog_ServerFileOpened(Prog_State *state, P_Job *job);
+function void Prog_ServerFileSaved(Prog_State *state, P_Job *job);
 function void Prog_OpenServerFile(Prog_State *state, String path);
 function void Prog_AnswerOpened(Prog_State *state, u32 answer);
 function void Prog_AnswerQuit(Prog_State *state, b32 quits);
@@ -178,9 +178,9 @@ function b32 Prog_MayClose(Prog_State *state);
 function u32 Prog_OpenedUnsent(const Prog_State *state, const Prog_OpenedFile **first);
 function b32 Prog__OpenedWaits(const Prog_State *state, String root);
 function b32 Prog_OpenedTick(Prog_State *state, u64 now);
-function void Prog__OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count);
+function void Prog_OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count);
 
 // ServerViews.c
-function void Prog__ServerBanner(Prog_State *state, const Prog_Metrics *m);
-function void Prog__OpenedQuestion(Prog_State *state, const Prog_Metrics *m);
-function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m);
+function void Prog_ServerBanner(Prog_State *state, const Prog_Metrics *m);
+function void Prog_OpenedQuestion(Prog_State *state, const Prog_Metrics *m);
+function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m);

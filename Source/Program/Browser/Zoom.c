@@ -23,13 +23,13 @@ function f32 Prog__ZoomIconSize(u32 zoom, f32 scale)
     return floorf((48.0f + t * (204.8f - 48.0f) + beyond * (512.0f - 204.8f)) * scale + 0.5f);
 }
 
-function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
+function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
 {
     R_Rect anchor = state->zoomAnchor;
     UI_Key sliderKey = UI_KeyFromStr(0, S("ZoomPopupSlider"));
     // Up while the pointer is over the view button or the popup, while the slider is dragged, and for a moment after each Ctrl+wheel step, Ctrl
     // held or not; then it fades out.
-    b32 over = UI__Contains(anchor, UI->mouse) || (state->zoomShown && UI__Contains(state->zoomBox, UI->mouse));
+    b32 over = UI_Contains(anchor, UI->mouse) || (state->zoomShown && UI_Contains(state->zoomBox, UI->mouse));
     u64 sinceWheel = UI->nowMicroseconds - Min(state->zoomWheelTime, UI->nowMicroseconds);
     b32 wheeled = state->zoomWheelTime && sinceWheel < 450000;
     // A timer rather than an animation, so it runs with animations off too.
@@ -45,7 +45,7 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     f32 header = floorf(28.0f * s + 0.5f);
     // It opens as the menus do, growing up from its button while it fades in, and fades out as it closes.
     UI_Key revealKey = UI_KeyFromStr(0, S("ZoomPopupReveal"));
-    f32 grow = Prog__PopupGrow(revealKey);
+    f32 grow = Prog_PopupGrow(revealKey);
     f32 width = floorf(166.4f * s * grow + 0.5f), height = floorf((237.6f * s + header) * grow + 0.5f), radius = floorf(8.0f * s + 0.5f);
     f32 x = anchor.x1 - width, y = anchor.y0 - floorf(1.6f * s + 0.5f) - height;
     // The gap down to the button counts as the popup, so that the pointer can cross it.
@@ -54,16 +54,16 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     f32 pitch = floorf(20.0f * s + 0.5f), bottomRow = height - floorf(21.6f * s + 0.5f), topRow = header + floorf(20.0f * s + 0.5f);
     f32 iconsRow = bottomRow - 3 * pitch;
     #define Prog__ZoomY(fraction) ((fraction) <= 0.3f ? bottomRow - (fraction) * 10 * pitch : iconsRow - ((fraction) - 0.3f) / 0.7f * (iconsRow - topRow))
-    f32 opacity = wanted ? Prog__FadeIn(revealKey) : shown;
-    Prog__DropShadow(x, y, width, height, radius, opacity, m);
+    f32 opacity = wanted ? Prog_FadeIn(revealKey) : shown;
+    Prog_DropShadow(x, y, width, height, radius, opacity, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextFloatingOffset((UI_Vec2){ x, y });
     UI_SetNextOpacity(opacity);
     UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog__FloatingFill(), .border = theme->tabBorder });
+    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ZoomPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     Prog_View view = Prog_ZoomView(state->zoom);
     u32 lit = view != Prog_View_Icons ? (u32)view : state->zoom < Prog_ZoomLarge ? 3u : state->zoom < Prog_ZoomXL ? 4u : 5u;
@@ -81,9 +81,9 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
         UI_Block *heading = UI_AddBlock(UI_Flag_Floating);
         UI_Parent(heading) {
-            Prog__Label(Tr("Zoom"), UI_Flex(), header, 0, theme->textDim, 0);
+            Prog_Label(Tr("Zoom"), UI_Flex(), header, 0, theme->textDim, 0);
             // How far the icons are zoomed, which the views of rows have nothing of.
-            if (Prog_ZoomView(state->zoom) == Prog_View_Icons) Prog__Label(StrFormat(&state->frameArena, "%u%%", state->zoom / 10), UI_TextContent(), header, 0, theme->text, 0);
+            if (Prog_ZoomView(state->zoom) == Prog_View_Icons) Prog_Label(StrFormat(&state->frameArena, "%u%%", state->zoom / 10), UI_TextContent(), header, 0, theme->text, 0);
         }
         UI_SetNextFloatingOffset((UI_Vec2){ 0, header });
         UI_SetNextPrefWidth(UI_Pixels(width));
@@ -107,8 +107,8 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
             UI_Interaction pick = UI_InteractionFromBlock(row);
             if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_ZoomSet, levels[i], 0, pick.clickOrder);
             UI_Parent(row) {
-                Prog__Icon(icons[i], floorf(30.4f * s + 0.5f), rowHeight, i == lit ? theme->text : theme->icon, 0.6f, m);
-                Prog__Label(Prog_Tr(names[i]), UI_Flex(), rowHeight, 0, theme->text, 0);
+                Prog_IconBlock(icons[i], floorf(30.4f * s + 0.5f), rowHeight, i == lit ? theme->text : theme->icon, 0.6f, m);
+                Prog_Label(Prog_Tr(names[i]), UI_Flex(), rowHeight, 0, theme->text, 0);
             }
             // A line under every row but the last.
             if (i > 0) {
@@ -132,7 +132,7 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
         UI_Block *slider = UI_AddBlockFromKey(sliderKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
         UI_Interaction drag = UI_InteractionFromBlock(slider);
         // The wheel over it zooms, as Ctrl+wheel does anywhere.
-        i32 notches = Prog__WheelNotches(slider);
+        i32 notches = Prog_WheelNotches(slider);
         if (notches) state->zoomWheelTime = UI->nowMicroseconds;
         for (i32 i = 0; i < (notches < 0 ? -notches : notches); ++i) Prog_QueueCommand(state, notches > 0 ? Prog_CommandKind_ZoomIn : Prog_CommandKind_ZoomOut, 0, 0, 0);
         if (drag.pressed || (drag.active && drag.isDragging)) {

@@ -16,7 +16,7 @@ typedef struct Prog_LatestRelease {
 function String Prog_CrashFolder(Arena *arena, const Prog_State *state);
 function b32 Prog_VersionNewer(String release, String current);
 function Prog_LatestRelease Prog_ParseRelease(Arena *arena, String json);
-function String Prog__UpdateText(Arena *arena, i64 checked, const Prog_LatestRelease *release, String shown);
-function void Prog__ReadUpdate(Prog_State *state);
+function String Prog_UpdateText(Arena *arena, i64 checked, const Prog_LatestRelease *release, String shown);
+function void Prog_ReadUpdate(Prog_State *state);
 function void Prog_CheckForUpdates(Prog_State *state, b32 manual);
 function void Prog_InstallUpdate(Prog_State *state);

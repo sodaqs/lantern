@@ -23,7 +23,7 @@ function f32 Prog__CaretOpacity(const Prog_TextEdit *edit)
 function UI_Key Prog__EditScrollKey(const Prog_TextEdit *edit) { return UI_KeyFromStr(1, StrFormat(UI->frameArena, "EditScroll/%p", (const void *)edit)); }
 function f32 Prog__EditScroll(const Prog_TextEdit *edit) { return UI_Kept(Prog__EditScrollKey(edit)); }
 
-function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m)
+function void Prog_EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     String text = Prog_EditText(edit);
@@ -40,7 +40,7 @@ function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 ca
     while (owner && !owner->key) owner = owner->parent;
     UI_Block *across = UI_AddBlockFromKey(UI_KeyFromStr(owner ? owner->key : 1, StrFormat(UI->frameArena, "EditBox/%p", (const void *)edit)), UI_Flag_Floating);
     f32 boxWidth = box->props.width.kind == UI_SizeKind_Pixels ? box->props.width.value : across->rect.x1 - across->rect.x0;
-    f32 room = boxWidth - x - MaxF32(x, Prog__CaretWidth(m)), scroll = 0;
+    f32 room = boxWidth - x - MaxF32(x, Prog_CaretWidth(m)), scroll = 0;
     if (room > 0) {
         f32 caretAt = R_TextWidth(m->font, StrMake(text.value, edit->cursor));
         scroll = Prog__EditScroll(edit);
@@ -74,7 +74,7 @@ function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 ca
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
     if (caret && !collapsing) {
         UI_SetNextFloatingOffset((UI_Vec2){ caretX, y });
-        UI_SetNextPrefWidth(UI_Pixels(Prog__CaretWidth(m)));
+        UI_SetNextPrefWidth(UI_Pixels(Prog_CaretWidth(m)));
         UI_SetNextPrefHeight(UI_Pixels(m->line));
         UI_SetNextColors((UI_Colors){ .background = theme->text });
         UI_SetNextOpacity(Prog__CaretOpacity(edit));
@@ -101,7 +101,7 @@ function u32 Prog__EditOffsetAt(const Prog_TextEdit *edit, const R_Font *font, f
 }
 
 // Clicks and drags in `block`, where the text of `edit` starts `x` in, become `kind` commands that move the caret.
-function Prog_Command *Prog__EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
+function Prog_Command *Prog_EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
 {
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     // A drag once the pointer moves; held still, as between a double click's press and its release, the word it selected stays selected.

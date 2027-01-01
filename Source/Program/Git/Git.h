@@ -44,8 +44,8 @@ typedef struct Prog_GitStatus {
     Prog_GitMarks marks;
 } Prog_GitStatus;
 
-// The most lines of the environment git is run with so that it asks nothing (Prog__GitQuiet), and the most words of its command that let it read
-// repositories of other owners (Prog__GitDistrust), and of `git status` with them.
+// The most lines of the environment git is run with so that it asks nothing (Prog_GitQuiet), and the most words of its command that let it read
+// repositories of other owners (Prog_GitDistrust), and of `git status` with them.
 #define Prog_GitQuietCount 4
 #define Prog_GitDistrustMost 64
 #define Prog_GitStatusMost (Prog_GitDistrustMost + 8)
@@ -56,19 +56,19 @@ function void Prog_ToggleBranches(Prog_State *state);
 function void Prog_SwitchBranch(Prog_State *state, String branch);
 function String Prog_GitBranch(String head);
 function void Prog_ReadGitChanges(Arena *arena, String root, String folder, String text, Prog_GitStatus *status);
-function b32 Prog__ReadGitHead(Arena *arena, String at, String *head);
-function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *environment);
-function u32 Prog__GitDistrust(Arena *arena, String folder, b32 fetching, String *arguments);
-function u32 Prog__GitStatusCommand(Arena *arena, String folder, String untracked, String *arguments);
+function b32 Prog_ReadGitHead(Arena *arena, String at, String *head);
+function u32 Prog_GitQuiet(Arena *arena, String folder, b32 remote, String *environment);
+function u32 Prog_GitDistrust(Arena *arena, String folder, b32 fetching, String *arguments);
+function u32 Prog_GitStatusCommand(Arena *arena, String folder, String untracked, String *arguments);
 function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder);
 function void Prog_RequestGitStatus(Prog_State *state, String folder);
-function b32 Prog__FetchGit(Prog_State *state, String root);
+function b32 Prog_FetchGit(Prog_State *state, String root);
 function b32 Prog_ShowsGit(const Prog_State *state);
 function void Prog_RequestRepos(Prog_State *state);
-function void Prog__NextRepoStatus(Prog_State *state);
-function void Prog__NextRepoFetch(Prog_State *state);
+function void Prog_NextRepoStatus(Prog_State *state);
+function void Prog_NextRepoFetch(Prog_State *state);
 function b32 Prog_CanPull(const Prog_State *state);
 
 // GitViews.c
 function u32 Prog_BranchMatches(const Prog_State *state, u32 *found);
-function void Prog__BranchesDropdown(Prog_State *state, const Prog_Metrics *m);
+function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m);

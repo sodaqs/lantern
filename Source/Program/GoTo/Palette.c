@@ -88,7 +88,7 @@ function b32 Prog__PaletteFolding(const Prog_State *state, u32 group)
 }
 
 // Opens or closes the palette's group `group`, easing its rows into sight or out of it.
-function void Prog__PaletteFold(Prog_State *state, u32 group, b32 open)
+function void Prog_PaletteFold(Prog_State *state, u32 group, b32 open)
 {
     b32 wasOpen = !(state->paletteFolded & (1u << group));
     if (wasOpen == open) return;
@@ -99,7 +99,7 @@ function void Prog__PaletteFold(Prog_State *state, u32 group, b32 open)
 }
 
 // The command named `name`, or None.
-function Prog_CommandKind Prog__CommandNamed(String name)
+function Prog_CommandKind Prog_CommandNamed(String name)
 {
     for (u32 kind = Prog_CommandKind_None + 1; kind < Prog_CommandKind_Count; ++kind) if (StrIsEqual(Prog_Commands[kind].name, name)) return (Prog_CommandKind)kind;
     return Prog_CommandKind_None;
@@ -128,7 +128,7 @@ function u32 Prog_PaletteMatches(const Prog_State *state, Prog_PaletteRow *out)
         if (state->paletteQuick && item != Prog__PaletteGroup(Quick)) continue;
         items[itemCount++] = (u16)item;
         for (u64 q = 0; item == Prog__PaletteGroup(Quick) && q < state->quickCommands.header.count && q < 64; ++q) {
-            Prog_CommandKind kind = Prog__CommandNamed(state->quickCommands.v[q]);
+            Prog_CommandKind kind = Prog_CommandNamed(state->quickCommands.v[q]);
             if (kind && Prog_Commands[kind].label.length) items[itemCount++] = (u16)kind;
         }
     }
@@ -173,7 +173,7 @@ function void Prog__KeepHighlight(Prog_State *state)
 }
 
 // An event for the palette, which takes the keyboard and the wheel while it is open, here or in Go To's own window.
-function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 order)
+function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 order)
 {
     // A key that alone neither types nor moves, a modifier or one without a code such as Caps Lock, leaves the list as it is.
     b32 modifier = event->key == Key_None || event->key == Key_Shift || event->key == Key_Control || event->key == Key_Alt || event->key == Key_Super;
@@ -181,7 +181,7 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
     // The wheel scrolls the list three rows a notch, leaving the highlight where it is until the keyboard moves it; over a slider
     // that takes the wheel, it is the slider's alone. The list's end is kept when it is built.
     if (event->kind == PlatformEventKind_MouseWheel && state->paletteMode != Prog_PaletteMode_Tabs) {
-        UI_Block *hot = UI__Find(UI->hotKey);
+        UI_Block *hot = UI_Find(UI->hotKey);
         if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) return;
         // A turn of less than a row waits for the rest of it, rather than moving a whole row each step.
         f32 turn = state->reverseScroll ? -1.0f : 1.0f;
@@ -199,7 +199,7 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
     }
     if (event->kind == PlatformEventKind_Text || (event->kind == PlatformEventKind_KeyDown && !modifier)) state->paletteWheeled = false, state->paletteWheelRows = 0;
     if (event->kind == PlatformEventKind_Text) {
-        Prog__EditInsert(&state->palette, event->codepoint);
+        Prog_EditInsert(&state->palette, event->codepoint);
         Prog__KeepHighlight(state);
         Prog__GoToExpandVariables(state);
     } else if (event->kind == PlatformEventKind_KeyDown) {
@@ -249,14 +249,14 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
         b32 atEnd = state->palette.cursor == state->palette.length && state->palette.anchor == state->palette.cursor;
         if (goTo && event->key == Key_Right && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Shift | KeyMod_Super)) && atEnd &&
             state->paletteHighlight < count && !found[state->paletteHighlight].file) {
-            Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
+            Prog_GoToExpand(state, Prog_GoToResolved(state, found[state->paletteHighlight].path));
             return;
         }
         // Autocomplete in Go To puts the highlighted folder in the box, to go on into it.
         const Prog_Hotkey *boxKey = goTo ? Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super)) : NULL;
         if (boxKey && boxKey->command == Prog_CommandKind_TextAutocomplete) {
             state->swallowText = true;
-            if (state->paletteHighlight < count && !found[state->paletteHighlight].file) Prog__GoToExpand(state, Prog__GoToResolved(state, found[state->paletteHighlight].path));
+            if (state->paletteHighlight < count && !found[state->paletteHighlight].file) Prog_GoToExpand(state, Prog_GoToResolved(state, found[state->paletteHighlight].path));
             return;
         }
         // Its own hotkeys close it again.
@@ -268,9 +268,9 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
         b32 tree = state->paletteMode == Prog_PaletteMode_Commands && !state->palette.length && state->paletteHighlight < count;
         if (tree && (event->key == Key_Right || event->key == Key_Left)) {
             Prog_PaletteRow at = matches[state->paletteHighlight];
-            if (event->key == Key_Right && at.kind == Prog_CommandKind_None) Prog__PaletteFold(state, at.group, true);
+            if (event->key == Key_Right && at.kind == Prog_CommandKind_None) Prog_PaletteFold(state, at.group, true);
             if (event->key == Key_Left) {
-                Prog__PaletteFold(state, at.group, false);
+                Prog_PaletteFold(state, at.group, false);
                 // Quick commands have no group titles, so the walk stops at the first row.
                 while (state->paletteHighlight && matches[state->paletteHighlight].kind != Prog_CommandKind_None) --state->paletteHighlight;
             }
@@ -280,10 +280,10 @@ function void Prog__PaletteInput(Prog_State *state, PlatformEvent *event, u64 or
         if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
         else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, order)->mods = event->mods;
         // The command list wraps around; Go To stops at its ends.
-        else if (event->key == Key_Up || Prog__ListCursorKey(state, event) < 0) state->paletteHighlight = state->paletteHighlight && state->paletteHighlight != UINT32_MAX ? state->paletteHighlight - 1 : (count && !goTo ? count - 1 : 0);
-        else if (event->key == Key_Down || Prog__ListCursorKey(state, event) > 0) state->paletteHighlight = state->paletteHighlight + 1 < count ? state->paletteHighlight + 1 : (goTo && count ? count - 1 : 0);
+        else if (event->key == Key_Up || Prog_ListCursorKey(state, event) < 0) state->paletteHighlight = state->paletteHighlight && state->paletteHighlight != UINT32_MAX ? state->paletteHighlight - 1 : (count && !goTo ? count - 1 : 0);
+        else if (event->key == Key_Down || Prog_ListCursorKey(state, event) > 0) state->paletteHighlight = state->paletteHighlight + 1 < count ? state->paletteHighlight + 1 : (goTo && count ? count - 1 : 0);
         else if ((event->key == (state->paletteMode == Prog_PaletteMode_Tabs ? Key_A : Key_P)) && (event->mods & KeyMod_Control) && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, order);
-        else Prog__EditKey(state, &state->palette, event);
+        else Prog_EditKey(state, &state->palette, event);
         if (state->palette.version != version) Prog__KeepHighlight(state), Prog__GoToExpandVariables(state);
     }
 }
@@ -300,6 +300,6 @@ function void Prog_HandleGoToInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         if (event->kind == PlatformEventKind_KeyDown) state->swallowText = false;
-        Prog__PaletteInput(state, event, order);
+        Prog_PaletteInput(state, event, order);
     }
 }

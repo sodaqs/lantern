@@ -1,7 +1,7 @@
 // glTF: a JSON scene of nodes and meshes whose triangles are in buffers, inside a .glb or in files or data URIs next to a .gltf. Plain float
 // positions are read; meshes compressed by an extension are left out. Its JSON reader serves the MCP server too.
 
-typedef struct Prog__JsonList { ArrayHeader header; Prog__Json **v; } Prog__JsonList;
+typedef struct Prog__JsonList { ArrayHeader header; Prog_Json **v; } Prog__JsonList;
 
 function void Prog__JsonSkip(const char **at, const char *end)
 {
@@ -22,13 +22,13 @@ function b32 Prog__JsonString(const char **at, const char *end, String *out)
     return true;
 }
 
-function Prog__Json *Prog__JsonValue(Arena *arena, const char **at, const char *end, u32 depth)
+function Prog_Json *Prog_JsonValue(Arena *arena, const char **at, const char *end, u32 depth)
 {
     Prog__JsonSkip(at, end);
     const char *p = *at;
     if (p >= end || depth > 64) return NULL;
     const char *begin = p;
-    Prog__Json *node = ArenaPushStruct(arena, Prog__Json);
+    Prog_Json *node = ArenaPushStruct(arena, Prog_Json);
     if (*p == '{' || *p == '[') {
         char close = *p == '{' ? '}' : ']';
         node->kind = (u8)*p++;
@@ -46,7 +46,7 @@ function Prog__Json *Prog__JsonValue(Arena *arena, const char **at, const char *
                 if (p >= end || *p != ':') return NULL;
                 ++p;
             }
-            Prog__Json *member = Prog__JsonValue(arena, &p, end, depth + 1);
+            Prog_Json *member = Prog_JsonValue(arena, &p, end, depth + 1);
             if (!member) return NULL;
             member->key = key;
             ArrayPush(arena, members, member);
@@ -77,7 +77,7 @@ function Prog__Json *Prog__JsonValue(Arena *arena, const char **at, const char *
     return node;
 }
 
-function Prog__Json *Prog__JsonGet(const Prog__Json *object, String key)
+function Prog_Json *Prog_JsonGet(const Prog_Json *object, String key)
 {
     if (object && object->kind == '{') {
         for (u64 i = 0; i < object->count; ++i) if (StrIsEqual(object->items[i]->key, key)) return object->items[i];
@@ -85,12 +85,12 @@ function Prog__Json *Prog__JsonGet(const Prog__Json *object, String key)
     return NULL;
 }
 
-function Prog__Json *Prog__JsonAt(const Prog__Json *array, f64 index)
+function Prog_Json *Prog__JsonAt(const Prog_Json *array, f64 index)
 {
     return array && array->kind == '[' && index >= 0 && index < (f64)array->count ? array->items[(u64)index] : NULL;
 }
 
-function f64 Prog__JsonNumber(const Prog__Json *node, f64 fallback)
+function f64 Prog__JsonNumber(const Prog_Json *node, f64 fallback)
 {
     f64 value = fallback;
     if (node && node->kind == 'v') {
@@ -101,7 +101,7 @@ function f64 Prog__JsonNumber(const Prog__Json *node, f64 fallback)
 }
 
 // A whole count or offset, or `fallback` for none; UINT64_MAX for one that is negative or too large to be real.
-function u64 Prog__JsonCount(const Prog__Json *node, u64 fallback)
+function u64 Prog_JsonCount(const Prog_Json *node, u64 fallback)
 {
     if (!node) return fallback;
     f64 value = Prog__JsonNumber(node, -1);
@@ -109,7 +109,7 @@ function u64 Prog__JsonCount(const Prog__Json *node, u64 fallback)
 }
 
 typedef struct Prog__Gltf {
-    const Prog__Json *root;
+    const Prog_Json *root;
     String *buffers;
     u64 bufferCount;
     u64 *visits;  // the nodes gone through, which a node listing itself twice would make billions of
@@ -120,7 +120,7 @@ function u8 Prog__Base64(char c)
     return (u8)(c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : 64);
 }
 
-function i32 Prog__Hex(char c)
+function i32 Prog_HexDigit(char c)
 {
     char lower = (char)(c | 0x20);
     return c >= '0' && c <= '9' ? c - '0' : lower >= 'a' && lower <= 'f' ? lower - 'a' + 10 : -1;
@@ -150,7 +150,7 @@ function String Prog__UriName(Arena *arena, String text)
     char *name = ArenaPushArrayNoZero(arena, Max(text.length, (u64)1), char);
     u64 n = 0;
     for (u64 i = 0; i < text.length; ++i) {
-        i32 high = i + 2 < text.length ? Prog__Hex(text.value[i + 1]) : -1, low = i + 2 < text.length ? Prog__Hex(text.value[i + 2]) : -1;
+        i32 high = i + 2 < text.length ? Prog_HexDigit(text.value[i + 1]) : -1, low = i + 2 < text.length ? Prog_HexDigit(text.value[i + 2]) : -1;
         if (text.value[i] == '%' && high >= 0 && low >= 0) {
             name[n++] = (char)(high * 16 + low);
             i += 2;
@@ -170,11 +170,11 @@ function String Prog__DataUri(Arena *arena, String text)
 }
 
 // A buffer's bytes: the .glb's own chunk, a data URI's, or a file's next to the .gltf.
-function String Prog__GltfBuffer(Arena *arena, String path, const Prog__Json *buffer, String glb)
+function String Prog__GltfBuffer(Arena *arena, String path, const Prog_Json *buffer, String glb)
 {
     String result = {0};
-    const Prog__Json *uri = Prog__JsonGet(buffer, S("uri"));
-    u64 length = Prog__JsonCount(Prog__JsonGet(buffer, S("byteLength")), 0);
+    const Prog_Json *uri = Prog_JsonGet(buffer, S("uri"));
+    u64 length = Prog_JsonCount(Prog_JsonGet(buffer, S("byteLength")), 0);
     if (!uri) return glb;
     if (uri->kind != '"' || length == UINT64_MAX) return result;
     if (StrIsEqual(StrFromTo(uri->text, 0, 5), S("data:"))) return Prog__DataUri(arena, uri->text);
@@ -185,22 +185,22 @@ function String Prog__GltfBuffer(Arena *arena, String path, const Prog__Json *bu
 
 // Accessor `index`'s elements: `count` of them `stride` bytes apart from `bytes`, checked to lie inside their buffer; false for one that does
 // not, or that is sparse or has no buffer view, as an extension's compressed data has.
-function b32 Prog__GltfAccessor(const Prog__Gltf *gltf, const Prog__Json *index, u32 *componentType, u32 *components, const u8 **bytes, u64 *count, u64 *stride)
+function b32 Prog__GltfAccessor(const Prog__Gltf *gltf, const Prog_Json *index, u32 *componentType, u32 *components, const u8 **bytes, u64 *count, u64 *stride)
 {
-    const Prog__Json *accessor = Prog__JsonAt(Prog__JsonGet(gltf->root, S("accessors")), Prog__JsonNumber(index, -1));
-    const Prog__Json *view = Prog__JsonAt(Prog__JsonGet(gltf->root, S("bufferViews")), Prog__JsonNumber(Prog__JsonGet(accessor, S("bufferView")), -1));
-    if (!accessor || !view || Prog__JsonGet(accessor, S("sparse"))) return false;
-    u64 buffer = Prog__JsonCount(Prog__JsonGet(view, S("buffer")), UINT64_MAX), viewOffset = Prog__JsonCount(Prog__JsonGet(view, S("byteOffset")), 0);
-    u64 viewLength = Prog__JsonCount(Prog__JsonGet(view, S("byteLength")), UINT64_MAX), offset = Prog__JsonCount(Prog__JsonGet(accessor, S("byteOffset")), 0);
-    *count = Prog__JsonCount(Prog__JsonGet(accessor, S("count")), UINT64_MAX);
-    *componentType = (u32)Prog__JsonNumber(Prog__JsonGet(accessor, S("componentType")), 0);
-    const Prog__Json *type = Prog__JsonGet(accessor, S("type"));
+    const Prog_Json *accessor = Prog__JsonAt(Prog_JsonGet(gltf->root, S("accessors")), Prog__JsonNumber(index, -1));
+    const Prog_Json *view = Prog__JsonAt(Prog_JsonGet(gltf->root, S("bufferViews")), Prog__JsonNumber(Prog_JsonGet(accessor, S("bufferView")), -1));
+    if (!accessor || !view || Prog_JsonGet(accessor, S("sparse"))) return false;
+    u64 buffer = Prog_JsonCount(Prog_JsonGet(view, S("buffer")), UINT64_MAX), viewOffset = Prog_JsonCount(Prog_JsonGet(view, S("byteOffset")), 0);
+    u64 viewLength = Prog_JsonCount(Prog_JsonGet(view, S("byteLength")), UINT64_MAX), offset = Prog_JsonCount(Prog_JsonGet(accessor, S("byteOffset")), 0);
+    *count = Prog_JsonCount(Prog_JsonGet(accessor, S("count")), UINT64_MAX);
+    *componentType = (u32)Prog__JsonNumber(Prog_JsonGet(accessor, S("componentType")), 0);
+    const Prog_Json *type = Prog_JsonGet(accessor, S("type"));
     String name = type && type->kind == '"' ? type->text : (String){0};
     *components = StrIsEqual(name, S("SCALAR")) ? 1 : StrIsEqual(name, S("VEC2")) ? 2 : StrIsEqual(name, S("VEC3")) ? 3 : StrIsEqual(name, S("VEC4")) ? 4 : 0;
     u64 componentSize = *componentType == 5120 || *componentType == 5121 ? 1 : *componentType == 5122 || *componentType == 5123 ? 2
                       : *componentType == 5125 || *componentType == 5126 ? 4 : 0;
     u64 element = componentSize * *components;
-    *stride = Prog__JsonCount(Prog__JsonGet(view, S("byteStride")), 0);
+    *stride = Prog_JsonCount(Prog_JsonGet(view, S("byteStride")), 0);
     if (!*stride) *stride = element;
     if (!element || buffer >= gltf->bufferCount || viewOffset == UINT64_MAX || viewLength == UINT64_MAX || offset == UINT64_MAX || *count == UINT64_MAX ||
         *stride == UINT64_MAX || *stride > 255 || viewOffset > gltf->buffers[buffer].length || viewLength > gltf->buffers[buffer].length - viewOffset) return false;
@@ -225,35 +225,35 @@ function f32 Prog__GltfComponent(const u8 *at, u32 type, u32 k)
 }
 
 // The picture a material's texture info names, through its texture's image: in a buffer view, a data URI or a file next to the .gltf.
-function u32 Prog__GltfImage(Arena *arena, const Prog__Gltf *gltf, const Prog__Json *info, Prog_Mesh *out)
+function u32 Prog__GltfImage(Arena *arena, const Prog__Gltf *gltf, const Prog_Json *info, Prog_Mesh *out)
 {
-    const Prog__Json *texture = Prog__JsonAt(Prog__JsonGet(gltf->root, S("textures")), Prog__JsonNumber(Prog__JsonGet(info, S("index")), -1));
-    f64 source = Prog__JsonNumber(Prog__JsonGet(texture, S("source")), -1);
+    const Prog_Json *texture = Prog__JsonAt(Prog_JsonGet(gltf->root, S("textures")), Prog__JsonNumber(Prog_JsonGet(info, S("index")), -1));
+    f64 source = Prog__JsonNumber(Prog_JsonGet(texture, S("source")), -1);
     // The extensions that keep the picture in a newer format still have it in a fallback source most of the time.
-    const Prog__Json *image = Prog__JsonAt(Prog__JsonGet(gltf->root, S("images")), source);
+    const Prog_Json *image = Prog__JsonAt(Prog_JsonGet(gltf->root, S("images")), source);
     if (!image || !out->imageSide) return UINT32_MAX;
-    const Prog__Json *uri = Prog__JsonGet(image, S("uri"));
+    const Prog_Json *uri = Prog_JsonGet(image, S("uri"));
     String key = StrFormat(arena, "#%u", (u32)source);
     if (uri && uri->kind == '"' && !StrIsEqual(StrFromTo(uri->text, 0, 5), S("data:"))) return Prog__MeshImage(arena, out, Prog__UriName(arena, uri->text), (String){0});
     if (uri && uri->kind == '"') return Prog__MeshImage(arena, out, key, Prog__DataUri(arena, uri->text));
-    const Prog__Json *view = Prog__JsonAt(Prog__JsonGet(gltf->root, S("bufferViews")), Prog__JsonNumber(Prog__JsonGet(image, S("bufferView")), -1));
-    u64 buffer = Prog__JsonCount(Prog__JsonGet(view, S("buffer")), UINT64_MAX), offset = Prog__JsonCount(Prog__JsonGet(view, S("byteOffset")), 0);
-    u64 length = Prog__JsonCount(Prog__JsonGet(view, S("byteLength")), UINT64_MAX);
+    const Prog_Json *view = Prog__JsonAt(Prog_JsonGet(gltf->root, S("bufferViews")), Prog__JsonNumber(Prog_JsonGet(image, S("bufferView")), -1));
+    u64 buffer = Prog_JsonCount(Prog_JsonGet(view, S("buffer")), UINT64_MAX), offset = Prog_JsonCount(Prog_JsonGet(view, S("byteOffset")), 0);
+    u64 length = Prog_JsonCount(Prog_JsonGet(view, S("byteLength")), UINT64_MAX);
     if (!view || buffer >= gltf->bufferCount || offset > gltf->buffers[buffer].length || length > gltf->buffers[buffer].length - offset) return UINT32_MAX;
     return Prog__MeshImage(arena, out, key, StrMake(gltf->buffers[buffer].value + offset, length));
 }
 
-function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog__Json *mesh, const Prog__Affine *place, Prog_Mesh *out)
+function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog_Json *mesh, const Prog__Affine *place, Prog_Mesh *out)
 {
-    const Prog__Json *primitives = Prog__JsonGet(mesh, S("primitives"));
+    const Prog_Json *primitives = Prog_JsonGet(mesh, S("primitives"));
     for (u64 i = 0; primitives && i < primitives->count; ++i) {
-        const Prog__Json *primitive = primitives->items[i];
-        if (Prog__JsonNumber(Prog__JsonGet(primitive, S("mode")), 4) != 4) continue;
+        const Prog_Json *primitive = primitives->items[i];
+        if (Prog__JsonNumber(Prog_JsonGet(primitive, S("mode")), 4) != 4) continue;
         u32 type = 0, components = 0;
         const u8 *bytes = NULL;
         u64 count = 0, stride = 0;
-        const Prog__Json *attributes = Prog__JsonGet(primitive, S("attributes"));
-        if (!Prog__GltfAccessor(gltf, Prog__JsonGet(attributes, S("POSITION")), &type, &components, &bytes, &count, &stride) || type != 5126 || components != 3) continue;
+        const Prog_Json *attributes = Prog_JsonGet(primitive, S("attributes"));
+        if (!Prog__GltfAccessor(gltf, Prog_JsonGet(attributes, S("POSITION")), &type, &components, &bytes, &count, &stride) || type != 5126 || components != 3) continue;
         u64 base = out->positions.header.count / 3;
         if (base + count >= UINT32_MAX) return;
         f32 *v = ArrayAdd(arena, out->positions, count * 3);
@@ -264,18 +264,18 @@ function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog__J
         }
         // Its material's base color and picture, or the older specular-glossiness one's diffuse ones, and the texture coordinates the
         // picture is drawn by.
-        const Prog__Json *material = Prog__JsonAt(Prog__JsonGet(gltf->root, S("materials")), Prog__JsonNumber(Prog__JsonGet(primitive, S("material")), -1));
-        const Prog__Json *pbr = Prog__JsonGet(material, S("pbrMetallicRoughness"));
-        const Prog__Json *factor = Prog__JsonGet(pbr, S("baseColorFactor")), *info = Prog__JsonGet(pbr, S("baseColorTexture"));
-        const Prog__Json *glossy = Prog__JsonGet(Prog__JsonGet(material, S("extensions")), S("KHR_materials_pbrSpecularGlossiness"));
-        if (glossy && !pbr) factor = Prog__JsonGet(glossy, S("diffuseFactor")), info = Prog__JsonGet(glossy, S("diffuseTexture"));
+        const Prog_Json *material = Prog__JsonAt(Prog_JsonGet(gltf->root, S("materials")), Prog__JsonNumber(Prog_JsonGet(primitive, S("material")), -1));
+        const Prog_Json *pbr = Prog_JsonGet(material, S("pbrMetallicRoughness"));
+        const Prog_Json *factor = Prog_JsonGet(pbr, S("baseColorFactor")), *info = Prog_JsonGet(pbr, S("baseColorTexture"));
+        const Prog_Json *glossy = Prog_JsonGet(Prog_JsonGet(material, S("extensions")), S("KHR_materials_pbrSpecularGlossiness"));
+        if (glossy && !pbr) factor = Prog_JsonGet(glossy, S("diffuseFactor")), info = Prog_JsonGet(glossy, S("diffuseTexture"));
         u32 color = 0, image = UINT32_MAX;
         b32 blended = false;
         if (material) {
             color = Prog__LinearColor((f32)Prog__JsonNumber(Prog__JsonAt(factor, 0), 1), (f32)Prog__JsonNumber(Prog__JsonAt(factor, 1), 1),
                                       (f32)Prog__JsonNumber(Prog__JsonAt(factor, 2), 1), 1);
             if (info) image = Prog__GltfImage(arena, gltf, info, out);
-            const Prog__Json *mode = Prog__JsonGet(material, S("alphaMode"));
+            const Prog_Json *mode = Prog_JsonGet(material, S("alphaMode"));
             blended = mode && mode->kind == '"' && StrIsEqual(mode->text, S("BLEND"));
         }
         Prog_MeshPart look = { .color = color, .image = image };
@@ -286,14 +286,14 @@ function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog__J
         Prog__MeshLook(arena, out, &look);
         // The picture's place on its coordinates, as KHR_texture_transform moves, turns and scales it: offset * rotation * scale, which may
         // take another set of coordinates.
-        const Prog__Json *transform = Prog__JsonGet(Prog__JsonGet(info, S("extensions")), S("KHR_texture_transform"));
-        f64 texCoord = Prog__JsonNumber(Prog__JsonGet(transform, S("texCoord")), Prog__JsonNumber(Prog__JsonGet(info, S("texCoord")), 0));
-        f32 offset[2] = { (f32)Prog__JsonNumber(Prog__JsonAt(Prog__JsonGet(transform, S("offset")), 0), 0), (f32)Prog__JsonNumber(Prog__JsonAt(Prog__JsonGet(transform, S("offset")), 1), 0) };
-        f32 scale[2] = { (f32)Prog__JsonNumber(Prog__JsonAt(Prog__JsonGet(transform, S("scale")), 0), 1), (f32)Prog__JsonNumber(Prog__JsonAt(Prog__JsonGet(transform, S("scale")), 1), 1) };
-        f32 turn = (f32)Prog__JsonNumber(Prog__JsonGet(transform, S("rotation")), 0), c = cosf(turn), s = sinf(turn);
+        const Prog_Json *transform = Prog_JsonGet(Prog_JsonGet(info, S("extensions")), S("KHR_texture_transform"));
+        f64 texCoord = Prog__JsonNumber(Prog_JsonGet(transform, S("texCoord")), Prog__JsonNumber(Prog_JsonGet(info, S("texCoord")), 0));
+        f32 offset[2] = { (f32)Prog__JsonNumber(Prog__JsonAt(Prog_JsonGet(transform, S("offset")), 0), 0), (f32)Prog__JsonNumber(Prog__JsonAt(Prog_JsonGet(transform, S("offset")), 1), 0) };
+        f32 scale[2] = { (f32)Prog__JsonNumber(Prog__JsonAt(Prog_JsonGet(transform, S("scale")), 0), 1), (f32)Prog__JsonNumber(Prog__JsonAt(Prog_JsonGet(transform, S("scale")), 1), 1) };
+        f32 turn = (f32)Prog__JsonNumber(Prog_JsonGet(transform, S("rotation")), 0), c = cosf(turn), s = sinf(turn);
         String set = StrFormat(arena, "TEXCOORD_%u", (u32)texCoord);
         u64 n = 0;
-        if (image != UINT32_MAX && Prog__GltfAccessor(gltf, Prog__JsonGet(attributes, set), &type, &components, &bytes, &n, &stride) && components == 2) {
+        if (image != UINT32_MAX && Prog__GltfAccessor(gltf, Prog_JsonGet(attributes, set), &type, &components, &bytes, &n, &stride) && components == 2) {
             f32 *uvs = Prog__MeshUvs(arena, out) + base * 2;
             for (u64 k = 0; k < Min(n, count); ++k) {
                 f32 u = Prog__GltfComponent(bytes + k * stride, type, 0) * scale[0], v = Prog__GltfComponent(bytes + k * stride, type, 1) * scale[1];
@@ -302,14 +302,14 @@ function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog__J
             }
         }
         // Its vertices' colors, linear as glTF keeps them.
-        if (Prog__GltfAccessor(gltf, Prog__JsonGet(attributes, S("COLOR_0")), &type, &components, &bytes, &n, &stride) && (components == 3 || components == 4)) {
+        if (Prog__GltfAccessor(gltf, Prog_JsonGet(attributes, S("COLOR_0")), &type, &components, &bytes, &n, &stride) && (components == 3 || components == 4)) {
             u32 *colors = Prog__MeshColors(arena, out) + base;
             for (u64 k = 0; k < Min(n, count); ++k) {
                 const u8 *at = bytes + k * stride;
                 colors[k] = Prog__LinearColor(Prog__GltfComponent(at, type, 0), Prog__GltfComponent(at, type, 1), Prog__GltfComponent(at, type, 2), 1);
             }
         }
-        const Prog__Json *indices = Prog__JsonGet(primitive, S("indices"));
+        const Prog_Json *indices = Prog_JsonGet(primitive, S("indices"));
         const u8 *corners = NULL;
         u64 cornerCount = 0, cornerStride = 0;
         if (!indices) {
@@ -333,11 +333,11 @@ function void Prog__GltfMesh(Arena *arena, const Prog__Gltf *gltf, const Prog__J
     }
 }
 
-function void Prog__GltfNode(Arena *arena, const Prog__Gltf *gltf, const Prog__Json *node, Prog__Affine parent, u32 depth, const P_CancelToken *cancel, Prog_Mesh *out)
+function void Prog__GltfNode(Arena *arena, const Prog__Gltf *gltf, const Prog_Json *node, Prog__Affine parent, u32 depth, const P_CancelToken *cancel, Prog_Mesh *out)
 {
     if (!node || depth > 32 || ++*gltf->visits > Prog__ModelVisits || P_IsCancelled(cancel)) return;
     Prog__Affine local = Prog__AffineIdentity;
-    const Prog__Json *matrix = Prog__JsonGet(node, S("matrix"));
+    const Prog_Json *matrix = Prog_JsonGet(node, S("matrix"));
     if (matrix && matrix->count == 16) {
         // Stored column after column.
         for (u32 row = 0; row < 3; ++row) {
@@ -345,16 +345,16 @@ function void Prog__GltfNode(Arena *arena, const Prog__Gltf *gltf, const Prog__J
         }
     } else {
         f32 t[3] = { 0, 0, 0 }, q[4] = { 0, 0, 0, 1 }, s[3] = { 1, 1, 1 };
-        const Prog__Json *translation = Prog__JsonGet(node, S("translation")), *rotation = Prog__JsonGet(node, S("rotation")), *scale = Prog__JsonGet(node, S("scale"));
+        const Prog_Json *translation = Prog_JsonGet(node, S("translation")), *rotation = Prog_JsonGet(node, S("rotation")), *scale = Prog_JsonGet(node, S("scale"));
         for (u32 i = 0; i < 3; ++i) t[i] = (f32)Prog__JsonNumber(Prog__JsonAt(translation, (f64)i), t[i]);
         for (u32 i = 0; i < 4; ++i) q[i] = (f32)Prog__JsonNumber(Prog__JsonAt(rotation, (f64)i), q[i]);
         for (u32 i = 0; i < 3; ++i) s[i] = (f32)Prog__JsonNumber(Prog__JsonAt(scale, (f64)i), s[i]);
         local = Prog__AffineCompose(t, q, s);
     }
     Prog__Affine place = Prog__AffineMultiply(parent, local);
-    const Prog__Json *mesh = Prog__JsonAt(Prog__JsonGet(gltf->root, S("meshes")), Prog__JsonNumber(Prog__JsonGet(node, S("mesh")), -1));
+    const Prog_Json *mesh = Prog__JsonAt(Prog_JsonGet(gltf->root, S("meshes")), Prog__JsonNumber(Prog_JsonGet(node, S("mesh")), -1));
     if (mesh) Prog__GltfMesh(arena, gltf, mesh, &place, out);
-    const Prog__Json *children = Prog__JsonGet(node, S("children")), *nodes = Prog__JsonGet(gltf->root, S("nodes"));
+    const Prog_Json *children = Prog_JsonGet(node, S("children")), *nodes = Prog_JsonGet(gltf->root, S("nodes"));
     for (u64 i = 0; children && i < children->count; ++i) {
         Prog__GltfNode(arena, gltf, Prog__JsonAt(nodes, Prog__JsonNumber(children->items[i], -1)), place, depth + 1, cancel, out);
     }
@@ -383,20 +383,20 @@ function b32 Prog__ReadGltf(Arena *arena, String path, String data, b32 binary, 
     }
     const char *p = json.value;
     u64 visits = 0;
-    Prog__Gltf gltf = { .root = Prog__JsonValue(arena, &p, json.value + json.length, 0), .visits = &visits };
+    Prog__Gltf gltf = { .root = Prog_JsonValue(arena, &p, json.value + json.length, 0), .visits = &visits };
     if (!gltf.root || gltf.root->kind != '{') return false;
-    const Prog__Json *buffers = Prog__JsonGet(gltf.root, S("buffers"));
+    const Prog_Json *buffers = Prog_JsonGet(gltf.root, S("buffers"));
     gltf.bufferCount = buffers && buffers->kind == '[' ? buffers->count : 0;
     gltf.buffers = ArenaPushArray(arena, gltf.bufferCount + 1, String);
     for (u64 i = 0; i < gltf.bufferCount && !P_IsCancelled(cancel); ++i) gltf.buffers[i] = Prog__GltfBuffer(arena, path, buffers->items[i], i == 0 ? glb : (String){0});
-    const Prog__Json *scenes = Prog__JsonGet(gltf.root, S("scenes")), *nodes = Prog__JsonGet(gltf.root, S("nodes"));
-    const Prog__Json *scene = Prog__JsonAt(scenes, Prog__JsonNumber(Prog__JsonGet(gltf.root, S("scene")), 0));
-    const Prog__Json *roots = Prog__JsonGet(scene, S("nodes"));
+    const Prog_Json *scenes = Prog_JsonGet(gltf.root, S("scenes")), *nodes = Prog_JsonGet(gltf.root, S("nodes"));
+    const Prog_Json *scene = Prog__JsonAt(scenes, Prog__JsonNumber(Prog_JsonGet(gltf.root, S("scene")), 0));
+    const Prog_Json *roots = Prog_JsonGet(scene, S("nodes"));
     if (roots) {
         for (u64 i = 0; i < roots->count; ++i) Prog__GltfNode(arena, &gltf, Prog__JsonAt(nodes, Prog__JsonNumber(roots->items[i], -1)), Prog__AffineIdentity, 0, cancel, mesh);
     } else {
         // Without a scene, each mesh once where it stands.
-        const Prog__Json *meshes = Prog__JsonGet(gltf.root, S("meshes"));
+        const Prog_Json *meshes = Prog_JsonGet(gltf.root, S("meshes"));
         for (u64 i = 0; meshes && i < meshes->count; ++i) Prog__GltfMesh(arena, &gltf, meshes->items[i], &Prog__AffineIdentity, mesh);
     }
     return !P_IsCancelled(cancel) && mesh->indices.header.count != 0;

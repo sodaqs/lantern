@@ -85,13 +85,13 @@ function u32 Prog__PercentGroup(u64 part, u64 whole)
 }
 
 // Whether two paths, or two names in one folder, are the same, ignoring case only where the system does.
-function b32 Prog__PathsEqual(String a, String b) { return P_PathsIgnoreCase() ? Prog__EqualFolded(a, b) : StrIsEqual(a, b); }
+function b32 Prog_PathsEqual(String a, String b) { return P_PathsIgnoreCase() ? Prog_EqualFolded(a, b) : StrIsEqual(a, b); }
 
 // Whether `path` is `root` or inside it, apart from case where the system's paths ignore it.
-function b32 Prog__UnderRoot(String path, String root)
+function b32 Prog_UnderRoot(String path, String root)
 {
     b32 whole = root.length && (path.length == root.length || root.value[root.length - 1] == '/' || (root.length < path.length && path.value[root.length] == '/'));
-    return whole && root.length <= path.length && Prog__PathsEqual(StrFromTo(path, 0, (i64)root.length), root);
+    return whole && root.length <= path.length && Prog_PathsEqual(StrFromTo(path, 0, (i64)root.length), root);
 }
 
 // The place of `places` with the longest path holding `path`, as a drive mounted in a folder of another; NULL without one.
@@ -99,7 +99,7 @@ function const P_Place *Prog_PlaceHolding(const P_ArrayPlace *places, String pat
 {
     const P_Place *result = NULL;
     for (u64 i = 0; i < places->header.count; ++i) {
-        if (Prog__UnderRoot(path, places->v[i].path) && (!result || places->v[i].path.length > result->path.length)) result = &places->v[i];
+        if (Prog_UnderRoot(path, places->v[i].path) && (!result || places->v[i].path.length > result->path.length)) result = &places->v[i];
     }
     return result;
 }
@@ -297,13 +297,13 @@ function void Prog_GroupToggle(Prog_State *state, u32 index)
     // Its items ease open in the view, or ease shut in it before the view leaves them out.
     b32 eases = state->ui.animate && (folded || state->groups[index].count);
     if (eases) {
-        state->groupEasePanel = Prog__PanelId(state);
+        state->groupEasePanel = Prog_PanelId(state);
         state->groupEaseStart = PlatformNowMicroseconds();
         state->groupEaseIndex = index;
         state->groupEaseFolding = !folded;
         state->groupEaseSettling = false;
     }
-    Prog__SetList(&state->groupArena, &state->groupsFolded, kept, count);
+    Prog_SetList(&state->groupArena, &state->groupsFolded, kept, count);
     ReleaseScratch(scratch);
     if (!eases || folded) Prog_ApplyFilter(state, false);
 }

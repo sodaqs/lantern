@@ -99,7 +99,7 @@ function Prog__SortKey Prog__MakeSortKey(const Prog_Entry *entry, u32 index, Pro
     String name = sort != Prog_Sort_Name && Prog_SortByText(sort) ? result.text : result.name;
     u64 length = 0;
     while (length < 8 && length < name.length && !(name.value[length] >= '0' && name.value[length] <= '9')) {
-        result.prefix |= (u64)Prog__FoldAscii((u8)name.value[length]) << (56 - 8 * length);
+        result.prefix |= (u64)Prog_FoldAscii((u8)name.value[length]) << (56 - 8 * length);
         ++length;
     }
     result.prefixLength = (u8)length;
@@ -164,8 +164,8 @@ function void Prog__SortLane(void *user, u32 lane)
 // Stable merge sort into `buffer`, which it returns, or NULL when cancelled.
 // It sorts keys rather than the entries, so that each entry moves once; a big listing is sorted in slices on several threads at once,
 // which are then merged.
-function Prog_Entry *Prog__SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u64 count, Prog_Sort sort, b32 descending, Prog_FolderSort folders,
-                                       const P_CancelToken *cancel)
+function Prog_Entry *Prog_SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u64 count, Prog_Sort sort, b32 descending, Prog_FolderSort folders,
+                                      const P_CancelToken *cancel)
 {
     Scratch scratch = GetScratch();
     u32 lanes = count >= 65536 ? Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)) : 1;
@@ -182,7 +182,7 @@ function Prog_Entry *Prog__SortEntries(Prog_Entry *entries, Prog_Entry *buffer, 
 }
 
 // Groups the list again by the folders' totals, when it is grouped by them, waiting out a menu or a drag, which refer to rows, as the sort does.
-function void Prog__RegroupByTotals(Prog_State *state)
+function void Prog_RegroupByTotals(Prog_State *state)
 {
     Prog_GroupBy by = (Prog_GroupBy)state->groupBy;
     if (by != Prog_GroupBy_Items && by != Prog_GroupBy_FolderUsage && by != Prog_GroupBy_VolumeUsage) return;
@@ -196,7 +196,7 @@ function void Prog__RegroupByTotals(Prog_State *state)
 
 // Sorts on folder totals are redone as the totals arrive; whether the list was filtered again, and so grouped again, comes back.
 // Focus, anchor and selection stay on the same items.
-function b32 Prog__SortByTotals(Prog_State *state)
+function b32 Prog_SortByTotals(Prog_State *state)
 {
     Prog_Directory *directory = &state->directory;
     Prog_Sort sort = directory->sort;
@@ -220,7 +220,7 @@ function b32 Prog__SortByTotals(Prog_State *state)
     String anchor = state->hasAnchor ? directory->entries[state->anchorRow].file.name : (String){0};
     Scratch scratch = GetScratch();
     Prog_Entry *buffer = ArenaPushArrayNoZero(scratch.arena, directory->count, Prog_Entry);
-    Prog_Entry *result = Prog__SortEntries(directory->entries, buffer, directory->count, sort, directory->descending, directory->folderSort, NULL);
+    Prog_Entry *result = Prog_SortEntries(directory->entries, buffer, directory->count, sort, directory->descending, directory->folderSort, NULL);
     if (result != directory->entries) MemCopy(directory->entries, result, directory->count * sizeof(Prog_Entry));
     if (directory->tree) directory->count = Prog__TreeOrder(directory->entries, directory->count);
     ReleaseScratch(scratch);

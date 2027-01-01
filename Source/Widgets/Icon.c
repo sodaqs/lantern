@@ -14,17 +14,17 @@ function String Prog__TurnGlyph(UI_Key key, b32 on, String from, String to, f32 
 }
 
 // The arrow of something that folds, pointing right while folded and down while open.
-function String Prog__FoldGlyph(UI_Key key, b32 open) { return Prog__TurnGlyph(key, open, Icon_ChevronRight, Icon_ChevronDown, 1.5707964f); }
+function String Prog_FoldGlyph(UI_Key key, b32 open) { return Prog__TurnGlyph(key, open, Icon_ChevronRight, Icon_ChevronDown, 1.5707964f); }
 
 // An icon at the smaller size, for the breadcrumbs' separators.
-function void Prog__SmallIcon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
+function void Prog_SmallIcon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
 {
     UI_SetNextFont(m->iconsSmall);
-    Prog__Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
+    Prog_Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
 }
 
 // The header's sort arrow in the middle of a `width` by `height` slot: a solid head on a short stem, pointing up or `down`, in whole pixels.
-function void Prog__SortArrow(b32 down, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
+function void Prog_SortArrow(b32 down, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
 {
     f32 rows = MaxF32(2, floorf(3.2f * m->scale + 0.5f)), stem = MaxF32(1, floorf(1.6f * m->scale + 0.5f)), tail = floorf(4.8f * m->scale + 0.5f);
     f32 top = floorf((height - rows - tail) * 0.5f), middle = floorf(width * 0.5f);
@@ -49,23 +49,23 @@ function void Prog__SortArrow(b32 down, f32 width, f32 height, R_Color color, co
     }
 }
 
-function void Prog__Icon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
+function void Prog_IconBlock(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
 {
     UI_SetNextFont(m->icons);
-    Prog__Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
+    Prog_Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
 }
 
-// The search glass where Prog__Icon would put its glyph, `down` lower, drawn as a ring and a handle: the glyph's ring is off the center of
+// The search glass where Prog_IconBlock would put its glyph, `down` lower, drawn as a ring and a handle: the glyph's ring is off the center of
 // its square, so that it lands unevenly on the pixels at most sizes, while this one's is a whole number of them across, at whole pixels.
-function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, f32 down, const Prog_Metrics *m)
+function void Prog_SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, f32 down, const Prog_Metrics *m)
 {
     // Lucide's glass, as every icon; `down` moves it below the middle of its line.
-    Prog__Icon(Icon_Search, width, height, color, alignX, m);
+    Prog_IconBlock(Icon_Search, width, height, color, alignX, m);
     if (down != 0) UI->parent->last->props.childrenPadding.top += down * 2;
 }
 
 // A dashed outline around the current parent, `width` x `height`, its dashes starting `inset` from the corners.
-function void Prog__DashedOutline(f32 width, f32 height, f32 inset, R_Color color, const Prog_Metrics *m)
+function void Prog_DashedOutline(f32 width, f32 height, f32 inset, R_Color color, const Prog_Metrics *m)
 {
     f32 thickness = MaxF32(1, floorf(m->scale));
     f32 dash = floorf(5.0f * m->scale + 0.5f), gap = floorf(2.5f * m->scale + 0.5f);
@@ -86,14 +86,14 @@ function void Prog__DashedOutline(f32 width, f32 height, f32 inset, R_Color colo
 
 // An icon glyph in a bottom bar's pill. The icon font sets its glyphs higher in their line than the text's, so it is moved down to center
 // its ink on the pill, as the text's is.
-function void Prog__StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
+function void Prog_StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
 {
-    Prog__Icon(icon, width, height, color, 0.5f, m);
+    Prog_IconBlock(icon, width, height, color, 0.5f, m);
     UI->parent->last->props.childrenPadding.top = 2 * floorf(0.8f * m->scale + 0.5f);
 }
 
 // A rectangle of an icon drawn from them, filled, or outlined `border` thick.
-function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius)
+function void Prog_IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius)
 {
     UI_SetNextFloatingOffset((UI_Vec2){ x, y });
     UI_SetNextPrefWidth(UI_Pixels(width));

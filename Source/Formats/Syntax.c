@@ -69,8 +69,8 @@ global const Prog__SyntaxDesc Prog__Syntaxes[Prog_Syntax_Count] = {
 function Prog_Syntax Prog_SyntaxForPath(String path)
 {
     String name = Prog_EntryLeaf(path);
-    if (Prog__EqualFolded(name, S("CMakeLists.txt"))) return Prog_Syntax_CMake;
-    if (Prog__EqualFolded(name, S("Makefile")) || Prog__EqualFolded(name, S("GNUmakefile"))) return Prog_Syntax_Make;
+    if (Prog_EqualFolded(name, S("CMakeLists.txt"))) return Prog_Syntax_CMake;
+    if (Prog_EqualFolded(name, S("Makefile")) || Prog_EqualFolded(name, S("GNUmakefile"))) return Prog_Syntax_Make;
     Index dot = StrIndexChar(name, '.', SSF_SearchBackwards);
     String extension = dot.exists ? StrFrom(name, dot.value + 1) : (String){0};
     char lower[16];
@@ -110,7 +110,7 @@ function b32 Prog__IdentChar(u8 c)
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
 }
 
-function b32 Prog__StartsAt(String line, u64 at, String with)
+function b32 Prog_StartsAt(String line, u64 at, String with)
 {
     return with.length && at + with.length <= line.length && line.value[at] == with.value[0] && StrIsEqual(StrFromTo(line, at, (i64)(at + with.length)), with);
 }
@@ -183,7 +183,7 @@ function u32 Prog_TextLines(Arena *arena, String text, Prog_Syntax syntax, u8 op
 }
 
 // `text` up to its last line break, unless it reaches the file's end; a line longer than all of it stays whole.
-function String Prog__WholeLines(String text, b32 atEnd)
+function String Prog_WholeLines(String text, b32 atEnd)
 {
     if (atEnd) return text;
     Index last = StrIndexChar(text, '\n', SSF_SearchBackwards);
@@ -199,7 +199,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
     u64 n = line.length, lead = 0;
     while (lead < n && (t[lead] == ' ' || t[lead] == '	')) ++lead;
     if (syntax == Prog_Syntax_Markdown) {
-        b32 fence = Prog__StartsAt(line, lead, S("```")) || Prog__StartsAt(line, lead, S("~~~"));
+        b32 fence = Prog_StartsAt(line, lead, S("```")) || Prog_StartsAt(line, lead, S("~~~"));
         if (open == Prog__Open_Fence || fence) {
             Prog__MarkTokens(classes, 0, n, Prog_Token_String);
             return open == Prog__Open_Fence ? (fence ? Prog__Open_None : Prog__Open_Fence) : Prog__Open_Fence;
@@ -225,7 +225,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         for (u64 at = 0; at < n;) {
             if (open == Prog__Open_Comment) {
                 u64 stop = at;
-                while (stop < n && !Prog__StartsAt(line, stop, desc->blockEnd)) ++stop;
+                while (stop < n && !Prog_StartsAt(line, stop, desc->blockEnd)) ++stop;
                 b32 closed = stop < n;
                 stop = closed ? stop + desc->blockEnd.length : n;
                 Prog__MarkTokens(classes, at, stop, Prog_Token_Comment);
@@ -251,7 +251,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
                 at = end;
                 continue;
             }
-            if (Prog__StartsAt(line, at, desc->blockStart)) {
+            if (Prog_StartsAt(line, at, desc->blockStart)) {
                 Prog__MarkTokens(classes, at, at + desc->blockStart.length, Prog_Token_Comment);
                 at += desc->blockStart.length;
                 open = Prog__Open_Comment;
@@ -283,7 +283,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         u64 colon = 0;
         while (colon < n && t[colon] != ':' && t[colon] != '=' && t[colon] != '#') ++colon;
         b32 target = colon < n && t[colon] == ':' && !(colon + 1 < n && t[colon + 1] == '=') && colon > 0;
-        b32 directive = Prog__StartsAt(line, 0, S("ifeq")) || Prog__StartsAt(line, 0, S("ifneq")) || Prog__StartsAt(line, 0, S("define"));
+        b32 directive = Prog_StartsAt(line, 0, S("ifeq")) || Prog_StartsAt(line, 0, S("ifneq")) || Prog_StartsAt(line, 0, S("define"));
         if (target && !directive) Prog__MarkTokens(classes, 0, colon, Prog_Token_Heading);
     }
     if (syntax == Prog_Syntax_Batch) {
@@ -291,7 +291,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         u64 start = lead < n && t[lead] == '@' ? lead + 1 : lead;
         b32 rem = start + 3 <= n && (t[start] | 0x20) == 'r' && (t[start + 1] | 0x20) == 'e' && (t[start + 2] | 0x20) == 'm' &&
                   (start + 3 == n || t[start + 3] == ' ' || t[start + 3] == '\t');
-        if (rem || Prog__StartsAt(line, start, S("::"))) {
+        if (rem || Prog_StartsAt(line, start, S("::"))) {
             Prog__MarkTokens(classes, 0, n, Prog_Token_Comment);
             return Prog__Open_None;
         }
@@ -355,7 +355,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         if (open == Prog__Open_Comment || open == Prog__Open_Triple2 || open == Prog__Open_Triple1) {
             String end = open == Prog__Open_Comment ? desc->blockEnd : open == Prog__Open_Triple2 ? S("\"\"\"") : S("'''");
             u64 stop = at;
-            while (stop < n && !Prog__StartsAt(line, stop, end)) ++stop;
+            while (stop < n && !Prog_StartsAt(line, stop, end)) ++stop;
             b32 closed = stop < n;
             stop = closed ? stop + end.length : n;
             Prog__MarkTokens(classes, at, stop, open == Prog__Open_Comment ? Prog_Token_Comment : Prog_Token_String);
@@ -364,7 +364,7 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
             continue;
         }
         u8 c = t[at];
-        if (Prog__StartsAt(line, at, desc->blockStart)) {
+        if (Prog_StartsAt(line, at, desc->blockStart)) {
             Prog__MarkTokens(classes, at, at + desc->blockStart.length, Prog_Token_Comment);
             at += desc->blockStart.length;
             open = Prog__Open_Comment;
@@ -372,12 +372,12 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
         }
         // A shell's # starts a comment only as a word of its own, not in $# or ${#name}.
         b32 wordStart = at == 0 || t[at - 1] == ' ' || t[at - 1] == '\t';
-        if ((Prog__StartsAt(line, at, desc->comment) || Prog__StartsAt(line, at, desc->comment2)) &&
+        if ((Prog_StartsAt(line, at, desc->comment) || Prog_StartsAt(line, at, desc->comment2)) &&
             (wordStart || (syntax != Prog_Syntax_Shell && syntax != Prog_Syntax_PowerShell))) {
             Prog__MarkTokens(classes, at, n, Prog_Token_Comment);
             break;
         }
-        if (syntax == Prog_Syntax_Python && (Prog__StartsAt(line, at, S("\"\"\"")) || Prog__StartsAt(line, at, S("'''")))) {
+        if (syntax == Prog_Syntax_Python && (Prog_StartsAt(line, at, S("\"\"\"")) || Prog_StartsAt(line, at, S("'''")))) {
             Prog__MarkTokens(classes, at, at + 3, Prog_Token_String);
             open = c == '"' ? Prog__Open_Triple2 : Prog__Open_Triple1;
             at += 3;

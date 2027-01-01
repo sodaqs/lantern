@@ -12,7 +12,7 @@ function String Prog__LastLine(String text)
 function b32 Prog_AudioHoldsCover(String path)
 {
     const String extensions[] = { S("mp3"), S("flac"), S("m4a") };
-    return Prog__HasExtension(path, extensions, CArrayCount(extensions));
+    return Prog_HasExtension(path, extensions, CArrayCount(extensions));
 }
 
 // Whether FFmpeg writes all of the audio file at `path`'s tags back as they were read: AAC's ADTS keeps none, AIFF and WAV some, and
@@ -20,14 +20,14 @@ function b32 Prog_AudioHoldsCover(String path)
 function b32 Prog_AudioTagsWritable(String path)
 {
     const String extensions[] = { S("mp3"), S("flac"), S("ogg"), S("oga"), S("opus"), S("m4a"), S("wma"), S("mka") };
-    return Prog__HasExtension(path, extensions, CArrayCount(extensions));
+    return Prog_HasExtension(path, extensions, CArrayCount(extensions));
 }
 
 // Ogg's and Opus' tags are their audio stream's, where FFmpeg reads and writes them, rather than the file's.
 function b32 Prog__AudioStreamTags(String path)
 {
     const String extensions[] = { S("ogg"), S("oga"), S("opus") };
-    return Prog__HasExtension(path, extensions, CArrayCount(extensions));
+    return Prog_HasExtension(path, extensions, CArrayCount(extensions));
 }
 
 // A value of ffprobe's flat output, "text" with \" \ \n and the like escaped, as it is; `lines` set when it has more than one.
@@ -77,7 +77,7 @@ function b32 Prog_ReadAudioTags(Arena *arena, String path, const P_CancelToken *
             String prefix = S("streams.stream."), rest = key;
             if (key.length > prefix.length && StrIsEqual(StrFromTo(key, 0, (i64)prefix.length), prefix)) {
                 Index dot = StrIndexChar(StrFrom(key, prefix.length), '.', SSF_None);
-                at = dot.exists ? (u64)Prog__MediaNumber(StrFromTo(key, prefix.length, (i64)(prefix.length + dot.value))) : UINT64_MAX;
+                at = dot.exists ? (u64)Prog_MediaNumber(StrFromTo(key, prefix.length, (i64)(prefix.length + dot.value))) : UINT64_MAX;
                 rest = dot.exists ? StrFrom(key, prefix.length + dot.value + 1) : (String){0};
             }
             if (at != stream && stream != UINT64_MAX) {
@@ -92,7 +92,7 @@ function b32 Prog_ReadAudioTags(Arena *arena, String path, const P_CancelToken *
             else if (at != UINT64_MAX && StrIsEqual(rest, S("disposition.attached_pic"))) picture = StrIsEqual(raw, S("1"));
             String tag = inFormat ? StrFrom(key, 12) : at != UINT64_MAX && rest.length > 5 && StrIsEqual(StrFromTo(rest, 0, 5), S("tags.")) ? StrFrom(rest, 5) : (String){0};
             for (u32 t = 0; tag.length && t < Prog_AudioTagCount; ++t) {
-                if (!Prog__EqualFolded(tag, Prog_AudioTagKeys[t])) continue;
+                if (!Prog_EqualFolded(tag, Prog_AudioTagKeys[t])) continue;
                 b32 more = false;
                 String value = Prog__FlatValue(arena, raw, &more);
                 u32 cut = more || value.length >= Prog_TextEditBytes ? 1u << t : 0;
@@ -153,7 +153,7 @@ function P_FileError Prog_WriteAudioTags(Arena *arena, String path, String chang
     String folder = Prog_ParentPath(path), leaf = Prog_EntryLeaf(path);
     Index dot = StrIndexChar(leaf, '.', SSF_SearchBackwards);
     String extension = dot.exists ? StrFrom(leaf, dot.value + 1) : (String){0};
-    String written = Prog_JoinPath(scratch.arena, folder, StrFormat(scratch.arena, ".%S.lantern-tags.%S", Prog__NameStem(leaf), extension));
+    String written = Prog_JoinPath(scratch.arena, folder, StrFormat(scratch.arena, ".%S.lantern-tags.%S", Prog_NameStem(leaf), extension));
     ArrayStr arguments = {0};
     const String start[] = { S("ffmpeg"), S("-v"), S("error"), S("-nostdin"), S("-y"), S("-i"), path };
     for (u32 i = 0; i < CArrayCount(start); ++i) ArrayPush(scratch.arena, arguments, start[i]);
@@ -173,13 +173,13 @@ function P_FileError Prog_WriteAudioTags(Arena *arena, String path, String chang
     if (cover.length) {
         // A JPEG or PNG goes in as it is, anything else FFmpeg reads as a PNG.
         const String kept[] = { S("jpg"), S("jpeg"), S("png") };
-        if (!Prog__HasExtension(cover, kept, CArrayCount(kept))) { ArrayPush(scratch.arena, arguments, S("-c:v")); ArrayPush(scratch.arena, arguments, S("png")); }
+        if (!Prog_HasExtension(cover, kept, CArrayCount(kept))) { ArrayPush(scratch.arena, arguments, S("-c:v")); ArrayPush(scratch.arena, arguments, S("png")); }
         ArrayPush(scratch.arena, arguments, S("-disposition:v:0"));
         ArrayPush(scratch.arena, arguments, S("attached_pic"));
     }
     // Ogg's tags are its audio stream's; Matroska's may be the file's or the track's, which are read when the file has none, so both go.
     const String matroska[] = { S("mka") };
-    b32 stream = Prog__AudioStreamTags(path) || Prog__HasExtension(path, matroska, 1);
+    b32 stream = Prog__AudioStreamTags(path) || Prog_HasExtension(path, matroska, 1);
     ArrayStr lines = StrSplit(scratch.arena, changes, '\n');
     for (u64 i = 0; i < lines.header.count; ++i) {
         Index tab = StrIndexChar(lines.v[i], '\t', SSF_None);
@@ -191,13 +191,13 @@ function P_FileError Prog_WriteAudioTags(Arena *arena, String path, String chang
     }
     // M4A keeps tags of its own, as ReplayGain's and MusicBrainz' ids, only when told to.
     const String m4a[] = { S("m4a") };
-    if (Prog__HasExtension(path, m4a, 1)) {
+    if (Prog_HasExtension(path, m4a, 1)) {
         ArrayPush(scratch.arena, arguments, S("-movflags"));
         ArrayPush(scratch.arena, arguments, S("use_metadata_tags"));
     }
     // ID3 2.3, which more players read than 2.4.
     const String mp3[] = { S("mp3") };
-    if (Prog__HasExtension(path, mp3, 1)) { ArrayPush(scratch.arena, arguments, S("-id3v2_version")); ArrayPush(scratch.arena, arguments, S("3")); }
+    if (Prog_HasExtension(path, mp3, 1)) { ArrayPush(scratch.arena, arguments, S("-id3v2_version")); ArrayPush(scratch.arena, arguments, S("3")); }
     ArrayPush(scratch.arena, arguments, written);
     String output = {0};
     P_FileError result = {0};
@@ -232,7 +232,7 @@ function P_FileError Prog_ExtractCover(Arena *arena, String path, const P_Cancel
     // A JPEG's or a PNG's bytes go out as they are; another kind is written as a PNG.
     b32 jpeg = StrIsEqual(tags.cover, S("mjpeg")), png = StrIsEqual(tags.cover, S("png"));
     String folder = Prog_ParentPath(path), made = {0};
-    result = P_CreateItem(arena, folder, StrFormat(scratch.arena, "%S cover.%s", Prog__NameStem(Prog_EntryLeaf(path)), jpeg ? "jpg" : "png"), false, &made);
+    result = P_CreateItem(arena, folder, StrFormat(scratch.arena, "%S cover.%s", Prog_NameStem(Prog_EntryLeaf(path)), jpeg ? "jpg" : "png"), false, &made);
     if (!result.code) {
         String output = Prog_JoinPath(arena, folder, made), said = {0};
         // One picture, under its name as it is, which a % in it would otherwise number.

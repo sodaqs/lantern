@@ -1,12 +1,12 @@
 // Archives: looked into as folders, taken out of and packed.
 
 // The archives the inspector lists by their extension; the system is asked only for these, since it is slow to say no.
-function b32 Prog__IsArchive(String path)
+function b32 Prog_IsArchive(String path)
 {
     local_persist const String extensions[] = { SInit(".zip"), SInit(".7z"), SInit(".rar"), SInit(".tar"), SInit(".tgz"), SInit(".gz"), SInit(".bz2"), SInit(".xz"), SInit(".zst"), SInit(".cab"), SInit(".jar") };
     for (u32 i = 0; i < CArrayCount(extensions); ++i) {
         String tail = path.length >= extensions[i].length ? StrFrom(path, path.length - extensions[i].length) : (String){0};
-        if (Prog__EqualFolded(tail, extensions[i])) return true;
+        if (Prog_EqualFolded(tail, extensions[i])) return true;
     }
     return false;
 }
@@ -19,7 +19,7 @@ function b32 Prog_IsArchiveName(String name)
         SInit(".tar.xz"), SInit(".tar.zst"), SInit(".cab"),
     };
     for (u32 i = 0; i < CArrayCount(endings); ++i) {
-        if (name.length > endings[i].length && Prog__EqualFolded(StrFrom(name, name.length - endings[i].length), endings[i])) return true;
+        if (name.length > endings[i].length && Prog_EqualFolded(StrFrom(name, name.length - endings[i].length), endings[i])) return true;
     }
     return false;
 }
@@ -51,7 +51,7 @@ function b32 Prog_InArchive(String path, String *archive, String *inner)
 
 // The folder a panel watches for its listing to change: the shown one, or for a folder inside an archive the one the archive is in, where it
 // changes as the archive file is written.
-function String Prog__WatchedFolder(Prog_State *state)
+function String Prog_WatchedFolder(Prog_State *state)
 {
     String archive = {0}, inner = {0};
     return state->directory.archive && Prog_ArchiveSplit(state->directory.path, &archive, &inner) ? Prog_ParentPath(archive) : state->directory.path;

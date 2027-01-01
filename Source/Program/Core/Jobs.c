@@ -7,7 +7,7 @@
 // next run's window to open with, rather than have their rows come in a moment later and move those after them.
 #define Prog_DevicesFile S("Devices.conf")
 
-function void Prog__DirectoryJob(P_Job *job)
+function void Prog_DirectoryJob(P_Job *job)
 {
     Prog_JobInput *input = job->input;
     if (input->kind == Prog_JobKind_Open || input->kind == Prog_JobKind_Rename) {
@@ -32,10 +32,10 @@ function void Prog__DirectoryJob(P_Job *job)
         ArrayStr names = {0};
         Prog_ArrayU32 parents = {0};
         Prog_ArrayFlag flags = {0};
-        Prog__IndexSlice slice = { .input = input, .cancel = &job->cancelToken, .until = PlatformNowMicroseconds() + UINT64_C(30000) };
+        Prog_IndexSlice slice = { .input = input, .cancel = &job->cancelToken, .until = PlatformNowMicroseconds() + UINT64_C(30000) };
         slice.listings = ArenaPushArray(&job->arena, Max(input->pathCount, (u64)1), P_DirectoryResult);
         u32 lanes = Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes));
-        P_RunLanes(lanes, Prog__IndexLane, &slice);
+        P_RunLanes(lanes, Prog_IndexLane, &slice);
         u64 taken = Min((u64)atomic_load(&slice.next), input->pathCount);
         while (result->listed < taken && !P_IsCancelled(&job->cancelToken)) {
             String folder = input->paths[result->listed];
@@ -139,7 +139,7 @@ function void Prog__DirectoryJob(P_Job *job)
                 u16 length;
                 MemCopy(&parent, entry, sizeof(parent));
                 MemCopy(&length, entry + 5, sizeof(length));
-                Prog__IndexAddPacked(&result->whole, entry + 5, parent, entry[4]);
+                Prog_IndexAddPacked(&result->whole, entry + 5, parent, entry[4]);
                 ++result->count;
                 at += 7 + length;
             }
@@ -200,15 +200,15 @@ function void Prog__DirectoryJob(P_Job *job)
         return;
     }
     if (input->kind == Prog_JobKind_SshHosts) {
-        Prog__SshHostsJob(job);
+        Prog_SshHostsJob(job);
         return;
     }
     if (input->kind == Prog_JobKind_ServerOpen) {
-        Prog__ServerOpenJob(job);
+        Prog_ServerOpenJob(job);
         return;
     }
     if (input->kind == Prog_JobKind_ServerSave) {
-        Prog__ServerSaveJob(job);
+        Prog_ServerSaveJob(job);
         return;
     }
     if (input->kind == Prog_JobKind_PickKey) {
@@ -234,7 +234,7 @@ function void Prog__DirectoryJob(P_Job *job)
             String name = i < found.header.count ? found.v[i] : Prog_DefaultFont;
             u64 at = count;
             while (at && Prog_CompareNames(names[at - 1], name) > 0) --at;
-            if ((at && Prog__EqualFolded(names[at - 1], name)) || !name.length || name.value[0] == '@') continue;
+            if ((at && Prog_EqualFolded(names[at - 1], name)) || !name.length || name.value[0] == '@') continue;
             MemMove(&names[at + 1], &names[at], (count - at) * sizeof(String));
             names[at] = name;
             ++count;
@@ -266,7 +266,7 @@ function void Prog__DirectoryJob(P_Job *job)
             const P_File *file = &listing.files.v[i];
             if ((input->showHidden || !file->hidden) && (input->showSystem || !file->system)) entries[kept++].file = *file;
         }
-        result->items = Prog__SortEntries(entries, sorted, kept, Prog_Sort_Name, false, Prog_FolderSort_First, &job->cancelToken);
+        result->items = Prog_SortEntries(entries, sorted, kept, Prog_Sort_Name, false, Prog_FolderSort_First, &job->cancelToken);
         result->count = result->items ? kept : 0;
         job->result = result;
         return;
@@ -300,7 +300,7 @@ function void Prog__DirectoryJob(P_Job *job)
         P_FileError *error = &result->error;
         if (P_IsCancelled(&job->cancelToken)) {
         } else if (input->kind == Prog_JobKind_Transfer) {
-            ProfileScope("TransferItems") *error = Prog__Transfer(&job->arena, input, &result->placed, &job->cancelToken);
+            ProfileScope("TransferItems") *error = Prog_RunTransfer(&job->arena, input, &result->placed, &job->cancelToken);
             // Compressed videos are measured for the notice of how much smaller they came out.
             for (u64 i = 0; input->transferOp == Prog_TransferOp_CompressVideo && i < result->placed.header.count && i < input->pathCount; ++i) {
                 u64 before = 0, after = 0;
@@ -358,7 +358,7 @@ function void Prog__DirectoryJob(P_Job *job)
                     const P_Trashed *best = NULL;
                     for (u64 b = 0; b < binned.header.count; ++b) {
                         const P_Trashed *item = &binned.v[b];
-                        if (!Prog__SamePath(Prog_JoinPath(&job->arena, item->original, item->name), undo->to[i])) continue;
+                        if (!Prog_SamePath(Prog_JoinPath(&job->arena, item->original, item->name), undo->to[i])) continue;
                         if (!best || item->deletedTimeUnix > best->deletedTimeUnix) best = item;
                     }
                     if (best) which[found] = i, names[found++] = best->file.name;
@@ -399,12 +399,12 @@ function void Prog__DirectoryJob(P_Job *job)
         String quiet[Prog_GitQuietCount], fetching[Prog_GitDistrustMost + 6], said = {0};
         u32 count = 0;
         fetching[count++] = S("git");
-        count += Prog__GitDistrust(&job->arena, input->path, true, fetching + count);
+        count += Prog_GitDistrust(&job->arena, input->path, true, fetching + count);
         fetching[count++] = S("fetch");
         fetching[count++] = S("--quiet");
         fetching[count++] = S("--no-auto-gc");
         fetching[count++] = S("--upload-pack=git-upload-pack");
-        u32 quietCount = Prog__GitQuiet(&job->arena, input->path, true, quiet);
+        u32 quietCount = Prog_GitQuiet(&job->arena, input->path, true, quiet);
         P_RunCommandWith(&job->arena, input->path, fetching, count, quiet, quietCount, 120000, &said, true, &job->cancelToken);
         return;
     }
@@ -414,10 +414,10 @@ function void Prog__DirectoryJob(P_Job *job)
         Prog_Repos *result = ArenaPushStruct(&job->arena, Prog_Repos);
         for (u64 i = 0; i < input->rowCount && !P_IsCancelled(&job->cancelToken); ++i) {
             String folder = Prog_JoinPath(&job->arena, input->path, input->names[i]), head = {0};
-            if (!Prog__ReadGitHead(&job->arena, folder, &head)) continue;
+            if (!Prog_ReadGitHead(&job->arena, folder, &head)) continue;
             Prog_Repo repo = { .branch = Prog_GitBranch(head), .changes = -1, .ahead = -1, .behind = -1 };
             String status[Prog_GitStatusMost], changes = {0};
-            u32 statusCount = input->offset ? Prog__GitStatusCommand(&job->arena, folder, S("--untracked-files=no"), status) : 0;
+            u32 statusCount = input->offset ? Prog_GitStatusCommand(&job->arena, folder, S("--untracked-files=no"), status) : 0;
             if (input->offset && P_RunCommand(&job->arena, folder, status, statusCount, 4000, &changes, false)) {
                 Prog_GitStatus counted = {0};
                 Prog_ReadGitChanges(&job->arena, folder, folder, changes, &counted);
@@ -425,8 +425,8 @@ function void Prog__DirectoryJob(P_Job *job)
             }
             String commits[] = { S("git"), S("rev-list"), S("--left-right"), S("--count"), S("HEAD...@{upstream}") }, counts = {0};
             u64 ahead = 0, behind = 0;
-            if (input->offset && P_RunCommand(&job->arena, folder, commits, CArrayCount(commits), 3000, &counts, false) && Prog__TakeNumber(&counts, &ahead) &&
-                Prog__TakeNumber(&counts, &behind)) {
+            if (input->offset && P_RunCommand(&job->arena, folder, commits, CArrayCount(commits), 3000, &counts, false) && Prog_TakeNumber(&counts, &ahead) &&
+                Prog_TakeNumber(&counts, &behind)) {
                 repo.ahead = (i32)Min(ahead, (u64)INT32_MAX);
                 repo.behind = (i32)Min(behind, (u64)INT32_MAX);
             }
@@ -451,7 +451,7 @@ function void Prog__DirectoryJob(P_Job *job)
             input->names[count] = file->name;
             input->rows[count++] = (file->hidden ? 1u : 0u) | (file->system ? 2u : 0u);
         }
-        Prog__SortNames(&job->arena, input->names, input->rows, count);
+        Prog_SortNames(&job->arena, input->names, input->rows, count);
         input->rowCount = count;
         job->result = listed.errorCode || listed.cancelled ? NULL : input;
         return;
@@ -491,7 +491,7 @@ function void Prog__DirectoryJob(P_Job *job)
         b32 pull = input->kind == Prog_JobKind_GitPull;
         String switching[] = { S("git"), S("switch"), input->name }, pulling[] = { S("git"), S("pull"), S("--ff-only"), S("--quiet") }, said = {0};
         String quiet[Prog_GitQuietCount];
-        u32 quietCount = Prog__GitQuiet(&job->arena, input->path, pull, quiet);
+        u32 quietCount = Prog_GitQuiet(&job->arena, input->path, pull, quiet);
         if (!P_RunCommandWith(&job->arena, input->path, pull ? pulling : switching, pull ? CArrayCount(pulling) : CArrayCount(switching), quiet, quietCount,
                               pull ? 120000 : 15000, &said, true, NULL)) {
             // Its lines and their tabs as one line for the status bar, without git's hints on what to do instead.
@@ -557,7 +557,7 @@ function void Prog__DirectoryJob(P_Job *job)
         Prog_Preview *result = ArenaPushStruct(&job->arena, Prog_Preview);
         String read = {0};
         if (P_ReadFileAt(&job->arena, input->path, input->offset, Prog_TextWindow, &read)) {
-            result->text = Prog__WholeLines(read, input->offset + read.length >= input->size);
+            result->text = Prog_WholeLines(read, input->offset + read.length >= input->size);
             result->syntax = (u8)Prog_SyntaxForPath(input->name);
             result->lineCount = Prog_TextLines(&job->arena, result->text, (Prog_Syntax)result->syntax, input->open, &result->lines, &result->lineStates);
         }
@@ -776,12 +776,12 @@ function void Prog__DirectoryJob(P_Job *job)
             }
         } else if (input->hex && !input->folder) {
             result->hex = P_ReadFileStart(&job->arena, path, Prog_HexPageBytes, &result->text);
-        } else if (!input->folder && Prog__IsArchive(path) && P_ListArchive(&job->arena, path, Prog_PreviewArchiveItems, &job->cancelToken, &items)) {
+        } else if (!input->folder && Prog_IsArchive(path) && P_ListArchive(&job->arena, path, Prog_PreviewArchiveItems, &job->cancelToken, &items)) {
             result->text = Prog_ArchiveListing(&job->arena, &items, items.header.count >= Prog_PreviewArchiveItems);
             result->archive = true;
         } else if (model) {
             // Before the text, which OBJ and glTF files read as; the mesh goes to the GPU when it arrives.
-        } else if (!input->folder && path.length >= 4 && Prog__EqualFolded(StrFrom(path, path.length - 4), S(".pdf")) && !P_IsCancelled(&job->cancelToken) &&
+        } else if (!input->folder && path.length >= 4 && Prog_EqualFolded(StrFrom(path, path.length - 4), S(".pdf")) && !P_IsCancelled(&job->cancelToken) &&
                    P_LoadImageFile(&job->arena, path, Prog_PreviewImageSide, &image, &result->sourceWidth, &result->sourceHeight)) {
             // Its first page, before the text, which a PDF of plain ASCII would read as, and the sizes of all of them, to scroll through.
             result->pdfPages = P_PdfPages(&job->arena, path, Prog_MaxPdfPages, &result->pdfSizes);
@@ -816,16 +816,16 @@ function void Prog__DirectoryJob(P_Job *job)
             result->image = true;
         } else if (!input->folder && Prog_IsOffice(path) && (result->text = Prog_OfficeText(&job->arena, path, input->size)).length) {
             // Word's prose wraps; a spreadsheet's columns stay lined up.
-            result->document = Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog__EqualFolded(StrFrom(path, path.length - 5), S(".docm"));
+            result->document = Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docx")) || Prog_EqualFolded(StrFrom(path, path.length - 5), S(".docm"));
             // A Word document's or a spreadsheet's text, which its zip of XML would otherwise show as bytes.
-        } else if (!input->folder && P_ReadFileStart(&job->arena, path, Prog_PreviewBytes, &start) && Prog__LooksLikeText(start)) {
+        } else if (!input->folder && P_ReadFileStart(&job->arena, path, Prog_PreviewBytes, &start) && Prog_LooksLikeText(start)) {
             // Whole where it fits, else its first window.
             result->text = start;
             result->readPath = path;
             String more = {0};
             if (input->size > start.length && P_ReadFileStart(&job->arena, path, Prog_TextWindow, &more) && more.length > start.length) {
                 result->windowed = input->size > more.length;
-                result->text = Prog__WholeLines(more, !result->windowed);
+                result->text = Prog_WholeLines(more, !result->windowed);
             }
         } else if (!input->folder && !P_IsCancelled(&job->cancelToken) &&
                    P_LoadImageFile(&job->arena, path, Prog_PreviewImageSide, &image, &result->sourceWidth, &result->sourceHeight)) {
@@ -874,7 +874,7 @@ function void Prog__DirectoryJob(P_Job *job)
         ProfileScope("ListPlaces") {
             ProfileScope("UserPlaces") result->places = P_UserPlaces(&job->arena);
             ProfileScope("Drives") result->drives = P_Drives(&job->arena, input->opening);
-            Prog__RememberDevices(&job->arena, input, result);
+            Prog_RememberDevices(&job->arena, input, result);
             ProfileScope("PathRoots") result->roots = P_PathRoots(&job->arena);
             ProfileScope("SearchPlaces") result->searched = P_SearchPlaces(&job->arena);
             if (input->pinned) ProfileScope("PinnedFolders") result->pinned = P_PinnedFolders(&job->arena), result->pinnedRead = true;
@@ -892,7 +892,7 @@ function void Prog__DirectoryJob(P_Job *job)
         if (P_RunCommand(&job->arena, Prog_ParentPath(input->path), arguments, CArrayCount(arguments), 30000, &answer, false)) *result = Prog_ParseRelease(&job->arena, answer);
         if (result->fetched) {
             result->notify = Prog_VersionNewer(result->version, S(LANTERN_VERSION)) && !StrIsEqual(result->version, input->newName);
-            P_WriteFile(&job->arena, input->path, Prog__UpdateText(&job->arena, P_NowUnix(), result, result->notify ? result->version : input->newName));
+            P_WriteFile(&job->arena, input->path, Prog_UpdateText(&job->arena, P_NowUnix(), result, result->notify ? result->version : input->newName));
         }
         job->result = result;
         return;
@@ -902,7 +902,7 @@ function void Prog__DirectoryJob(P_Job *job)
         P_FileError *error = ArenaPushStruct(&job->arena, P_FileError);
         String run = P_RunFolder(&job->arena), created = {0};
         *error = run.length ? P_CreateItem(&job->arena, run, NoTr("Update"), true, &created) : (P_FileError){ 1, TrMark("There is no folder to download into.") };
-        String folder = Prog_JoinPath(&job->arena, run, created), archive = Prog_JoinPath(&job->arena, folder, Prog__FolderName(input->name)), output = {0};
+        String folder = Prog_JoinPath(&job->arena, run, created), archive = Prog_JoinPath(&job->arena, folder, Prog_FolderName(input->name)), output = {0};
         String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("600"), S("-o"), archive, input->name };
         if (!error->code && !P_RunCommand(&job->arena, folder, arguments, CArrayCount(arguments), 660000, &output, true)) *error = (P_FileError){ 1, TrMark("The download failed.") };
 #if defined(_WIN32)
@@ -925,7 +925,7 @@ function void Prog__DirectoryJob(P_Job *job)
                 P_ArrayPlace shares = P_ServerShares(&job->arena, input->paths[s], &job->cancelToken);
                 for (u64 i = 0; i < shares.header.count; ++i) {
                     b32 mapped = false;
-                    for (u64 m = 0; m < input->rowCount && !mapped; ++m) mapped = Prog__EqualFolded(input->names[m], shares.v[i].path);
+                    for (u64 m = 0; m < input->rowCount && !mapped; ++m) mapped = Prog_EqualFolded(input->names[m], shares.v[i].path);
                     if (!mapped) ArrayPush(&job->arena, *result, shares.v[i]);
                 }
             }
@@ -1018,7 +1018,7 @@ function void Prog__DirectoryJob(P_Job *job)
     if (StrIsEqual(input->path, Prog_ThisPC)) {
         P_ArrayPlace drives = P_Drives(&job->arena, false);
         // In the order the sidebar has them, of when each first came.
-        Prog__SortDrives(&job->arena, input->drivesSeen, &drives);
+        Prog_SortDrives(&job->arena, input->drivesSeen, &drives);
         result->entries = ArenaPushArray(&job->arena, Max(drives.header.count, (u64)1), Prog_Entry);
         for (u64 i = 0; i < drives.header.count; ++i) {
             const P_Place *drive = &drives.v[i];
@@ -1035,7 +1035,7 @@ function void Prog__DirectoryJob(P_Job *job)
         // In that order by name, which their names, as "Local Disk (C:)", do not keep; by size, free space and the like, sorted.
         if (input->sort != Prog_Sort_Name) {
             Prog_Entry *buffer = ArenaPushArray(&job->arena, Max(result->count, (u64)1), Prog_Entry);
-            Prog_Entry *sorted = Prog__SortEntries(result->entries, buffer, result->count, input->sort, input->descending, Prog_FolderSort_Mixed, &job->cancelToken);
+            Prog_Entry *sorted = Prog_SortEntries(result->entries, buffer, result->count, input->sort, input->descending, Prog_FolderSort_Mixed, &job->cancelToken);
             if (sorted) result->entries = sorted;
         }
         return;
@@ -1061,13 +1061,13 @@ function void Prog__DirectoryJob(P_Job *job)
             result->folderCount += folder ? 1 : 0;
         }
         Prog_Entry *buffer = ArenaPushArray(&job->arena, Max(result->count, (u64)1), Prog_Entry);
-        Prog_Entry *sorted = Prog__SortEntries(result->entries, buffer, result->count, input->sort, input->descending, input->folderSort, &job->cancelToken);
+        Prog_Entry *sorted = Prog_SortEntries(result->entries, buffer, result->count, input->sort, input->descending, input->folderSort, &job->cancelToken);
         if (sorted) result->entries = sorted;
         else result->cancelled = true;
         return;
     }
     Arena drafts = {0};
-    Prog__ListFolder(&job->arena, &drafts, input, result, &job->cancelToken);
+    Prog_ListFolder(&job->arena, &drafts, input, result, &job->cancelToken);
     ArenaRelease(&drafts);
 }
 
@@ -1087,7 +1087,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
 {
     b32 changed = false;
     u64 now = PlatformNowMicroseconds();
-    Prog__EnsurePanel(state);
+    Prog_EnsurePanel(state);
     u32 active = state->activePanel;
     // Saved settings apply at once.
     // The index is written into the same folder while a walk goes on, so only a change to the settings or the schemes applies them again.
@@ -1096,7 +1096,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         Prog_ListLanguages(state);
         Scratch scratch = GetScratch();
         String text = {0};
-        if (Prog__SettingsHash(state, &text, scratch.arena) != state->settingsHash) {
+        if (Prog_SettingsHash(state, &text, scratch.arena) != state->settingsHash) {
             Prog_ReloadSettingsFile(state);
             changed = true;
         }
@@ -1104,7 +1104,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     }
     // Every panel watches its folder.
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
+        Prog_UsePanel(state, panel);
         if (P_DirectoryWatchTakeChanged(&state->watch)) state->watchDirty = true;
         for (u32 i = 0; i < state->treeWatches.count; ++i) {
             if (P_DirectoryWatchTakeChanged(&state->treeWatches.v[i])) state->watchDirty = true;
@@ -1151,12 +1151,12 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             partial->arena = (Arena){0};
             P_MutexUnlock(&partial->mutex);
             if (ready) {
-                Prog__TakePartial(state, &listed, arena);
+                Prog_TakePartial(state, &listed, arena);
                 changed = true;
             }
         }
     }
-    Prog__UsePanel(state, active);
+    Prog_UsePanel(state, active);
     // GitHub is asked for a newer release at most once a day, by the main window.
     if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {
         Prog_CheckForUpdates(state, false);
@@ -1173,15 +1173,15 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             else PlatformWindowClose();
         }
     }
-    Prog__TreeUpdate(state);
+    Prog_TreeUpdate(state);
     // Drives are listed again every few seconds while the sidebar shows them, and at once when the system tells of one coming or going.
     if ((state->placesWanted || state->drivesChanged) && !state->placesJob && (state->drivesChanged || !state->placesTime || now - state->placesTime >= Millions(5))) {
         b32 clouds = !state->cloudsRead || state->drivesChanged;
         state->drivesChanged = false;
         state->placesTime = now;
-        P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->panel = Prog__PanelId(state);
+        input->panel = Prog_PanelId(state);
         input->kind = Prog_JobKind_Places;
         // The pinned folders are read less often, as asking the shell for them takes longer than listing the drives.
         input->pinned = state->pinnedPlaces && (!state->pinnedTime || now - state->pinnedTime >= Prog_PinnedMicroseconds);
@@ -1209,7 +1209,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             Prog_IndexAdd(index, root, UINT32_MAX, 0);
         }
         if (state->cacheDirectory.length) {
-            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_IndexLoad;
             input->name = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_IndexFile);
@@ -1240,7 +1240,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             // The walk replaces the last run's, on disk too.
             Prog_IndexRelease(&state->savedIndex);
             if (state->cacheDirectory.length) {
-                P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
+                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_IndexFinish;
                 input->name = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_IndexFile);
@@ -1249,7 +1249,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 P_JobSubmit(job);
             }
         } else {
-            P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+            P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
             Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
             input->kind = Prog_JobKind_Index;
             input->pathCount = batchCount;
@@ -1268,7 +1268,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             P_JobSubmit(job);
         }
     }
-    Prog__RestIndex(state, now);
+    Prog_RestIndex(state, now);
     changed |= Prog_ServersTick(state, now);
     changed |= Prog_OpenedTick(state, now);
     u64 fetched = 0, pulled = 0;
@@ -1287,8 +1287,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         // A torrent's download that is over, done, failed or stopped, is not started again by the next run, which one a quit cut short is, and
         // the next one waiting takes its slot.
         if (input->kind == Prog_JobKind_Transfer && input->transferOp == Prog_TransferOp_Torrent) {
-            Prog__NoteTorrent(state, input->paths[0], (String){0}, false);
-            Prog__StartWaitingTorrents(state);
+            Prog_NoteTorrent(state, input->paths[0], (String){0}, false);
+            Prog_StartWaitingTorrents(state);
         }
         if (state->torrentProgressJob == job) state->torrentProgressJob = NULL;
         // Undo and Redo pressed while it ran are taken along, and dropped with its panel.
@@ -1306,7 +1306,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             Prog__ReleaseJob(job);
             continue;
         }
-        Prog__UsePanel(state, owner);
+        Prog_UsePanel(state, owner);
         if (input->kind == Prog_JobKind_Icons) {
             Prog__TakeIcons(state, job);
             changed = true;
@@ -1317,13 +1317,13 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 const Prog_Preview *draft = job->result;
                 state->previewJob = NULL;
                 if (draft && draft->pixels) {
-                    Prog__DropModel(&state->model);
+                    Prog_DropModel(&state->model);
                     state->previewHeld = 0;
-                    Prog__KeepPicture(state, draft);
+                    Prog_KeepPicture(state, draft);
                     state->previewDraft = state->previewPicture;
                     changed = true;
                 }
-                Prog__SubmitPreviewJob(state, state->previewPath, false, false, input->size, input->again, false, false);
+                Prog_SubmitPreviewJob(state, state->previewPath, false, false, input->size, input->again, false, false);
             }
         } else if (input->kind == Prog_JobKind_Preview) {
             // Only the latest one is shown; the texture is made on first use and refilled after, and the last picture, kept up while it
@@ -1346,17 +1346,17 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             b32 same = again && (preview->hex ? state->previewHex && selected <= input->size
                                               : selected <= Min(state->previewText.length, preview->text.length) && !MemCompare(state->previewText.value, preview->text.value, selected));
             if (again) {
-                Prog__ClearPreview(state, state->previewPath);
+                Prog_ClearPreview(state, state->previewPath);
                 state->hexSize = input->size;
                 R_TextureRelease(state->videoTexture);
                 state->videoTexture = (R_TextureHandle){0};
                 state->videoHash = 0;
-                Prog__DropStrip(state);
+                Prog_DropStrip(state);
             }
             if (job == state->previewJob) {
                 state->previewTook = now - Min(state->previewSubmitted, now);
                 state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = state->previewDropped = state->previewDraft = false;
-                Prog__DropModel(&state->model);
+                Prog_DropModel(&state->model);
                 state->previewHeld = 0;
                 // The last picture, kept up until now, takes no memory under what is not one.
                 if (!preview || !preview->pixels) {
@@ -1458,7 +1458,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         state->torrent.files[i].path = StrCopy(&state->previewArena, torrent->files[i].path);
                     }
                     state->torrentSkip = ArenaPushArray(&state->previewArena, torrent->fileCount, b8);
-                    Prog_TorrentSkip(Prog__SavedSelection(state, state->previewPath), &state->torrent, state->torrentSkip);
+                    Prog_TorrentSkip(Prog_SavedSelection(state, state->previewPath), &state->torrent, state->torrentSkip);
                 }
                 // Where its lines start and, for code, what each starts inside of, from the job; the rest of the colors come for the lines in sight
                 // as they are drawn. A big file's lines are counted in a job of their own.
@@ -1474,10 +1474,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->previewSize = input->size;
                     state->previewOffset = state->previewFirstLine = 0;
                     state->textReadPath = StrCopy(&state->previewArena, preview->readPath);
-                    Prog__RequestTextIndex(state);
+                    Prog_RequestTextIndex(state);
                 }
                 if (preview->pixels) {
-                    Prog__KeepPicture(state, preview);
+                    Prog_KeepPicture(state, preview);
                     if (preview->pdfPages && state->previewPicture) {
                         state->pdf.sizes = ArenaPushArray(&state->previewArena, (u64)preview->pdfPages * 2, f32);
                         MemCopy(state->pdf.sizes, preview->pdfSizes, (u64)preview->pdfPages * 2 * sizeof(f32));
@@ -1504,7 +1504,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     MapsPut(&state->gitArena, state->git.marks, StrCopy(&state->gitArena, status->marks.v[i].key), status->marks.v[i].value);
                 }
                 // A branch without an upstream has no commits to pull to count.
-                if (status->behind >= 0) Prog__FetchGit(state, status->root);
+                if (status->behind >= 0) Prog_FetchGit(state, status->root);
                 // The repository is watched, its whole tree where the system can and its .git folder, so that a change anywhere in it, a
                 // commit or a checkout asks for its status again.
                 u64 watched = status->root.length ? MapHashBytes(status->root.value, status->root.length) : 0;
@@ -1574,10 +1574,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             if (state->treeListings) --state->treeListings;
             if (node != UINT32_MAX) {
                 state->treeNodes.v[node].listing = false;
-                if (job->result) Prog__TreeTake(state, input->path, input->names, input->rows, input->rowCount);
+                if (job->result) Prog_TreeTake(state, input->path, input->names, input->rows, input->rowCount);
                 if (state->treeNodes.v[node].again) {
                     state->treeNodes.v[node].again = false;
-                    Prog__TreeList(state, node);
+                    Prog_TreeList(state, node);
                 }
             }
             changed = true;
@@ -1597,8 +1597,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     ranks[kept++] = state->recentRanks[i];
                 }
                 if (kept < count) {
-                    Prog__SetRecents(state, paths, ranks, kept);
-                    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog__SaveList(state, Prog_RecentsFile, state->recents);
+                    Prog_SetRecents(state, paths, ranks, kept);
+                    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
                     changed = true;
                 }
                 ReleaseScratch(scratch);
@@ -1625,13 +1625,13 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 // The repository it asked about by name, as a fetch done meanwhile can have sent reposNext back to another.
                 Prog_Repo *asked = input->offset && input->rowCount && StrIsEqual(input->path, state->directory.path) ? MapsGetPtrNull(state->repos, input->names[0]) : NULL;
                 if (asked && asked->changes < 0) asked->changes = 0;
-                Prog__NextRepoStatus(state);
-                Prog__NextRepoFetch(state);
+                Prog_NextRepoStatus(state);
+                Prog_NextRepoFetch(state);
             }
         } else if (input->kind == Prog_JobKind_PdfPage) {
             if (state->pdf.job == job) state->pdf.job = NULL;
             const P_Image *image = job->result;
-            if (image && image->pixels && state->pdf.pageCount && StrIsEqual(input->path, state->previewPath)) Prog__KeepPdfPage(state, (u32)input->offset, *image);
+            if (image && image->pixels && state->pdf.pageCount && StrIsEqual(input->path, state->previewPath)) Prog_KeepPdfPage(state, (u32)input->offset, *image);
             changed = true;
         } else if (input->kind == Prog_JobKind_TextWindow) {
             // A big file's next window takes the place of the last, in the job's arena; the same line stays at the top, or the window's
@@ -1734,7 +1734,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         } else if (input->kind == Prog_JobKind_Open) {
             P_FileError *error = job->result;
             if (error && error->code) {
-                Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog__FolderName(input->path)), error->message);
+                Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(input->path)), error->message);
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_Rename) {
@@ -1745,13 +1745,13 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             } else {
                 String from = Prog_JoinPath(&state->frameArena, input->path, input->name), to = Prog_JoinPath(&state->frameArena, input->path, input->newName);
                 Prog_PushUndo(state, Prog_UndoKind_Rename, &from, &to, 1);
-                Prog__FollowMoved(state, &from, &to, 1);
+                Prog_FollowMoved(state, &from, &to, 1);
                 Prog_IndexRefresh(state, input->path);
                 Prog_TreeChanged(state, input->path);
-                Prog__ServerListsChanged(state, input->path, false);
+                Prog_ServerListsChanged(state, input->path, false);
                 state->placesTime = 0;
                 // The folder shown, renamed from the sidebar, goes on showing under its new name.
-                if (Prog__IsUnder(state->directory.path, from)) {
+                if (Prog_IsUnder(state->directory.path, from)) {
                     String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->directory.path, from.length));
                     if (state->historyAt < state->history.header.count) state->history.v[state->historyAt] = StrCopy(&state->historyArena, shown);
                     Prog_RequestDirectory(state, shown, false, state->historyAt);
@@ -1778,7 +1778,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             // The drive index learns of the folders it changed: where the items went, and for a move or a delete where they were.
             Prog_IndexRefresh(state, input->path);
             Prog_TreeChanged(state, input->path);
-            Prog__ServerListsChanged(state, input->path, false);
+            Prog_ServerListsChanged(state, input->path, false);
             if (input->move || input->kind == Prog_JobKind_Trash || input->kind == Prog_JobKind_Delete) {
                 String last = input->path;
                 for (u64 i = 0; i < input->pathCount; ++i) {
@@ -1786,7 +1786,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     if (!StrIsEqual(parent, last)) {
                         Prog_IndexRefresh(state, parent);
                         Prog_TreeChanged(state, parent);
-                        Prog__ServerListsChanged(state, parent, false);
+                        Prog_ServerListsChanged(state, parent, false);
                     }
                     last = parent;
                 }
@@ -1807,10 +1807,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                               : input->move ? Tr("Move failed") : Tr("Copy failed");
                 // A trash or delete that fails leaves the files as they were, which is no harm done.
                 b32 harmless = input->kind == Prog_JobKind_Trash || input->kind == Prog_JobKind_Delete || input->kind == Prog_JobKind_EmptyTrash;
-                Prog_Notify(state, harmless ? Prog_NoticeKind_Warning : Prog_NoticeKind_Error, Prog__NoticeKey(&state->frameArena, verb), failed, error.message);
+                Prog_Notify(state, harmless ? Prog_NoticeKind_Warning : Prog_NoticeKind_Error, Prog_NoticeKey(&state->frameArena, verb), failed, error.message);
             } else if (created) {
                 // The new item is selected once the listing shows it, and a new file or folder renamed.
-                String name = Prog__ListedName(&state->frameArena, state, input->path, ((Prog_Created *)job->result)->name);
+                String name = Prog_ListedName(&state->frameArena, state, input->path, ((Prog_Created *)job->result)->name);
                 if (name.length && Prog_SelectNext(state, name)) state->selectRename = input->kind == Prog_JobKind_Create;
             }
             if (!error.code && input->transferOp == Prog_TransferOp_CompressVideo && job->result && ((const Prog_Transferred *)job->result)->sizeBefore) {
@@ -1827,7 +1827,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 ArrayStr changes = StrSplit(&state->frameArena, input->name, '\n');
                 u32 current = state->currentPanel;
                 for (u32 panel = 0; panel < state->panelCount; ++panel) {
-                    Prog__UsePanel(state, panel);
+                    Prog_UsePanel(state, panel);
                     for (u64 i = 0; i < input->pathCount; ++i) {
                         // A tab not shown that shows the file reads it again once shown.
                         for (u32 t = 0; t < state->tabCount && state->tabs; ++t) {
@@ -1853,28 +1853,28 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         }
                     }
                 }
-                Prog__UsePanel(state, current);
+                Prog_UsePanel(state, current);
             }
             // A torrent's files are read once more when its download is over, to show what it left.
             if (input->transferOp == Prog_TransferOp_Torrent && StrIsEqual(state->previewPath, input->paths[0])) state->torrentRead = false;
             // One downloaded whole goes to the bin when the settings say so, as nothing more comes from it; the bin gives it back.
             if (input->transferOp == Prog_TransferOp_Torrent && !error.code && !P_IsCancelled(&job->cancelToken) && state->deleteFinishedTorrents &&
-                Prog__TorrentWhole(input->paths[0], input->name)) {
-                Prog__FileJobOp(state, Prog_JobKind_Trash, input->paths, 1, Prog_ParentPath(input->paths[0]), false, (String){0}, Prog_TransferOp_None);
+                Prog_TorrentWhole(input->paths[0], input->name)) {
+                Prog_FileJobOp(state, Prog_JobKind_Trash, input->paths, 1, Prog_ParentPath(input->paths[0]), false, (String){0}, Prog_TransferOp_None);
             }
             // Copies, moves and new items that went through can be undone.
             if (!error.code && input->kind == Prog_JobKind_Transfer && job->result) {
                 const Prog_Transferred *result = job->result;
                 // A new archive is selected and renamed once the listing shows it, as a new folder is, its name before .zip ready to be typed over.
                 String packed = input->transferOp == Prog_TransferOp_Pack && result->placed.header.count == 1 ? Prog_EntryLeaf(result->placed.v[0]) : (String){0};
-                if (packed.length) packed = Prog__ListedName(&state->frameArena, state, input->path, packed);
+                if (packed.length) packed = Prog_ListedName(&state->frameArena, state, input->path, packed);
                 // The first item placed, past any merged into one already there, which has no place of its own.
                 u64 shown = 0;
                 while (shown < result->placed.header.count && !result->placed.v[shown].length) ++shown;
                 if (packed.length && Prog_SelectNext(state, packed)) {
                     state->selectRename = true;
-                } else if (shown < result->placed.header.count && Prog__ListedName(&state->frameArena, state, input->path, Prog__FolderName(result->placed.v[shown])).length &&
-                           !Prog__WentOn(state, &state->frameArena, input->focusedAtStart)) {
+                } else if (shown < result->placed.header.count && Prog_ListedName(&state->frameArena, state, input->path, Prog_FolderName(result->placed.v[shown])).length &&
+                           !Prog_WentOn(state, &state->frameArena, input->focusedAtStart)) {
                     // Not while the user has gone on to another item since it started, which they keep.
                     // What was pasted into the folder shown is selected once its listing shows it, all of it; a torrent fetched for its
                     // files to be chosen shows them in the inspector.
@@ -1883,13 +1883,13 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->pickNames = (ArrayStr){0};
                     for (u64 i = 0; i < result->placed.header.count; ++i) {
                         if (!result->placed.v[i].length) continue;
-                        String name = Prog__ListedName(&state->frameArena, state, input->path, Prog__FolderName(result->placed.v[i]));
+                        String name = Prog_ListedName(&state->frameArena, state, input->path, Prog_FolderName(result->placed.v[i]));
                         ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, name));
                     }
                 }
                 if (result->placed.header.count == input->pathCount) {
                     Prog_PushUndo(state, input->move ? Prog_UndoKind_Move : Prog_UndoKind_Copy, input->move ? input->paths : NULL, result->placed.v, input->pathCount);
-                    if (input->move) Prog__FollowMoved(state, input->paths, result->placed.v, input->pathCount);
+                    if (input->move) Prog_FollowMoved(state, input->paths, result->placed.v, input->pathCount);
                 }
             }
             // Items sent to the bin can be taken back out.
@@ -1919,45 +1919,45 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 // What came out of a bin before another failed can still go back in; the job kept only those.
                 const Prog_Undo *done = &input->undo;
                 b32 restored = done->kind == Prog_UndoKind_Trash ? !input->redo : (done->kind == Prog_UndoKind_Create || done->kind == Prog_UndoKind_Copy) && input->redo;
-                if (restored && done->count) Prog__PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, NULL, done->to, done->count);
+                if (restored && done->count) Prog_PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, NULL, done->to, done->count);
             } else if (input->undo.kind == Prog_UndoKind_Trash) {
                 // Back out of the bin, or into it again, which the other stack then reverses; what came back is selected where it shows.
                 const Prog_Undo *done = &input->undo;
-                Prog__PushReversed(state, input->redo, overtaken, overtakenAt, Prog_UndoKind_Trash, NULL, done->to, done->count);
+                Prog_PushReversed(state, input->redo, overtaken, overtakenAt, Prog_UndoKind_Trash, NULL, done->to, done->count);
                 Prog_ReloadFolderIcon(state, P_TrashFolder(&state->frameArena));
                 if (!input->redo) {
                     ArenaClear(&state->pickArena);
                     state->pickNames = (ArrayStr){0};
                     for (u64 i = 0; i < done->count; ++i) {
-                        if (Prog__SamePath(Prog_ParentPath(done->to[i]), state->directory.path)) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, Prog_EntryLeaf(done->to[i])));
+                        if (Prog_SamePath(Prog_ParentPath(done->to[i]), state->directory.path)) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, Prog_EntryLeaf(done->to[i])));
                     }
                 }
             } else if (input->undo.kind == Prog_UndoKind_Create || input->undo.kind == Prog_UndoKind_Copy) {
                 // New items and copies went to the bin, or came back out of it, which the other stack then reverses; what came back is selected where it shows.
                 const Prog_Undo *done = &input->undo;
-                Prog__PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, NULL, done->to, done->count);
+                Prog_PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, NULL, done->to, done->count);
                 Prog_ReloadFolderIcon(state, P_TrashFolder(&state->frameArena));
                 if (input->redo) {
                     ArenaClear(&state->pickArena);
                     state->pickNames = (ArrayStr){0};
                     for (u64 i = 0; i < done->count; ++i) {
-                        if (Prog__SamePath(Prog_ParentPath(done->to[i]), state->directory.path)) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, Prog_EntryLeaf(done->to[i])));
+                        if (Prog_SamePath(Prog_ParentPath(done->to[i]), state->directory.path)) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, Prog_EntryLeaf(done->to[i])));
                     }
                 }
             } else if (input->undo.kind == Prog_UndoKind_Rename || input->undo.kind == Prog_UndoKind_Move) {
                 // The items are back at `from`, so the way back to `to` is the same step the other way round.
                 const Prog_Undo *done = &input->undo;
-                Prog__FollowMoved(state, done->to, done->from, done->count);
-                Prog__PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, done->to, done->from, done->count);
+                Prog_FollowMoved(state, done->to, done->from, done->count);
+                Prog_PushReversed(state, input->redo, overtaken, overtakenAt, (Prog_UndoKind)done->kind, done->to, done->from, done->count);
             }
             for (u64 i = 0; i < input->undo.count; ++i) {
-                if (input->undo.from) Prog__ServerListsChanged(state, Prog_ParentPath(input->undo.from[i]), false);
-                if (input->undo.to) Prog__ServerListsChanged(state, Prog_ParentPath(input->undo.to[i]), false);
+                if (input->undo.from) Prog_ServerListsChanged(state, Prog_ParentPath(input->undo.from[i]), false);
+                if (input->undo.to) Prog_ServerListsChanged(state, Prog_ParentPath(input->undo.to[i]), false);
             }
             Prog_Reload(state);
             // The presses that came while it ran go on, a step each, unless this one failed.
             if (moreUndo && !(error && error->code)) {
-                Prog__ReverseLast(state, state->undoMoreRedo);
+                Prog_ReverseLast(state, state->undoMoreRedo);
                 state->undoMore = state->undoJob ? moreUndo - 1 : 0;
             }
         } else if (input->kind == Prog_JobKind_Index) {
@@ -1974,7 +1974,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         } else if (input->kind == Prog_JobKind_IndexRefresh) {
             const P_DirectoryResult *listing = job->result;
             if (listing && !listing->cancelled && state->indexDone && !P_IsCancelled(&job->cancelToken)) {
-                u32 folder = Prog__IndexFind(&state->index, input->path);
+                u32 folder = Prog_IndexFind(&state->index, input->path);
                 if (folder != UINT32_MAX) Prog_IndexApply(&state->index, folder, listing->files.v, listing->files.header.count);
             }
         } else if (input->kind == Prog_JobKind_IndexFinish) {
@@ -2020,7 +2020,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_Mount) {
-            Prog__ServerReplied(state, job);
+            Prog_ServerReplied(state, job);
             changed = true;
         } else if (input->kind == Prog_JobKind_SshHosts) {
             if (state->sshJob == job) state->sshJob = NULL;
@@ -2032,15 +2032,15 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_ServerOpen) {
-            Prog__ServerFileOpened(state, job);
+            Prog_ServerFileOpened(state, job);
             changed = true;
         } else if (input->kind == Prog_JobKind_ServerSave) {
-            Prog__ServerFileSaved(state, job);
+            Prog_ServerFileSaved(state, job);
             changed = true;
         } else if (input->kind == Prog_JobKind_PickKey) {
             if (state->serverKeyJob == job) state->serverKeyJob = NULL;
             const String *picked = job->result;
-            if (picked && picked->length) Prog__ServerKeyPicked(state, *picked);
+            if (picked && picked->length) Prog_ServerKeyPicked(state, *picked);
             changed = true;
         } else if (input->kind == Prog_JobKind_Reveal) {
             if (job->result && input->generation == state->generation) Prog_ShowInFolder(state, *(String *)job->result, input->inTab);
@@ -2055,7 +2055,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->fontNames = listed->names;
                 state->fontCount = listed->count;
                 // The picker, open meanwhile, goes to the family the option has.
-                if (state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && !state->palette.length) Prog__OpenFontPicker(state, (Prog_Option)state->fontOption);
+                if (state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && !state->palette.length) Prog_OpenFontPicker(state, (Prog_Option)state->fontOption);
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_FilesList && input->miller) {
@@ -2110,8 +2110,8 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             if (job->result) state->devicesHash = ((Prog_Places *)job->result)->devicesHash;
             if (job->result) {
                 Prog_Places *result = job->result;
-                Prog__LeaveLostDrives(state, state->drives, result->drives);
-                Prog__RelistDrives(state, state->drives, result->drives);
+                Prog_LeaveLostDrives(state, state->drives, result->drives);
+                Prog_RelistDrives(state, state->drives, result->drives);
                 // A busy drive keeps the name it last had, which it may give only once it answers.
                 for (u64 i = 0; i < result->drives.header.count; ++i) {
                     P_Place *drive = &result->drives.v[i];
@@ -2139,7 +2139,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     ArrayPush(&state->placesArena, state->places, result->places.v[i]);
                     for (u64 c = 0; result->places.v[i].home && c < state->clouds.header.count; ++c) {
                         b32 known = false;
-                        for (u64 k = 0; k < result->places.header.count && !known; ++k) known = Prog__EqualFolded(result->places.v[k].path, state->clouds.v[c].path);
+                        for (u64 k = 0; k < result->places.header.count && !known; ++k) known = Prog_EqualFolded(result->places.v[k].path, state->clouds.v[c].path);
                         if (!known) ArrayPush(&state->placesArena, state->places, state->clouds.v[c]);
                     }
                 }
@@ -2153,14 +2153,14 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         ArrayPush(&state->pinnedArena, state->pinned, place);
                     }
                 }
-                Prog__OrderPlaces(state);
-                Prog__OrderDrives(state, &result->drives);
+                Prog_OrderPlaces(state);
+                Prog_OrderDrives(state, &result->drives);
                 state->drives = result->drives;
                 state->pathRoots = result->roots;
                 for (u64 c = 0; c < state->clouds.header.count; ++c) ArrayPush(&state->placesArena, state->pathRoots, state->clouds.v[c].path);
                 state->searchPlaces = result->searched;
                 state->missingBookmarks = result->missing;
-                Prog__RequestShares(state);
+                Prog_RequestShares(state);
                 changed = true;
             }
         } else if (input->kind == Prog_JobKind_UpdateCheck) {
@@ -2211,7 +2211,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         } else if (input->kind == Prog_JobKind_Save) {
             P_FileError *error = job->result;
             if (error && error->code) {
-                Prog_Notify(state, Prog_NoticeKind_Error, S("save.failed"), StrFormat(&state->frameArena, TrF("Couldn't save \"%S\""), Prog__FolderName(input->path)), error->message);
+                Prog_Notify(state, Prog_NoticeKind_Error, S("save.failed"), StrFormat(&state->frameArena, TrF("Couldn't save \"%S\""), Prog_FolderName(input->path)), error->message);
                 changed = true;
             }
             const String files[] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_FolderViewsFile, Prog_MenuPinsFile, Prog_QuickCommandsFile, Prog_MutedNoticesFile, Prog_MenuHiddenFile,
@@ -2221,7 +2221,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             if (state->saveAgain[slot]) {
                 state->saveAgain[slot] = false;
                 if (slot == 12) Prog_SaveServers(state);
-                else Prog__SaveList(state, files[slot], slot == 1 ? state->recents : slot == 2 ? state->folderViews : slot == 3 ? state->menuPins : slot == 4 ? state->quickCommands : slot == 5 ? state->mutedNotices
+                else Prog_SaveList(state, files[slot], slot == 1 ? state->recents : slot == 2 ? state->folderViews : slot == 3 ? state->menuPins : slot == 4 ? state->quickCommands : slot == 5 ? state->mutedNotices
                                                  : slot == 6 ? state->menuHidden : slot == 7 ? state->menuOrder : slot == 8 ? state->torrents : state->bookmarks);
             }
         } else if (input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf) {
@@ -2248,7 +2248,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     // Other panels in the archive list it again too, as the inspector's list of it, whose names may have been encrypted.
                     u32 back = state->currentPanel;
                     for (u32 p = 0; p < state->panelCount; ++p) {
-                        Prog__UsePanel(state, p);
+                        Prog_UsePanel(state, p);
                         // An inspector showing it reads it again, for its counts.
                         if (StrIsEqual(state->previewPath, input->path)) state->previewPath = (String){0};
                         if (p == back) continue;
@@ -2258,7 +2258,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                             Prog_Reload(state);
                         }
                     }
-                    Prog__UsePanel(state, back);
+                    Prog_UsePanel(state, back);
                 } else {
                     state->passwordWrong = true;
                     state->password.anchor = 0;
@@ -2281,7 +2281,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             }
             changed = true;
         } else if (input->kind == Prog_JobKind_VideoTiles) {
-            Prog__TakeVideoTiles(state, job);
+            Prog_TakeVideoTiles(state, job);
             changed = true;
         } else if (input->kind == Prog_JobKind_Programs) {
             const b8 *found = job->result;
@@ -2331,11 +2331,11 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     else MapsPut(&state->sizeArena, state->sizes, StrCopy(&state->sizeArena, path), result->totals[i]);
                 }
                 changed = true;
-                refiltered = Prog__SortByTotals(state);
+                refiltered = Prog_SortByTotals(state);
             }
-            Prog__MeasureFolders(state);
+            Prog_MeasureFolders(state);
             // Groups by the totals take the folders out of Unknown once all are measured, rather than moving rows at every batch, unless the sort just grouped them.
-            if (took && !state->measureJob && !refiltered) Prog__RegroupByTotals(state);
+            if (took && !state->measureJob && !refiltered) Prog_RegroupByTotals(state);
         } else if (input->generation == state->generation) {
             state->directoryJob = NULL;
             state->loading = false;
@@ -2355,7 +2355,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     b32 kept = StrIsEqual(state->directory.path, result->path) && !Prog_ServerParted(state, result->path);
                     result->error = (P_FileError){0};
                     result->offline = true;
-                    Prog__ServerWanted(state, result->path);
+                    Prog_ServerWanted(state, result->path);
                     if (kept) {
                         state->directory.offline = true;
                         state->sort = state->directory.sort;
@@ -2406,7 +2406,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         }
                     }
                     // A name to select applies in another folder too, as Go To's Ctrl+Enter shows an item in its own, though only in its panel.
-                    b32 picking = state->selectPanel == Prog__PanelId(state);
+                    b32 picking = state->selectPanel == Prog_PanelId(state);
                     String pick = picking ? StrMake((const char *)state->selectText, state->selectLength) : (String){0};
                     u64 created = 0, pickRow = UINT64_MAX;
                     b32 renameStillThere = false;
@@ -2503,10 +2503,10 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     // The folder a panel starts on is not one opened, nor one gone back or forward to, or up to on the way somewhere.
                     if (!samePath) {
                         state->resetScroll = true;
-                        Prog__DecayRecents(state, result->path, state->directory.path);
-                        if (state->directory.path.length && input->addHistory && !input->passing) Prog__AddRecent(state, result->path, false, result->hidden);
+                        Prog_DecayRecents(state, result->path, state->directory.path);
+                        if (state->directory.path.length && input->addHistory && !input->passing) Prog_AddRecent(state, result->path, false, result->hidden);
                     }
-                    Prog__NoteFolders(state, result->path, result->entries, result->count);
+                    Prog_NoteFolders(state, result->path, result->entries, result->count);
                     if (input->addHistory && (!state->history.header.count || !StrIsEqual(state->history.v[state->historyAt], result->path))) {
                         if (state->history.header.count) state->history.header.count = state->historyAt + 1;
                         ArrayPush(&state->historyArena, state->history, StrCopy(&state->historyArena, result->path));
@@ -2524,7 +2524,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     state->directoryArena = job->arena;
                     state->directory = *result;
                     // What a tree unfolded with all inside it stays unfolded, the request taken once a listing has done it.
-                    Prog__SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
+                    Prog_SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
                     if (result->treeAdded.header.count) {
                         Scratch scratch = GetScratch();
                         String *open = ArenaPushArray(scratch.arena, state->treeOpen.header.count + result->treeAdded.header.count, String);
@@ -2535,7 +2535,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                             MapsPut(scratch.arena, known, open[openCount - 1], true);
                         }
                         for (u64 i = 0; i < result->treeAdded.header.count; ++i) if (!MapsGet(known, b32, result->treeAdded.v[i])) open[openCount++] = result->treeAdded.v[i];
-                        Prog__SetList(&state->treeArena, &state->treeOpen, open, openCount);
+                        Prog_SetList(&state->treeArena, &state->treeOpen, open, openCount);
                         ReleaseScratch(scratch);
                     }
                     if (result->archive && result->locked) {
@@ -2546,21 +2546,21 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                     job->arena = (Arena){0};
                     ++state->listing;
                     Prog_ApplyFilter(state, false);
-                    Prog__SortByTotals(state);
+                    Prog_SortByTotals(state);
                     // The drive index learns of what changed in a folder shown.
                     if (!result->archive) Prog_IndexRefresh(state, result->path);
-                    Prog__TreeListed(state);
+                    Prog_TreeListed(state);
                     // The listing a tree's folder unfolded for eases from the rows there were; one that folded up is done with any listing.
                     // One that comes while a folder's rows are still easing shut, from a watch, goes on easing in it, the rows after the
                     // folder rising from where they are into their places.
-                    if (state->treeEaseFolding && state->treeEasePanel == Prog__PanelId(state)) {
+                    if (state->treeEaseFolding && state->treeEasePanel == Prog_PanelId(state)) {
                         state->treeEaseFolding = state->treeEasePending = false;
                         String name = StrMake((const char *)state->treeEaseName, state->treeEaseNameLength);
                         u64 at = UINT64_MAX;
                         for (u64 v = 0; v < state->viewCount && at == UINT64_MAX; ++v) if (StrIsEqual(state->directory.entries[state->view[v]].file.name, name)) at = v;
                         if (at == UINT64_MAX || state->treeEaseRelisted) state->treeEaseStart = 0;
                         else state->treeEaseRow = at;
-                    } else if (state->treeEasePending && state->treeEasePanel == Prog__PanelId(state)) {
+                    } else if (state->treeEasePending && state->treeEasePanel == Prog_PanelId(state)) {
                         state->treeEasePending = false;
                         String name = StrMake((const char *)state->treeEaseName, state->treeEaseNameLength);
                         u64 rows = state->viewCount > state->treeEaseBefore ? state->viewCount - state->treeEaseBefore : state->treeEaseBefore - state->viewCount;
@@ -2577,15 +2577,15 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                         P_RequestCancel(&state->measureJob->cancelToken);
                         state->measureJob = NULL;
                     }
-                    Prog__MeasureFolders(state);
+                    Prog_MeasureFolders(state);
                     // ponytail: changes between enumerating and starting the watch are missed; start it before the listing if that shows.
                     if (!samePath || !state->watch.native) {
-                        P_DirectoryWatchStart(&state->watch, Prog__WatchedFolder(state), state->jobs.wake, state->jobs.wakeUser);
+                        P_DirectoryWatchStart(&state->watch, Prog_WatchedFolder(state), state->jobs.wake, state->jobs.wakeUser);
                         state->watchDirty = false;
                     }
-                    if (state->directory.tree || state->treeWatches.count) Prog__StartTreeWatches(state);
+                    if (state->directory.tree || state->treeWatches.count) Prog_StartTreeWatches(state);
                     if (renamePicked) Prog_BeginRename(state, pickRow);
-                    Prog__WarmUp(state);
+                    Prog_WarmUp(state);
                 }
             }
         }
@@ -2594,7 +2594,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     // Once a fetch or a pull is done, whether the panel it was for is still open or not, the panels in its repository ask their status again,
     // to show what came, and another panel's repository is fetched in turn, as none was while it went on.
     for (u32 panel = 0; (fetched || pulled) && panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
+        Prog_UsePanel(state, panel);
         // A Git column's repository that was fetched or pulled has its status asked again.
         String done[] = { fetchedRoot, pulledRoot };
         b32 shows = Prog_ShowsGit(state);
@@ -2607,26 +2607,26 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 state->reposNext = Min(state->reposNext, i);
             }
         }
-        if (shows) Prog__NextRepoStatus(state);
+        if (shows) Prog_NextRepoStatus(state);
         if (!state->git.branch.length) continue;
         u64 root = MapHashBytes(state->git.root.value, state->git.root.length);
         if (root == fetched || root == pulled) Prog_RequestGitStatus(state, state->directory.path);
-        else if (state->git.behind >= 0) Prog__FetchGit(state, state->git.root);
+        else if (state->git.behind >= 0) Prog_FetchGit(state, state->git.root);
     }
     // The shown folders' own repositories go first; the Git columns' after, and as git.fetch is turned on.
     b32 turnedOn = state->gitFetch && !state->gitFetchWas;
     state->gitFetchWas = state->gitFetch;
     for (u32 panel = 0; turnedOn && panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
-        if (state->git.branch.length && state->git.behind >= 0) Prog__FetchGit(state, state->git.root);
+        Prog_UsePanel(state, panel);
+        if (state->git.branch.length && state->git.behind >= 0) Prog_FetchGit(state, state->git.root);
         state->reposFetchNext = 0;
     }
     for (u32 panel = 0; (fetched || pulled || turnedOn) && panel < state->panelCount; ++panel) {
-        Prog__UsePanel(state, panel);
-        Prog__NextRepoFetch(state);
+        Prog_UsePanel(state, panel);
+        Prog_NextRepoFetch(state);
     }
-    Prog__UsePanel(state, state->activePanel);
-    Prog__PollTorrentProgress(state);
+    Prog_UsePanel(state, state->activePanel);
+    Prog_PollTorrentProgress(state);
     // A video shown in the inspector plays by itself once its still and its details are in, and ffmpeg is known to be there.
     Prog_LookUpPrograms(state);
     Prog_AutoplayVideo(state);

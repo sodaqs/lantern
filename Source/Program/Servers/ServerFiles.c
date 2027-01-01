@@ -55,7 +55,7 @@ function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress
         P_DirectoryResult listing = P_EnumerateDirectory(arena, folder, cancel);
         for (u64 i = 0; i < listing.files.header.count; ++i) {
             String file = listing.files.v[i].name;
-            if (!(Prog__StartsFolded(file, S(".lantern-")) && file.length > 5 && StrIsEqual(StrFrom(file, file.length - 5), S(".part")))) return Prog_JoinPath(arena, folder, file);
+            if (!(Prog_StartsFolded(file, S(".lantern-")) && file.length > 5 && StrIsEqual(StrFrom(file, file.length - 5), S(".part")))) return Prog_JoinPath(arena, folder, file);
         }
     }
     if (!fetch || !Prog__RunSubfolder(arena, name).length) return (String){0};
@@ -64,7 +64,7 @@ function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress
 
 // Brings a server's file down and opens the copy, with the program set for files like it. One opened before opens as it is while the
 // server's is the same, while something saved in it is not there yet, and when the server's cannot be had.
-function void Prog__ServerOpenJob(P_Job *job)
+function void Prog_ServerOpenJob(P_Job *job)
 {
     const Prog_JobInput *input = job->input;
     Prog_ServerFile *result = ArenaPushStruct(&job->arena, Prog_ServerFile);
@@ -88,7 +88,7 @@ function void Prog__ServerOpenJob(P_Job *job)
 }
 
 // Sends the copy `name` back to `path`, unless the server's file is not as it was at `stamp`, which the user is asked about first.
-function void Prog__ServerSaveJob(P_Job *job)
+function void Prog_ServerSaveJob(P_Job *job)
 {
     const Prog_JobInput *input = job->input;
     Prog_ServerFile *result = ArenaPushStruct(&job->arena, Prog_ServerFile);
@@ -180,14 +180,14 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
         // A folder of its own for each, so that two of the same name, or one saved beside another since, keep apart.
         String own = StrFormat(&state->frameArena, "%u", ++state->openedOrdinal), made = {0};
         if (!folder.length || P_CreateItem(&state->frameArena, folder, own, true, &made).code) {
-            Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog__FolderName(path)), Tr("There is no place for a copy of it."));
+            Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(path)), Tr("There is no place for a copy of it."));
             return;
         }
         ArrayPush(&state->openedArena, state->opened,
                   ((Prog_OpenedFile){ .path = StrCopy(&state->openedArena, path), .folder = StrFormat(&state->openedArena, "%S/%S", folder, made) }));
         file = &state->opened.v[state->opened.header.count - 1];
     }
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_ServerOpen;
     input->sort = state->directory.sort;
@@ -200,7 +200,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
         Prog_Transfer *transfer = &state->transfers[i];
         if (transfer->job) continue;
-        String name = Prog__FolderName(path);
+        String name = Prog_FolderName(path);
         *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
         MemCopy(transfer->target, name.value, transfer->targetLength);
         input->progress = &transfer->progress;
@@ -211,7 +211,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     P_JobSubmit(job);
 }
 
-function void Prog__ServerFileOpened(Prog_State *state, P_Job *job)
+function void Prog_ServerFileOpened(Prog_State *state, P_Job *job)
 {
     Prog_OpenedFile *file = Prog__OpenedJob(state, job);
     if (!file) return;
@@ -220,7 +220,7 @@ function void Prog__ServerFileOpened(Prog_State *state, P_Job *job)
     file->job = NULL;
     // What changed in the copy meanwhile is looked at now.
     state->openedLook = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
-    String name = Prog__FolderName(file->path);
+    String name = Prog_FolderName(file->path);
     if (result && result->fetched) {
         file->copy = StrCopy(&state->openedArena, result->copy);
         file->base = result->base;
@@ -239,7 +239,7 @@ function void Prog__ServerFileOpened(Prog_State *state, P_Job *job)
 
 function void Prog__SendOpened(Prog_State *state, Prog_OpenedFile *file, Prog_ServerSave saving)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog__DirectoryJob);
+    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_ServerSave;
     input->path = StrCopy(&job->arena, file->path);
@@ -253,7 +253,7 @@ function void Prog__SendOpened(Prog_State *state, Prog_OpenedFile *file, Prog_Se
     P_JobSubmit(job);
 }
 
-function void Prog__ServerFileSaved(Prog_State *state, P_Job *job)
+function void Prog_ServerFileSaved(Prog_State *state, P_Job *job)
 {
     Prog_OpenedFile *file = Prog__OpenedJob(state, job);
     if (!file) return;
@@ -263,7 +263,7 @@ function void Prog__ServerFileSaved(Prog_State *state, P_Job *job)
     file->job = NULL;
     state->openedLook = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
     if (!result) return;
-    String name = Prog__FolderName(file->path), server = Prog_ServerName(state, file->path);
+    String name = Prog_FolderName(file->path), server = Prog_ServerName(state, file->path);
     if (result->changed) {
         file->theirs = result->base;
         file->seen = result->local;
@@ -274,13 +274,13 @@ function void Prog__ServerFileSaved(Prog_State *state, P_Job *job)
     if (!result->error.code) {
         if (input->saving == Prog_ServerSave_Beside) {
             file->path = StrCopy(&state->openedArena, result->path);
-            name = Prog__FolderName(file->path);
+            name = Prog_FolderName(file->path);
         }
         file->base = result->base;
         file->local = result->local;
         file->unsent = file->declined = file->begun = file->told = false;
         Prog_Notify(state, Prog_NoticeKind_Info, S("server.saved"), StrFormat(frame, TrF("Uploaded \"%S\""), name), StrFormat(frame, TrF("It is on %S now."), server));
-        Prog__ServerListsChanged(state, Prog_ParentPath(file->path), true);
+        Prog_ServerListsChanged(state, Prog_ParentPath(file->path), true);
         return;
     }
     file->begun = file->begun || result->begun;
@@ -349,7 +349,7 @@ function b32 Prog_OpenedTick(Prog_State *state, u64 now)
         Prog_OpenedFile *file = &state->opened.v[i];
         if (!file->unsent || file->job || file->asks || (file->declined && Prog__SameCopy(file->seen, file->tried))) continue;
         if (file->waits && P_ServerStateOf(file->path) != P_ServerState_On) {
-            Prog__ServerWanted(state, file->path);
+            Prog_ServerWanted(state, file->path);
             continue;
         }
         Prog__SendOpened(state, file, Prog_ServerSave_Check);
@@ -394,11 +394,11 @@ function void Prog_AnswerQuit(Prog_State *state, b32 quits)
 }
 
 // Follows the files opened from servers that were moved or renamed there.
-function void Prog__OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count)
+function void Prog_OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count)
 {
     for (u64 i = 0; i < state->opened.header.count; ++i) {
         Prog_OpenedFile *file = &state->opened.v[i];
-        String moved = Prog__MovedPath(&state->frameArena, file->path, from, to, count);
+        String moved = Prog_MovedPath(&state->frameArena, file->path, from, to, count);
         if (moved.value != file->path.value) file->path = StrCopy(&state->openedArena, moved);
     }
 }

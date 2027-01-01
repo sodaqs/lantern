@@ -89,7 +89,7 @@ global const Prog_JobType Prog_PullJob = {
 
 function void Prog_GitPull(Prog_State *state)
 {
-    P_Job *job = Prog_JobCreate(state, &Prog_PullJob, Prog__PanelId(state));   // or Prog_JobOwner_Window
+    P_Job *job = Prog_JobCreate(state, &Prog_PullJob, Prog_PanelId(state));   // or Prog_JobOwner_Window
     Prog_PullInput *input = job->input = ArenaPushStruct(&job->arena, Prog_PullInput);
     input->folder = StrCopy(&job->arena, state->directory.path);
     input->root = StrCopy(&job->arena, state->gitPanel.status.root);
@@ -139,7 +139,7 @@ typedef struct Prog_State {
     Prog_GitState git;
     Prog_ServersState servers;
     ...
-    Prog_TabFields(Prog__StateField)     // the current panel's and its shown tab's: Prog__UsePanel and a switch of tabs swap them
+    Prog_TabFields(Prog__StateField)     // the current panel's and its shown tab's: Prog_UsePanel and a switch of tabs swap them
     Prog_PanelFields(Prog__StateField)
 } Prog_State;
 ```
@@ -247,7 +247,7 @@ Each step leaves a program that works and passes its tests on Windows and Linux,
 | 2, done | **Files by topic.** The 45,932 lines of `Program/*.c` went to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changed, so names stayed too: 367 functions named `Prog__` are called from another folder and have prototypes in its header. `Sources.inc` gives Codegen its files | The script finds the same 1,460 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
 | 3 | **The rules in the build.** Codegen checks them, with the exceptions of today listed. Then, in a commit of its own, the functions called from another folder get public names, by a list that the script accepts | A call upward made on purpose fails the build |
 | 4 | **Widgets without `Prog_State`.** They take values and return what happened; the 13 copies of a popup's opening become one | `Widgets/` has no exceptions |
-| 5 | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Each kind has a test before it moves. What `Prog_TakeCompletions` does beside results, 190 lines of it, becomes ticks. It goes, and with it `Prog__DirectoryJob`, the 61 kinds and the 89 fields of `Prog_JobInput` | Core has no branch on a kind of job |
+| 5 | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Each kind has a test before it moves. What `Prog_TakeCompletions` does beside results, 190 lines of it, becomes ticks. It goes, and with it `Prog_DirectoryJob`, the 61 kinds and the 89 fields of `Prog_JobInput` | Core has no branch on a kind of job |
 | 6 | **Commands name their handlers.** First the cases of `Prog_ProcessCommands` go to a `switch` in each feature, which can be a stop; then each gets its function, and `Prog_CommandAvailable` its `available` lines. Every command is tried by a test first, or is on a list of those that only hand over to the system. What the function does after the commands becomes ticks | Core calls no feature by name |
 | 7 | **State by feature,** one feature at a time, each a stop. The 789 fields of `Prog_State` and the 224 that panels and tabs have their own of go into the features' parts. The fingerprints include two panels and two tabs | No feature writes another's fields |
 | 8 | **The large functions.** 24 have more than 200 lines. Steps 5 and 6 remove three; the other 21, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |

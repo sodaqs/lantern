@@ -19,12 +19,12 @@ function UI_Key UI_KeyFromStr(UI_Key parent, String text)
     return result ? result : 1;
 }
 
-function f32 UI__Clamp(f32 value, f32 min, f32 max)
+function f32 UI_Clamp(f32 value, f32 min, f32 max)
 {
     return MinF32(MaxF32(value, min), max);
 }
 
-function R_Rect UI__Intersect(R_Rect a, R_Rect b)
+function R_Rect UI_Intersect(R_Rect a, R_Rect b)
 {
     R_Rect result = {MaxF32(a.x0, b.x0), MaxF32(a.y0, b.y0), MinF32(a.x1, b.x1), MinF32(a.y1, b.y1)};
     result.x1 = MaxF32(result.x0, result.x1);
@@ -32,12 +32,12 @@ function R_Rect UI__Intersect(R_Rect a, R_Rect b)
     return result;
 }
 
-function b32 UI__Contains(R_Rect rect, UI_Vec2 point)
+function b32 UI_Contains(R_Rect rect, UI_Vec2 point)
 {
     return point.x >= rect.x0 && point.y >= rect.y0 && point.x < rect.x1 && point.y < rect.y1;
 }
 
-function f32 UI__DistanceSquared(UI_Vec2 a, UI_Vec2 b)
+function f32 UI_DistanceSquared(UI_Vec2 a, UI_Vec2 b)
 {
     f32 x = a.x - b.x, y = a.y - b.y;
     return x * x + y * y;
@@ -56,7 +56,7 @@ function f32 UI_Approach(f32 value, f32 target, f32 epsilon)
 function void UI_LimitScrollEase(UI_Block *block)
 {
     f32 room = 2 * MaxF32(1, block->rect.y1 - block->rect.y0);
-    block->scrollShown.y = UI__Clamp(block->scrollShown.y, block->scrollOffset.y - room, block->scrollOffset.y + room);
+    block->scrollShown.y = UI_Clamp(block->scrollShown.y, block->scrollOffset.y - room, block->scrollOffset.y + room);
 }
 
 // The slot of `key` in the animations' table, or the empty one it would go in.
@@ -69,7 +69,7 @@ function u32 UI__AnimationSlot(UI_Key key)
     return slot;
 }
 
-function UI_Animation *UI__Animation(UI_Key key, f32 initial)
+function UI_Animation *UI_AnimationOf(UI_Key key, f32 initial)
 {
     u32 slot = UI__AnimationSlot(key);
     if (UI->animationSlots[slot]) {
@@ -86,7 +86,7 @@ function UI_Animation *UI__Animation(UI_Key key, f32 initial)
 
 function f32 UI_Animate(UI_Key key, f32 target, f32 initial)
 {
-    UI_Animation *animation = UI__Animation(key, initial);
+    UI_Animation *animation = UI_AnimationOf(key, initial);
     if (!animation) return target;
     animation->value = UI_Approach(animation->value, target, 0.001f);
     return animation->value;
@@ -117,15 +117,15 @@ function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f3
 
 function f32 UI_Slide(UI_Key key, f32 target, f32 cap)
 {
-    UI_Animation *animation = UI__Animation(key, target);
+    UI_Animation *animation = UI_AnimationOf(key, target);
     if (!animation) return target;
-    animation->value = UI_Approach(UI__Clamp(animation->value, target - cap, target + cap), target, cap * (1.0f / 64.0f));
+    animation->value = UI_Approach(UI_Clamp(animation->value, target - cap, target + cap), target, cap * (1.0f / 64.0f));
     return animation->value;
 }
 
 function f32 UI_Steady(UI_Key key, f32 target, f32 seconds)
 {
-    UI_Animation *animation = UI__Animation(key, target);
+    UI_Animation *animation = UI_AnimationOf(key, target);
     if (!animation || !UI->animate || seconds <= 0) return target;
     f32 step = UI->dt / seconds;
     if (fabsf(target - animation->value) <= step) {
@@ -139,7 +139,7 @@ function f32 UI_Steady(UI_Key key, f32 target, f32 seconds)
 
 function f32 UI_Fall(UI_Key key, f32 target)
 {
-    UI_Animation *animation = UI__Animation(key, target);
+    UI_Animation *animation = UI_AnimationOf(key, target);
     if (!animation) return target;
     animation->value = target >= animation->value ? target : UI_Approach(animation->value, target, 0.001f);
     return animation->value;
@@ -148,7 +148,7 @@ function f32 UI_Fall(UI_Key key, f32 target)
 function f32 UI_ScrollBarShown(UI_Key key, f32 at, f32 content, b32 held)
 {
     // The place keeps the content's length as its velocity, 0 before the first frame, and what shows keeps when it was last scrolled.
-    UI_Animation *place = UI__Animation(UI_KeyFromStr(key, S("ScrolledTo")), at), *shown = UI__Animation(UI_KeyFromStr(key, S("Shown")), 0);
+    UI_Animation *place = UI_AnimationOf(UI_KeyFromStr(key, S("ScrolledTo")), at), *shown = UI_AnimationOf(UI_KeyFromStr(key, S("Shown")), 0);
     if (!place || !shown) return 1;
     b32 fresh = place->velocity == 0, same = fabsf(content - place->velocity) < 0.5f, moved = fabsf(at - place->value) >= 0.5f;
     if (fresh) shown->startMicroseconds = 0;
@@ -185,14 +185,14 @@ function f32 UI_Kept(UI_Key key) { return UI_KeptOr(key, 0); }
 
 function u64 UI_TimeSince(UI_Key key)
 {
-    UI_Animation *animation = UI__Animation(key, 0);
+    UI_Animation *animation = UI_AnimationOf(key, 0);
     return animation ? UI->nowMicroseconds - animation->startMicroseconds : 0;
 }
 
 function void UI_KeepAnimating(void) { if (UI->animate) UI->animating = true; }
 function void UI_WakeAt(u64 microseconds) { UI->wakeAt = UI->wakeAt ? Min(UI->wakeAt, microseconds) : microseconds; }
 
-function UI_Block *UI__Find(UI_Key key)
+function UI_Block *UI_Find(UI_Key key)
 {
     if (!key) return NULL;
     for (UI_Block *block = UI->hashSlots[key % UI_HashSlotCount]; block; block = block->hashNext) {
@@ -208,7 +208,7 @@ function UI_Block *UI__Hit(UI_Flags flags)
         for (u32 slot = 0; slot < UI_HashSlotCount; ++slot) {
             for (UI_Block *block = UI->hashSlots[slot]; block; block = block->hashNext) {
                 if (block->lastFrameTouched == UI->frameIndex - 1 && FlagIntersects(block->flags, flags) &&
-                    UI__Contains(block->clipRect, UI->mouse) && (!result || block->drawOrder > result->drawOrder)) {
+                    UI_Contains(block->clipRect, UI->mouse) && (!result || block->drawOrder > result->drawOrder)) {
                     result = block;
                 }
             }
@@ -225,7 +225,7 @@ function void UI__ResetNext(void)
 
 function void UI_CancelActive(void)
 {
-    UI_Block *block = UI__Find(UI->activeKey);
+    UI_Block *block = UI_Find(UI->activeKey);
     if (block) {
         block->interaction.active = false;
         block->interaction.isDragging = false;
@@ -271,7 +271,7 @@ function void UI__Input(PlatformEventList events)
                 f32 distance = UI->doubleClickDistance > 0 ? UI->doubleClickDistance : 4.0f;
                 b32 repeated = UI->lastPressKey == block->key && UI->lastPressButton == event->button &&
                     time >= UI->lastPressTime && time - UI->lastPressTime <= interval &&
-                    UI__DistanceSquared(UI->mouse, UI->lastPressPosition) <= distance * distance;
+                    UI_DistanceSquared(UI->mouse, UI->lastPressPosition) <= distance * distance;
                 UI->pressCount = repeated && UI->pressCount < UINT32_MAX ? UI->pressCount + 1 : 1;
                 UI->lastPressKey = UI->activeKey = block->key;
                 UI->lastPressButton = UI->activeButton = event->button;
@@ -285,10 +285,10 @@ function void UI__Input(PlatformEventList events)
                 block->interaction.mods = event->mods;
             }
         } else if (event->kind == PlatformEventKind_MouseUp && event->button == UI->activeButton && UI->activeKey) {
-            UI_Block *block = UI__Find(UI->activeKey);
+            UI_Block *block = UI_Find(UI->activeKey);
             if (block) {
                 block->interaction.released = true;
-                if (UI__Contains(block->clipRect, UI->mouse)) {
+                if (UI_Contains(block->clipRect, UI->mouse)) {
                     block->interaction.clicked = true;
                     block->interaction.clickOrder = eventOrder;
                 }
@@ -346,7 +346,7 @@ function UI_Block *UI_AddBlockFromKey(UI_Key key, UI_Flags flags)
 {
     Assert(UI && UI->parent);
     Assert(key || !FlagIntersects(flags, UI_Flag_MouseClickable | UI_Flag_Scrollable));
-    UI_Block *block = UI__Find(key);
+    UI_Block *block = UI_Find(key);
     if (!block) {
         block = key ? PoolAlloc(&UI->arena, UI->blockPool, UI_Block) : ArenaPushStruct(UI->frameArena, UI_Block);
         block->key = key;
@@ -384,7 +384,7 @@ function UI_Interaction UI_InteractionFromBlock(UI_Block *block)
         result.pressCount = UI->pressCount;
         result.button = UI->activeButton;
         result.mods = UI->activeMods;
-        result.isDragging = UI__DistanceSquared(UI->mouse, UI->pressOrigin) > 16.0f;
+        result.isDragging = UI_DistanceSquared(UI->mouse, UI->pressOrigin) > 16.0f;
     }
     return result;
 }
@@ -425,7 +425,7 @@ function void UI_SetNextLine(UI_Vec2 from, UI_Vec2 to, f32 thickness)
     UI->next.lineThickness = thickness;
 }
 function void UI_SetNextScrollOffset(UI_Vec2 offset) { UI->nextScroll = offset; UI->nextScrollSet = true; }
-function void UI_SetNextOpacity(f32 opacity) { UI->next.fade = 1.0f - UI__Clamp(opacity, 0, 1); }
+function void UI_SetNextOpacity(f32 opacity) { UI->next.fade = 1.0f - UI_Clamp(opacity, 0, 1); }
 function void UI_SetNextBlur(f32 radius) { UI->next.blur = radius; }
 function void UI_SetNextShape(u32 shape) { UI->next.shape = shape; }
 function void UI_SetNextBlurSource(u32 source) { UI->next.blurSource = source; }
@@ -504,7 +504,7 @@ function UI_Vec2 UI__ChildSize(UI_Block *child, UI_Vec2 inner)
 function void UI__Arrange(UI_Block *block, R_Rect rect, R_Rect clip)
 {
     block->rect = rect;
-    block->clipRect = UI__Intersect(rect, clip);
+    block->clipRect = UI_Intersect(rect, clip);
     block->drawOrder = ++UI->drawOrder;
     UI_Padding pad = block->props.childrenPadding;
     UI_Vec2 origin = {rect.x0 + pad.left, rect.y0 + pad.top};
@@ -539,13 +539,13 @@ function void UI__Arrange(UI_Block *block, R_Rect rect, R_Rect clip)
     block->contentSize = content;
     // Both are clamped before easing, so that an offset past the end, as the breadcrumbs ask for every frame, settles instead of animating forever.
     f32 maxX = MaxF32(0, content.x - inner.x), maxY = MaxF32(0, content.y - inner.y);
-    block->scrollOffset.x = UI__Clamp(block->scrollOffset.x, 0, maxX);
-    block->scrollOffset.y = UI__Clamp(block->scrollOffset.y, 0, maxY);
+    block->scrollOffset.x = UI_Clamp(block->scrollOffset.x, 0, maxX);
+    block->scrollOffset.y = UI_Clamp(block->scrollOffset.y, 0, maxY);
     UI_LimitScrollEase(block);
-    block->scrollShown.x = UI_Approach(UI__Clamp(block->scrollShown.x, 0, maxX), block->scrollOffset.x, 0.5f);
-    block->scrollShown.y = UI_Approach(UI__Clamp(block->scrollShown.y, 0, maxY), block->scrollOffset.y, 0.5f);
+    block->scrollShown.x = UI_Approach(UI_Clamp(block->scrollShown.x, 0, maxX), block->scrollOffset.x, 0.5f);
+    block->scrollShown.y = UI_Approach(UI_Clamp(block->scrollShown.y, 0, maxY), block->scrollOffset.y, 0.5f);
     f32 alignment = horizontal ? block->props.childrenAlignment.x : block->props.childrenAlignment.y;
-    f32 cursor = MaxF32(0, mainSize - (horizontal ? content.x : content.y)) * UI__Clamp(alignment, 0, 1);
+    f32 cursor = MaxF32(0, mainSize - (horizontal ? content.x : content.y)) * UI_Clamp(alignment, 0, 1);
     if (FlagIntersects(block->flags, UI_Flag_Clip | UI_Flag_Scrollable)) clip = block->clipRect;
     for (UI_Block *child = block->first; child; child = child->next) {
         UI_Vec2 size = UI__ChildSize(child, inner);
@@ -557,11 +557,11 @@ function void UI__Arrange(UI_Block *block, R_Rect rect, R_Rect clip)
             if (horizontal) {
                 if (child->props.width.kind == UI_SizeKind_Flex) size.x = flexSize;
                 position.x += cursor;
-                position.y += MaxF32(0, inner.y - size.y) * UI__Clamp(block->props.childrenAlignment.y, 0, 1);
+                position.y += MaxF32(0, inner.y - size.y) * UI_Clamp(block->props.childrenAlignment.y, 0, 1);
                 cursor += size.x;
             } else {
                 if (child->props.height.kind == UI_SizeKind_Flex) size.y = flexSize;
-                position.x += MaxF32(0, inner.x - size.x) * UI__Clamp(block->props.childrenAlignment.x, 0, 1);
+                position.x += MaxF32(0, inner.x - size.x) * UI_Clamp(block->props.childrenAlignment.x, 0, 1);
                 position.y += cursor;
                 cursor += size.y;
             }
@@ -614,7 +614,7 @@ function void UI__DrawBlock(UI_Block *block, f32 opacity);
 // does, and then stays put.
 function void UI__DrawCascaded(UI_Block *block, f32 opacity, f32 seconds, u32 index)
 {
-    f32 t = UI__Clamp((seconds - (f32)index * UI__CascadeStep) / UI__CascadeTime, 0, 1);
+    f32 t = UI_Clamp((seconds - (f32)index * UI__CascadeStep) / UI__CascadeTime, 0, 1);
     if (t >= 1) {
         UI__DrawBlock(block, opacity);
         return;
@@ -623,7 +623,7 @@ function void UI__DrawCascaded(UI_Block *block, f32 opacity, f32 seconds, u32 in
     // text shifting by fractions of a pixel.
     f32 left = (1 - t) * (1 - t) * (1 - t);
     f32 lift = floorf(-left * 0.5f * (block->rect.y1 - block->rect.y0) + 0.5f);
-    f32 shown = UI__Clamp(t * 2, 0, 1);
+    f32 shown = UI_Clamp(t * 2, 0, 1);
     R_PushShift(0, lift);
     UI__DrawBlock(block, opacity * shown * (2 - shown));
     R_PopScale();
@@ -647,7 +647,7 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
     if (UI->squareCorners && !FlagIntersects(block->flags, UI_Flag_KeepCorners)) block->props.cornerRadius = 0;
     if (block->props.blurSource == 1) R_BeginBlurSource();
     if (block->props.blurSource == 2) R_EndBlurSource();
-    f32 own = 1.0f - UI__Clamp(block->props.fade, 0, 1);
+    f32 own = 1.0f - UI_Clamp(block->props.fade, 0, 1);
     opacity *= own;
     if (opacity <= 0) return;
     b32 visible = block->clipRect.x1 > block->clipRect.x0 && block->clipRect.y1 > block->clipRect.y0;
@@ -703,8 +703,8 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
             f32 innerWidth = block->rect.x1 - block->rect.x0 - pad.left - pad.right;
             f32 innerHeight = block->rect.y1 - block->rect.y0 - pad.top - pad.bottom;
             // Whole pixels, since images are uploaded at their drawn size, unless the block asks otherwise.
-            f32 x = block->rect.x0 + pad.left + (innerWidth - size.x) * UI__Clamp(block->props.textAlignment.x, 0, 1);
-            f32 y = block->rect.y0 + pad.top + (innerHeight - size.y) * UI__Clamp(block->props.textAlignment.y, 0, 1);
+            f32 x = block->rect.x0 + pad.left + (innerWidth - size.x) * UI_Clamp(block->props.textAlignment.x, 0, 1);
+            f32 y = block->rect.y0 + pad.top + (innerHeight - size.y) * UI_Clamp(block->props.textAlignment.y, 0, 1);
             if (!FlagExists(block->flags, UI_Flag_ImageSubpixel)) x = floorf(x + 0.5f), y = floorf(y + 0.5f);
             R_DrawImage((R_Rect){ x, y, x + size.x, y + size.y }, block->props.imageUV, block->props.image, UI__Faded(block->props.imageTint, opacity));
         }
@@ -713,8 +713,8 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
             UI_Vec2 text = UI__TextSize(block);
             f32 innerWidth = block->rect.x1 - block->rect.x0 - pad.left - pad.right;
             f32 innerHeight = block->rect.y1 - block->rect.y0 - pad.top - pad.bottom;
-            f32 x = block->rect.x0 + pad.left + MaxF32(0, innerWidth - text.x) * UI__Clamp(block->props.textAlignment.x, 0, 1);
-            f32 y = block->rect.y0 + pad.top + MaxF32(0, innerHeight - text.y) * UI__Clamp(block->props.textAlignment.y, 0, 1);
+            f32 x = block->rect.x0 + pad.left + MaxF32(0, innerWidth - text.x) * UI_Clamp(block->props.textAlignment.x, 0, 1);
+            f32 y = block->rect.y0 + pad.top + MaxF32(0, innerHeight - text.y) * UI_Clamp(block->props.textAlignment.y, 0, 1);
             b32 clipText = clipsChildren && (text.x > innerWidth || text.y > innerHeight);
             if (clipText) R_PushClip(block->clipRect);
             if (block->props.rotation != 0) R_SetRotation(block->props.rotation);

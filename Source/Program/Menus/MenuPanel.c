@@ -86,7 +86,7 @@ function Prog_MenuJoin Prog__MenuJoinShape(R_Rect row, R_Rect parent, R_Rect chi
 }
 
 // A block at `rect` in root coordinates, mirrored across `mirror` when it is not 0, inside a parent whose contents start at `origin`.
-function UI_Block *Prog__JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags)
+function UI_Block *Prog_JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags)
 {
     rect = Prog__Mirror(rect, mirror);
     UI_SetNextFloatingOffset((UI_Vec2){ rect.x0 - origin.x, rect.y0 - origin.y });
@@ -101,18 +101,18 @@ function UI_Block *Prog__JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Co
 function void Prog__JoinBox(R_Rect clip, R_Rect box, f32 radius, u32 shape, f32 mirror, UI_Vec2 origin, b32 fill, f32 opacity, const Prog_Metrics *m)
 {
     if (clip.x1 - clip.x0 <= 0 || clip.y1 - clip.y0 <= 0) return;
-    UI_Block *holder = Prog__JoinPiece(clip, mirror, origin, (R_Color){0}, UI_Flag_Clip);
+    UI_Block *holder = Prog_JoinPiece(clip, mirror, origin, (R_Color){0}, UI_Flag_Clip);
     R_Rect shown = Prog__Mirror(clip, mirror);
     UI_Parent(holder) {
         UI_SetNextCornerRadius(radius);
         UI_SetNextOpacity(opacity);
         UI_SetNextShape(Prog__MirrorShape(shape, mirror) | (fill ? R_Shape_Inverted : 0));
         if (fill) {
-            UI_SetNextBlur(Prog__FloatingBlur(m));
-            Prog__JoinPiece(box, mirror, (UI_Vec2){ shown.x0, shown.y0 }, Prog_CurrentTheme()->menu, UI_Flag_DrawBackground);
+            UI_SetNextBlur(Prog_FloatingBlur(m));
+            Prog_JoinPiece(box, mirror, (UI_Vec2){ shown.x0, shown.y0 }, Prog_CurrentTheme()->menu, UI_Flag_DrawBackground);
         } else {
             UI_SetNextBorderThickness(m->stroke);
-            Prog__JoinPiece(box, mirror, (UI_Vec2){ shown.x0, shown.y0 }, (R_Color){0}, UI_Flag_DrawBorder);
+            Prog_JoinPiece(box, mirror, (UI_Vec2){ shown.x0, shown.y0 }, (R_Color){0}, UI_Flag_DrawBorder);
         }
     }
 }
@@ -135,7 +135,7 @@ function void Prog__MenuJoinLines(const Prog_MenuJoin *join, UI_Vec2 origin, f32
     f32 b = m->stroke, band = ceilf(b), rowRadius = m->radius * 2, mirror = join->mirror, L = join->line, R = radius, outside = 4 * R;
     R_Rect P = join->parent, C = join->child, row = join->row;
     UI_SetNextOpacity(opacity);
-    UI_Block *holder = Prog__JoinPiece((R_Rect){ origin.x, origin.y, origin.x, origin.y }, 0, origin, (R_Color){0}, 0);
+    UI_Block *holder = Prog_JoinPiece((R_Rect){ origin.x, origin.y, origin.x, origin.y }, 0, origin, (R_Color){0}, 0);
     UI_Parent(holder) {
         b32 topLevel = fabsf(C.y0 - P.y0) < 0.5f, bottomLevel = fabsf(C.y1 - P.y1) < 0.5f;
         f32 cTop = join->topFlare, cBottom = join->bottomFlare;
@@ -269,7 +269,7 @@ function String Prog_QuickActionIcon(u32 action)
 function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 line = m->separator, gap = floorf(4.0f * m->scale + 0.5f), buttonWidth = floorf(MinF32(width / (f32)Max(state->quickCount, 1u), Prog__ToolbarButtonWidth(m) * 1.6f));
+    f32 line = m->separator, gap = floorf(4.0f * m->scale + 0.5f), buttonWidth = floorf(MinF32(width / (f32)Max(state->quickCount, 1u), Prog_ToolbarButtonWidth(m) * 1.6f));
     UI_SetNextFloatingOffset((UI_Vec2){ 0, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -279,10 +279,10 @@ function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height
     UI_Parent(row) {
         for (u32 k = 0; k < state->quickCount; ++k) {
             u32 action = state->quickOrder[k];
-            UI_Interaction press = Prog__TextButton(StrFormat(&state->frameArena, "QuickAction/%u", action), Prog_QuickActionIcon(action), m->icons, UI_Pixels(buttonWidth), height, 0,
-                                                    theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_QuickActionCommands[action]), m);
+            UI_Interaction press = Prog_TextButton(StrFormat(&state->frameArena, "QuickAction/%u", action), Prog_QuickActionIcon(action), m->icons, UI_Pixels(buttonWidth), height, 0,
+                                                   theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_QuickActionCommands[action]), m);
             // Its command's name and hotkeys, drawn over the menu as the tips of a menu's own buttons are.
-            Prog__DescribeTooltip(state, Prog_QuickActionCommands[action], (String){0});
+            Prog_DescribeTooltip(state, Prog_QuickActionCommands[action], (String){0});
             if (state->tooltipKey == UI->parent->last->key) state->tooltipAbove = true;
             if (press.clicked) {
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, press.clickOrder);
@@ -352,7 +352,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     f32 searchHeight = search ? fieldInset + fieldHeight + line + floorf(4.0f * m->scale + 0.5f) - pad : 0;
     // The selection's menu can have a row of buttons for its commonest commands, at its edge by the pointer, over a line.
     b32 quick = search && state->menuQuick && state->quickCount;
-    f32 quickButton = Prog__ToolbarButtonHeight(m) + floorf(4.0f * m->scale + 0.5f), quickHeight = quick ? quickButton + line + floorf(4.0f * m->scale + 0.5f) : 0;
+    f32 quickButton = Prog_ToolbarButtonHeight(m) + floorf(4.0f * m->scale + 0.5f), quickHeight = quick ? quickButton + line + floorf(4.0f * m->scale + 0.5f) : 0;
     // The widest row's label and its chips together, rather than the longest label and the most chips of any rows.
     f32 rowWidth = 0, height = 2 * pad + searchHeight + quickHeight;
     b32 anySubmenu = false;
@@ -371,7 +371,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             chipKinds[i] = (u16)kind;
             chipCounts[i] = mouse + (kind ? Prog_HotkeyChips(&state->frameArena, state, kind, chips + i * 3 + mouse, 3 - mouse) : 0);
             f32 end = command && command->toggle ? box + m->gap : 0;
-            for (u32 c = 0; c < chipCounts[i]; ++c) end += Prog__HotkeyChipWidth(&chips[i * 3 + c], m) + chipGap;
+            for (u32 c = 0; c < chipCounts[i]; ++c) end += Prog_HotkeyChipWidth(&chips[i * 3 + c], m) + chipGap;
             if (end > 0) hotkeyWidth = end + m->inset - floorf(5.6f * m->scale + 0.5f);
         }
         rowWidth = MaxF32(rowWidth, labelWidth + hotkeyWidth);
@@ -395,9 +395,9 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     }
     b32 scrolls = height > limit;
     if (flips) height = MinF32(height, limit);
-    f32 gutter = scrolls ? Prog__ScrollGutter(m) : 0;
+    f32 gutter = scrolls ? Prog_ScrollGutter(m) : 0;
     // Wide enough for the search field's hint beside its two buttons, a little apart from them.
-    f32 fieldWidth = search ? iconLeft + iconColumn + R_TextWidth(m->font, Tr("Select a system command...")) + floorf(8.0f * m->scale + 0.5f) + 2 * Prog__ToolbarButtonWidth(m) + 2 * pad : 0;
+    f32 fieldWidth = search ? iconLeft + iconColumn + R_TextWidth(m->font, Tr("Select a system command...")) + floorf(8.0f * m->scale + 0.5f) + 2 * Prog_ToolbarButtonWidth(m) + 2 * pad : 0;
     f32 width = floorf(MinF32(MaxF32(MaxF32(rowWidth + iconLeft + iconColumn + m->inset + arrow + star + 2 * pad, fieldWidth), m->line * 12), m->line * 36)) + gutter;
     if (flat) width = floorf(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuWidth/%u", state->menuSerial)), width, width) + 0.5f);
     f32 x = level == 0 && state->menuRight > 0 ? state->menuRight - width : place.x, y = place.y;
@@ -420,7 +420,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     y = floorf(MaxF32(view.y0, y));
     // A new panel fades in while its rows spread from a little closer together to their place.
     UI_Key revealKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuReveal/%u/%u", level, place.first));
-    f32 reveal = Prog__PopupReveal(revealKey);
+    f32 reveal = Prog_PopupReveal(revealKey);
     itemHeight *= 0.9f + 0.1f * reveal;
     height = 2 * pad + searchHeight + quickHeight;
     for (u32 i = 0; i < shown; ++i) height += Prog_MenuItemAt(state, visible[i])->separator ? separatorHeight : itemHeight;
@@ -437,7 +437,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
         y = state->menuTop;
         height = floorf(MinF32(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuHeight/%u", state->menuSerial)), height, height), view.y1 - y) + 0.5f);
     }
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(revealKey, S("Fade")));
+    f32 opacity = Prog_FadeIn(UI_KeyFromStr(revealKey, S("Fade")));
 
     f32 radius = floorf(10.0f * m->scale + 0.5f);
     b32 joinRight = opened && fabsf(x - parent.x1) < 0.5f;
@@ -470,10 +470,10 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             UI_SetNextPrefWidth(UI_Pixels(parts[p].x1 - parts[p].x0));
             UI_SetNextPrefHeight(UI_Pixels(parts[p].y1 - parts[p].y0));
             UI_Block *shade = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-            UI_Parent(shade) Prog__DropShadow(x - parts[p].x0, y - parts[p].y0, width, height, radius, opacity, m);
+            UI_Parent(shade) Prog_DropShadow(x - parts[p].x0, y - parts[p].y0, width, height, radius, opacity, m);
         }
     } else {
-        Prog__DropShadow(x - view.x0, y - view.y0, width, height, radius, opacity, m);
+        Prog_DropShadow(x - view.x0, y - view.y0, width, height, radius, opacity, m);
     }
     if (joinRight || joinLeft) Prog__MenuJoinFills(&join, parentBorder->shape, opacity, radius, m);
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -484,7 +484,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
     UI_SetNextCornerRadius(radius);
     UI_SetNextShape(border->shape);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
+    UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu });
     // Clickable so that clicks on the padding do not reach the catcher behind it, nor right clicks what is under it.
     // A submenu is not clipped, for its join to reach into its opener's panel. The border is drawn after whatever joins the panel.
@@ -513,8 +513,8 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             UI_SetNextColors((UI_Colors){ .background = theme->inner });
             UI_Block *field = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             UI_Parent(field) {
-                Prog__Spacer(UI_Pixels(iconLeft), UI_Pixels(fieldHeight));
-                Prog__SearchIcon(iconColumn, fieldHeight, theme->textDim, 0, 0, m);
+                Prog_Spacer(UI_Pixels(iconLeft), UI_Pixels(fieldHeight));
+                Prog_SearchIcon(iconColumn, fieldHeight, theme->textDim, 0, 0, m);
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
                 UI_Block *text = UI_AddBlock(UI_Flag_Clip);
@@ -526,32 +526,32 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                         UI_SetNextText(Tr("Select a system command..."));
                         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                     }
-                    Prog__EditContents(&state->menuSearch, 0, floorf((fieldHeight - m->line) * 0.5f), true, m);
+                    Prog_EditContents(&state->menuSearch, 0, floorf((fieldHeight - m->line) * 0.5f), true, m);
                 }
                 // A pencil opens the menu editor in its place, a little apart from the text; a little smaller than the icons, as it fills more of
                 // its square than the cross beside it.
-                Prog__Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(fieldHeight));
-                UI_Interaction pencil = Prog__TextButton(S("MenuEditOpen"), Icon_Pencil, m->iconsMedium, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0, theme->icon, theme->text,
-                                                         theme->iconDisabled, true, m);
+                Prog_Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(fieldHeight));
+                UI_Interaction pencil = Prog_TextButton(S("MenuEditOpen"), Icon_Pencil, m->iconsMedium, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text,
+                                                        theme->iconDisabled, true, m);
                 if (pencil.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditOpen, 0, 0, pencil.clickOrder);
-                Prog__PopupTooltip(state, Tr("Edit menu: hide items and change their order"));
+                Prog_PopupTooltip(state, Tr("Edit menu: hide items and change their order"));
                 // A button at its end closes the menu, in the middle of the field's height and as far from its end as from its top.
-                UI_Interaction close = Prog__CloseButton(S("MenuSearchClose"), m);
+                UI_Interaction close = Prog_CloseButton(S("MenuSearchClose"), m);
                 if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, close.clickOrder);
-                Prog__Spacer(UI_Pixels(MaxF32(0, floorf((fieldHeight - Prog__ToolbarButtonHeight(m)) * 0.5f) - (pad - fieldInset))), UI_Pixels(fieldHeight));
+                Prog_Spacer(UI_Pixels(MaxF32(0, floorf((fieldHeight - Prog_ToolbarButtonHeight(m)) * 0.5f) - (pad - fieldInset))), UI_Pixels(fieldHeight));
             }
             UI_SetNextFloatingOffset((UI_Vec2){ bandX, bandY + fieldHeight });
             UI_SetNextPrefWidth(UI_Pixels(bandWidth));
             UI_SetNextPrefHeight(UI_Pixels(line));
             UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            Prog__Spacer(UI_Flex(), UI_Pixels(searchHeight));
+            Prog_Spacer(UI_Flex(), UI_Pixels(searchHeight));
             itemY += searchHeight;
         }
         // Always under the search field, whichever way the menu opened, so that the buttons are where the hand expects them.
         if (quick) {
             Prog__QuickActions(state, searchHeight, width - 2 * pad, quickButton, m);
-            Prog__Spacer(UI_Flex(), UI_Pixels(quickHeight));
+            Prog_Spacer(UI_Flex(), UI_Pixels(quickHeight));
             itemY += quickHeight;
         }
         // The rows, in a list of their own under the search field, which scrolls when they do not fit.
@@ -656,7 +656,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextChildrenPadding((UI_Padding){ iconLeft, 0, 0, 0 });
             UI_SetNextCornerRadius(m->radius * 2);
-            UI_SetNextColors((UI_Colors){ .background = moving ? Prog__ReadableFill() : theme->selection });
+            UI_SetNextColors((UI_Colors){ .background = moving ? Prog_ReadableFill() : theme->selection });
             UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_Floating | ((highlighted && !joined) || moving ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
             // A highlight the keyboard moved scrolls into sight; the rows' places are the last layout's, in the list's content.
             // A first frame has no layout yet to go by, so it waits for the next.
@@ -679,7 +679,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                 const Prog_MenuCommand *command = state->menuCommands ? &state->menuCommands[index] : Prog__OwnMenuCommand(item, &own);
                 R_Color color = !enabled ? theme->textDim : command && command->danger ? theme->danger : theme->text;
                 // An open submenu's items sit in from its item's.
-                if (depths[i]) Prog__Spacer(UI_Pixels(depths[i] * indent), UI_Pixels(itemHeight));
+                if (depths[i]) Prog_Spacer(UI_Pixels(depths[i] * indent), UI_Pixels(itemHeight));
                 UI_SetNextPrefWidth(UI_Pixels(iconColumn));
                 UI_SetNextPrefHeight(UI_Pixels(itemHeight));
                 UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
@@ -692,22 +692,22 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                     UI_SetNextText(glyph);
                 }
                 UI_AddBlock(icon ? UI_Flag_DrawImage : glyph.length ? UI_Flag_DrawText : 0);
-                Prog__Label(item->label, UI_Flex(), itemHeight, 0, color, 0);
+                Prog_Label(item->label, UI_Flex(), itemHeight, 0, color, 0);
                 // The star pins the item to the top of the system's menus, or unpins it; a pinned one shows it lit.
                 b32 pinned = pins && Prog_MenuPinned(state, item->label);
                 if (pins && !item->childCount && (highlighted || pinned)) {
-                    UI_Interaction pin = Prog__TextButton(StrFormat(&state->frameArena, "MenuPin/%u/%u", item->id ? item->id : index, i), Icon_Star, m->icons, UI_Pixels(star), itemHeight, 0,
-                                                          pinned && !highlighted ? theme->textMatch : theme->text, pinned && !highlighted ? theme->textMatch : theme->text, theme->iconDisabled, true, m);
+                    UI_Interaction pin = Prog_TextButton(StrFormat(&state->frameArena, "MenuPin/%u/%u", item->id ? item->id : index, i), Icon_Star, m->icons, UI_Pixels(star), itemHeight, 0,
+                                                         pinned && !highlighted ? theme->textMatch : theme->text, pinned && !highlighted ? theme->textMatch : theme->text, theme->iconDisabled, true, m);
                     if (pin.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuPinToggle, index, 0, pin.clickOrder);
                 } else if (pins) {
-                    Prog__Spacer(UI_Pixels(star), UI_Pixels(itemHeight));
+                    Prog_Spacer(UI_Pixels(star), UI_Pixels(itemHeight));
                 }
                 for (u32 c = 0; c < chipCounts[i]; ++c) {
-                    Prog__HotkeyChipButton(state, StrFormat(&state->frameArena, "Menu/%u", index), (Prog_CommandKind)chipKinds[i], &chips[i * 3 + c], itemHeight, highlighted, m);
-                    Prog__Spacer(UI_Pixels(chipGap), UI_Pixels(itemHeight));
+                    Prog_HotkeyChipButton(state, StrFormat(&state->frameArena, "Menu/%u", index), (Prog_CommandKind)chipKinds[i], &chips[i * 3 + c], itemHeight, highlighted, m);
+                    Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(itemHeight));
                 }
                 if (command && command->toggle) {
-                    Prog__Spacer(UI_Pixels(m->gap - chipGap), UI_Pixels(itemHeight));
+                    Prog_Spacer(UI_Pixels(m->gap - chipGap), UI_Pixels(itemHeight));
                     UI_SetNextPrefWidth(UI_Pixels(box));
                     UI_SetNextPrefHeight(UI_Pixels(itemHeight));
                     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -747,8 +747,8 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                         UI_AddBlock(item->isDefault ? UI_Flag_DrawBackground | UI_Flag_DrawText | (highlighted ? UI_Flag_DrawBorder : 0) : UI_Flag_DrawBorder);
                     }
                 }
-                if (command || chipCounts[i]) Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(itemHeight));
-                if (item->childCount) Prog__Icon(Prog__FoldGlyph(key, expanded), arrow, itemHeight, highlighted ? theme->text : theme->icon, 0.5f, m);
+                if (command || chipCounts[i]) Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(itemHeight));
+                if (item->childCount) Prog_IconBlock(Prog_FoldGlyph(key, expanded), arrow, itemHeight, highlighted ? theme->text : theme->icon, 0.5f, m);
             }
             if (open) {
                 // The submenu starts level with its row, the row's top line running on as its own.
@@ -759,17 +759,17 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             }
         }
         // The rows float, so the list scrolls by a stand-in as tall as they are.
-        UI_Parent(list) Prog__Spacer(UI_Pixels(rowWidth), UI_Pixels(rowsHeight));
+        UI_Parent(list) Prog_Spacer(UI_Pixels(rowWidth), UI_Pixels(rowsHeight));
         // Faded out while a submenu is open, which may join the panel across it.
         f32 bar = scrolls ? UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "%S/Bar", listName)), result ? 0.0f : 1.0f, 1) : 0;
-        if (bar > 0.01f) Prog__ScrollBar(list, itemHeight, listName, bar, m);
+        if (bar > 0.01f) Prog_ScrollBar(list, itemHeight, listName, bar, m);
     }
     // Over this panel, where the two borders lie on one another.
     if (joinRight || joinLeft) Prog__MenuBorderDraw(parentBorder, m);
     return result;
 }
 
-function void Prog__ContextMenu(Prog_State *state, const Prog_Metrics *m)
+function void Prog_ContextMenu(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->menuOpen) {
         MemZero(state->menuSquare, sizeof(state->menuSquare));
