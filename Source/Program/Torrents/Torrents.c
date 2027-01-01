@@ -92,7 +92,7 @@ function u64 Prog_TorrentWaiting(const Prog_State *state, String path)
 }
 
 // Starts the torrents waiting in Torrents.conf, in its order, while there are free slots; one whose .torrent is gone is dropped.
-function void Prog_StartWaitingTorrents(Prog_State *state)
+function void Prog__StartWaitingTorrents(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     u64 count = state->torrents.header.count;
@@ -124,7 +124,7 @@ function void Prog__StartTorrent(Prog_State *state, String path, String selectio
     path = StrCopy(&state->frameArena, path);
     selection = StrCopy(&state->frameArena, selection);
     Prog_NoteTorrent(state, path, selection, true);
-    Prog_StartWaitingTorrents(state);
+    Prog__StartWaitingTorrents(state);
 }
 
 // Downloads the .torrent file at `path`: the files ticked in the inspector while it shows this torrent, else those its download last chose,
@@ -146,7 +146,7 @@ function void Prog_DownloadTorrentFile(Prog_State *state, String path)
 function void Prog_TorrentOver(Prog_State *state, String path)
 {
     Prog_NoteTorrent(state, path, (String){0}, false);
-    Prog_StartWaitingTorrents(state);
+    Prog__StartWaitingTorrents(state);
 }
 
 // What is left to do for it where its panel is still open, `finished` saying that the files `selection` chose are all down.
@@ -160,5 +160,5 @@ function void Prog_TorrentDone(Prog_State *state, String path, String selection,
 
 function void Prog_ResumeTorrents(Prog_State *state)
 {
-    Prog_StartWaitingTorrents(state);
+    Prog__StartWaitingTorrents(state);
 }

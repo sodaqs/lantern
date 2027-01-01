@@ -393,3 +393,14 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     state->error = (String){0};
     P_JobSubmit(job);
 }
+
+// Whether a panel walks the tree of an expanded listing.
+function b32 Prog_AnyWalking(const Prog_State *state)
+{
+    b32 result = state->directoryJob && ((const Prog_ListInput *)state->directoryJob->input)->expanded;
+    for (u32 i = 0; i < state->panelCount; ++i) {
+        const P_Job *job = i != state->currentPanel ? state->panels[i].directoryJob : NULL;
+        if (job) result |= ((const Prog_ListInput *)job->input)->expanded;
+    }
+    return result;
+}

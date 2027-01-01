@@ -10,10 +10,10 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their jobs until step 5, and their commands until step 6.
-up Core Browser 300
+up Core Browser 298
 up Core Files 62
 up Core Git 5
-up Core GoTo 93
+up Core GoTo 38
 up Core Inspector 39
 up Core Menus 42
 up Core Notices 43

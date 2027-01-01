@@ -100,11 +100,6 @@ typedef enum Prog_JobKind {
     Prog_JobKind_Icons,
     Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
     Prog_JobKind_Measure,
-    Prog_JobKind_GoTo,
-    Prog_JobKind_Index,
-    Prog_JobKind_IndexLoad,
-    Prog_JobKind_IndexFinish,
-    Prog_JobKind_IndexRefresh,     // lists `path` whole, to bring its items in the finished drive index up to date
     Prog_JobKind_Places,
     Prog_JobKind_Shares,
     Prog_JobKind_SidebarTree,  // the subfolders of `path` for the sidebar's tree, in `names`, with their hidden (1) and system (2) marks in `rows`

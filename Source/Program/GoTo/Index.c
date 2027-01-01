@@ -176,70 +176,8 @@ function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry)
     return Prog__IndexPathTo(ArenaPushArray(arena, Max(length, (u64)1), char), Max(length, (u64)1), index, entry);
 }
 
-function void Prog_IndexLane(void *user, u32 lane)
-{
-    Prog_IndexSlice *slice = user;
-    while (PlatformNowMicroseconds() < slice->until && !P_IsCancelled(slice->cancel)) {
-        u64 at = atomic_fetch_add(&slice->next, 1);
-        if (at >= slice->input->pathCount) break;
-        slice->listings[at] = P_EnumerateDirectory(&slice->lanes[lane], slice->input->paths[at], slice->cancel);
-    }
-}
-
-// Lists the folder at `path` again in a job to bring the finished drive index up to date with it, as a folder shown or changed by a file
-// operation is: what has gone from it is left out of searches, and what is new is found.
-function void Prog_IndexRefresh(Prog_State *state, String path)
-{
-    String archive = {0}, inner = {0};
-    if (!state->indexKnown || !path.length || P_IsServerPath(path) || Prog_InArchive(path, &archive, &inner) || StrIsEqual(path, Prog_ThisPC) || P_IsTrashFolder(path)) return;
-    // Noted for the index read again from its file, the newest last.
-    b32 noted = false;
-    for (u64 i = 0; i < state->indexTouched.header.count && !noted; ++i) noted = StrIsEqual(state->indexTouched.v[i], path);
-    if (!noted) {
-        if (state->indexTouched.header.count >= Prog_MaxIndexTouched) {
-            Arena newer = {0};
-            ArrayStr kept = {0};
-            for (u64 i = Prog_MaxIndexTouched / 2; i < state->indexTouched.header.count; ++i) ArrayPush(&newer, kept, StrCopy(&newer, state->indexTouched.v[i]));
-            ArenaRelease(&state->indexTouchedArena);
-            state->indexTouchedArena = newer;
-            state->indexTouched = kept;
-        }
-        ArrayPush(&state->indexTouchedArena, state->indexTouched, StrCopy(&state->indexTouchedArena, path));
-    }
-    if (!state->indexDone || !state->index.firstChild) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_IndexRefresh;
-    input->path = StrCopy(&job->arena, path);
-    job->input = input;
-    P_JobSubmit(job);
-}
-
 // Whether Go To shows, over the window or in its own.
 function b32 Prog_GoToShows(const Prog_State *state)
 {
     return state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo);
-}
-
-// Lets go of the drive index once it has not been searched for a while, when it can be read back from its file: a few million items take a couple
-// of hundred megabytes. An agent's searches find what is in it without waiting for it, so it stays while they can come.
-function void Prog_RestIndex(Prog_State *state, u64 now)
-{
-    b32 rests = state->indexDone && state->indexSaved && !state->indexJob && !state->indexLoadJob && !state->mcpWanted && !(state->gotoDrives && Prog_GoToShows(state));
-    if (!rests) {
-        state->indexIdle = 0;
-        return;
-    }
-    if (!state->indexIdle) state->indexIdle = now;
-    if (now - state->indexIdle < Prog_IndexIdleMicroseconds) {
-        Prog_WakeAt(state, state->indexIdle + Prog_IndexIdleMicroseconds);
-        return;
-    }
-    Prog_IndexRelease(&state->index);
-    Prog_IndexRelease(&state->savedIndex);
-    // What Go To found last is gathered anew, and its next search of the drives reads the index again.
-    ArenaRelease(&state->gotoFoundArena);
-    state->gotoPool = NULL;
-    state->gotoDrives = state->indexStarted = state->indexDone = state->indexSaved = false;
-    state->indexAt = state->indexIdle = 0;
 }

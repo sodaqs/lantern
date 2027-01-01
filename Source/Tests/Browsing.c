@@ -4792,9 +4792,8 @@ function void TestTabs(TestFileFixture *fixture)
     start = PlatformNowMicroseconds();
     while (!P_ReadFile(&driveArena, saved, &contents) && PlatformNowMicroseconds() - start < Millions(5)) P__TestPause();
     P_Job load = {0};
-    Prog_JobInput loadInput = { .kind = Prog_JobKind_IndexLoad, .name = saved };
-    load.input = &loadInput;
-    Prog_DirectoryJob(&load);
+    load.input = &saved;
+    Prog__IndexLoadRun(&load);
     const Prog_Indexed *loaded = load.result;
     // Just written whole, it serves as the index without another walk.
     Check(loaded && loaded->count == state.index.count && loaded->fresh);
@@ -4811,9 +4810,8 @@ function void TestTabs(TestFileFixture *fixture)
         String cutShort = Prog_JoinPath(&driveArena, cache, S("Cut.bin"));
         Check(!P_WriteFile(&driveArena, cutShort, StrFromTo(contents, 0, (i64)contents.length - 1)).code);
         P_Job cut = {0};
-        Prog_JobInput cutInput = { .kind = Prog_JobKind_IndexLoad, .name = cutShort };
-        cut.input = &cutInput;
-        Prog_DirectoryJob(&cut);
+        cut.input = &cutShort;
+        Prog__IndexLoadRun(&cut);
         const Prog_Indexed *rest = cut.result;
         Check(rest && !rest->fresh && !rest->whole.count && rest->count + 1 == state.index.count);
         for (u64 i = 0; rest && i < rest->count; ++i) Check(StrIsEqual(Prog__PackedName(rest->packed[i]), Prog_IndexName(&state.index, i)) && rest->parents[i] == state.index.parents[i]);

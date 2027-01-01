@@ -177,6 +177,50 @@ function b32 Prog__GoToServer(Prog_State *state, String text, Prog_ServerAddress
     return true;
 }
 
+typedef struct Prog__GoToInput {
+    String folder;
+    b32 showHidden;
+} Prog__GoToInput;
+
+// What is in a folder typed into Go To: its folders, then its files.
+function void Prog__GoToRun(P_Job *job)
+{
+    const Prog__GoToInput *input = job->input;
+    Prog_GoToListed *result = job->result = ArenaPushStruct(&job->arena, Prog_GoToListed);
+    // The window keeps what it shows alone.
+    Arena drafts = {0};
+    P_DirectoryResult listing = P_EnumerateDirectory(&drafts, input->folder, &job->cancelToken);
+    result->files = ArenaPushArrayNoZero(&job->arena, Max(listing.files.header.count, (u64)1), Prog_GoToFile);
+    for (u32 pass = 0; pass < 2; ++pass) {
+        for (u64 i = 0; i < listing.files.header.count; ++i) {
+            const P_File *file = &listing.files.v[i];
+            if ((file->kind == P_FileKind_Directory) != (pass == 0) || (file->hidden && !input->showHidden)) continue;
+            // Whatever the folder, an item's path ends with its name.
+            String path = Prog_JoinPath(&job->arena, input->folder, file->name);
+            b32 hidden = file->hidden || (file->name.length && file->name.value[0] == '.');
+            result->files[result->count++] = (Prog_GoToFile){ path, (u32)(path.length - file->name.length), file->kind != P_FileKind_Directory, (b8)hidden };
+        }
+    }
+    ArenaRelease(&drafts);
+}
+
+function b32 Prog__GoToDone(Prog_State *state, P_Job *job)
+{
+    const Prog__GoToInput *input = job->input;
+    if (state->gotoJob == job) state->gotoJob = NULL;
+    String wanted = StrMake((const char *)state->gotoFolder, state->gotoFolderLength);
+    if (!job->result || !StrIsEqual(input->folder, wanted) || P_IsCancelled(&job->cancelToken)) return false;
+    ArenaRelease(&state->gotoArena);
+    state->gotoArena = job->arena;
+    job->arena = (Arena){0};
+    state->gotoListing = *(Prog_GoToListed *)job->result;
+    state->gotoListed = true;
+    state->gotoRows = NULL;
+    return true;
+}
+
+global const Prog_JobType Prog_GoToJob = { .name = "GoTo", .queue = Prog_Queue_Quick, .run = Prog__GoToRun, .done = Prog__GoToDone };
+
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder)
 {
     Arena *frame = &state->frameArena;
@@ -401,12 +445,10 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         state->gotoFolderLength = (u32)path.length;
         state->gotoListed = false;
         state->gotoRows = NULL;
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_GoTo;
-        input->path = StrCopy(&job->arena, path);
+        P_Job *job = Prog_JobCreate(state, &Prog_GoToJob, Prog_JobOwner_Window);
+        Prog__GoToInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GoToInput);
+        input->folder = StrCopy(&job->arena, path);
         input->showHidden = state->showHidden;
-        job->input = input;
         state->gotoJob = job;
         P_JobSubmit(job);
     }

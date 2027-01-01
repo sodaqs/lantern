@@ -105,6 +105,7 @@
 #include "Program/Inspector/UsageView.c"
 #include "Program/Inspector/Inspector.c"
 #include "Program/GoTo/Index.c"
+#include "Program/GoTo/IndexJobs.c"
 #include "Program/GoTo/Search.c"
 #include "Program/GoTo/Palette.c"
 #include "Program/GoTo/PaletteView.c"

@@ -79,17 +79,14 @@ typedef struct Prog_Index {
     u32 *firstChild, *nextSibling;
 } Prog_Index;
 
-// What was found inside the first `listed` of an index job's folders, in order, each with the entry of the folder it is in.
-// IndexLoad hands back a whole index the same way, `count` entries in its own arena.
+// The drive index read from its file.
 typedef struct Prog_Indexed {
-    String *names;
-    const u8 **packed;  // IndexLoad: the names, in the file read
-    b32 fresh;          // IndexLoad: the file is whole and was written less than Prog_IndexFreshSeconds ago
-    Prog_Index whole;   // IndexLoad: then the index made of it, linked, to serve as it is, its names in the file read, in the job's arena
+    b32 fresh;          // the file is whole and was written less than Prog_IndexFreshSeconds ago
+    Prog_Index whole;   // then the index made of it, linked, to serve as it is, its names in the file read, in the job's arena
+    const u8 **packed;  // else the entries as far as the file goes: the names, in the file read
     u32 *parents;
     b8 *flags;
     u64 count;
-    u64 listed;
 } Prog_Indexed;
 
 // A folder's folders, then its files, each by its whole path, whose name starts at `name`.
@@ -118,17 +115,6 @@ typedef struct Prog_GoToListed {
 // brought up to date in it are remembered, past which the older half is forgotten.
 #define Prog_IndexIdleMicroseconds Millions(60)
 #define Prog_MaxIndexTouched 256
-
-// A slice of the drive index's walk: the lanes take the slice's folders in turn until its time is up, each listing into its own arena,
-// so that every folder taken is listed and the ones listed are the first ones, in the order the index takes what they hold.
-typedef struct Prog_IndexSlice {
-    const Prog_JobInput *input;
-    const P_CancelToken *cancel;
-    u64 until;
-    atomic_uint_fast64_t next;
-    P_DirectoryResult *listings;
-    Arena lanes[Prog_WalkLanes];
-} Prog_IndexSlice;
 
 // Go To's search ranks matches by score; ranks of Prog_GoToRanks and above tie, which only long texts of several words reach.
 // The drive index's matches rank after all of the short list's, by their own scores.
@@ -167,10 +153,11 @@ function u32 Prog_IndexFind(const Prog_Index *index, String path);
 function void Prog_IndexApply(Prog_Index *index, u32 folder, const P_File *files, u64 count);
 function void Prog_IndexRelease(Prog_Index *index);
 function String Prog__IndexPathTo(char *text, u64 room, const Prog_Index *index, u32 entry);
-function void Prog_IndexLane(void *user, u32 lane);
-function void Prog_IndexRefresh(Prog_State *state, String path);
 function b32 Prog_GoToShows(const Prog_State *state);
-function void Prog_RestIndex(Prog_State *state, u64 now);
+
+// IndexJobs.c
+function void Prog_IndexRefresh(Prog_State *state, String path);
+function void Prog_IndexTick(Prog_State *state, u64 now);
 
 // Search.c
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder);
