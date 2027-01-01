@@ -1,0 +1,376 @@
+// The context menu's items as they are shown: filtered, pinned, hidden and put in the user's order.
+
+function void Prog_CloseMenu(Prog_State *state)
+{
+    if (state->menuOpen) P_ContextMenuClose(&state->menu);
+    state->menuQuick = false;
+    ArenaClear(&state->menuArena);
+    state->menu = (P_ContextMenu){0};
+    state->menuOpen = false;
+    MemZero(state->menuRects, sizeof(state->menuRects));
+    state->menuRows = NULL;
+    state->menuTarget = (String){0};
+    state->menuMiller = false;
+    state->menuSidebar = 0;
+    state->menuCommands = NULL;
+    state->menuRowCount = 0;
+    state->menuDepth = 0;
+    state->menuExpandedCount = 0;
+    state->menuHighlight = UINT32_MAX;
+    state->menuOpener = Prog_CommandKind_None;
+    state->menuRight = 0;
+    state->menuSearch = (Prog_TextEdit){0};
+    state->menuBase = (P_ContextMenu){0};
+    state->menuMoved = (String){0};
+    ++state->menuSerial;
+}
+
+function b32 Prog_MenuPinned(const Prog_State *state, String label)
+{
+    for (u64 i = 0; label.length && i < state->menuPins.header.count; ++i) if (StrIsEqual(state->menuPins.v[i], label)) return true;
+    return false;
+}
+
+// With inline submenus, whether the submenu of `index` is open under it.
+function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index)
+{
+    for (u32 i = 0; i < state->menuExpandedCount; ++i) if (state->menuExpanded[i] == index) return true;
+    return false;
+}
+
+// The open system menu in its pinned order: the pinned items first, in the order they were pinned, then a line and the rest as the system gave
+// them; their submenus' children follow unchanged. Its icons are worked out again for the new places.
+// Where `label` is in `list`, or -1.
+function i64 Prog__ListPlace(const ArrayStr *list, String label)
+{
+    for (u64 i = 0; label.length && i < list->header.count; ++i) if (StrIsEqual(list->v[i], label)) return (i64)i;
+    return -1;
+}
+
+function b32 Prog__QuickActionItem(const Prog_State *state, const P_MenuItem *item);
+
+// `base` as the menu editor left it: the top level without its hidden items, and those it ordered in its order, in the places they had
+// between the rest; the submenus as they are. The quick actions' row, while it shows, takes the items it stands for.
+function P_ContextMenu Prog__ShapeMenu(Prog_State *state, P_ContextMenu base)
+{
+    if (!state->menuHidden.header.count && !state->menuOrder.header.count && !state->menuQuick) return base;
+    Arena *frame = &state->frameArena;
+    u32 *roots = ArenaPushArray(frame, base.rootCount + 1, u32), kept = 0;
+    for (u32 i = 0; i < base.rootCount; ++i) {
+        if (!base.items[i].separator && Prog__ListPlace(&state->menuHidden, base.items[i].label) >= 0) continue;
+        if (state->menuQuick && Prog__QuickActionItem(state, &base.items[i])) continue;
+        roots[kept++] = i;
+    }
+    // The ordered ones fill their own places again, sorted by where the order has them.
+    u32 *slots = ArenaPushArray(frame, kept + 1, u32), *moved = ArenaPushArray(frame, kept + 1, u32), count = 0;
+    for (u32 k = 0; k < kept; ++k) {
+        const P_MenuItem *item = &base.items[roots[k]];
+        if (!item->separator && Prog__ListPlace(&state->menuOrder, item->label) >= 0) slots[count] = k, moved[count++] = roots[k];
+    }
+    for (u32 a = 1; a < count; ++a) {
+        u32 take = moved[a];
+        i64 rank = Prog__ListPlace(&state->menuOrder, base.items[take].label);
+        u32 b = a;
+        for (; b > 0 && Prog__ListPlace(&state->menuOrder, base.items[moved[b - 1]].label) > rank; --b) moved[b] = moved[b - 1];
+        moved[b] = take;
+    }
+    for (u32 j = 0; j < count; ++j) roots[slots[j]] = moved[j];
+    u32 children = base.count - base.rootCount;
+    P_MenuItem *items = ArenaPushArray(frame, kept + children + 1, P_MenuItem);
+    for (u32 k = 0; k < kept; ++k) items[k] = base.items[roots[k]];
+    for (u32 c = 0; c < children; ++c) items[kept + c] = base.items[base.rootCount + c];
+    for (u32 i = 0; i < kept + children; ++i) if (items[i].childCount) items[i].firstChild = items[i].firstChild - base.rootCount + kept;
+    return (P_ContextMenu){ .items = items, .count = kept + children, .rootCount = kept, .native = base.native };
+}
+
+// The system's menu items that are Lantern's own, as Linux's are, in the language shown; these are their English texts, for the language files.
+global const String Prog__OwnMenuWords[] = { TrInit("Open"), TrInit("Open With"), TrInit("Open in Terminal"), TrInit("Cut"), TrInit("Copy"), TrInit("Duplicate"),
+                                             TrInit("Copy As Path"), TrInit("Rename"), TrInit("Trash"), TrInit("Delete"), TrInit("Paste"), TrInit("New"),
+                                             TrInit("Folder"), TrInit("File"), TrInit("Eject"), TrInit("Disconnect"), TrInit("Set as Default"), TrInit("Scripts"), TrInit("Open as Root") };
+
+function void Prog__TranslateOwnItems(Prog_State *state)
+{
+    (void)Prog__OwnMenuWords;
+    for (u32 i = 0; state->menuOpen && i < state->menu.count; ++i) {
+        if (state->menu.items[i].own) state->menu.items[i].label = Prog_Tr(state->menu.items[i].label);
+    }
+}
+
+function void Prog__ApplyMenuPins(Prog_State *state)
+{
+    if (state->menuCommands || !state->menuOpen) return;
+    if (!state->menuBase.items) state->menuBase = state->menu;
+    P_ContextMenu base = Prog__ShapeMenu(state, state->menuBase);
+    u32 *order = ArenaPushArray(&state->frameArena, base.rootCount + (u32)state->menuPins.header.count + 1, u32);
+    b8 *taken = ArenaPushArray(&state->frameArena, base.rootCount + 1, b8);
+    u32 pinned = 0;
+    // A command the menu holds twice, as some handlers add theirs twice, shows once, pinned.
+    // An item of a submenu, pinned where submenus open inside the menu, shows at the top as well as in its submenu.
+    u32 liftedCount = 0;
+    for (u64 p = 0; p < state->menuPins.header.count; ++p) {
+        b32 placed = false;
+        for (u32 i = 0; i < base.rootCount; ++i) {
+            if (taken[i] || base.items[i].separator || !StrIsEqual(base.items[i].label, state->menuPins.v[p])) continue;
+            taken[i] = true;
+            if (!placed) order[pinned++] = i;
+            placed = true;
+        }
+        for (u32 i = base.rootCount; i < base.count && !placed; ++i) {
+            if (base.items[i].separator || !StrIsEqual(base.items[i].label, state->menuPins.v[p])) continue;
+            ++liftedCount;
+            order[pinned++] = i;
+            placed = true;
+        }
+    }
+    u32 line = pinned && pinned - liftedCount < base.rootCount ? 1 : 0;
+    P_MenuItem *items = ArenaPushArray(&state->menuArena, base.count + pinned + line, P_MenuItem);
+    // Which submenus are open goes by the items, whose places change.
+    P_MenuItem *was = state->menu.items;
+    u32 wasCount = state->menu.count, wasOpen[CArrayCount(state->menuExpanded)], wasOpenCount = state->menuExpandedCount;
+    for (u32 i = 0; i < wasOpenCount; ++i) wasOpen[i] = state->menuExpanded[i];
+    u32 at = 0;
+    for (u32 i = 0; i < pinned; ++i) items[at++] = base.items[order[i]];
+    if (line) items[at++] = (P_MenuItem){ .separator = true };
+    for (u32 i = 0; i < base.rootCount; ++i) if (!taken[i]) items[at++] = base.items[i];
+    // The children follow the top level, which has the line more and the second copies fewer.
+    u32 roots = at;
+    for (u32 i = base.rootCount; i < base.count; ++i) items[at++] = base.items[i];
+    for (u32 i = 0; i < at; ++i) if (items[i].childCount) items[i].firstChild = items[i].firstChild - base.rootCount + roots;
+    u32 wasRoots = state->menu.rootCount;
+    state->menu.items = items;
+    state->menu.count = at;
+    state->menu.rootCount = roots;
+    // Open submenus stay open: each is found again by its item, at the top level or in a submenu as it was.
+    state->menuExpandedCount = 0;
+    for (u32 k = 0; k < wasOpenCount && was; ++k) {
+        u32 o = wasOpen[k];
+        if (o >= wasCount) continue;
+        for (u32 i = 0; i < at; ++i) {
+            if ((i < roots) != (o < wasRoots) || items[i].id != was[o].id || items[i].childCount != was[o].childCount || !StrIsEqual(items[i].label, was[o].label)) continue;
+            if (!Prog_MenuIsExpanded(state, i)) state->menuExpanded[state->menuExpandedCount++] = i;
+            break;
+        }
+    }
+}
+
+function u32 Prog_MenuVisible(const P_ContextMenu *menu, u32 first, u32 count, String filter, u32 *out)
+{
+    u32 result = 0;
+    for (u32 i = first; i < first + count && i < menu->count; ++i) {
+        const P_MenuItem *item = &menu->items[i];
+        if (filter.length) {
+            if (!item->separator && Prog__ContainsFolded(item->label, filter)) out[result++] = i;
+        } else if (item->separator) {
+            if (result && !menu->items[out[result - 1]].separator) out[result++] = i;
+        } else if (item->label.length) {
+            out[result++] = i;
+        }
+    }
+    while (result && menu->items[out[result - 1]].separator) --result;
+    return result;
+}
+
+// What the system menu's search narrows `level` to; only its top level is searched, and Lantern's own menus are not.
+function String Prog_MenuFilter(const Prog_State *state, u32 level)
+{
+    return level == 0 && !state->menuCommands ? Prog_EditText(&state->menuSearch) : (String){0};
+}
+
+// With inline submenus, the line that sets an open submenu's items off from those around it, which is no item of the menu.
+#define Prog_MenuLine (UINT32_MAX - 1)
+global const P_MenuItem Prog_MenuLineItem = { .separator = true };
+
+function const P_MenuItem *Prog_MenuItemAt(const Prog_State *state, u32 index)
+{
+    return index == Prog_MenuLine ? &Prog_MenuLineItem : &state->menu.items[index];
+}
+
+// Whether the menu shows its submenus inside it; a search lists its top level alone.
+function b32 Prog_MenuInline(const Prog_State *state)
+{
+    return state->menuInline && !Prog_MenuFilter(state, 0).length;
+}
+
+// The items of `first`..`count` and, under each open submenu, its own, `depth` deep, with a line before and after them where none is already.
+function u32 Prog__MenuFlatten(const Prog_State *state, u32 first, u32 count, u8 depth, u32 *out, u8 *depths, u32 at)
+{
+    Scratch scratch = GetScratch();
+    u32 *level = ArenaPushArray(scratch.arena, Max(count, 1u), u32);
+    u32 shown = Prog_MenuVisible(&state->menu, first, count, (String){0}, level);
+    for (u32 i = 0; i < shown; ++i) {
+        const P_MenuItem *item = &state->menu.items[level[i]];
+        depths[at] = depth;
+        out[at++] = level[i];
+        if (!item->childCount || !Prog_MenuIsExpanded(state, level[i]) || depth >= 8) continue;
+        u32 start = at;
+        depths[at] = (u8)(depth + 1);
+        out[at++] = Prog_MenuLine;
+        at = Prog__MenuFlatten(state, item->firstChild, item->childCount, (u8)(depth + 1), out, depths, at);
+        // An empty submenu shows no lines; nor does one last in the menu, or with a line of the menu's own after it, close with one of its own.
+        if (at == start + 1) { --at; continue; }
+        b32 lineAfter = i + 1 < shown && state->menu.items[level[i + 1]].separator;
+        if (i + 1 < shown && !lineAfter) {
+            depths[at] = (u8)(depth + 1);
+            out[at++] = Prog_MenuLine;
+        }
+    }
+    ReleaseScratch(scratch);
+    return at;
+}
+
+// The rows of an inline menu, its items and the open submenus' under them, into `out` with how deep each is in `depths`; both hold at least
+// Prog_MenuInlineRoom entries. Returns how many.
+function u32 Prog_MenuInlineRoom(const Prog_State *state) { return state->menu.count + 2 * state->menuExpandedCount + 2; }
+function u32 Prog_MenuInlineVisible(const Prog_State *state, u32 *out, u8 *depths)
+{
+    return Prog__MenuFlatten(state, 0, state->menu.rootCount, 0, out, depths, 0);
+}
+
+// The item whose submenu holds `index`, or UINT32_MAX for one of the top level.
+function u32 Prog_MenuOwner(const Prog_State *state, u32 index)
+{
+    if (index < state->menu.rootCount || index >= state->menu.count) return UINT32_MAX;
+    for (u32 j = 0; j < state->menu.count; ++j) {
+        const P_MenuItem *item = &state->menu.items[j];
+        if (item->childCount && index >= item->firstChild && index < item->firstChild + item->childCount) return j;
+    }
+    return UINT32_MAX;
+}
+
+// Opens the submenu of `index` inside the menu, or closes it with those open inside it, which would otherwise show again with it all at once.
+function void Prog_MenuToggleExpanded(Prog_State *state, u32 index)
+{
+    if (index >= state->menu.count || !state->menu.items[index].childCount) return;
+    if (!Prog_MenuIsExpanded(state, index)) {
+        if (state->menuExpandedCount < CArrayCount(state->menuExpanded)) state->menuExpanded[state->menuExpandedCount++] = index;
+        return;
+    }
+    u32 kept = 0;
+    for (u32 i = 0; i < state->menuExpandedCount; ++i) {
+        u32 open = state->menuExpanded[i];
+        b32 inside = false;
+        for (u32 up = open, steps = 0; up != UINT32_MAX && !inside && steps <= 8; up = Prog_MenuOwner(state, up), ++steps) inside = up == index;
+        if (!inside) state->menuExpanded[kept++] = open;
+    }
+    state->menuExpandedCount = kept;
+}
+
+// The level the keyboard moves in: the deepest open one.
+function void Prog__MenuLevel(const Prog_State *state, u32 *first, u32 *count)
+{
+    *first = 0;
+    *count = state->menu.rootCount;
+    if (state->menuDepth) {
+        const P_MenuItem *parent = &state->menu.items[state->menuPath[state->menuDepth - 1]];
+        *first = parent->firstChild;
+        *count = parent->childCount;
+    }
+}
+
+function void Prog__MenuMove(Prog_State *state, i32 step)
+{
+    u32 first = 0, count = 0;
+    Prog__MenuLevel(state, &first, &count);
+    Scratch scratch = GetScratch();
+    // Inline, the keyboard moves through the open submenus' items too.
+    b32 flat = Prog_MenuInline(state);
+    u32 room = flat ? Prog_MenuInlineRoom(state) : Max(count, 1u);
+    u32 *visible = ArenaPushArray(scratch.arena, room, u32);
+    u8 *depths = ArenaPushArray(scratch.arena, room, u8);
+    u32 shown = flat ? Prog_MenuInlineVisible(state, visible, depths) : Prog_MenuVisible(&state->menu, first, count, Prog_MenuFilter(state, state->menuDepth), visible);
+    i64 at = -1;
+    for (u32 i = 0; i < shown; ++i) if (visible[i] == state->menuHighlight) at = i;
+    for (u32 tries = 0; tries < shown; ++tries) {
+        at = at < 0 ? (step > 0 ? 0 : (i64)shown - 1) : (at + step + (i64)shown) % (i64)shown;
+        const P_MenuItem *item = Prog_MenuItemAt(state, visible[at]);
+        if (!item->separator && (!item->disabled || item->childCount)) {
+            state->menuHighlight = visible[at];
+            state->menuReveal = true;
+            break;
+        }
+    }
+    ReleaseScratch(scratch);
+}
+
+function void Prog__MenuEnter(Prog_State *state)
+{
+    if (state->menuHighlight >= state->menu.count || state->menuDepth >= CArrayCount(state->menuPath)) return;
+    state->menuPath[state->menuDepth++] = state->menuHighlight;
+    state->menuHighlight = UINT32_MAX;
+    Prog__MenuMove(state, 1);
+}
+
+// Shell menus and drags take items of one folder.
+// In an expanded listing that is the folder of the first row; rows in other folders are dropped from `rows`.
+// Fills `names` with the rows' names inside that folder and returns its path.
+function String Prog__RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names)
+{
+    // This PC's drives are named by their paths, which their menus take whole.
+    if (StrIsEqual(state->directory.path, Prog_ThisPC)) {
+        for (u64 i = 0; i < *count; ++i) names[i] = state->directory.entries[rows[i]].file.name;
+        return (String){0};
+    }
+    String parent = *count ? Prog_EntryParent(state->directory.entries[rows[0]].file.name) : (String){0};
+    u64 kept = 0;
+    for (u64 i = 0; i < *count; ++i) {
+        String name = state->directory.entries[rows[i]].file.name;
+        if (!StrIsEqual(Prog_EntryParent(name), parent)) continue;
+        rows[kept] = rows[i];
+        names[kept++] = Prog_EntryLeaf(name);
+    }
+    *count = kept;
+    return parent.length ? Prog_JoinPath(arena, state->directory.path, parent) : state->directory.path;
+}
+
+global const Prog_CommandKind Prog_QuickActionCommands[Prog_QuickAction_Count] = { Prog_CommandKind_CutSelection, Prog_CommandKind_CopySelection, Prog_CommandKind_Rename,
+                                                                                   Prog_CommandKind_Trash };
+
+// Whether the quick actions' row shows all its buttons in their first order.
+function b32 Prog_QuickActionsDefault(const Prog_State *state)
+{
+    b32 result = state->quickCount == Prog_QuickAction_Count;
+    for (u32 k = 0; result && k < state->quickCount; ++k) result = state->quickOrder[k] == k;
+    return result;
+}
+
+// Whether a system menu item does what one of the quick actions' row's buttons does, which it then leaves to the row: cut, copy, rename or
+// delete, those the row shows.
+function b32 Prog__QuickActionItem(const Prog_State *state, const P_MenuItem *item)
+{
+    b32 does[Prog_QuickAction_Count] = {
+        StrIsEqual(item->verb, S("cut")) || item->action == P_MenuAction_Cut || (item->action == P_MenuAction_Command && item->id == Prog_CommandKind_CutSelection),
+        StrIsEqual(item->verb, S("copy")) || item->action == P_MenuAction_Copy || (item->action == P_MenuAction_Command && item->id == Prog_CommandKind_CopySelection),
+        StrIsEqual(item->verb, S("rename")) || (item->action == P_MenuAction_Command && item->id == Prog_CommandKind_Rename),
+        // Deleting for good, which the button does not, keeps its item.
+        StrIsEqual(item->verb, S("delete")) || item->action == P_MenuAction_Trash || (item->action == P_MenuAction_Command && item->id == Prog_CommandKind_Trash),
+    };
+    for (u32 k = 0; k < state->quickCount; ++k) {
+        if (does[state->quickOrder[k]]) return true;
+    }
+    return false;
+}
+
+// Opens Lantern's own menu of `items` with its corner at `at`.
+function void Prog_OpenCommandMenu(Prog_State *state, const Prog_MenuCommand *items, u32 count, UI_Vec2 at)
+{
+    Prog_CloseMenu(state);
+    if (!count) return;
+    state->menu.items = ArenaPushArray(&state->menuArena, count, P_MenuItem);
+    state->menuCommands = ArenaPushArray(&state->menuArena, count, Prog_MenuCommand);
+    for (u32 i = 0; i < count; ++i) {
+        Prog_MenuCommand item = items[i];
+        item.label = StrCopy(&state->menuArena, item.label.length ? item.label : Prog_CommandLabel(item.kind));
+        item.mouse = StrCopy(&state->menuArena, item.mouse);
+        state->menuCommands[i] = item;
+        state->menu.items[i] = (P_MenuItem){ .label = item.label, .id = i + 1, .separator = item.kind == Prog_CommandKind_None, .isDefault = (b8)(item.checked != 0),
+                                             .disabled = item.disabled };
+    }
+    state->menu.count = state->menu.rootCount = count;
+    state->menuOpen = true;
+    state->menuAt = at;
+    state->menuFlips = false;
+    state->menuQuick = false;
+    // The keyboard starts on the first item.
+    state->menuHighlight = UINT32_MAX;
+    for (u32 i = 0; i < count && state->menuHighlight == UINT32_MAX; ++i) if (!state->menu.items[i].separator && !state->menu.items[i].disabled) state->menuHighlight = i;
+}
