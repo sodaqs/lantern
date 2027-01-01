@@ -104,6 +104,7 @@ function void Prog_CreateItem(Prog_State *state, String folder, String name, b32
 function void Prog_LinkPaths(Prog_State *state, String *paths, u64 count, String folder);
 
 // Transfers.c
+function b32 Prog_FilesSettle(Prog_State *state);
 function P_FileError Prog_RunTransfer(Arena *arena, const Prog_TransferInput *input, ArrayStr *placed, const P_CancelToken *cancel);
 function void Prog_FreeTransfer(Prog_State *state, const P_Job *job);
 function void Prog_TransferPaths(Prog_State *state, const String *paths, u64 count, String directory, b32 move);

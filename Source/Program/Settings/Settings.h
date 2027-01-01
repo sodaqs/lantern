@@ -303,6 +303,7 @@ function String Prog_SchemeText(Arena *arena, const u32 *groups);
 function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m);
 
 // Settings.c
+function void Prog_SettingsSettle(Prog_State *state);
 function b32 Prog_SettingsTick(Prog_State *state);
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function void Prog_ApplySettings(Prog_State *state, String text);

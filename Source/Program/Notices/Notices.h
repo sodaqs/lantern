@@ -3,6 +3,7 @@
 // The notices in the window's corner.
 
 // Notices.c
+function b32 Prog_NoticesSettle(Prog_State *state);
 function void Prog_NotifyWinEKey(Prog_State *state);
 function String Prog_NoticeKindName(Arena *arena, String key);
 

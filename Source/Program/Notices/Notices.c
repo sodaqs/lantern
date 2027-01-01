@@ -24,3 +24,19 @@ function void Prog_NotifyWinEKey(Prog_State *state)
     if (state->noticeCount < before || state->noticeIds == id || !state->noticeCount) return;
     state->notices[state->noticeCount - 1].stays = true;
 }
+
+// The notices whose time is up go. True when one did.
+function b32 Prog_NoticesSettle(Prog_State *state)
+{
+    b32 result = false;
+    for (u32 i = 0; i < state->noticeCount;) {
+        if (Prog_NoticeLeft(&state->notices[i], PlatformNowMicroseconds())) {
+            ++i;
+            continue;
+        }
+        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
+        --state->noticeCount;
+        result = true;
+    }
+    return result;
+}

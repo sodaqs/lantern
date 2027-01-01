@@ -10,6 +10,10 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
 function b32 Prog_ReadyToShow(const Prog_State *state);
 function void Prog_StartUp(Prog_State *state);
 
+// Drops.c
+function void Prog_AimDrop(Prog_State *state);
+function b32 Prog_TakeDrops(Prog_State *state);
+
 // RunCommands.c
 function b32 Prog_ProcessCommands(Prog_State *state);
 

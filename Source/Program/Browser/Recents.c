@@ -62,6 +62,12 @@ function void Prog_CheckRecents(Prog_State *state)
     P_JobSubmit(job);
 }
 
+// The recents are checked for folders gone at the start and every minute after; opening Go To checks them at once.
+function void Prog_RecentsSettle(Prog_State *state)
+{
+    if (!state->recentsCheckTime || PlatformNowMicroseconds() - state->recentsCheckTime > Millions(60)) Prog_CheckRecents(state);
+}
+
 #define Prog_MaxRecents    300
 #define Prog_RecentScoreMax 10
 // What a first visit scores.

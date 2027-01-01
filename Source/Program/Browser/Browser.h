@@ -439,6 +439,7 @@ typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; }
 #define Prog_IconNameLines 2
 
 // Listing.c
+function void Prog_BrowserSettle(Prog_State *state);
 function void Prog__FilesRun(P_Job *job);
 function b32 Prog_BrowserTick(Prog_State *state, u64 now);
 function b32 Prog_AnyWalking(const Prog_State *state);
@@ -518,6 +519,7 @@ function void Prog_PassToDirectory(Prog_State *state, String path);
 
 // Recents.c
 function void Prog_CheckRecents(Prog_State *state);
+function void Prog_RecentsSettle(Prog_State *state);
 function String Prog_RecentsText(Arena *arena, const Prog_State *state);
 function void Prog_SaveRecents(Prog_State *state);
 function void Prog_SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count);

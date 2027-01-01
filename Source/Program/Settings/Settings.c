@@ -637,3 +637,6 @@ function b32 Prog_SettingsTick(Prog_State *state)
     ReleaseScratch(scratch);
     return result;
 }
+
+// The dropdowns of the Settings screen go with it.
+function void Prog_SettingsSettle(Prog_State *state) { if (!state->settingsOpen) state->schemesOpen = 0, state->mutedOpen = false; }

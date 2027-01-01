@@ -170,4 +170,5 @@
 #include "Program/App/Input.c"
 #include "Program/App/Window.c"
 #include "Program/App/WindowCommands.c"
+#include "Program/App/Drops.c"
 #include "Program/App/RunCommands.c"

@@ -493,3 +493,26 @@ function b32 Prog_BrowserTick(Prog_State *state, u64 now)
     Prog_UsePanel(state, state->activePanel);
     return result;
 }
+
+// After the commands: what the panels show brought in step with them.
+function void Prog_BrowserSettle(Prog_State *state)
+{
+    // Groups held by a menu or a drag come once they are done, but not while folders are still being measured, whose last measure groups them.
+    if (state->sortPending && !Prog_SortByTotals(state) && !state->measureJob) Prog_RegroupByTotals(state);
+    // A view of another kind, as a zoom to the icons, shows a tree's nested items or leaves them out.
+    if (state->directory.tree && state->treeNested != Prog_TreeShowsNested(state)) Prog_ApplyFilter(state, false);
+    // The Types popup lists the active panel's types, the new ones once the listing changes under it.
+    if (state->typesOpen) Prog_GatherTypes(state);
+    // The folder dropdown closes once its crumb is gone from the path bar, as after going to another folder.
+    if (state->filesOpen && !state->loading) {
+        String path;
+        u64 shownEnd, *ends;
+        u32 count = Prog_CrumbEnds(state, &state->frameArena, &path, &shownEnd, &ends);
+        // This PC's crumb is there before a drive's.
+        b32 there = false;
+        if (count && StrIsEqual(state->filesFolder, Prog_ThisPC)) Prog_CrumbStart(state, path, &there);
+        for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog_CrumbFolder(path, ends[i]), state->filesFolder);
+        if (!there) Prog_CloseFilesPopup(state);
+    }
+    Prog_KeepLockedView(state);
+}

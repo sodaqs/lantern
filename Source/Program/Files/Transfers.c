@@ -329,3 +329,20 @@ function Prog_Transfer *Prog_StartTransfer(Prog_State *state, Prog_TransferOp op
 {
     return Prog__Transfer(state, op, paths, count, directory, false, name);
 }
+
+// After the commands: the files cut, and the frames that the work under way asks for. True when what is shown changed.
+function b32 Prog_FilesSettle(Prog_State *state)
+{
+    b32 result = false;
+    // Cut files stay dimmed only while the clipboard still holds them.
+    if (state->cutPaths.header.count && PlatformClipboardSequence() != state->cutSequence) {
+        ArenaClear(&state->cutArena);
+        state->cutPaths = (typeof(state->cutPaths)){0};
+        result = true;
+    }
+    // Transfers and the measuring of folders redraw while they run, for their progress and questions, as often as a number can be read.
+    b32 running = Prog_AnyMeasuring(state);
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->transfers[i].job != NULL;
+    if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_ProgressMicroseconds);
+    return result;
+}

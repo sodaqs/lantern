@@ -1,0 +1,102 @@
+// What is dragged over the window and dropped on it: the folder it would go into, which the system asks for as the pointer moves, and what was
+// dropped, for the panels, the sidebar and the inspector's covers alike.
+
+// Tells the system where a drop would go now: the folder under the pointer, a place of the sidebar or the path bar, or a panel's own folder.
+// Held over a folder, the drag opens it.
+function void Prog_AimDrop(Prog_State *state)
+{
+    // Files dragged onto the window go into the folder under the pointer, else into the folder of the panel under it.
+    u32 dropPanel = Prog_PanelIndex(state, state->hasHoverRow ? state->hoverPanel : state->pointerPanel);
+    if (dropPanel != UINT32_MAX) Prog_UsePanel(state, dropPanel);
+    String drop = state->loading ? (String){0} : state->directory.path;
+    b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false;
+    if (!state->loading && state->hasHoverRow && state->hoverRow < state->directory.count) {
+        const Prog_Entry *entry = &state->directory.entries[state->hoverRow];
+        // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
+        b32 runs = Prog_RunsDropped(entry) && !Prog_Distant(state);
+        String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
+        if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog_Dragged(state, path)) {
+            drop = path;
+            intoPanel = false;
+            onFile = runs;
+        }
+    }
+    Prog_UsePanel(state, state->activePanel);
+    if (state->dropPlace.length) drop = state->dropPlace, intoPanel = false, onFile = false;
+    // Nothing goes into what is being dragged, nor into a folder inside it.
+    for (u64 i = 0; state->dragging && drop.length && i < state->draggedCount; ++i) {
+        if (Prog_EqualFolded(drop, state->draggedPaths[i]) || Prog_IsUnder(drop, state->draggedPaths[i])) drop = (String){0}, intoPanel = false;
+    }
+    // Held over a folder for a moment, a drag opens it, in the panel under the pointer, else the active one, and goes on into it.
+    String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};
+    if (!StrIsEqual(spring, state->springPath)) {
+        ArenaClear(&state->springArena);
+        state->springPath = StrCopy(&state->springArena, spring);
+        state->springSince = UI->nowMicroseconds;
+        state->springFired = false;
+    }
+    if (spring.length && !state->springFired && UI->nowMicroseconds - state->springSince >= Prog_SpringMicroseconds) {
+        u32 into = dropPanel != UINT32_MAX ? dropPanel : state->activePanel;
+        Prog_UsePanel(state, into);
+        if (!StrIsEqual(spring, state->directory.path)) Prog_RequestDirectory(state, spring, true, 0);
+        Prog_UsePanel(state, state->activePanel);
+        // Once only, until the drag moves to another folder.
+        state->springFired = true;
+    } else if (spring.length && !state->springFired) {
+        UI_WakeAt(state->springSince + Prog_SpringMicroseconds);
+    }
+    String archive = {0}, inner = {0};
+    if (Prog_ArchiveSplit(drop, &archive, &inner) && (!P_ArchiveWritable(archive) || Prog_ArchiveNested(drop))) drop = (String){0}, intoPanel = false;
+    P_SetDropOnFile(onFile);
+    P_SetDropDirectory(drop);
+    state->dropPanel = intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0;
+}
+
+// Takes what was dropped since the last time, and tells the system which drops over the bookmarks, the user's groups and the covers are
+// Lantern's own to take. True when something was dropped.
+function b32 Prog_TakeDrops(Prog_State *state)
+{
+    b32 result = false;
+    // Files dropped where the system leaves them to Lantern go as a paste does, with its progress, questions about taken names and undo.
+    String dropFolder = {0};
+    b32 dropMove = false;
+    ArrayStr dropped = P_TakeDroppedFiles(&state->frameArena, &dropFolder, &dropMove);
+    if (dropped.header.count) {
+        Prog_TransferPaths(state, dropped.v, dropped.header.count, dropFolder, dropMove);
+        result = true;
+    }
+    // What the system's shell dropped into a panel's folder, as items dragged out of an archive, is selected once its listing holds it, as a
+    // paste's is.
+    ArrayStr landed = P_TakeShellDropped(&state->frameArena, &dropFolder);
+    if (landed.header.count) {
+        u32 current = state->currentPanel;
+        for (u32 panel = 0; panel < state->panelCount; ++panel) {
+            Prog_UsePanel(state, panel);
+            if (!Prog_SamePath(state->directory.path, dropFolder)) continue;
+            ArenaClear(&state->pickArena);
+            state->pickNames = (ArrayStr){0};
+            for (u64 i = 0; i < landed.header.count; ++i) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, landed.v[i]));
+        }
+        Prog_UsePanel(state, current);
+        result = true;
+    }
+    // Folders dropped on the bookmarks, or on a group of the user's, go where the last build showed the drop would go; a picture dropped on an
+    // audio file's cover takes its place.
+    ArrayStr pinned = P_TakeDroppedKept(&state->frameArena);
+    if (pinned.header.count) {
+        String dropped = StrMake((const char *)state->coverDrop, state->coverDropLength);
+        if (state->coverDropBulk) Prog_SetCover(state, state->bulk.paths, state->bulk.count, pinned.v[0]);
+        else if (state->coverDropLength) Prog_SetCover(state, &dropped, 1, pinned.v[0]);
+        else if (state->userGroupDropIn) Prog_UserGroupAdd(state, state->userGroupDropIn - 1, &pinned, state->userGroupDrop - 1);
+        else Prog_PinBookmarks(state, &pinned, state->bookmarkDrop ? state->bookmarkDrop - 1 : state->bookmarks.header.count);
+        result = true;
+    }
+    state->bookmarkDrop = state->bookmarkDropShown;
+    state->userGroupDrop = state->userGroupDropShown;
+    state->userGroupDropIn = state->userGroupDropShownIn;
+    MemCopy(state->coverDrop, state->coverDropShown, state->coverDropShownLength);
+    state->coverDropLength = state->coverDropShownLength;
+    state->coverDropBulk = state->coverDropBulkShown;
+    P_SetDropKeeps(state->coverDropLength || state->coverDropBulk ? P_DropKeep_Files : state->bookmarkDrop != 0 || state->userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
+    return result;
+}

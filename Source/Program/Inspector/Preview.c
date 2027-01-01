@@ -424,6 +424,21 @@ function void Prog_DropUnseen(Prog_State *state)
     }
 }
 
+// After the commands: what the inspectors show is asked for as the selection has it, and what is not shown any more goes.
+function void Prog_InspectorSettle(Prog_State *state)
+{
+    // Each panel's shown tab previews its own item, or its folder's list's while the keyboard is in that list.
+    for (u32 i = 0; i < state->panelCount; ++i) {
+        if (state->panels[i].inspectorOf) continue;
+        b32 inList = state->panels[state->activePanel].inspectorOf == state->panels[i].id;
+        Prog_UsePanel(state, inList ? state->activePanel : i);
+        Prog_UpdatePreview(state);
+    }
+    Prog_UsePanel(state, state->activePanel);
+    Prog_DropUnseen(state);
+    Prog_UpdateBulk(state);
+}
+
 // The scale the inspector's image fits the view at: no larger than its own size, but for a drawing, which has no pixels of its own to keep 1:1.
 function f32 Prog__FittedScale(const Prog_State *state, f32 fit)
 {

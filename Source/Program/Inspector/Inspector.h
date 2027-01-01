@@ -372,6 +372,7 @@ typedef struct Prog_PdfView {
 #define Prog_IdleArenaBytes (UINT64_C(1) << 20)
 
 // Preview.c
+function void Prog_InspectorSettle(Prog_State *state);
 function void Prog_InspectFolder(Prog_State *state, String path);
 function void Prog_DropModel(Prog_ModelView *model);
 function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
