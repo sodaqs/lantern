@@ -72,8 +72,6 @@ function void Prog_PollTorrentProgress(Prog_State *state)
     if (running) Prog_WakeAt(state, now + 2000000);
 }
 
-// Opens the file at `path` in its program, from a job. One inside an archive is taken out first, with a card of how far that is when there is
-// a free slot for it.
 // The transfer slot downloading the .torrent at `path`, UINT32_MAX for none.
 function u32 Prog_TorrentSlot(const Prog_State *state, String path)
 {
@@ -111,7 +109,7 @@ function void Prog_StartWaitingTorrents(Prog_State *state)
             Prog_NoteTorrent(state, path, (String){0}, false);
             continue;
         }
-        Prog_Transfer *transfer = Prog_FileJobOp(state, Prog_JobKind_Transfer, &path, 1, Prog_ParentPath(path), false, selection, Prog_TransferOp_Torrent);
+        Prog_Transfer *transfer = Prog_StartTransfer(state, Prog_TransferOp_Torrent, &path, 1, Prog_ParentPath(path), selection);
         if (transfer) transfer->sourceHash = MapHashBytes(path.value, path.length);
     }
     ReleaseScratch(scratch);
@@ -141,6 +139,23 @@ function void Prog_DownloadTorrentFile(Prog_State *state, String path)
         selection = Prog_TorrentSelection(&state->frameArena, &state->torrent, state->torrentSkip);
     }
     Prog__StartTorrent(state, path, selection);
+}
+
+// The download of the .torrent at `path` is over, done, failed or stopped: the next run does not start it again, as it does one a quit cut short,
+// and the next one waiting takes its slot.
+function void Prog_TorrentOver(Prog_State *state, String path)
+{
+    Prog_NoteTorrent(state, path, (String){0}, false);
+    Prog_StartWaitingTorrents(state);
+}
+
+// What is left to do for it where its panel is still open, `finished` saying that the files `selection` chose are all down.
+function void Prog_TorrentDone(Prog_State *state, String path, String selection, b32 finished)
+{
+    // Its files are read once more, to show what it left.
+    if (StrIsEqual(state->previewPath, path)) state->torrentRead = false;
+    // One downloaded whole goes to the bin when the settings say so, as nothing more comes from it; the bin gives it back.
+    if (finished && state->deleteFinishedTorrents && Prog_TorrentWhole(path, selection)) Prog_TrashPaths(state, &path, 1, Prog_ParentPath(path));
 }
 
 function void Prog_ResumeTorrents(Prog_State *state)

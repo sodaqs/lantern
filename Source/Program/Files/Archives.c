@@ -179,3 +179,63 @@ function void Prog_ClosePassword(Prog_State *state)
     state->password = state->passwordShown = (Prog_TextEdit){0};
     state->passwordWrong = state->passwordTrying = false;
 }
+
+typedef struct Prog__PasswordInput {
+    String archive;
+    String password;
+} Prog__PasswordInput;
+
+function void Prog__PasswordRun(P_Job *job)
+{
+    const Prog__PasswordInput *input = job->input;
+    b32 *opens = job->result = ArenaPushStruct(&job->arena, b32);
+    *opens = P_ArchiveCheckPassword(input->archive, input->password, &job->cancelToken);
+}
+
+// A password that opens it is kept for the archive, and what failed for the want of it is tried again; a wrong one is selected to type over.
+function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
+{
+    const Prog__PasswordInput *input = job->input;
+    const b32 *opens = job->result;
+    if (!state->passwordArchive.length || !StrIsEqual(input->archive, state->passwordArchive)) return false;
+    state->passwordTrying = false;
+    if (opens && *opens) {
+        P_ArchiveSetPassword(input->archive, input->password);
+        Prog_ClosePassword(state);
+        Prog_Reload(state);
+        // Other panels in the archive list it again too, as the inspector's list of it, whose names may have been encrypted.
+        u32 back = state->currentPanel;
+        for (u32 p = 0; p < state->panelCount; ++p) {
+            Prog_UsePanel(state, p);
+            // An inspector showing it reads it again, for its counts.
+            if (StrIsEqual(state->previewPath, input->archive)) state->previewPath = (String){0};
+            if (p == back) continue;
+            String shown = state->directory.path;
+            if (shown.length >= input->archive.length && StrIsEqual(StrFromTo(shown, 0, (i64)input->archive.length), input->archive) &&
+                (shown.length == input->archive.length || shown.value[input->archive.length] == '/')) {
+                Prog_Reload(state);
+            }
+        }
+        Prog_UsePanel(state, back);
+    } else {
+        state->passwordWrong = true;
+        state->password.anchor = 0;
+        state->password.cursor = state->password.length;
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_ArchivePasswordJob = { .name = "ArchivePassword", .queue = Prog_Queue_Quick, .run = Prog__PasswordRun, .done = Prog__PasswordDone };
+
+// Tries the password typed on the archive that asks for it.
+function void Prog_TryArchivePassword(Prog_State *state)
+{
+    if (state->passwordTrying || !state->password.length) return;
+    P_Job *job = Prog_JobCreate(state, &Prog_ArchivePasswordJob, Prog_JobOwner_Window);
+    Prog__PasswordInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PasswordInput);
+    input->archive = StrCopy(&job->arena, state->passwordArchive);
+    input->password = StrCopy(&job->arena, Prog_EditText(&state->password));
+    P_JobSubmit(job);
+    state->passwordTrying = true;
+    state->passwordWrong = false;
+}

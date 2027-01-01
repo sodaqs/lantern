@@ -110,6 +110,7 @@
 #include "Program/GoTo/PaletteView.c"
 #include "Program/GoTo/GoToView.c"
 #include "Program/Files/FileCommands.c"
+#include "Program/Files/FileJobs.c"
 #include "Program/Files/Transfers.c"
 #include "Program/Files/Archives.c"
 #include "Program/Files/Undo.c"

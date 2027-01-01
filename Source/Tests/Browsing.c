@@ -734,7 +734,6 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("move.failed"), S("Move failed"), S("Access is denied."));
         Check(muted.noticeCount == 1 && StrIsEqual(StrMake((const char *)muted.notices[0].key, muted.notices[0].keyLength), S("move.failed")));
-        Check(StrIsEqual(Prog_NoticeKey(&muted.frameArena, S("Paste shortcut")), S("pasteshortcut.failed")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("rename.failed")), S("Rename failed")) && StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("undo.nothing")), S("Nothing to undo or redo")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("custom")), S("custom")));
         ArenaRelease(&muted.frameArena);
@@ -1650,7 +1649,7 @@ function void TestFileIcons(TestFileFixture *fixture)
         Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S(".pack.zip.part"))));
         String moved = {0}, from = Prog_JoinPath(&arena, folder, S("note.txt"));
         Check(!P_CreateItem(&arena, fixture->path, S("Out2"), true, &moved).code);
-        Prog_JobInput transfer = { .kind = Prog_JobKind_Transfer, .paths = &from, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2")) };
+        Prog_TransferInput transfer = { .paths = &from, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2")) };
         ArrayStr placed = {0};
         Check(!Prog_RunTransfer(&arena, &transfer, &placed, NULL).code);
         Check(P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
@@ -1672,12 +1671,12 @@ function void TestFileIcons(TestFileFixture *fixture)
             String odd = StrFormat(&arena, "%S/odd.zip", outer);
             Check(Prog_ResolveArchive(&arena, odd, &resolvedArchive, &resolvedInner, NULL) && StrIsEqual(resolvedArchive, outer) && StrIsEqual(resolvedInner, S("odd.zip")));
             String nested = StrFormat(&arena, "%S/deep.txt", docs);
-            Prog_JobInput out3 = { .kind = Prog_JobKind_Transfer, .paths = &nested, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2/Taken")) };
+            Prog_TransferInput out3 = { .paths = &nested, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2/Taken")) };
             String made = {0};
             Check(!P_CreateItem(&arena, transfer.path, S("Taken"), true, &made).code);
             ArrayStr took = {0};
             Check(!Prog_RunTransfer(&arena, &out3, &took, NULL).code && P_ReadFile(&arena, Prog_JoinPath(&arena, out3.path, S("deep.txt")), &contents) && StrIsEqual(contents, S("deep")));
-            Prog_JobInput in = { .kind = Prog_JobKind_Transfer, .paths = &deep, .pathCount = 1, .path = docs };
+            Prog_TransferInput in = { .paths = &deep, .pathCount = 1, .path = docs };
             Check(Prog_RunTransfer(&arena, &in, &took, NULL).code);
             Check(P__TestRemovePath(fixture, S("Out2/Taken/deep.txt"), false) && P__TestRemovePath(fixture, S("Out2/Taken"), true));
             Check(P__TestRemovePath(fixture, S("Out2/outer.zip"), false) && P__TestRemovePath(fixture, S("Out2/inner.zip"), false) && P__TestRemovePath(fixture, S("Out2/deep.txt"), false));
@@ -1685,12 +1684,12 @@ function void TestFileIcons(TestFileFixture *fixture)
         // Packing makes a new archive beside the items, and taking it out into a folder of its own puts its items there.
         {
             String packed[2] = { Prog_JoinPath(&arena, out, S("a.txt")), Prog_JoinPath(&arena, out, S("note.txt")) };
-            Prog_JobInput pack = { .kind = Prog_JobKind_Transfer, .transferOp = Prog_TransferOp_Pack, .paths = packed, .pathCount = 2, .path = transfer.path, .name = S("pack2.zip") };
+            Prog_TransferInput pack = { .op = Prog_TransferOp_Pack, .paths = packed, .pathCount = 2, .path = transfer.path, .name = S("pack2.zip") };
             ArrayStr made = {0};
             Check(!Prog_RunTransfer(&arena, &pack, &made, NULL).code && made.header.count == 1);
             String archive2 = made.header.count ? made.v[0] : (String){0};
             Check(P_EnumerateArchive(&arena, archive2, (String){0}, NULL).files.header.count == 2);
-            Prog_JobInput unpack = { .kind = Prog_JobKind_Transfer, .transferOp = Prog_TransferOp_ExtractToFolder, .paths = &archive2, .pathCount = 1, .path = transfer.path, .name = S("pack2") };
+            Prog_TransferInput unpack = { .op = Prog_TransferOp_ExtractToFolder, .paths = &archive2, .pathCount = 1, .path = transfer.path, .name = S("pack2") };
             ArrayStr taken = {0};
             Check(!Prog_RunTransfer(&arena, &unpack, &taken, NULL).code && taken.header.count == 1);
             Check(taken.header.count && P_ReadFile(&arena, Prog_JoinPath(&arena, taken.v[0], S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
@@ -1702,8 +1701,8 @@ function void TestFileIcons(TestFileFixture *fixture)
             for (u32 i = 0; i < 4000; ++i) StrBuildStr(&arena, &repeated, S("hello "));
             String text = Prog_JoinPath(&arena, transfer.path, S("text.txt")), stored = {0}, squeezed = {0};
             Check(!P_WriteFile(&arena, text, repeated.buffer).code);
-            Prog_JobInput loose = { .kind = Prog_JobKind_Transfer, .transferOp = Prog_TransferOp_Pack, .archiveLevel = 0, .paths = &text, .pathCount = 1, .path = transfer.path, .name = S("stored.zip") };
-            Prog_JobInput tight = loose;
+            Prog_TransferInput loose = { .op = Prog_TransferOp_Pack, .archiveLevel = 0, .paths = &text, .pathCount = 1, .path = transfer.path, .name = S("stored.zip") };
+            Prog_TransferInput tight = loose;
             tight.archiveLevel = 9, tight.name = S("squeezed.zip");
             ArrayStr unused = {0};
             Check(!Prog_RunTransfer(&arena, &loose, &unused, NULL).code && !Prog_RunTransfer(&arena, &tight, &unused, NULL).code);
@@ -6197,7 +6196,7 @@ function void TestUndo(TestFileFixture *fixture)
     String created = {0};
     Check(!P_CreateItem(&arena, fixture->path, S("UndoTarget"), true, &created).code);
     String plain = Prog_JoinPath(&arena, fixture->path, S("plain.txt"));
-    Prog_FileJob(&state, Prog_JobKind_Transfer, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true, (String){0});
+    Prog_TransferPaths(&state, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true);
     u64 start = PlatformNowMicroseconds();
     while (!state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_TakeCompletions(&state);

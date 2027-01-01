@@ -786,7 +786,7 @@ function void TestSftpLists(String remote, String folder)
     Check(state.directory.count == count);
     Prog_UsePanel(&state, 1);
     // The other panel's own look at it is a minute away.
-    Prog_FileJobOp(&state, Prog_JobKind_Delete, &mine, 1, remote, false, (String){0}, Prog_TransferOp_None);
+    Prog_DeletePaths(&state, &mine, 1, remote, false);
     TestSftpUntil(&state, state.directory.count == count - 1);
     Prog_UsePanel(&state, 0);
     TestSftpUntil(&state, state.directory.count == count - 1);

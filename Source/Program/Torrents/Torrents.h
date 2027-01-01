@@ -69,6 +69,8 @@ function P_FileError Prog_DownloadUrl(Arena *arena, String url, String folder, b
 // Torrents.c
 function void Prog_DownloadTorrentFile(Prog_State *state, String path);
 function void Prog_ResumeTorrents(Prog_State *state);
+function void Prog_TorrentOver(Prog_State *state, String path);
+function void Prog_TorrentDone(Prog_State *state, String path, String selection, b32 finished);
 function u32 Prog_TorrentSlot(const Prog_State *state, String path);
 function u64 Prog_TorrentWaiting(const Prog_State *state, String path);
 function void Prog_NoteTorrent(Prog_State *state, String path, String selection, b32 keep);

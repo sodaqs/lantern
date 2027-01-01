@@ -1,59 +1,5 @@
 // The commands on files: cut, copied, pasted, deleted and made.
 
-// The transfer slot the job took, NULL without one.
-// One that runs a program for minutes or hours, a download or a compression, needs a slot, whose card can pause and stop it, and is not started without one.
-function Prog_Transfer *Prog_FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op)
-{
-    if (!directory.length || (kind != Prog_JobKind_Create && kind != Prog_JobKind_Restore && !count)) return NULL;
-    b32 tool = op == Prog_TransferOp_CompressVideo || op == Prog_TransferOp_ConvertAudio || op == Prog_TransferOp_ExtractCover || op == Prog_TransferOp_Download || op == Prog_TransferOp_Torrent || op == Prog_TransferOp_TorrentFetch;
-    Prog_Transfer *transfer = NULL;
-    // A torrent's download takes one of the torrents' own slots, and the rest the others.
-    u32 first = op == Prog_TransferOp_Torrent ? Prog_MaxTransfers : 0, end = op == Prog_TransferOp_Torrent ? Prog_TransferSlots : Prog_MaxTransfers;
-    for (u32 i = first; kind == Prog_JobKind_Transfer && i < end && !transfer; ++i) if (!state->transfers[i].job) transfer = &state->transfers[i];
-    if (tool && !transfer) {
-        Prog_Notify(state, Prog_NoticeKind_Warning, S("transfer.busy"), Tr("Too many transfers at once"), Tr("Wait for one of them to finish, or stop one."));
-        return NULL;
-    }
-    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->queues[Prog_Queue_Tags] : tool ? &state->queues[Prog_Queue_Tools] : &state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = (u8)kind;
-    input->transferOp = (u8)op;
-    input->archiveLevel = state->archiveLevel;
-    input->videoCodec = state->videoCodec;
-    input->videoQuality = state->videoQuality;
-    input->audioFormat = state->audioFormat;
-    input->downloadAudio = state->downloadAudio;
-    input->downloadPlaylist = state->downloadPlaylist;
-    if (op == Prog_TransferOp_Torrent || op == Prog_TransferOp_TorrentFetch) input->cache = StrCopy(&job->arena, state->cacheDirectory);
-    input->path = StrCopy(&job->arena, directory);
-    input->paths = ArenaPushArray(&job->arena, Max(count, (u64)1), String);
-    for (u64 i = 0; i < count; ++i) input->paths[i] = StrCopy(&job->arena, paths[i]);
-    input->pathCount = count;
-    input->move = kind == Prog_JobKind_Transfer && flag;
-    input->folder = kind == Prog_JobKind_Create && flag;
-    input->confirm = (kind == Prog_JobKind_EmptyTrash || kind == Prog_JobKind_Delete) && flag;
-    input->name = StrCopy(&job->arena, name);
-    input->focusedAtStart = Prog_FocusedPath(state, &job->arena);
-    // A copy or move takes a free slot for its progress and questions; without one, taken names get numbers.
-    if (transfer) {
-        String target = P_IsServerPath(directory) ? Prog_PathName(state, directory) : Prog_EntryLeaf(directory);
-        *transfer = (Prog_Transfer){ .job = job, .move = input->move, .op = (u8)op, .started = PlatformNowMicroseconds(),
-                                     .targetLength = (u32)Min(target.length, sizeof(transfer->target)), .targetHash = MapHashBytes(directory.value, directory.length) };
-        MemCopy(transfer->target, target.value, transfer->targetLength);
-        atomic_store(&transfer->progress.policy, P_Conflict_Ask);
-        input->progress = &transfer->progress;
-    }
-    job->input = input;
-    P_JobSubmit(job);
-    return transfer;
-}
-
-function void Prog_FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name)
-{
-    Prog_FileJobOp(state, kind, paths, count, directory, flag, name, Prog_TransferOp_None);
-}
-
 // `stem` and `extension` as a name nothing in `directory` has yet: as it is, then with " (2)", " (3)" and so on.
 function String Prog_FreeName(Arena *arena, String directory, String stem, String extension)
 {
@@ -139,13 +85,13 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             b32 cut = false;
             // A web address pasted without files is downloaded into the folder.
             String url = Prog_TrimSpaces(PlatformClipboardGetText(frame)), into = Prog__PasteFolder(state, frame);
-            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_FileJob(state, Prog_JobKind_Transfer, files.v, files.header.count, into, cut, (String){0});
+            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_TransferPaths(state, files.v, files.header.count, into, cut);
             else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
                      !StrIsEqual(state->directory.path, Prog_ThisPC)) {
                 // A magnet link or a .torrent's web address, whose .torrent Aria2 Next fetches for its files to be chosen in the inspector.
-                Prog_FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_TorrentFetch);
+                Prog_StartTransfer(state, Prog_TransferOp_TorrentFetch, &url, 1, into, (String){0});
             } else if (Prog_IsWebUrl(url) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
-                Prog_FileJobOp(state, Prog_JobKind_Transfer, &url, 1, into, false, (String){0}, Prog_TransferOp_Download);
+                Prog_StartTransfer(state, Prog_TransferOp_Download, &url, 1, into, (String){0});
             }
             // Cut files pasted are no longer dimmed where they were.
             if (cut) {
@@ -156,13 +102,13 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_PasteLink: {
             ArrayStr files = {0};
             b32 cut = false;
-            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_FileJob(state, Prog_JobKind_Link, files.v, files.header.count, Prog__PasteFolder(state, frame), false, (String){0});
+            if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_LinkPaths(state, files.v, files.header.count, Prog__PasteFolder(state, frame));
         } break;
         case Prog_CommandKind_Trash:
             // In the bin, as in Explorer's, the key that trashes deletes for good, after asking.
             // So does the one on a server, which has no bin.
             if (!P_IsTrashFolder(folder) && !P_IsServerPath(folder)) {
-                Prog_FileJob(state, Prog_JobKind_Trash, paths, count, folder, false, (String){0});
+                Prog_TrashPaths(state, paths, count, folder);
                 break;
             }
             [[fallthrough]];
@@ -171,7 +117,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             // until the confirmation here is accepted.
             if (!count) break;
             if (P_DeleteAsks(folder)) {
-                Prog_FileJob(state, Prog_JobKind_Delete, paths, count, folder, true, (String){0});
+                Prog_DeletePaths(state, paths, count, folder, true);
                 break;
             }
             ArenaClear(&state->confirmArena);
@@ -191,7 +137,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             String *names = ArenaPushArray(frame, Max(count, (u64)1), String);
             String folder = Prog_RowsFolder(state, frame, rows, &rowCount, names);
             for (u64 i = 0; i < rowCount; ++i) paths[i] = Prog_JoinPath(frame, folder, names[i]);
-            Prog_FileJob(state, Prog_JobKind_Transfer, paths, rowCount, folder, false, (String){0});
+            Prog_TransferPaths(state, paths, rowCount, folder, false);
         } break;
         case Prog_CommandKind_CompressZip:
         case Prog_CommandKind_Compress7z: {
@@ -200,7 +146,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             String folder = Prog_ParentPath(paths[0]);
             String stem = count == 1 ? (P_IsDirectory(paths[0]) ? Prog_EntryLeaf(paths[0]) : Prog_NameStem(Prog_EntryLeaf(paths[0]))) : Prog_EntryLeaf(folder);
             String name = Prog_FreeName(frame, folder, stem.length ? stem : NoTr("Archive"), kind == Prog_CommandKind_CompressZip ? S(".zip") : S(".7z"));
-            Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, folder, false, name, Prog_TransferOp_Pack);
+            Prog_StartTransfer(state, Prog_TransferOp_Pack, paths, count, folder, name);
         } break;
         case Prog_CommandKind_ExtractHere:
         case Prog_CommandKind_ExtractToFolder: {
@@ -208,14 +154,14 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             String folder = Prog_ParentPath(paths[0]);
             b32 here = kind == Prog_CommandKind_ExtractHere;
             String name = here ? (String){0} : Prog_FreeName(frame, folder, Prog_NameStem(Prog_EntryLeaf(paths[0])), (String){0});
-            Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, 1, folder, false, name, here ? Prog_TransferOp_ExtractHere : Prog_TransferOp_ExtractToFolder);
+            Prog_StartTransfer(state, here ? Prog_TransferOp_ExtractHere : Prog_TransferOp_ExtractToFolder, paths, 1, folder, name);
         } break;
         case Prog_CommandKind_CompressVideo: {
             // The videos among the items, each compressed beside itself.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             u64 videos = 0;
             for (u64 i = 0; i < count; ++i) if (Prog_IsVideo(paths[i])) paths[videos++] = paths[i];
-            if (videos) Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, videos, Prog_ParentPath(paths[0]), false, (String){0}, Prog_TransferOp_CompressVideo);
+            if (videos) Prog_StartTransfer(state, Prog_TransferOp_CompressVideo, paths, videos, Prog_ParentPath(paths[0]), (String){0});
         } break;
         case Prog_CommandKind_ConvertAudio: {
             // The audio files among the items, and those of the folders among them, which the job tells apart off this thread, each into the
@@ -225,7 +171,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             String named = StrMake((const char *)state->audioFolder, state->audioFolderLength);
             u32 format = state->bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
-            Prog_Transfer *transfer = Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, named, Prog_TransferOp_ConvertAudio);
+            Prog_Transfer *transfer = Prog_StartTransfer(state, Prog_TransferOp_ConvertAudio, paths, count, Prog_ParentPath(paths[0]), named);
             if (transfer) {
                 transfer->targetLength = (u32)Min(folder.length, sizeof(transfer->target));
                 MemCopy(transfer->target, folder.value, transfer->targetLength);
@@ -270,7 +216,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_CreateFolder:
         case Prog_CommandKind_CreateFile: {
             b32 folder = kind == Prog_CommandKind_CreateFolder;
-            Prog_FileJob(state, Prog_JobKind_Create, NULL, 0, Prog__PasteFolder(state, frame), folder, folder ? Tr("New folder") : Tr("New file"));
+            Prog_CreateItem(state, Prog__PasteFolder(state, frame), folder ? Tr("New folder") : Tr("New file"), folder);
         } break;
         default: InvalidPath;
     }

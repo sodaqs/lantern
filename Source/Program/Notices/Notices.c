@@ -1,18 +1,5 @@
 // The notices in the window's corner: made, muted and timed.
 
-// Shows a notice, or counts up the same one shown, which then comes back to the front.
-// The kind of the notice of an operation that failed, from its verb: "Paste shortcut" gives "pasteshortcut.failed".
-function String Prog_NoticeKey(Arena *arena, String verb)
-{
-    StrBuilder key = {0};
-    for (u64 i = 0; i < verb.length; ++i) {
-        u8 c = (u8)verb.value[i];
-        if (c != ' ') StrBuildChar(arena, &key, (char)(c >= 'A' && c <= 'Z' ? c + 32 : c));
-    }
-    StrBuildStr(arena, &key, S(".failed"));
-    return key.buffer;
-}
-
 // A kind of notice as the Settings screen lists it: "rename.failed" as "Rename failed", the rest by their own names.
 function String Prog_NoticeKindName(Arena *arena, String key)
 {
@@ -59,6 +46,7 @@ function String Prog_CutUtf8(String text, u64 most)
     return StrFromTo(text, 0, (i64)kept);
 }
 
+// Shows a notice, or counts up the same one shown, which then comes back to the front.
 function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message)
 {
     // Those below the kinds the settings show are not shown, nor a kind muted.

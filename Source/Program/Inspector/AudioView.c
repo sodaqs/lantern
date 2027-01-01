@@ -193,7 +193,7 @@ function void Prog_EndTagEdit(Prog_State *state, b32 keep)
     for (u64 i = 0; i < count; ++i) if (state->playerJob && state->playerHash == MapHashBytes(paths[i].value, paths[i].length)) Prog_StopPlayer(state);
     // An emptied value is written as nothing, which a tag can be, as it takes the tag away.
     String changes = StrFormat(scratch.arena, "%S\t%S", Prog_AudioTagKeys[tag], value.buffer);
-    if (count) Prog_FileJobOp(state, Prog_JobKind_Transfer, paths, count, Prog_ParentPath(paths[0]), false, changes, Prog_TransferOp_AudioTags);
+    if (count) Prog_StartTransfer(state, Prog_TransferOp_AudioTags, paths, count, Prog_ParentPath(paths[0]), changes);
     ReleaseScratch(scratch);
 }
 
@@ -215,8 +215,44 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
         if (state->playerJob && state->playerHash == MapHashBytes(given[i].value, given[i].length)) Prog_StopPlayer(state);
     }
     given[count] = StrCopy(scratch.arena, picture);
-    Prog_FileJobOp(state, Prog_JobKind_Transfer, given, count + 1, Prog_ParentPath(given[0]), false, (String){0}, Prog_TransferOp_AudioTags);
+    Prog_StartTransfer(state, Prog_TransferOp_AudioTags, given, count + 1, Prog_ParentPath(given[0]), (String){0});
     ReleaseScratch(scratch);
+}
+
+// The tags `changes`, a "key\tvalue" line each, or without any the cover of the audio files `paths` are saved, or failed to be. A file whose tags
+// changed shows them where it shows, as its listing's own changes leave the inspector be; one whose cover changed, or that failed, is read again.
+function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, String changes, b32 failed)
+{
+    state->bulkStale = true;
+    ArrayStr lines = StrSplit(&state->frameArena, changes, '\n');
+    u32 current = state->currentPanel;
+    for (u32 panel = 0; panel < state->panelCount; ++panel) {
+        Prog_UsePanel(state, panel);
+        for (u64 i = 0; i < count; ++i) {
+            // A tab not shown that shows the file reads it again once shown.
+            for (u32 t = 0; t < state->tabCount && state->tabs; ++t) {
+                if (t != state->activeTab && StrIsEqual(state->tabs[t].previewPath, paths[i])) state->tabs[t].previewPath = (String){0};
+            }
+            if (!StrIsEqual(state->previewPath, paths[i])) continue;
+            // One being read meanwhile may have read it before it changed, so it is read again too.
+            if (state->previewJob && ((const Prog_PreviewInput *)state->previewJob->input)->again) {
+                P_RequestCancel(&state->previewJob->cancelToken);
+                state->previewJob = NULL;
+                state->previewStamp = 0;
+            }
+            if (failed || !changes.length || state->previewJob) {
+                state->previewPath = (String){0};
+                continue;
+            }
+            for (u64 c = 0; c < lines.header.count; ++c) {
+                Index tab = StrIndexChar(lines.v[c], '\t', SSF_None);
+                for (u32 t = 0; tab.exists && t < Prog_AudioTagCount; ++t) {
+                    if (StrIsEqual(StrFromTo(lines.v[c], 0, (i64)tab.value), Prog_AudioTagKeys[t])) state->previewTags.values[t] = StrCopy(&state->previewArena, StrFrom(lines.v[c], tab.value + 1));
+                }
+            }
+        }
+    }
+    Prog_UsePanel(state, current);
 }
 
 // An audio file's cover in a `side` square, or a frame with a picture's icon where it has none; a drag over it outlines it, and drops its

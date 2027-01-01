@@ -32,7 +32,6 @@ enum { Prog_MaxNotices = 5 };
 function String Prog_CutUtf8(String text, u64 most);
 function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
 function void Prog_NotifyWinEKey(Prog_State *state);
-function String Prog_NoticeKey(Arena *arena, String verb);
 function String Prog_NoticeKindName(Arena *arena, String key);
 function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label);
 

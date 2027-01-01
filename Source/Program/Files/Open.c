@@ -1,5 +1,47 @@
 // Opening a file, and showing one in its folder.
 
+typedef struct Prog__OpenInput {
+    String path;
+    P_FileOrder order;     // the folder's, for a program that goes on to the files beside it
+    P_Progress *progress;  // its card's, or NULL without one
+} Prog__OpenInput;
+
+// A file inside an archive opens from its copy taken out.
+function void Prog__OpenRun(P_Job *job)
+{
+    const Prog__OpenInput *input = job->input;
+    P_FileError *error = job->result = ArenaPushStruct(&job->arena, P_FileError);
+    String copy = Prog_ArchiveCopy(&job->arena, input->path, input->progress, &job->cancelToken);
+    if (!P_IsCancelled(&job->cancelToken)) *error = P_OpenPath(&job->arena, copy.length ? copy : input->path, input->order);
+}
+
+function void Prog__ExplorerRun(P_Job *job)
+{
+    const Prog__OpenInput *input = job->input;
+    P_FileError *error = job->result = ArenaPushStruct(&job->arena, P_FileError);
+    *error = P_OpenFileExplorer(&job->arena, input->path);
+}
+
+function void Prog__OpenGone(Prog_State *state, P_Job *job)
+{
+    Prog_FreeTransfer(state, job);
+}
+
+function b32 Prog__OpenDone(Prog_State *state, P_Job *job)
+{
+    const Prog__OpenInput *input = job->input;
+    const P_FileError *error = job->result;
+    Prog_FreeTransfer(state, job);
+    if (!error || !error->code) return false;
+    Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(input->path)), error->message);
+    return true;
+}
+
+global const Prog_JobType Prog_OpenJob = { .name = "Open", .queue = Prog_Queue_Quick, .run = Prog__OpenRun, .done = Prog__OpenDone, .gone = Prog__OpenGone };
+global const Prog_JobType Prog_ExplorerJob = { .name = "Explorer", .queue = Prog_Queue_Quick, .run = Prog__ExplorerRun, .done = Prog__OpenDone };
+
+// Opens the file at `path` in its program, from a job. One inside an archive is taken out first, with a card of how far that is when there is
+// a free slot for it.
 function void Prog_OpenFile(Prog_State *state, String path)
 {
     if (P_IsServerPath(path)) {
@@ -12,13 +54,9 @@ function void Prog_OpenFile(Prog_State *state, String path)
         Prog_DownloadTorrentFile(state, path);
         return;
     }
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = Prog_JobKind_Open;
-    input->generation = state->generation;
-    input->sort = state->directory.sort;
-    input->descending = state->directory.descending;
+    P_Job *job = Prog_JobCreate(state, &Prog_OpenJob, Prog_PanelId(state));
+    Prog__OpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__OpenInput);
+    input->order = (P_FileOrder){ state->directory.sort, (b8)state->directory.descending };
     input->path = StrCopy(&job->arena, path);
     for (u32 i = 0; Prog_ArchiveSplit(path, &archive, &inner) && inner.length && i < Prog_MaxTransfers; ++i) {
         Prog_Transfer *transfer = &state->transfers[i];
@@ -29,7 +67,50 @@ function void Prog_OpenFile(Prog_State *state, String path)
         input->progress = &transfer->progress;
         break;
     }
-    job->input = input;
+    P_JobSubmit(job);
+}
+
+// Shows `folder` in the system's file manager, or its own start without one.
+function void Prog_OpenInExplorer(Prog_State *state, String folder)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_ExplorerJob, Prog_PanelId(state));
+    Prog__OpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__OpenInput);
+    input->path = StrCopy(&job->arena, folder);
+    P_JobSubmit(job);
+}
+
+typedef struct Prog__TargetInput {
+    String path;
+    u64 generation;  // of the listing it was asked from, as it shows nothing once another folder shows
+    b32 inTab;
+} Prog__TargetInput;
+
+function void Prog__TargetRun(P_Job *job)
+{
+    const Prog__TargetInput *input = job->input;
+    String *real = job->result = ArenaPushStruct(&job->arena, String);
+    if (!P_RealPath(&job->arena, input->path, real)) *real = input->path;
+}
+
+function b32 Prog__TargetDone(Prog_State *state, P_Job *job)
+{
+    const Prog__TargetInput *input = job->input;
+    const String *real = job->result;
+    if (real && input->generation == state->generation) Prog_ShowInFolder(state, *real, input->inTab);
+    return true;
+}
+
+global const Prog_JobType Prog_TargetJob = { .name = "Target", .queue = Prog_Queue_Quick, .run = Prog__TargetRun, .done = Prog__TargetDone };
+
+// Shows the item at `path` selected in the folder it really is in, a shortcut's or link's target's, which a job finds, as a slow drive may take a
+// while to say; in a new tab with `inTab`.
+function void Prog_ShowTarget(Prog_State *state, String path, b32 inTab)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_TargetJob, Prog_PanelId(state));
+    Prog__TargetInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TargetInput);
+    input->path = StrCopy(&job->arena, path);
+    input->generation = state->generation;
+    input->inTab = inTab;
     P_JobSubmit(job);
 }
 

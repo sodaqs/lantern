@@ -636,7 +636,7 @@ function void TestJobsMedia(TestStage *t)
     TestNoticed(state, "savetags.failed");
     TestWorldObeys = true;
     // A tag typed shows at once once it is written.
-    Prog_FileJobOp(state, Prog_JobKind_Transfer, &song, 1, S(TestWorldHome "/Music"), false, S("title\tNight train"), Prog_TransferOp_AudioTags);
+    Prog_StartTransfer(state, Prog_TransferOp_AudioTags, &song, 1, S(TestWorldHome "/Music"), S("title\tNight train"));
     TestScreenSettle(t);
     TestNoticed(state, "");
     Check(StrIsEqual(state->previewTags.values[0], S("Night train")));
@@ -778,7 +778,7 @@ function void TestJobsWindow(TestStage *t)
     Check(!state->usageJob && state->usage.folderCount);
     String installer = S(TestWorldHome "/Downloads/installer.exe");
     u64 bytes = state->usage.folders[0].bytes;
-    Prog_FileJob(state, Prog_JobKind_Trash, &installer, 1, S(TestWorldHome "/Downloads"), false, (String){0});
+    Prog_TrashPaths(state, &installer, 1, S(TestWorldHome "/Downloads"));
     TestScreenSettle(t);
     Check(bytes - state->usage.folders[0].bytes == 73400320);
     TestScreenClose(t);

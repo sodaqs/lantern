@@ -7,6 +7,7 @@
 
 typedef struct Prog_Command Prog_Command;
 typedef struct Prog_Entry Prog_Entry;
+typedef struct Prog_JobInput Prog_JobInput;
 typedef struct Prog_State Prog_State;
 
 // Where a command's hotkeys work: the browser, any text box, the rename box (before the text box's), Go To, the folder dropdown, or every program.
@@ -96,35 +97,22 @@ typedef struct Prog_JobType {
 #define Prog_JobOwner_Window UINT64_C(0)
 
 typedef enum Prog_JobKind {
-    Prog_JobKind_Open,
     Prog_JobKind_Icons,
-    Prog_JobKind_Rename,
     Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
-    Prog_JobKind_ArchivePassword,  // whether the password `name` opens the archive `path`
     Prog_JobKind_Measure,
     Prog_JobKind_GoTo,
     Prog_JobKind_Index,
     Prog_JobKind_IndexLoad,
     Prog_JobKind_IndexFinish,
     Prog_JobKind_IndexRefresh,     // lists `path` whole, to bring its items in the finished drive index up to date
-    Prog_JobKind_Transfer,
-    Prog_JobKind_Trash,
-    Prog_JobKind_Delete,
-    Prog_JobKind_EmptyTrash,
-    Prog_JobKind_Restore,
-    Prog_JobKind_BinWait,      // waits until the bin's items at `paths` have left it, after a command of its menu      // `paths` from the bin `path` back where they came from, or all of it without any
-    Prog_JobKind_Create,
-    Prog_JobKind_Link,
     Prog_JobKind_Places,
     Prog_JobKind_Shares,
     Prog_JobKind_SidebarTree,  // the subfolders of `path` for the sidebar's tree, in `names`, with their hidden (1) and system (2) marks in `rows`
     Prog_JobKind_UpdateCheck,
     Prog_JobKind_UpdateInstall,
     Prog_JobKind_Save,
-    Prog_JobKind_Undo,
     Prog_JobKind_RecentsCheck,
     Prog_JobKind_FilesList,
-    Prog_JobKind_Reveal,
     Prog_JobKind_Fonts,
     Prog_JobKind_Mount,        // connects to the server `name` as `login` says
     Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty

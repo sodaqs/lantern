@@ -2,8 +2,6 @@
 
 // What is done to files: copied, moved, renamed, deleted, packed, opened and dragged.
 
-typedef struct Prog_JobInput Prog_JobInput;
-
 // File operations that Undo reverses: a rename goes back, new items and copies go to the trash, and moved items return.
 typedef enum Prog_UndoKind {
     Prog_UndoKind_Rename,
@@ -65,6 +63,24 @@ typedef struct Prog_Transfer {
 #define Prog_TorrentsAtOnce 5
 #define Prog_TransferSlots (Prog_MaxTransfers + Prog_TorrentsAtOnce)
 
+// What a transfer is to do, for its worker.
+typedef struct Prog_TransferInput {
+    enum8(Prog_TransferOp) op;
+    u8 archiveLevel;              // how hard what goes into an archive is compressed, 0 to 9
+    u8 videoCodec, videoQuality;  // what a video is compressed to
+    u8 audioFormat;               // what audio is converted to, a Prog_AudioFormats index
+    b32 downloadAudio;            // a download is the sound alone
+    b32 downloadPlaylist;         // a video's address in a playlist downloads the whole playlist
+    b32 move;                     // rather than copied
+    String *paths;                // what is copied, moved or made into something else
+    u64 pathCount;
+    String path;                  // the folder it goes into
+    String name;                  // what `op` says
+    String cache;                 // a torrent's: the cache folder, where how far it is is kept
+    String focusedAtStart;        // the item focused as it started, by its path: what it made is selected in place of that one only if it is still focused
+    P_Progress *progress;         // its slot's, or NULL without one
+} Prog_TransferInput;
+
 // A copy or move's result: where each item went, for undoing it.
 typedef struct Prog_Transferred {
     P_FileError error;  // first, as for the other file operations' results
@@ -72,21 +88,26 @@ typedef struct Prog_Transferred {
     u64 sizeBefore, sizeAfter;  // the compressed videos' bytes before and after
 } Prog_Transferred;
 
-typedef struct Prog_Created {
-    P_FileError error;
-    String name;
-} Prog_Created;
-
 // FileCommands.c
-function Prog_Transfer *Prog_FileJobOp(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name, Prog_TransferOp op);
 function String Prog_FreeName(Arena *arena, String directory, String stem, String extension);
-function void Prog_FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name);
 function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena);
 function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind);
 function b32 Prog_RunsDropped(const Prog_Entry *entry);
 
+// FileJobs.c
+function void Prog_TrashPaths(Prog_State *state, String *paths, u64 count, String folder);
+function void Prog_DeletePaths(Prog_State *state, String *paths, u64 count, String folder, b32 confirm);
+function void Prog_EmptyTrash(Prog_State *state, String bin, b32 confirm);
+function void Prog_RestorePaths(Prog_State *state, String *paths, u64 count, String bin);
+function void Prog_AwaitLeftBin(Prog_State *state, String *paths, u64 count, String bin);
+function void Prog_CreateItem(Prog_State *state, String folder, String name, b32 directory);
+function void Prog_LinkPaths(Prog_State *state, String *paths, u64 count, String folder);
+
 // Transfers.c
-function P_FileError Prog_RunTransfer(Arena *arena, const Prog_JobInput *input, ArrayStr *placed, const P_CancelToken *cancel);
+function P_FileError Prog_RunTransfer(Arena *arena, const Prog_TransferInput *input, ArrayStr *placed, const P_CancelToken *cancel);
+function void Prog_FreeTransfer(Prog_State *state, const P_Job *job);
+function void Prog_TransferPaths(Prog_State *state, const String *paths, u64 count, String directory, b32 move);
+function Prog_Transfer *Prog_StartTransfer(Prog_State *state, Prog_TransferOp op, const String *paths, u64 count, String directory, String name);
 
 // Archives.c
 function String Prog_ArchiveListing(Arena *arena, const P_FileArray *items, b32 cut);
@@ -102,14 +123,13 @@ function b32 Prog_ResolveArchive(Arena *arena, String path, String *archive, Str
 function String Prog_ArchiveCopy(Arena *arena, String path, P_Progress *progress, const P_CancelToken *cancel);
 function void Prog_AskArchivePassword(Prog_State *state, String archive);
 function void Prog_ClosePassword(Prog_State *state);
+function void Prog_TryArchivePassword(Prog_State *state);
 
 // Undo.c
 function void Prog_PushUndo(Prog_State *state, Prog_UndoKind kind, const String *from, const String *to, u64 count);
 function void Prog_UndoLast(Prog_State *state);
 function void Prog_RedoLast(Prog_State *state);
-function void Prog_PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count);
 function b32 Prog_SamePath(String a, String b);
-function void Prog_ReverseLast(Prog_State *state, b32 redo);
 
 // Rename.c
 function void Prog_BeginRename(Prog_State *state, u64 row);
@@ -126,6 +146,8 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
 // Open.c
 function void Prog_OpenRow(Prog_State *state, u64 row);
 function void Prog_OpenFile(Prog_State *state, String path);
+function void Prog_OpenInExplorer(Prog_State *state, String folder);
+function void Prog_ShowTarget(Prog_State *state, String path, b32 inTab);
 function void Prog_Reveal(Prog_State *state, String folder, String item, b32 inspect);
 
 // Drag.c

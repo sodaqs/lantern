@@ -221,7 +221,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String *paths = NULL;
                 u64 selected = Prog_SelectedPaths(state, &state->frameArena, &paths);
                 if (folder.length && !StrIsEqual(folder, state->directory.path) && !StrIsEqual(folder, Prog_ThisPC)) {
-                    Prog_FileJob(state, Prog_JobKind_Transfer, paths, selected, folder, move, (String){0});
+                    Prog_TransferPaths(state, paths, selected, folder, move);
                 }
             } break;
             case Prog_CommandKind_ToggleCursorSelection: {
@@ -247,15 +247,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
                 // With no room for its tab, that is said now rather than after the job.
                 if (inTab && !Prog_RoomForTab(state)) break;
-                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-                Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                input->kind = Prog_JobKind_Reveal;
-                input->panel = Prog_PanelId(state);
-                input->generation = state->generation;
-                input->path = StrCopy(&job->arena, path);
-                input->inTab = inTab;
-                job->input = input;
-                P_JobSubmit(job);
+                Prog_ShowTarget(state, path, inTab);
             } break;
             case Prog_CommandKind_CalcDirsContents: {
                 if (state->loading) break;
@@ -530,13 +522,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String path = Prog_JoinPath(&state->frameArena, state->configDirectory, S("Settings.conf"));
                 String existing = {0};
                 if (!P_ReadFile(&state->frameArena, path, &existing)) P_WriteFile(&state->frameArena, path, Prog_SettingsTemplate(&state->frameArena, state));
-                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-                Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                input->kind = Prog_JobKind_Open;
-                input->generation = state->generation;
-                input->path = StrCopy(&job->arena, path);
-                job->input = input;
-                P_JobSubmit(job);
+                Prog_OpenFile(state, path);
             } break;
             case Prog_CommandKind_Undo: if (!state->renaming) Prog_UndoLast(state); break;
             case Prog_CommandKind_Redo: if (!state->renaming) Prog_RedoLast(state); break;
@@ -978,14 +964,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String folder = state->directory.path, archive = {0}, inner = {0};
                 if (state->directory.archive && Prog_ArchiveSplit(folder, &archive, &inner)) folder = Prog_ParentPath(archive);
                 if (StrIsEqual(folder, Prog_ThisPC)) folder = (String){0};
-                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-                Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                input->panel = Prog_PanelId(state);
-                input->kind = Prog_JobKind_Open;
-                input->explorer = true;
-                input->path = StrCopy(&job->arena, folder);
-                job->input = input;
-                P_JobSubmit(job);
+                Prog_OpenInExplorer(state, folder);
             } break;
             case Prog_CommandKind_LayoutSaveButton: Prog_LayoutSaveButton(state, (u32)command->row); break;
             case Prog_CommandKind_ArchivePasswordButton: {
@@ -995,16 +974,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     Prog_ClosePassword(state);
                     break;
                 }
-                if (state->passwordTrying || !state->password.length) break;
-                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-                Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                input->kind = Prog_JobKind_ArchivePassword;
-                input->path = StrCopy(&job->arena, state->passwordArchive);
-                input->name = StrCopy(&job->arena, Prog_EditText(&state->password));
-                job->input = input;
-                P_JobSubmit(job);
-                state->passwordTrying = true;
-                state->passwordWrong = false;
+                Prog_TryArchivePassword(state);
             } break;
             case Prog_CommandKind_LayoutDelete: {
                 u32 matches[Prog_MaxLayouts];
@@ -1549,10 +1519,10 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (!transfer || !transfer->job || transfer->opening) break;
                 // What it writes there: what a copy or move brings, or what it reads beside its target, as a torrent's .torrent file or a video
                 // being compressed; a download's file has no name yet.
-                const Prog_JobInput *input = transfer->job->input;
+                const Prog_TransferInput *input = transfer->job->input;
                 String first = input->pathCount ? input->paths[0] : (String){0};
-                b32 shown = first.length && (input->transferOp == Prog_TransferOp_None || Prog_SamePath(Prog_ParentPath(first), input->path));
-                Prog_Reveal(state, input->path, shown ? Prog_FolderName(first) : (String){0}, input->transferOp == Prog_TransferOp_Torrent);
+                b32 shown = first.length && (input->op == Prog_TransferOp_None || Prog_SamePath(Prog_ParentPath(first), input->path));
+                Prog_Reveal(state, input->path, shown ? Prog_FolderName(first) : (String){0}, input->op == Prog_TransferOp_Torrent);
             } break;
             case Prog_CommandKind_TorrentReveal: {
                 if (command->row >= state->torrents.header.count) break;
@@ -2011,13 +1981,13 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 // With 1, the covers of the folder's or the selection's audio files, a picture for each that differs.
                 if (command->row == 1) {
                     if (state->bulk.count && !Prog_Distant(state)) {
-                        Prog_FileJobOp(state, Prog_JobKind_Transfer, state->bulk.paths, state->bulk.count, Prog_ParentPath(state->bulk.paths[0]), false, (String){0}, Prog_TransferOp_ExtractCover);
+                        Prog_StartTransfer(state, Prog_TransferOp_ExtractCover, state->bulk.paths, state->bulk.count, Prog_ParentPath(state->bulk.paths[0]), (String){0});
                     }
                     break;
                 }
                 if (state->focusedRow >= state->directory.count || !state->previewTags.cover.length || Prog_Distant(state)) break;
                 String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
-                if (StrIsEqual(path, state->previewPath)) Prog_FileJobOp(state, Prog_JobKind_Transfer, &path, 1, state->directory.path, false, (String){0}, Prog_TransferOp_ExtractCover);
+                if (StrIsEqual(path, state->previewPath)) Prog_StartTransfer(state, Prog_TransferOp_ExtractCover, &path, 1, state->directory.path, (String){0});
             } break;
             case Prog_CommandKind_InspectorTagEdit: {
                 // A file's tag, the folder converted audio goes into, or a tag several files share, as Prog_TagFieldFolder tells; not one too
@@ -2111,18 +2081,17 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 if (state->loading || !P_IsTrashFolder(state->directory.path)) break;
                 String *paths = NULL;
                 u64 count = Prog_SelectedPaths(state, &state->frameArena, &paths);
-                if (count) Prog_FileJob(state, Prog_JobKind_Restore, paths, count, state->directory.path, false, (String){0});
+                if (count) Prog_RestorePaths(state, paths, count, state->directory.path);
             } break;
             case Prog_CommandKind_TrashRestoreAll: {
                 // The bin shown, else the system drive's.
                 String bin = P_IsTrashFolder(state->directory.path) ? state->directory.path : P_TrashFolder(&state->frameArena);
-                Prog_FileJob(state, Prog_JobKind_Restore, NULL, 0, bin, false, (String){0});
+                Prog_RestorePaths(state, NULL, 0, bin);
             } break;
             case Prog_CommandKind_EmptyTrash: {
                 // Asked first, as a permanent delete is: by the system where it asks itself, else here.
                 if (P_EmptyTrashAsks() || state->noTrashConfirm) {
-                    String bin = P_TrashFolder(&state->frameArena);
-                    Prog_FileJob(state, Prog_JobKind_EmptyTrash, &bin, 1, bin, !state->noTrashConfirm, (String){0});
+                    Prog_EmptyTrash(state, P_TrashFolder(&state->frameArena), !state->noTrashConfirm);
                     break;
                 }
                 ArenaClear(&state->confirmArena);
@@ -2135,8 +2104,8 @@ function b32 Prog_ProcessCommands(Prog_State *state)
             case Prog_CommandKind_DeleteConfirm:
             case Prog_CommandKind_DeleteCancel: {
                 if (state->confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
-                    Prog_FileJob(state, state->confirmEmptyTrash ? Prog_JobKind_EmptyTrash : Prog_JobKind_Delete, state->confirmPaths, state->confirmCount,
-                                 state->confirmEmptyTrash ? state->confirmPaths[0] : state->directory.path, false, (String){0});
+                    if (state->confirmEmptyTrash) Prog_EmptyTrash(state, state->confirmPaths[0], false);
+                    else Prog_DeletePaths(state, state->confirmPaths, state->confirmCount, state->directory.path, false);
                 }
                 state->confirmingDelete = state->confirmEmptyTrash = false;
                 state->confirmCount = 0;
@@ -2215,7 +2184,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
     b32 dropMove = false;
     ArrayStr dropped = P_TakeDroppedFiles(&state->frameArena, &dropFolder, &dropMove);
     if (dropped.header.count) {
-        Prog_FileJob(state, Prog_JobKind_Transfer, dropped.v, dropped.header.count, dropFolder, dropMove, (String){0});
+        Prog_TransferPaths(state, dropped.v, dropped.header.count, dropFolder, dropMove);
         changed = true;
     }
     // What the system's shell dropped into a panel's folder, as items dragged out of an archive, is selected once its listing holds it, as a

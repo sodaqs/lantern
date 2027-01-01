@@ -30,6 +30,55 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     state->revealFocus = true;
 }
 
+// Renames `name` to `newName` inside `folder`, which is `prefix` below the folder shown.
+typedef struct Prog__RenameInput {
+    String folder;
+    String prefix;
+    String name;
+    String newName;
+} Prog__RenameInput;
+
+function void Prog__RenameRun(P_Job *job)
+{
+    const Prog__RenameInput *input = job->input;
+    P_FileError *error = job->result = ArenaPushStruct(&job->arena, P_FileError);
+    String problem = Prog_NameProblem(input->newName);
+    *error = problem.length ? (P_FileError){ 1, problem } : P_NameError(&job->arena, input->newName);
+    if (!error->code) *error = P_RenamePath(&job->arena, input->folder, input->name, input->newName);
+}
+
+function b32 Prog__RenameDone(Prog_State *state, P_Job *job)
+{
+    const Prog__RenameInput *input = job->input;
+    const P_FileError *error = job->result;
+    if (error && error->code) {
+        Prog_Notify(state, Prog_NoticeKind_Error, S("rename.failed"), StrFormat(&state->frameArena, TrF("Couldn't rename \"%S\" to \"%S\""), input->name, input->newName), error->message);
+    } else {
+        String from = Prog_JoinPath(&state->frameArena, input->folder, input->name), to = Prog_JoinPath(&state->frameArena, input->folder, input->newName);
+        Prog_PushUndo(state, Prog_UndoKind_Rename, &from, &to, 1);
+        Prog_FollowMoved(state, &from, &to, 1);
+        Prog__FolderChanged(state, input->folder);
+        state->placesTime = 0;
+        // The folder shown, renamed from the sidebar, goes on showing under its new name.
+        if (Prog_IsUnder(state->directory.path, from)) {
+            String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->directory.path, from.length));
+            if (state->historyAt < state->history.header.count) state->history.v[state->historyAt] = StrCopy(&state->historyArena, shown);
+            Prog_RequestDirectory(state, shown, false, state->historyAt);
+        }
+        // Reloading now, rather than on the watch, selects the new name without waiting.
+        String listed = input->prefix.length ? StrFormat(&state->frameArena, "%S/%S", input->prefix, input->newName) : input->newName;
+        String shownFolder = input->prefix.length ? Prog_JoinPath(&state->frameArena, state->directory.path, input->prefix) : state->directory.path;
+        // While the next item is being renamed, the selection stays with it.
+        if (StrIsEqual(shownFolder, input->folder) && state->renaming) Prog_Reload(state);
+        else if (StrIsEqual(shownFolder, input->folder) && Prog_SelectNext(state, listed)) {
+            Prog_Reload(state);
+        }
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_RenameJob = { .name = "Rename", .queue = Prog_Queue_Quick, .run = Prog__RenameRun, .done = Prog__RenameDone };
+
 function void Prog_EndRename(Prog_State *state, b32 commit)
 {
     if (!state->renaming) return;
@@ -38,15 +87,12 @@ function void Prog_EndRename(Prog_State *state, b32 commit)
     String from = Prog_EntryLeaf(listed), prefix = Prog_EntryParent(listed);
     String to = Prog_EditText(&state->rename);
     if (!commit || !to.length || StrIsEqual(from, to) || state->loading) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = Prog_JobKind_Rename;
-    input->path = prefix.length ? Prog_JoinPath(&job->arena, state->directory.path, prefix) : StrCopy(&job->arena, state->directory.path);
+    P_Job *job = Prog_JobCreate(state, &Prog_RenameJob, Prog_PanelId(state));
+    Prog__RenameInput *input = job->input = ArenaPushStruct(&job->arena, Prog__RenameInput);
+    input->folder = prefix.length ? Prog_JoinPath(&job->arena, state->directory.path, prefix) : StrCopy(&job->arena, state->directory.path);
     input->prefix = StrCopy(&job->arena, prefix);
     input->name = StrCopy(&job->arena, from);
     input->newName = StrCopy(&job->arena, to);
-    job->input = input;
     P_JobSubmit(job);
 }
 
@@ -55,14 +101,11 @@ function void Prog_RenamePath(Prog_State *state, String path, String name)
 {
     String from = Prog_FolderName(path);
     if (!name.length || StrIsEqual(from, name)) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = Prog_JobKind_Rename;
-    input->path = StrCopy(&job->arena, Prog_ParentPath(path));
+    P_Job *job = Prog_JobCreate(state, &Prog_RenameJob, Prog_PanelId(state));
+    Prog__RenameInput *input = job->input = ArenaPushStruct(&job->arena, Prog__RenameInput);
+    input->folder = StrCopy(&job->arena, Prog_ParentPath(path));
     input->name = StrCopy(&job->arena, from);
     input->newName = StrCopy(&job->arena, name);
-    job->input = input;
     P_JobSubmit(job);
 }
 

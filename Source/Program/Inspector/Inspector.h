@@ -445,6 +445,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m);
 // AudioView.c
 function void Prog_EndTagEdit(Prog_State *state, b32 keep);
 function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, String picture);
+function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, String changes, b32 failed);
 function void Prog_PickCover(Prog_State *state, const String *paths, u64 count);
 function u32 Prog_InspectorConvertFormat(const Prog_State *state);
 function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field);

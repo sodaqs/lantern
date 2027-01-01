@@ -241,7 +241,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
         if (!error.code && state->menuRowCount && P_IsTrashFolder(state->directory.path)) {
             String *paths = ArenaPushArray(&state->frameArena, state->menuRowCount, String);
             for (u64 i = 0; i < state->menuRowCount; ++i) paths[i] = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->menuRows[i]].file.name);
-            Prog_FileJob(state, Prog_JobKind_BinWait, paths, state->menuRowCount, state->directory.path, false, (String){0});
+            Prog_AwaitLeftBin(state, paths, state->menuRowCount, state->directory.path);
         }
     }
     Prog_CloseMenu(state);
