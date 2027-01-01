@@ -1,0 +1,105 @@
+// Items dragged out of a listing, and dropped on a tab.
+
+// Opens `row`, or the selection or focused row when it is UINT64_MAX, in new tabs behind the shown one: folders themselves and files' containing folders.
+function void Prog__OpenInTabs(Prog_State *state, u64 row)
+{
+    if (state->loading) return;
+    Arena *frame = &state->frameArena;
+    // Each opens after the previous one, keeping the selection's order.
+    u32 at = state->activeTab + 1;
+    for (u64 i = 0; i < state->directory.count; ++i) {
+        const Prog_Entry *entry = &state->directory.entries[i];
+        b32 wanted = row != UINT64_MAX ? i == row : state->selectedCount ? entry->selected : state->hasFocus && i == state->focusedRow;
+        if (!wanted) continue;
+        String name = entry->file.kind == P_FileKind_Directory ? entry->file.name : Prog_EntryParent(entry->file.name);
+        String path = name.length ? Prog_JoinPath(frame, state->directory.path, name) : state->directory.path;
+        Prog_OpenTab(state, path, at++, false);
+    }
+}
+
+// Whether `path` is one of the items Lantern's own drag carries.
+function b32 Prog__Dragged(const Prog_State *state, String path)
+{
+    for (u64 i = 0; state->dragging && i < state->draggedCount; ++i) {
+        if (StrIsEqual(state->draggedPaths[i], path)) return true;
+    }
+    return false;
+}
+
+// Starts the system's drag of `names` in `folder`, keeping their paths while it runs.
+function void Prog__DragNames(Prog_State *state, String folder, const String *names, u64 count, String archive, String inner)
+{
+    ArenaClear(&state->draggedArena);
+    state->draggedPaths = ArenaPushArray(&state->draggedArena, Max(count, (u64)1), String);
+    for (u64 i = 0; i < count; ++i) state->draggedPaths[i] = Prog_JoinPath(&state->draggedArena, folder, names[i]);
+    state->draggedCount = count;
+    state->dragging = true;
+    if (archive.length) P_DragArchiveItems(archive, inner, names, count);
+    else P_DragFiles(folder, names, count);
+    state->dragging = false;
+    state->draggedCount = 0;
+}
+
+function void Prog_DragSelection(Prog_State *state)
+{
+    state->dragRequested = false;
+    // A bookmark's folder, from the sidebar.
+    if (state->dragPlace.length) {
+        Scratch scratch = GetScratch();
+        String path = StrCopy(scratch.arena, state->dragPlace), name = Prog__FolderName(path);
+        state->dragPlace = (String){0};
+        Prog__DragNames(state, Prog_ParentPath(path), &name, 1, (String){0}, (String){0});
+        UI_CancelActive();
+        ReleaseScratch(scratch);
+        return;
+    }
+    if (state->loading || !state->selectedCount) return;
+    Scratch scratch = GetScratch();
+    String *names = ArenaPushArray(scratch.arena, state->selectedCount, String);
+    u64 *rows = ArenaPushArray(scratch.arena, state->selectedCount, u64);
+    u64 count = 0;
+    for (u64 i = 0; i < state->directory.count && count < state->selectedCount; ++i) {
+        if (state->directory.entries[i].selected) rows[count++] = i;
+    }
+    String folder = Prog__RowsFolder(state, scratch.arena, rows, &count, names), archive = {0}, inner = {0};
+    if (!state->directory.archive || !Prog_ArchiveSplit(folder, &archive, &inner)) archive = inner = (String){0};
+    Prog__DragNames(state, folder, names, count, archive, inner);
+    // The system's drag loop took the button release.
+    UI_CancelActive();
+    ReleaseScratch(scratch);
+}
+
+// The text selected in the inspector's text view, when it has some: with its filter on, only of the lines it shows, in `arena`.
+function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, String *text)
+{
+    // The hex view's bytes as hex, sixteen to a line, while they are all kept.
+    if (state->previewShown && state->previewHex) {
+        u64 from = Min(state->previewAnchor, state->previewCaret), to = Min(Max(state->previewAnchor, state->previewCaret), state->hexSize);
+        if (from >= to || to - from > Prog_HexCopyBytes || !state->hexPages) return false;
+        local_persist const char digits[] = "0123456789ABCDEF";
+        char *out = ArenaPushArrayNoZero(arena, (to - from) * 3, char);
+        for (u64 at = from; at < to; ++at) {
+            const u8 *page = at / Prog_HexPageBytes < state->hexPageCount ? state->hexPages[at / Prog_HexPageBytes] : NULL;
+            if (!page) return false;
+            u8 byte = page[at % Prog_HexPageBytes];
+            char *put = out + (at - from) * 3;
+            put[0] = digits[byte >> 4], put[1] = digits[byte & 15], put[2] = (at - from) % 16 == 15 ? '\n' : ' ';
+        }
+        *text = StrMake(out, (to - from) * 3 - 1);
+        return true;
+    }
+    u64 from = Min(state->previewAnchor, state->previewCaret), to = Min(Max(state->previewAnchor, state->previewCaret), state->previewText.length);
+    if (!state->previewShown || state->previewHex || from >= to) return false;
+    if (!Prog_EditText(&state->inspectorFilter).length || !state->previewKept) {
+        *text = StrFromTo(state->previewText, from, (i64)to);
+        return true;
+    }
+    StrBuilder kept = {0};
+    for (u32 i = 0; i < state->previewKeptCount; ++i) {
+        u32 line = state->previewKept[i];
+        u64 a = Max(from, (u64)state->previewLines[line]), b = Min(to, (u64)state->previewLines[line + 1]);
+        if (a < b) StrBuildStr(arena, &kept, StrFromTo(state->previewText, a, (i64)b));
+    }
+    *text = kept.buffer;
+    return text->length > 0;
+}
