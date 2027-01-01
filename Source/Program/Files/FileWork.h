@@ -65,6 +65,7 @@ typedef struct Prog_Transfer {
 #define Prog_TorrentsAtOnce 5
 #define Prog_TransferSlots (Prog_MaxTransfers + Prog_TorrentsAtOnce)
 
+// A copy or move's result: where each item went, for undoing it.
 typedef struct Prog_Transferred {
     P_FileError error;  // first, as for the other file operations' results
     ArrayStr placed;

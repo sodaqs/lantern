@@ -2,7 +2,6 @@
 
 // The notices in the window's corner.
 
-// A copy or move's result: where each item went, for undoing it.
 // A notice in the window's corner: an error stays until closed, a warning and an info fade after a while, and the same one again counts up.
 typedef enum Prog_NoticeKind {
     Prog_NoticeKind_Info,

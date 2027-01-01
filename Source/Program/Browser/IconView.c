@@ -12,6 +12,8 @@ function f32 Prog__DriveCellExtra(f32 iconSize, const Prog_Metrics *m)
     return floorf(10.4f * m->scale + 0.5f) + Prog__DriveBarHeight(iconSize, m);
 }
 
+// An icon view cell: the icon over the name and the size, centered, on a rounded box that shows only when selected, hovered or focused.
+// A drive's shows how full it is instead of its size, as a bar over its free space.
 function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width, f32 height, f32 iconSize, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();

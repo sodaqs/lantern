@@ -1,6 +1,6 @@
 // Office documents as text for the inspector: a Word document's paragraphs and tables, and a spreadsheet's sheets as aligned columns.
-// Both are zip archives of XML, read here with a small zip reader over the zlib decoder Models.c builds, so that neither Office nor a
-// converter needs to be installed. The old binary .doc and .xls are not read.
+// Both are zip archives of XML, read here with a small zip reader over stb_image's zlib decoder, so that neither Office nor a converter
+// needs to be installed. The old binary .doc and .xls are not read.
 
 #define Prog_OfficeMaxEntry Megabytes(64)
 #define Prog_OfficeMaxRows 5000

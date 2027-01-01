@@ -44,11 +44,8 @@ typedef struct Prog_GitStatus {
     Prog_GitMarks marks;
 } Prog_GitStatus;
 
-// What git is run with in `folder`, into `environment`, so that a command that needs a sign-in fails at once rather than asking where no one can answer.
-// Git, its credential manager and an askpass program, which an empty GIT_ASKPASS stands in for, are told not to ask.
-// For a `remote` command ssh gets BatchMode too, added to the ssh command git would run.
-// That is GIT_SSH_COMMAND, else core.sshCommand, else GIT_SSH's program, else ssh.
-// Only ssh itself takes its options; another program, as PuTTY's plink or a wrapper, is left as it is.
+// The most lines of the environment git is run with so that it asks nothing (Prog__GitQuiet), and the most words of its command that let it read
+// repositories of other owners (Prog__GitDistrust), and of `git status` with them.
 #define Prog_GitQuietCount 4
 #define Prog_GitDistrustMost 64
 #define Prog_GitStatusMost (Prog_GitDistrustMost + 8)

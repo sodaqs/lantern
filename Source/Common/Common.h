@@ -25,7 +25,7 @@ typedef struct Prog_ArrayFlag { ArrayHeader header; b8 *v; } Prog_ArrayFlag;
 
 typedef struct Prog_ArrayU32 { ArrayHeader header; u32 *v; } Prog_ArrayU32;
 
-// Folder totals measured before, by path, so that a folder shown again has its sizes at once.
+// A set of paths.
 typedef struct Prog_PathSet { MapHeader header; struct { String key; b32 value; } *v; } Prog_PathSet;
 
 // How the chosen language picks a counted text's form, which its file names on a line "# plural: french" or "# plural: polish".
@@ -38,7 +38,6 @@ typedef enum Prog_Plural {
 
 // Tr.c
 
-// The version Lantern shows; a release build passes its own through EXTRA_CFLAGS.
 // Translation: the text shown for `english` in the chosen language, English where the language has none. Tr() takes a literal, TrF() a
 // format for StrFormat, whose translation keeps its conversions; TrInit() marks a literal in a table as one to translate where it shows. The
 // build lists every one of them (Meta/Strings.meta.h) for new language files.

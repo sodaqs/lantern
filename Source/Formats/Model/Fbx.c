@@ -1,6 +1,7 @@
 // FBX: the binary form, a tree of named nodes with typed values, whose arrays may be zlib-compressed. Each mesh's vertices and polygons
 // are read, placed by the models they hang from through the file's connections, with each model's translation, pre-rotation, rotation
-// (in the default X, Y, Z order) and scale, and its geometric offset. The text form, skinning and animation are left out.
+// (in the default X, Y, Z order) and scale, and its geometric offset. The text form is read into
+// the same nodes; skinning and animation are left out.
 // The zlib decoder comes with the stb_image each platform builds.
 
 typedef struct Prog__FbxNode Prog__FbxNode;

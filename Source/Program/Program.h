@@ -9,6 +9,7 @@
 #define Prog_RepositoryUrl "https://github.com/" Prog_Repository
 #define Prog_IssuesUrl Prog_RepositoryUrl "/issues/new"
 
+// The version Lantern shows; a release build passes its own.
 #ifndef LANTERN_VERSION
 #define LANTERN_VERSION "0.1.0"
 #endif

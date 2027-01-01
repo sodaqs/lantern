@@ -1,7 +1,6 @@
 // The background jobs: what each kind does on its worker, and what becomes of its result on the main thread.
 
-// Whether the start of a file reads as text: no NUL bytes, and nearly all of it UTF-8; the end may cut a character.
-// The archives the inspector lists by their extension; the system is asked only for these, since it is slow to say no.
+// The most items of an archive the inspector lists.
 #define Prog_PreviewArchiveItems 50000
 
 // Devices.conf in the cache folder: the phones and cameras of the last full listing, a line each of a name and a type, a tab apart, for the

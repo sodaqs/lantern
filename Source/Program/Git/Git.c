@@ -67,6 +67,11 @@ function b32 Prog__ReadGitHead(Arena *arena, String at, String *head)
     return found;
 }
 
+// What git is run with in `folder`, into `environment`, so that a command that needs a sign-in fails at once rather than asking where no one can answer.
+// Git, its credential manager and an askpass program, which an empty GIT_ASKPASS stands in for, are told not to ask.
+// For a `remote` command ssh gets BatchMode too, added to the ssh command git would run.
+// That is GIT_SSH_COMMAND, else core.sshCommand, else GIT_SSH's program, else ssh.
+// Only ssh itself takes its options; another program, as PuTTY's plink or a wrapper, is left as it is.
 function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *environment)
 {
     u32 count = 0;

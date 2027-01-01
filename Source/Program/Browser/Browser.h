@@ -41,7 +41,6 @@ typedef enum Prog_FolderSort {
     Prog_FolderSort_Count,
 } Prog_FolderSort;
 
-// How a folder's view is kept: not at all, by its own line, by its own with its subfolders', or as a folder's above it is with its subfolders'.
 // The view new tabs start in, the settings' newtab.view.
 typedef enum Prog_NewTabView {
     Prog_NewTabView_Details,
@@ -53,6 +52,7 @@ typedef enum Prog_NewTabView {
     Prog_NewTabView_Count,
 } Prog_NewTabView;
 
+// How a folder's view is kept: not at all, by its own line, by its own with its subfolders', or as a folder's above it is with its subfolders'.
 typedef enum Prog_ViewScope {
     Prog_ViewScope_None,
     Prog_ViewScope_Folder,
@@ -107,11 +107,11 @@ typedef enum Prog_ColumnKind {
 // The kinds a folder's columns can be, which the header's menu offers.
 #define Prog_FolderColumnKinds (Prog_ColumnKind_Git + 1)
 
-// A panel's columns in their order, each with its share of the row; a share of 0 is the kind's own, and no columns at all are the defaults.
 // The least and the most of the row a resized column takes.
 #define Prog_ColumnShareMin 0.02f
 #define Prog_ColumnShareMax 0.8f
 
+// A panel's columns in their order, each with its share of the row; a share of 0 is the kind's own, and no columns at all are the defaults.
 typedef struct Prog_ColumnSet {
     u32 count;
     u8 kinds[Prog_ColumnKind_Count];
@@ -231,7 +231,6 @@ typedef struct Prog_TreeTotals {
 #define Prog_ThisPCCrumb UINT64_MAX
 #define Prog_NetworkCrumb (UINT64_MAX - 1)
 
-// A folder dropdown's listing: folders, then files, each by name.
 // What the layouts ask before they go on: overwriting a saved layout, or deleting one.
 typedef enum Prog_LayoutAsk {
     Prog_LayoutAsk_None,
@@ -244,6 +243,7 @@ typedef enum Prog_LayoutAsk {
 
 #define Prog_MaxLayouts 64
 
+// A folder dropdown's listing: folders, then files, each by name.
 typedef struct Prog_FilesListed {
     Prog_Entry *items;
     u64 count;
@@ -271,6 +271,7 @@ typedef struct Prog_MillerColumns {
     Prog_MillerColumn v[Prog_MillerSlots];
 } Prog_MillerColumns;
 
+// Folder totals measured before, by path, so that a folder shown again has its sizes at once.
 typedef struct Prog_SizeMap { MapHeader header; struct { String key; P_DirectoryTotals value; } *v; } Prog_SizeMap;
 
 // ponytail: the cache starts over past this many folders; evict the oldest if big trees make that common.
@@ -281,8 +282,6 @@ typedef struct Prog_Measured {
     u64 count;
 } Prog_Measured;
 
-// A single-line text field.
-// Offsets are bytes into `text`; names never reach the buffer size on any file system.
 // The deepest folder a tab has visited below the one it shows, whose crumbs go on past the shown folder's.
 typedef struct Prog_Trail {
     u32 length;
@@ -425,8 +424,6 @@ typedef struct Prog_Columns {
 // `wash` takes the line under the item toward the selection color with the list, as under a drag into its folder.
 typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; } Prog_ItemLook;
 
-// An icon view cell: the icon over the name and the size, centered, on a rounded box that shows only when selected, hovered or focused.
-// A drive's shows how full it is instead of its size, as a bar over its free space.
 // How many lines a name takes in the icon views at most.
 #define Prog_IconNameLines 2
 

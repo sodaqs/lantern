@@ -1,5 +1,6 @@
 // A text file too long to hold: its window, its lines counted and searched.
 
+// Whether the start of a file reads as text: no NUL bytes, and nearly all of it UTF-8; the end may cut a character.
 function b32 Prog__LooksLikeText(String start)
 {
     if (!start.length) return false;

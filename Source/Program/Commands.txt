@@ -85,7 +85,7 @@ command DeselectAll {
 }
 
 // Moving through the list: the Select commands move the selection, Move File Cursor moves the focus alone and Extend Select grows the selection to it.
-// Commands.c finds how each moves by its place in this run, from ScrollSelectPrev to ScrollScrollExtendSelectDown, so they keep this order.
+// Core/Commands.c finds how each moves by its place in this run, from ScrollSelectPrev to ScrollScrollExtendSelectDown, so they keep this order.
 // Left and Right step across a grid's line.
 
 command ScrollSelectPrev {

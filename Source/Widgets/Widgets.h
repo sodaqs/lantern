@@ -4,6 +4,7 @@
 
 #include "Meta/Icons.meta.h"
 
+// A single-line text field. Offsets are bytes into `text`; names never reach the buffer size on any file system.
 // ponytail: one step of undo, which Redo takes back; keep a stack of steps if one falls short.
 typedef struct Prog_TextEdit {
     u8 text[1024];

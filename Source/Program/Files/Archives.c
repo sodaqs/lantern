@@ -1,5 +1,6 @@
 // Archives: looked into as folders, taken out of and packed.
 
+// The archives the inspector lists by their extension; the system is asked only for these, since it is slow to say no.
 function b32 Prog__IsArchive(String path)
 {
     local_persist const String extensions[] = { SInit(".zip"), SInit(".7z"), SInit(".rar"), SInit(".tar"), SInit(".tgz"), SInit(".gz"), SInit(".bz2"), SInit(".xz"), SInit(".zst"), SInit(".cab"), SInit(".jar") };

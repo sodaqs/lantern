@@ -230,7 +230,6 @@ typedef enum Prog_WindowOpening {
     Prog_WindowOpening_Count,
 } Prog_WindowOpening;
 
-// How long the recents are kept: across runs, until the app closes, or not at all.
 // How tabs are drawn: rounded rectangles apart from one another, as Brave's, or the shown one joined to the toolbar under it, its
 // sides curving out into the strip's line, as Chrome's.
 typedef enum Prog_TabStyle {
@@ -239,6 +238,7 @@ typedef enum Prog_TabStyle {
     Prog_TabStyle_Count,
 } Prog_TabStyle;
 
+// How long the recents are kept: across runs, until the app closes, or not at all.
 typedef enum Prog_StoreRecents {
     Prog_StoreRecents_Persistent,
     Prog_StoreRecents_Session,
