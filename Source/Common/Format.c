@@ -1,6 +1,5 @@
 // Numbers and text for people: sizes, addresses, expressions typed into a number's box.
 
-// 1024-based with one decimal, cut rather than rounded, and dropped when zero: "1010 B", "1 kB", "1023.9 kB", "11.7 MB".
 // The units sizes and counts are shown in and the mark before their tenths, as the shown language writes them. The language sets them, and
 // jobs read them too, so they are kept in place rather than pointing into the language's arena.
 typedef struct Prog_Unit { char text[16]; u64 length; } Prog_Unit;
@@ -24,6 +23,7 @@ function void Prog_UseUnits(void)
     Prog_DecimalMark = sample.length == 3 && sample.value[0] == '1' && sample.value[2] == '5' ? sample.value[1] : '.';
 }
 
+// 1024-based with one decimal, cut rather than rounded, and dropped when zero: "1010 B", "1 kB", "1023.9 kB", "11.7 MB".
 // `keepTenths` shows a whole unit's tenth too, as "36.0 GB", so that a size counting up keeps its width.
 function String Prog_FormatSizeTenths(Arena *arena, u64 bytes, b32 keepTenths)
 {

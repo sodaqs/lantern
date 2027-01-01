@@ -111,8 +111,6 @@ function u32 Prog__WrapLine(String line, u32 columns, u32 *starts, u32 room)
     return rows;
 }
 
-// One row of the inspector's text in `font`, `cell` wide per character: tabs to their stops, with `marks` spaces as dots and tabs as dashes,
-// and the bytes flagged in `matched`, when not NULL, in the match color.
 // A code token's color: lighter hues on a dark theme and deeper ones on a light one, told apart by how bright its text is.
 function R_Color Prog__TokenColor(const Prog_Theme *theme, u8 kind)
 {
@@ -126,6 +124,8 @@ function R_Color Prog__TokenColor(const Prog_Theme *theme, u8 kind)
     }
 }
 
+// One row of the inspector's text in `font`, `cell` wide per character: tabs to their stops, with `marks` spaces as dots and tabs as dashes,
+// and the bytes flagged in `matched`, when not NULL, in the match color.
 // Nothing is made for what is past `most` cells, the row's right edge, as a line not wrapped may be megabytes long.
 function void Prog__InspectorRow(Prog_State *state, String text, const u8 *matched, const u8 *tokens, const R_Font *font, f32 cell, u32 most, f32 height, b32 marks, const Prog_Metrics *m)
 {

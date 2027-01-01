@@ -38,8 +38,6 @@ function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index)
     return false;
 }
 
-// The open system menu in its pinned order: the pinned items first, in the order they were pinned, then a line and the rest as the system gave
-// them; their submenus' children follow unchanged. Its icons are worked out again for the new places.
 // Where `label` is in `list`, or -1.
 function i64 Prog_ListPlace(const ArrayStr *list, String label)
 {
@@ -96,6 +94,8 @@ function void Prog_TranslateOwnItems(Prog_State *state)
     }
 }
 
+// The open system menu in its pinned order: the pinned items first, in the order they were pinned, then a line and the rest as the system gave
+// them; their submenus' children follow unchanged. Its icons are worked out again for the new places.
 function void Prog_ApplyMenuPins(Prog_State *state)
 {
     if (state->menuCommands || !state->menuOpen) return;

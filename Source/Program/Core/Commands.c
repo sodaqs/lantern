@@ -62,9 +62,6 @@ function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kin
 // The quick actions' names in menus.quick.order, and their commands, which label them.
 global const String Prog_QuickActionNames[Prog_QuickAction_Count] = { SInit("cut"), SInit("copy"), SInit("rename"), SInit("delete") };
 
-// The palette's rows: with nothing typed, each group's title and the commands of the groups open;
-// otherwise the commands the text finds by the score of their label and description, best first, then those only their search words find.
-// `out` has room for Prog_MaxPaletteRows; returns how many it holds.
 // Whether `kind` would do anything now, which the palette dims the rows of those that would not; commands this does not know of always can.
 function b32 Prog_CommandAvailable(const Prog_State *state, Prog_CommandKind kind)
 {

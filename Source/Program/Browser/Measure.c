@@ -75,9 +75,6 @@ function void Prog__WalkLane(void *user, u32 index)
     }
 }
 
-// A measure of several folders' trees at once, sharing the lanes:
-// each lane lists one folder at a time, adds what it holds to its tree's totals and leaves its subfolders for whichever lane is free next.
-// Each tree keeps its own stack of folders to list, and the lanes take from the trees in turn, so that small trees finish while a big one is walked.
 // Notes that a name of the file `id` lists `bytes`, returning how many of them to count: all of them the first time, then only what they are
 // past the most counted for it.
 function u64 Prog_SeenBytes(Arena *arena, Prog_SeenFiles *seen, P_FileId id, u64 bytes)
@@ -92,6 +89,9 @@ function u64 Prog_SeenBytes(Arena *arena, Prog_SeenFiles *seen, P_FileId id, u64
     return more;
 }
 
+// A measure of several folders' trees at once, sharing the lanes:
+// each lane lists one folder at a time, adds what it holds to its tree's totals and leaves its subfolders for whichever lane is free next.
+// Each tree keeps its own stack of folders to list, and the lanes take from the trees in turn, so that small trees finish while a big one is walked.
 typedef struct Prog__Measure {
     Prog_TreeTotals *trees;
     const P_CancelToken *cancel;

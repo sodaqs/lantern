@@ -54,7 +54,6 @@ function void Prog__DateGroupStarts(i64 now, i64 starts[CArrayCount(Prog_DateGro
     for (u32 i = 0; i < CArrayCount(days); ++i) starts[i] = Prog__LocalDayStart(days[i]);
 }
 
-// Whether the list shows its items in groups; a tree's rows keep theirs under their folders.
 // Whether grouping by `by` means anything in the folder `path`: those by what only the bin's items or the drives have do only in the bin or This PC.
 function b32 Prog_GroupingApplies(String path, Prog_GroupBy by)
 {
@@ -63,6 +62,7 @@ function b32 Prog_GroupingApplies(String path, Prog_GroupBy by)
     return by < Prog_GroupBy_Count;
 }
 
+// Whether the list shows its items in groups; a tree's rows keep theirs under their folders.
 function b32 Prog__Grouped(const Prog_State *state)
 {
     // One that groups nothing in the shown folder, as a folder's kept view may bring, leaves it ungrouped.

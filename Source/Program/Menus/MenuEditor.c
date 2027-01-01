@@ -12,8 +12,6 @@ function void Prog__MenuEditIcon(Prog_State *state, String label, f32 height, f3
     UI_AddBlock(icon ? UI_Flag_DrawImage : 0);
 }
 
-// The menu editor, in the place of the system menu whose pencil opened it: the top level's items in their order, each with dots to drag it by and a minus that hides it, then the hidden ones, each with a plus that brings it back.
-// Reset brings back the system's order and every item.
 // The menu editor's section for the quick actions' row: its buttons as rows, those shown dragged by their dots into another order or hidden,
 // and those hidden put back at the end, then a line.
 function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 title, f32 grip, f32 button, f32 pad, f32 gutter, const Prog_Metrics *m)
@@ -90,6 +88,8 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
     Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
 }
 
+// The menu editor, in the place of the system menu whose pencil opened it: the top level's items in their order, each with dots to drag it by and a minus that hides it, then the hidden ones, each with a plus that brings it back.
+// Reset brings back the system's order and every item.
 function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->menuEditing) return;

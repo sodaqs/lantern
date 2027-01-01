@@ -55,8 +55,6 @@ function b32 Prog_PlaceHidden(const Prog_State *state, String path)
     return false;
 }
 
-// Puts the places in the order they were moved to; those it does not name, as a folder new to them, follow in the order they came.
-// Orders `drives` as they were first listed in, those new to it last in the system's order, so that one connected later comes last.
 // `drives` in the order of `seen`, by their paths, with the ones not in it after, as they came.
 function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives)
 {
@@ -78,6 +76,7 @@ function void Prog_SortDrives(Arena *arena, ArrayStr seen, P_ArrayPlace *drives)
     }
 }
 
+// Orders `drives` as they were first listed in, those new to it last in the system's order, so that one connected later comes last.
 function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives)
 {
     for (u64 i = 0; i < drives->header.count; ++i) {
@@ -88,6 +87,7 @@ function void Prog__OrderDrives(Prog_State *state, P_ArrayPlace *drives)
     Prog_SortDrives(&state->frameArena, state->drivesSeen, drives);
 }
 
+// Puts the places in the order they were moved to; those it does not name, as a folder new to them, follow in the order they came.
 function void Prog__OrderPlaces(Prog_State *state)
 {
     u64 count = state->places.header.count, at = 0;

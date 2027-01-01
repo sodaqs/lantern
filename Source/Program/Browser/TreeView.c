@@ -40,7 +40,6 @@ function void Prog__StopTreeWatches(Prog_State *state)
     state->treeWatches.count = 0;
 }
 
-// Watches the folders a tree unfolds as the shown one is, after each listing, as what is unfolded changes with it.
 // The unfolded folders the tree lists, those whose folders above are unfolded too, copied into `arena` and put in `shown`, as many as treeOpen holds; their count comes back.
 function u64 Prog__TreeShownFolders(Arena *arena, const Prog_State *state, String *shown)
 {
@@ -58,6 +57,7 @@ function u64 Prog__TreeShownFolders(Arena *arena, const Prog_State *state, Strin
     return count;
 }
 
+// Watches the folders a tree unfolds as the shown one is, after each listing, as what is unfolded changes with it.
 function void Prog_StartTreeWatches(Prog_State *state)
 {
     Prog__StopTreeWatches(state);

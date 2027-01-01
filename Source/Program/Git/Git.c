@@ -51,8 +51,6 @@ function void Prog_ReadGitChanges(Arena *arena, String root, String folder, Stri
     }
 }
 
-// The repository around `folder`: the nearest folder, it or one above it, holding .git, a folder or, for a worktree, a file naming one.
-// The counts and changes come from git itself, which may be missing; the branch is read from HEAD either way.
 // Reads the HEAD of a repository whose top is `at`, holding .git, a folder or, for a worktree, a file naming one.
 function b32 Prog_ReadGitHead(Arena *arena, String at, String *head)
 {
@@ -217,7 +215,8 @@ function b32 Prog__PullClashes(Arena *arena, String folder, String changes)
     return false;
 }
 
-// The git status of the repository `folder` is in.
+// The repository around `folder`: the nearest folder, it or one above it, holding .git, a folder or, for a worktree, a file naming one.
+// The counts and changes come from git itself, which may be missing; the branch is read from HEAD either way.
 function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder)
 {
     Prog_GitStatus result = { .ahead = -1, .behind = -1 };

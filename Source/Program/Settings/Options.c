@@ -604,7 +604,6 @@ function void Prog_WriteSetting(Prog_State *state, String name, String value)
     ReleaseScratch(scratch);
 }
 
-// Sets `option` to `value`, kept within what it takes, in Settings.conf; without a config folder only for this run.
 // Shows `option` at `value` for now, without saving it, as while a slider is dragged; only the numbers have this.
 function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 value)
 {
@@ -694,6 +693,7 @@ function void Prog_SetOptionText(Prog_State *state, Prog_Option option, String t
     Prog_WriteSetting(state, desc->setting, text);
 }
 
+// Sets `option` to `value`, kept within what it takes, in Settings.conf; without a config folder only for this run.
 function void Prog_SetOption(Prog_State *state, Prog_Option option, i32 value)
 {
     if (option >= Prog_Option_Count) return;

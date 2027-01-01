@@ -344,6 +344,8 @@ function void Prog_MoveTab(Prog_State *state, u32 from, u32 to)
     state->activeTab = active;
 }
 
+// The tabs the palette's text finds in its tab mode, best first: folder names holding it as typed, then paths that do, then names holding its letters in order.
+// `out` has room for Prog_MaxTabs; returns how many it holds.
 function u32 Prog_TabMatches(const Prog_State *state, u32 *out)
 {
     String text = Prog_EditText(&state->palette);

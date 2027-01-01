@@ -83,6 +83,8 @@ function void Prog_LabelPadded(String text, UI_Size width, f32 height, f32 left,
     UI_AddBlock(UI_Flag_DrawText | UI_Flag_Clip);
 }
 
+// The fill of a box floating over the window, such as the palette: the background, or the menus' fill where a translucent theme leaves it clear,
+// so that what is under the box does not show through.
 function R_Color Prog_FloatingFill(void)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();

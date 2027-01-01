@@ -61,7 +61,6 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
     return column;
 }
 
-// Lantern's own file commands; Windows context menus run the shell's versions instead.
 // A press on row `row` of Miller column `slot` goes to that column's folder with the item selected, as a press on it there would; a double
 // press opens the item.
 function void Prog_MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)

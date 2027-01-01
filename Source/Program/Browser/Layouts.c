@@ -1,7 +1,5 @@
 // What the saved layouts' names are asked for and answered.
 
-// The tabs the palette's text finds in its tab mode, best first: folder names holding it as typed, then paths that do, then names holding its letters in order.
-// `out` has room for Prog_MaxTabs; returns how many it holds.
 // The saved layouts the palette's text finds: those whose names hold it, then those whose names have its letters in order.
 function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
 {

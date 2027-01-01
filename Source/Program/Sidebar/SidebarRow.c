@@ -1,6 +1,5 @@
 // A row of the sidebar, and a group's title.
 
-// A sidebar section title, which opens and closes the section; without an icon it shows the filled drive glyph.
 // The box a sidebar name is edited in, in place of its text in a group's title or a folder's row, as the list's rename box looks: as wide
 // as its text up to the room there, with the text where it was. A press anywhere else keeps the name, as Enter does.
 function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Metrics *m)

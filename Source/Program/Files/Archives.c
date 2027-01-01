@@ -112,8 +112,6 @@ function String Prog_ArchiveCopy(Arena *arena, String path, P_Progress *progress
     return Prog__ArchiveTakeOut(arena, archive, inner, false, progress, cancel);
 }
 
-// What an archive holds, a line each in its order: the size right aligned, then the path inside it, a folder's ending in '/'; first a line
-// with the counts and the total size, and `cut` adds a last line saying there is more.
 // What the items of an archive come to: its folders, with entries of their own or only in the paths of what they hold, each once, then its
 // files and their size.
 function P_DirectoryTotals Prog_ArchiveTotals(const P_FileArray *items)
@@ -144,6 +142,8 @@ function b32 Prog_PreviewsArchive(const Prog_State *state, const Prog_Entry *ent
     return entry->file.kind != P_FileKind_Directory && Prog_IsArchiveName(entry->file.name) && !state->inspectorHex;
 }
 
+// What an archive holds, a line each in its order: the size right aligned, then the path inside it, a folder's ending in '/'; first a line
+// with the counts and the total size, and `cut` adds a last line saying there is more.
 function String Prog_ArchiveListing(Arena *arena, const P_FileArray *items, b32 cut)
 {
     P_DirectoryTotals totals = Prog_ArchiveTotals(items);

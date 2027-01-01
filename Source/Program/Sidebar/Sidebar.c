@@ -436,7 +436,6 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// The sidebar with, above it in the title bar, its button at its right edge over the strip line.
 // The sidebar's foot, under its list and its cards: the Settings row, which opens the Settings screen, lit while it shows and with a dot
 // while a newer version waits, and the command palette's button beside it, as Sonora has its settings at the foot of its sidebar.
 function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
@@ -486,6 +485,7 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
+// The sidebar with, above it in the title bar, its button at its right edge over the strip line.
 function void Prog_SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();

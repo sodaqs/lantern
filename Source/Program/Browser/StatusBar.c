@@ -191,8 +191,6 @@ function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// The folder sort's icon in the block being built: the top of a folder over a bar for folders first, of a file for files
-// first, and a folder in front of a file for both mixed. `behind` is what it is drawn on, which hides the file behind the folder.
 // Folders first, last or among the files: Lucide's folder-up, folder-down and files, in the middle of the pill.
 function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m)
 {

@@ -319,7 +319,6 @@ function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String direct
     return icon ? icon : Prog__ThumbnailElsewhere(state, slot, key);
 }
 
-// Copies `pixels` (the atlas's size square) into its next cell; false when it is full.
 // Where a picture fitted to its cell's width sits in it, for the icon views to draw it as wide as their cells: the rows it covers, when it
 // reaches both sides and leaves rows empty above or below it. An icon, which stops short of the sides, gets an aspect of 0 and is drawn
 // square as it is.
@@ -344,6 +343,7 @@ function void Prog__MeasurePicture(Prog_Icon *icon, const u32 *pixels, i32 size)
     icon->aspect = (f32)size / (f32)(bottom - top);
 }
 
+// Copies `pixels` (the atlas's size square) into its next cell; false when it is full.
 function b32 Prog__PlaceIcon(Prog_IconAtlas *atlas, Prog_Icon *icon, const u32 *pixels)
 {
     i32 size = atlas->size;

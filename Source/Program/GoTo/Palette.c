@@ -111,6 +111,9 @@ function b32 Prog_IsQuick(const Prog_State *state, Prog_CommandKind kind)
     return false;
 }
 
+// The palette's rows: with nothing typed, each group's title and the commands of the groups open;
+// otherwise the commands the text finds by the score of their label and description, best first, then those only their search words find.
+// `out` has room for Prog_MaxPaletteRows; returns how many it holds.
 function u32 Prog_PaletteMatches(const Prog_State *state, Prog_PaletteRow *out)
 {
     String text = Prog_EditText(&state->palette);

@@ -154,12 +154,12 @@ global const String Prog_ColumnTitles[Prog_ColumnId_Count] = {
     TrInit("File System"), TrInit("Free Space"), TrInit("Percent Full"), TrInit("Original Location"), TrInit("Date Deleted"), TrInit("Git"),
 };
 
-// The panel's columns laid out for rows `room` wide: each its share of it, however narrow,
-// Name what the others leave of it rounded down, and the last column the pixels left over.
 // The column before the rows' icons that marks the recents, there only while the folder holds any.
 function f32 Prog__RecentGutter(f32 scale) { return floorf(19.2f * scale + 0.5f); }
 function b32 Prog__MarksRecents(const Prog_State *state) { return state->showRecents && state->directory.recentCount; }
 
+// The panel's columns laid out for rows `room` wide: each its share of it, however narrow,
+// Name what the others leave of it rounded down, and the last column the pixels left over.
 function Prog_Columns Prog_ColumnsFor(const Prog_State *state, f32 scale, f32 room)
 {
     local_persist const Prog_ColumnId ids[Prog_ColumnKind_Count] = {

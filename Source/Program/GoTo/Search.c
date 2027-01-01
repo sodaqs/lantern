@@ -1,6 +1,5 @@
 // What Go To finds for the text typed: a path, and the folders and files that match best.
 
-// `typed` as an absolute path, taken from the shown folder unless it starts at a root; empty when it cannot be one.
 // The folder `text` names as a shell location, such as shell:Downloads or ::{GUID}, asked of the system once for each text typed; empty for none.
 function String Prog__ShellLocation(Prog_State *state, String text)
 {
@@ -20,6 +19,7 @@ function String Prog_GoToResolved(Prog_State *state, String path)
     return shell.length ? shell : path;
 }
 
+// `typed` as an absolute path, taken from the shown folder unless it starts at a root; empty when it cannot be one.
 function String Prog_GoToPath(Prog_State *state, String typed)
 {
     String shell = Prog__ShellLocation(state, typed);
@@ -490,7 +490,6 @@ function u32 Prog__GoToFirstRow(const Prog_State *state)
     return text.length && (text.value[text.length - 1] == '/' || text.value[text.length - 1] == '\\') ? UINT32_MAX : 0;
 }
 
-// Puts `text` in Go To's box, remembered for its back button when `remember` is set.
 // Go To's text with the environment variables it names put in, once one is typed whole, as "%TEMP%", so that its folder lists at once.
 function void Prog__GoToExpandVariables(Prog_State *state)
 {
@@ -504,6 +503,7 @@ function void Prog__GoToExpandVariables(Prog_State *state)
     state->gotoScroll = 0;
 }
 
+// Puts `text` in Go To's box, remembered for its back button when `remember` is set.
 function void Prog_GoToSetText(Prog_State *state, String text, b32 remember)
 {
     if (remember) {

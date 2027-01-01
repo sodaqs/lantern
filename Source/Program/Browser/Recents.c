@@ -117,7 +117,6 @@ function b32 Prog_RecentFaded(const Prog_State *state, u64 index)
     return state->recentRanks[index].hidden || (name.length && name.value[0] == '.');
 }
 
-// Whether the recent at `index` is left out of the sidebar and Go To: a hidden one while the active panel hides hidden items.
 // Whether `path` is on a drive that is there now. Only a path on a drive letter, or under where Linux mounts removable drives, can be
 // missing its drive; before the drives are first listed, none is.
 function b32 Prog_PathOnline(const Prog_State *state, String path)

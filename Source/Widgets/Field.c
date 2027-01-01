@@ -18,11 +18,11 @@ function f32 Prog__CaretOpacity(const Prog_TextEdit *edit)
     return low + (high - low) * (f32)(since - 665000) / 385000.0f;
 }
 
-// The text of `edit` with its selection and, when `caret` is set, its caret, floating at `x`, `y` in the current parent.
 // How far the text of `edit` is scrolled left in its box, which keeps the caret in sight once the text is wider than the box.
 function UI_Key Prog__EditScrollKey(const Prog_TextEdit *edit) { return UI_KeyFromStr(1, StrFormat(UI->frameArena, "EditScroll/%p", (const void *)edit)); }
 function f32 Prog__EditScroll(const Prog_TextEdit *edit) { return UI_Kept(Prog__EditScrollKey(edit)); }
 
+// The text of `edit` with its selection and, when `caret` is set, its caret, floating at `x`, `y` in the current parent.
 function void Prog_EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
