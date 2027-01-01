@@ -179,6 +179,25 @@ function void TestScreenDrag(TestStage *t, f32 x0, f32 y0, f32 x1, f32 y1, b32 d
     TestScreenWait(t, 300);
 }
 
+// Where the middle of the block named `name` is, in the shown panel or outside the panels.
+function UI_Vec2 TestScreenMiddle(TestStage *t, String name)
+{
+    UI_Context *before = UI;
+    UI = &t->state->ui;
+    UI_Block *block = UI_Find(UI_KeyFromStr(Prog_PanelKeySeed(Prog_PanelId(t->state)), name));
+    if (!block) block = UI_Find(UI_KeyFromStr(0, name));
+    UI = before;
+    Check(block != NULL);
+    return block ? (UI_Vec2){ floorf((block->rect.x0 + block->rect.x1) * 0.5f), floorf((block->rect.y0 + block->rect.y1) * 0.5f) } : (UI_Vec2){0};
+}
+
+// Rests the pointer there until the tip has come.
+function void TestScreenRest(TestStage *t, String name)
+{
+    UI_Vec2 at = TestScreenMiddle(t, name);
+    TestScreenPoint(t, at.x, at.y, 2000);
+}
+
 // Selects the item named `name` of the shown folder.
 function void TestScreenPick(TestStage *t, String name)
 {
@@ -416,6 +435,10 @@ function void TestScreensInspector(TestStage *t)
             TestScreenType(t, S("br"));
             TestScreenShot(t, S("inspector/find"));
         }
+        if (i == 8) {
+            TestScreenRest(t, S("InspectorScaleOriginal"));
+            TestScreenShot(t, S("inspector/picture-tip"));
+        }
         if (i == 2) {
             TestScreenDo(t, InspectorToggleUsage, 0);
             TestScreenShot(t, S("inspector/usage"));
@@ -452,6 +475,15 @@ function void TestScreensSettings(TestStage *t)
     TestScreenDo(t, SettingsType, 0);
     TestScreenType(t, S("font"));
     TestScreenShot(t, S("settings/search"));
+    TestScreenKey(t, Key_Escape, 0);
+    TestScreenDo(t, HotkeyDeleteAsk, Prog_CommandKind_CopySelection);
+    TestScreenShot(t, S("settings/hotkey-question"));
+    TestScreenDo(t, HotkeyCancel, 0);
+    Prog_Notify(t->state, Prog_NoticeKind_Warning, S("undo.nothing"), S("Nothing to undo"), (String){0});
+    TestScreenDo(t, NoticeMute, t->state->notices[0].id);
+    TestScreenDo(t, SettingsTab, Prog_SettingsTab_General);
+    TestScreenDo(t, MutedNoticesOpen, 0);
+    TestScreenShot(t, S("settings/muted"));
     TestScreenClose(t);
 
     // A theme of the user's own, whose colors can be changed.
@@ -515,6 +547,17 @@ function void TestScreensMenus(TestStage *t)
     TestScreenShot(t, S("tip/folder"));
     TestScreenPoint(t, 214, 53, 2000);
     TestScreenShot(t, S("tip/button"));
+    TestScreenDo(t, Up, 0);
+    TestScreenRest(t, S("Back"));
+    TestScreenShot(t, S("tip/back"));
+    // The zoom's popup hangs over the view's button, which the status bar has.
+    TestScreenClose(t);
+    TestScreenOpen(t, S(TestWorldHome "/Documents"), S("statusbar = true\n"));
+    PlatformEvent wheel = { .kind = PlatformEventKind_MouseWheel, .x = 700, .y = 500, .wheelY = 1, .mods = KeyMod_Control };
+    TestScreenPoint(t, 700, 500, 50);
+    TestScreenFrame(t, &wheel, 1);
+    TestScreenWait(t, 250);
+    TestScreenShot(t, S("popup/zoom"));
     TestScreenClose(t);
 }
 
@@ -592,12 +635,20 @@ function void TestScreensDialogs(TestStage *t)
     TestScreenDo(t, LayoutsSave, 0);
     TestScreenShot(t, S("dialog/layout"));
     TestScreenKey(t, Key_Escape, 0);
+    Prog_AskArchivePassword(t->state, S(TestWorldHome "/Documents/backup.zip"));
+    TestScreenType(t, S("abc"));
+    TestScreenShot(t, S("dialog/password"));
+    TestScreenKey(t, Key_Escape, 0);
     TestScreenDo(t, Rename, 0);
     TestScreenShot(t, S("rename"));
     TestScreenDo(t, RenameCancel, 0);
     TestScreenDo(t, StartFilter, 0);
     TestScreenType(t, S("tr"));
     TestScreenShot(t, S("filter"));
+    UI_Vec2 typed = TestScreenMiddle(t, S("FilterField"));
+    TestScreenDrag(t, typed.x, typed.y, typed.x - 300, typed.y, true);
+    TestScreenShot(t, S("filter/selected"));
+    TestScreenPoint(t, 0, 0, 50);
     TestScreenDo(t, RemoveFilter, 0);
     TestScreenDo(t, EditPath, 0);
     TestScreenShot(t, S("path-typed"));
