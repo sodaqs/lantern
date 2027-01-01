@@ -233,7 +233,7 @@ function void Prog__TreeCompact(Prog_State *state)
 }
 
 // Copies the tree down to what it shows once it is twice what it kept the last time and no listing for it runs, then unfolds it down to the folder the active panel shows, under its drive or share, when that changed.
-function void Prog_TreeUpdate(Prog_State *state)
+function void Prog__TreeUpdate(Prog_State *state)
 {
     if (!state->sidebarTree) return;
     if (!state->treeListings && (state->treeNodes.header.count > 2 * state->treeKept + 4096 || ArenaPos(&state->sidebarTreeArena) > 2 * state->treeKeptBytes + (UINT64_C(8) << 20))) {

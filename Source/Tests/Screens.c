@@ -50,7 +50,7 @@ function void TestScreenFrame(TestStage *t, PlatformEvent *events, u32 count)
     // A command queued between frames is in the frame's arena.
     if (!state->commandFirst) ArenaClear(&state->frameArena);
     state->wakeAt = 0;
-    Prog_TakeCompletions(state);
+    Prog_Tick(state);
     state->monoFont = state->previewShown ? &t->mono : NULL;
     for (u32 i = 0; i < CArrayCount(state->setupFonts); ++i) state->setupFonts[i] = state->setupOpen ? &t->setup[i] : NULL;
     state->ui.animate = !state->animationsOff && t->shown;

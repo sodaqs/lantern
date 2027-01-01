@@ -77,7 +77,7 @@ function String Prog_NewGroupName(Prog_State *state);
 function String Prog_ServerName(const Prog_State *state, String path);
 function const P_Place *Prog_PathDrive(const Prog_State *state, String path);
 function String Prog_PathName(const Prog_State *state, String path);
-function void Prog_PlacesTick(Prog_State *state, u64 now);
+function void Prog__PlacesTick(Prog_State *state, u64 now);
 
 // Groups.c
 function b32 Prog_GroupOpen(const Prog_State *state, Prog_Group group);
@@ -105,7 +105,7 @@ function void Prog_SidebarTreeToggle(Prog_State *state, u32 node);
 function void Prog_TreeChanged(Prog_State *state, String path);
 function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here);
 function void Prog_TreeListed(Prog_State *state);
-function void Prog_TreeUpdate(Prog_State *state);
+function void Prog__TreeUpdate(Prog_State *state);
 function b32 Prog__TreeShows(const Prog_State *state, const Prog_TreeNode *folder);
 function b32 Prog__TreeHasRows(const Prog_State *state, u32 node);
 function u32 Prog__TreeRows(Prog_State *state, u32 node);
@@ -125,5 +125,6 @@ function f32 Prog__SidebarRowGap(const Prog_Metrics *m);
 function void Prog__SidebarItem(Prog_State *state, Prog_Group group, u64 index, String name, String path, const P_Place *drive, b32 faded, const Prog_Metrics *m);
 
 // Sidebar.c
+function void Prog_SidebarTick(Prog_State *state, u64 now);
 function void Prog_SidebarColumn(Prog_State *state, f32 width, f32 height, f32 scale, const Prog_Metrics *m);
 function void Prog_SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y1, f32 scale, const Prog_Metrics *m);

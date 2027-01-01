@@ -207,7 +207,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 // A video the inspector shows plays at once while video.autoplay is on, its sound as video.muted says; once each time it is shown, not
 // again as its preview is read again, as a refresh of its folder does, nor while it plays or is paused. The active panel's alone, which the
 // keyboard is in.
-function void Prog_AutoplayVideo(Prog_State *state)
+function void Prog_InspectorTick(Prog_State *state)
 {
     if (!state->videoAutoplay || !state->previewShown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
     String path = state->previewPath;

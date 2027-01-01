@@ -560,3 +560,10 @@ function void Prog_SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y
         command->target = (u64)(MaxF32(UI->mouse.x - state->sidebarGrab - left, 0) / scale * 1000.0f);
     }
 }
+
+// Each frame: the folder tree follows the folder shown, and the drives are kept current.
+function void Prog_SidebarTick(Prog_State *state, u64 now)
+{
+    Prog__TreeUpdate(state);
+    Prog__PlacesTick(state, now);
+}

@@ -29,14 +29,41 @@ function String Prog_ListText(Arena *arena, ArrayStr list)
     return text.buffer;
 }
 
+typedef struct Prog__SaveInput {
+    String path, text;
+    u32 slot;
+} Prog__SaveInput;
+
+function void Prog__SaveRun(P_Job *job)
+{
+    const Prog__SaveInput *input = job->input;
+    P_FileError *error = job->result = ArenaPushStruct(&job->arena, P_FileError);
+    *error = P_WriteFile(&job->arena, input->path, input->text);
+}
+
+// The list as it became while it was being saved goes next.
+function b32 Prog__SaveDone(Prog_State *state, P_Job *job)
+{
+    const Prog__SaveInput *input = job->input;
+    const P_FileError *error = job->result;
+    P_Job *next = state->saveNext[input->slot];
+    state->saveNext[input->slot] = NULL;
+    state->saving[input->slot] = next != NULL;
+    if (next) P_JobSubmit(next);
+    if (!error || !error->code) return false;
+    Prog_Notify(state, Prog_NoticeKind_Error, S("save.failed"), StrFormat(&state->frameArena, TrF("Couldn't save \"%S\""), Prog_FolderName(input->path)), error->message);
+    return true;
+}
+
+global const Prog_JobType Prog_SaveJob = { .name = "Save", .queue = Prog_Queue_Quick, .run = Prog__SaveRun, .done = Prog__SaveDone };
+
 function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
 {
     if (!state->configDirectory.length) return;
     u32 which = Prog__SaveSlot(file);
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
-    input->kind = Prog_JobKind_Save;
+    P_Job *job = Prog_JobCreate(state, &Prog_SaveJob, Prog_JobOwner_Window);
+    Prog__SaveInput *input = job->input = ArenaPushStruct(&job->arena, Prog__SaveInput);
+    input->slot = which;
     input->path = Prog_JoinPath(&job->arena, state->configDirectory, file);
     // The menu items are saved by their English text, which any language finds.
     if (which == 3 || which == 6 || which == 7) {
@@ -44,8 +71,7 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
         for (u64 i = 0; i < list.header.count; ++i) english[i] = Prog_Untr(list.v[i]);
         list.v = english;
     }
-    input->name = which == 1 ? Prog_RecentsText(&job->arena, state) : Prog_ListText(&job->arena, list);
-    job->input = input;
+    input->text = which == 1 ? Prog_RecentsText(&job->arena, state) : Prog_ListText(&job->arena, list);
     // One that changes while it is being saved waits as it is now, in place of an earlier one that waits.
     if (state->saving[which]) {
         P_JobRelease(state->saveNext[which]);

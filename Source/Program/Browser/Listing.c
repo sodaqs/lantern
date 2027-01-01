@@ -482,7 +482,7 @@ function b32 Prog__WatchFolder(Prog_State *state, u64 now)
 }
 
 // Each frame: the folders the panels show follow what changes in them.
-function b32 Prog_PanelsTick(Prog_State *state, u64 now)
+function b32 Prog_BrowserTick(Prog_State *state, u64 now)
 {
     b32 result = false;
     for (u32 panel = 0; panel < state->panelCount; ++panel) {

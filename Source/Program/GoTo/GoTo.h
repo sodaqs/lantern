@@ -157,7 +157,7 @@ function b32 Prog_GoToShows(const Prog_State *state);
 
 // IndexJobs.c
 function void Prog_IndexRefresh(Prog_State *state, String path);
-function void Prog_IndexTick(Prog_State *state, u64 now);
+function void Prog_GoToTick(Prog_State *state, u64 now);
 
 // Search.c
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder);

@@ -289,7 +289,7 @@ function void Prog_InstallUpdate(Prog_State *state)
 }
 
 // Each frame: looks for a newer release, and starts one that was put in place.
-function void Prog_UpdateTick(Prog_State *state)
+function void Prog_UpdatesTick(Prog_State *state)
 {
     // GitHub is asked for a newer release at most once a day, by the main window.
     if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {

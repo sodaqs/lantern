@@ -68,62 +68,6 @@ function b32 Prog__IsOwnPicture(String path)
     return path.length >= 4 && (Prog_EqualFolded(StrFrom(path, path.length - 4), S(".tga")) || Prog_EqualFolded(StrFrom(path, path.length - 4), S(".psd")) || Prog_IsSvg(path));
 }
 
-function void Prog__IconJob(P_Job *job)
-{
-    Prog_JobInput *input = job->input;
-    u32 **pixels = ArenaPushArray(&job->arena, input->iconCount, u32 *);
-    job->result = pixels;
-    for (u64 i = 0; i < input->iconCount && !P_IsCancelled(&job->cancelToken); ++i) {
-        Prog_IconRequest *request = &input->icons[i];
-        Scratch scratch = GetScratchEx(&job->arena);
-        P_Image image = {0};
-        b32 thumbnail = request->size != input->iconSize && !request->plain;
-        b32 loaded = false;
-        if (request->warm) {
-            // Nothing comes back: the system's cache keeps it, unless it had it already.
-            ProfileScope("WarmThumbnail") if (!P_LoadCachedThumbnail(scratch.arena, request->path, request->kind, request->size, &image)) {
-                P_LoadFileThumbnail(scratch.arena, request->path, request->kind, request->size, true, &job->cancelToken, &image);
-            }
-            ReleaseScratch(scratch);
-            continue;
-        }
-        // A 3D model is drawn here, in every format the readers know, so that they look alike and a .blend shows its scene rather than the
-        // screenshot Blender saves; the cache pass leaves it for the thumbnail threads, which go easy on a spinning disk.
-        b32 model = thumbnail && request->kind == P_FileKind_File && Prog_IsModel(request->path);
-        b32 blp = thumbnail && request->kind == P_FileKind_File && Prog_IsBlp(request->path);
-        // A game's texture is read here too, as the system has no thumbnails for it; it is quick, so the cache pass does it.
-        if (blp) {
-            P_Image picture = {0};
-            if (Prog_LoadBlp(scratch.arena, request->path, request->size, &picture, NULL, NULL)) pixels[i] = Prog_ResizeIcon(&job->arena, picture, request->size);
-            ReleaseScratch(scratch);
-            continue;
-        }
-        if (model && request->cacheOnly) {
-            ReleaseScratch(scratch);
-            continue;
-        }
-        if (model) {
-            ProfileScope("ModelThumbnail") pixels[i] = Prog_ModelThumbnail(&job->arena, request->path, request->size, &job->cancelToken);
-            if (pixels[i]) {
-                ReleaseScratch(scratch);
-                continue;
-            }
-        }
-        if (thumbnail && request->cacheOnly) ProfileScope("CachedThumbnail") loaded = P_LoadCachedThumbnail(scratch.arena, request->path, request->kind, request->size, &image);
-        else if (thumbnail) {
-            // Targa, Photoshop and SVG pictures, which the system may make no thumbnail for, are decoded here, before its thumbnail falls back
-            // to the type's icon.
-            i32 width = 0, height = 0;
-            if (request->kind == P_FileKind_File && Prog__IsOwnPicture(request->path)) ProfileScope("OwnThumbnail") loaded = P_LoadImageFile(scratch.arena, request->path, request->size, &image, &width, &height);
-            if (!loaded) ProfileScope("LoadThumbnail") loaded = P_LoadFileThumbnail(scratch.arena, request->path, request->kind, request->size, false, &job->cancelToken, &image);
-        }
-        else if (request->exact) ProfileScope("LoadExactIcon") loaded = P_LoadFileIcon(scratch.arena, request->path, request->kind, request->size, input->iconScale, true, &image);
-        else ProfileScope("LoadIcon") loaded = P_LoadFileIcon(scratch.arena, request->path, request->kind, request->size, input->iconScale, false, &image);
-        if (loaded) pixels[i] = Prog_ResizeIcon(&job->arena, image, request->size);
-        ReleaseScratch(scratch);
-    }
-}
-
 // NULL until the icon is loaded; failed and pending icons both return NULL.
 function const Prog_Icon *Prog__LookUpIcon(Prog_State *state, Arena *arena, Prog_IconMap *map, String key, String path, P_FileKind kind, i32 size, b32 exact, b32 plain);
 
@@ -375,120 +319,6 @@ function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String direct
     return icon ? icon : Prog__ThumbnailElsewhere(state, slot, key);
 }
 
-// A job for `count` of the queued requests that are thumbnails, or that are not, past the first `skip` of them; the thumbnails' asks the
-// system's cache only.
-function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 skip, u64 count)
-{
-    if (!count) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog__IconJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Icons;
-    input->iconSize = state->iconSize;
-    input->iconScale = state->iconScale;
-    input->icons = ArenaPushArray(&job->arena, count, Prog_IconRequest);
-    for (u64 i = 0; i < state->iconRequests.header.count && input->iconCount < count; ++i) {
-        Prog_IconRequest *source = &state->iconRequests.v[i];
-        if ((source->size != state->iconSize && !source->plain) != (thumbnails != 0) || (skip && skip--)) continue;
-        Prog_IconRequest *copy = &input->icons[input->iconCount++];
-        *copy = *source;
-        copy->cacheOnly = (b8)(thumbnails != 0);
-        copy->path = StrCopy(&job->arena, source->path);
-        copy->key = StrCopy(&job->arena, source->key);
-    }
-    job->input = input;
-    P_JobSubmit(job);
-}
-
-// The pending entry a thumbnail request fills, NULL once its tier or the icon size it was for has gone.
-function Prog_Icon *Prog__RequestedThumbnail(Prog_State *state, const Prog_IconRequest *request)
-{
-    if (request->size == state->iconSize) return NULL;
-    // The tab list's folder pictures have their own atlas.
-    Prog_Icon *picture = request->size == state->folderPictureAtlas.size ? MapsGetPtrNull(state->folderPictures, request->key) : NULL;
-    if (picture) return picture;
-    for (u32 t = 0; t < Prog_ThumbnailSlots; ++t) {
-        if (state->thumbnailSlots[t].atlas.size == request->size) return MapsGetPtrNull(state->thumbnailSlots[t].map, request->key);
-    }
-    return NULL;
-}
-
-// Starts making the waiting thumbnails, those drawn last first, as many at once as the thumbnail jobs have threads, or one at a time on
-// spinning disks, whose heads seeking between files take longer than making them one after another.
-// A job each, so that each shows as soon as it is made rather than once a batch of large videos is.
-function void Prog__MakeThumbnails(Prog_State *state)
-{
-    Prog_ArrayIconRequest *waiting = &state->thumbnailWaiting;
-    for (;;) {
-        u64 best = UINT64_MAX, bestWanted = 0;
-        for (u64 i = 0; i < waiting->header.count;) {
-            Prog_IconRequest *request = &waiting->v[i];
-            Prog_Icon *icon = Prog__RequestedThumbnail(state, request);
-            if (!icon || icon->state != Prog_IconState_Pending) {
-                MemMove(request, request + 1, (waiting->header.count - i - 1) * sizeof(*request));
-                --waiting->header.count;
-                continue;
-            }
-            b32 room = state->thumbnailsMaking < state->queues[Prog_Queue_Thumbnails].threadCount && (!request->slowDisk || !state->thumbnailsMakingSlow);
-            if (room && (best == UINT64_MAX || icon->wanted > bestWanted)) best = i, bestWanted = icon->wanted;
-            ++i;
-        }
-        if (best == UINT64_MAX) break;
-        Prog_IconRequest request = waiting->v[best];
-        MemMove(&waiting->v[best], &waiting->v[best + 1], (waiting->header.count - best - 1) * sizeof(request));
-        --waiting->header.count;
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Thumbnails], Prog__IconJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_Icons;
-        input->iconSize = state->iconSize;
-        input->iconScale = state->iconScale;
-        input->icons = ArenaPushStruct(&job->arena, Prog_IconRequest);
-        input->icons[0] = request;
-        input->icons[0].path = StrCopy(&job->arena, request.path);
-        input->icons[0].key = StrCopy(&job->arena, request.key);
-        input->iconCount = 1;
-        job->input = input;
-        ++state->thumbnailsMaking;
-        state->thumbnailsMakingSlow += request.slowDisk ? 1u : 0u;
-        P_JobSubmit(job);
-    }
-    // Only with nothing else to make, one at a time, the last one shown first.
-    if (!waiting->header.count && !state->thumbnailsMaking && !state->opening && state->thumbnailWarming.header.count) {
-        Prog_IconRequest request = state->thumbnailWarming.v[--state->thumbnailWarming.header.count];
-        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Thumbnails], Prog__IconJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_Icons;
-        input->iconSize = state->iconSize;
-        input->iconScale = state->iconScale;
-        input->icons = ArenaPushStruct(&job->arena, Prog_IconRequest);
-        input->icons[0] = request;
-        input->icons[0].path = StrCopy(&job->arena, request.path);
-        input->icons[0].key = StrCopy(&job->arena, request.key);
-        input->iconCount = 1;
-        job->input = input;
-        ++state->thumbnailsMaking;
-        state->thumbnailsMakingSlow += request.slowDisk ? 1u : 0u;
-        P_JobSubmit(job);
-    }
-    if (!waiting->header.count) {
-        *waiting = (Prog_ArrayIconRequest){0};
-        ArenaClear(&state->thumbnailWaitArena);
-    }
-}
-
-function void Prog_SubmitIconRequests(Prog_State *state)
-{
-    u64 total = state->iconRequests.header.count, thumbnails = 0;
-    for (u64 i = 0; i < total; ++i) thumbnails += state->iconRequests.v[i].size != state->iconSize && !state->iconRequests.v[i].plain;
-    // The icons in a few jobs side by side, as the shell takes several milliseconds for each folder's own, which the first frame waits for.
-    enum { Prog_IconsAJob = 3, Prog_IconJobs = 4 };
-    u64 icons = total - thumbnails, share = Max((u64)Prog_IconsAJob, (icons + Prog_IconJobs - 1) / Prog_IconJobs);
-    for (u64 at = 0; at < icons; at += share) Prog__SubmitIconJob(state, false, at, Min(share, icons - at));
-    // The thumbnails ask the system's cache first, all in one job, as that answers at once; those it lacks wait to be made.
-    Prog__SubmitIconJob(state, true, 0, thumbnails);
-    state->iconRequests = (Prog_ArrayIconRequest){0};
-    Prog__MakeThumbnails(state);
-}
-
 // Copies `pixels` (the atlas's size square) into its next cell; false when it is full.
 // Where a picture fitted to its cell's width sits in it, for the icon views to draw it as wide as their cells: the rows it covers, when it
 // reaches both sides and leaves rows empty above or below it. An icon, which stops short of the sides, gets an aspect of 0 and is drawn
@@ -660,18 +490,90 @@ function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicrosecond
     return icon->state == Prog_IconState_Loaded ? icon : NULL;
 }
 
-function void Prog__TakeIcons(Prog_State *state, P_Job *job)
+// What to load: a picture each, at the icons' size `size` for a display of scale `scale`, or at a request's own.
+typedef struct Prog__IconsInput {
+    Prog_IconRequest *icons;
+    u64 count;
+    i32 size;
+    f32 scale;
+} Prog__IconsInput;
+
+function void Prog__IconsRun(P_Job *job)
 {
-    Prog_JobInput *input = job->input;
-    u32 **pixels = job->result;
-    if (job->queue == &state->queues[Prog_Queue_Thumbnails] && input->iconCount) {
-        --state->thumbnailsMaking;
-        state->thumbnailsMakingSlow -= input->icons[0].slowDisk ? 1u : 0u;
+    const Prog__IconsInput *input = job->input;
+    u32 **pixels = job->result = ArenaPushArray(&job->arena, input->count, u32 *);
+    for (u64 i = 0; i < input->count && !P_IsCancelled(&job->cancelToken); ++i) {
+        const Prog_IconRequest *request = &input->icons[i];
+        Scratch scratch = GetScratchEx(&job->arena);
+        P_Image image = {0};
+        b32 thumbnail = request->size != input->size && !request->plain;
+        b32 loaded = false;
+        if (request->warm) {
+            // Nothing comes back: the system's cache keeps it, unless it had it already.
+            ProfileScope("WarmThumbnail") if (!P_LoadCachedThumbnail(scratch.arena, request->path, request->kind, request->size, &image)) {
+                P_LoadFileThumbnail(scratch.arena, request->path, request->kind, request->size, true, &job->cancelToken, &image);
+            }
+            ReleaseScratch(scratch);
+            continue;
+        }
+        // A 3D model is drawn here, in every format the readers know, so that they look alike and a .blend shows its scene rather than the
+        // screenshot Blender saves; the cache pass leaves it for the thumbnail threads, which go easy on a spinning disk.
+        b32 model = thumbnail && request->kind == P_FileKind_File && Prog_IsModel(request->path);
+        b32 blp = thumbnail && request->kind == P_FileKind_File && Prog_IsBlp(request->path);
+        // A game's texture is read here too, as the system has no thumbnails for it; it is quick, so the cache pass does it.
+        if (blp) {
+            P_Image picture = {0};
+            if (Prog_LoadBlp(scratch.arena, request->path, request->size, &picture, NULL, NULL)) pixels[i] = Prog_ResizeIcon(&job->arena, picture, request->size);
+            ReleaseScratch(scratch);
+            continue;
+        }
+        if (model && request->cacheOnly) {
+            ReleaseScratch(scratch);
+            continue;
+        }
+        if (model) {
+            ProfileScope("ModelThumbnail") pixels[i] = Prog_ModelThumbnail(&job->arena, request->path, request->size, &job->cancelToken);
+            if (pixels[i]) {
+                ReleaseScratch(scratch);
+                continue;
+            }
+        }
+        if (thumbnail && request->cacheOnly) ProfileScope("CachedThumbnail") loaded = P_LoadCachedThumbnail(scratch.arena, request->path, request->kind, request->size, &image);
+        else if (thumbnail) {
+            // Targa, Photoshop and SVG pictures, which the system may make no thumbnail for, are decoded here, before its thumbnail falls back
+            // to the type's icon.
+            i32 width = 0, height = 0;
+            if (request->kind == P_FileKind_File && Prog__IsOwnPicture(request->path)) ProfileScope("OwnThumbnail") loaded = P_LoadImageFile(scratch.arena, request->path, request->size, &image, &width, &height);
+            if (!loaded) ProfileScope("LoadThumbnail") loaded = P_LoadFileThumbnail(scratch.arena, request->path, request->kind, request->size, false, &job->cancelToken, &image);
+        }
+        else if (request->exact) ProfileScope("LoadExactIcon") loaded = P_LoadFileIcon(scratch.arena, request->path, request->kind, request->size, input->scale, true, &image);
+        else ProfileScope("LoadIcon") loaded = P_LoadFileIcon(scratch.arena, request->path, request->kind, request->size, input->scale, false, &image);
+        if (loaded) pixels[i] = Prog_ResizeIcon(&job->arena, image, request->size);
+        ReleaseScratch(scratch);
     }
+}
+
+// The pending entry a thumbnail request fills, NULL once its tier or the icon size it was for has gone.
+function Prog_Icon *Prog__RequestedThumbnail(Prog_State *state, const Prog_IconRequest *request)
+{
+    if (request->size == state->iconSize) return NULL;
+    // The tab list's folder pictures have their own atlas.
+    Prog_Icon *picture = request->size == state->folderPictureAtlas.size ? MapsGetPtrNull(state->folderPictures, request->key) : NULL;
+    if (picture) return picture;
+    for (u32 t = 0; t < Prog_ThumbnailSlots; ++t) {
+        if (state->thumbnailSlots[t].atlas.size == request->size) return MapsGetPtrNull(state->thumbnailSlots[t].map, request->key);
+    }
+    return NULL;
+}
+
+function b32 Prog__IconsDone(Prog_State *state, P_Job *job)
+{
+    const Prog__IconsInput *input = job->input;
+    u32 **pixels = job->result;
     // Results for an old icon size are stale; their keys were dropped with the reset.
-    if (input->iconSize != state->iconSize || pixels == NULL) return;
-    for (u64 i = 0; i < input->iconCount; ++i) {
-        Prog_IconRequest *request = &input->icons[i];
+    if (input->size != state->iconSize || pixels == NULL) return true;
+    for (u64 i = 0; i < input->count; ++i) {
+        const Prog_IconRequest *request = &input->icons[i];
         b32 thumbnail = request->size != state->iconSize;
         if (request->warm) continue;
         // Not in the system's cache: it waits to be made.
@@ -711,6 +613,108 @@ function void Prog__TakeIcons(Prog_State *state, P_Job *job)
             icon->state = Prog_IconState_Failed;
         }
     }
+    return true;
+}
+
+function b32 Prog__ThumbnailDone(Prog_State *state, P_Job *job)
+{
+    const Prog__IconsInput *input = job->input;
+    --state->thumbnailsMaking;
+    state->thumbnailsMakingSlow -= input->icons[0].slowDisk ? 1u : 0u;
+    return Prog__IconsDone(state, job);
+}
+
+// Icons, and thumbnails from the system's cache, come many in a job; a thumbnail that has to be made has a job of its own.
+global const Prog_JobType Prog_IconsJob = { .name = "Icons", .queue = Prog_Queue_Quick, .run = Prog__IconsRun, .done = Prog__IconsDone };
+global const Prog_JobType Prog_ThumbnailJob = { .name = "Thumbnail", .queue = Prog_Queue_Thumbnails, .run = Prog__IconsRun, .done = Prog__ThumbnailDone };
+
+// A job for `count` of the queued requests that are thumbnails, or that are not, past the first `skip` of them; the thumbnails' asks the
+// system's cache only.
+function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 skip, u64 count)
+{
+    if (!count) return;
+    P_Job *job = Prog_JobCreate(state, &Prog_IconsJob, Prog_JobOwner_Window);
+    Prog__IconsInput *input = job->input = ArenaPushStruct(&job->arena, Prog__IconsInput);
+    input->size = state->iconSize;
+    input->scale = state->iconScale;
+    input->icons = ArenaPushArray(&job->arena, count, Prog_IconRequest);
+    for (u64 i = 0; i < state->iconRequests.header.count && input->count < count; ++i) {
+        Prog_IconRequest *source = &state->iconRequests.v[i];
+        if ((source->size != state->iconSize && !source->plain) != (thumbnails != 0) || (skip && skip--)) continue;
+        Prog_IconRequest *copy = &input->icons[input->count++];
+        *copy = *source;
+        copy->cacheOnly = (b8)(thumbnails != 0);
+        copy->path = StrCopy(&job->arena, source->path);
+        copy->key = StrCopy(&job->arena, source->key);
+    }
+    P_JobSubmit(job);
+}
+
+function void Prog__MakeThumbnail(Prog_State *state, Prog_IconRequest request)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_ThumbnailJob, Prog_JobOwner_Window);
+    Prog__IconsInput *input = job->input = ArenaPushStruct(&job->arena, Prog__IconsInput);
+    input->size = state->iconSize;
+    input->scale = state->iconScale;
+    input->icons = ArenaPushStruct(&job->arena, Prog_IconRequest);
+    input->icons[0] = request;
+    input->icons[0].path = StrCopy(&job->arena, request.path);
+    input->icons[0].key = StrCopy(&job->arena, request.key);
+    input->count = 1;
+    ++state->thumbnailsMaking;
+    state->thumbnailsMakingSlow += request.slowDisk ? 1u : 0u;
+    P_JobSubmit(job);
+}
+
+// Starts making the waiting thumbnails, those drawn last first, as many at once as the thumbnail jobs have threads, or one at a time on
+// spinning disks, whose heads seeking between files take longer than making them one after another.
+// A job each, so that each shows as soon as it is made rather than once a batch of large videos is.
+function void Prog__MakeThumbnails(Prog_State *state)
+{
+    Prog_ArrayIconRequest *waiting = &state->thumbnailWaiting;
+    for (;;) {
+        u64 best = UINT64_MAX, bestWanted = 0;
+        for (u64 i = 0; i < waiting->header.count;) {
+            Prog_IconRequest *request = &waiting->v[i];
+            Prog_Icon *icon = Prog__RequestedThumbnail(state, request);
+            if (!icon || icon->state != Prog_IconState_Pending) {
+                MemMove(request, request + 1, (waiting->header.count - i - 1) * sizeof(*request));
+                --waiting->header.count;
+                continue;
+            }
+            b32 room = state->thumbnailsMaking < state->queues[Prog_Queue_Thumbnails].threadCount && (!request->slowDisk || !state->thumbnailsMakingSlow);
+            if (room && (best == UINT64_MAX || icon->wanted > bestWanted)) best = i, bestWanted = icon->wanted;
+            ++i;
+        }
+        if (best == UINT64_MAX) break;
+        Prog_IconRequest request = waiting->v[best];
+        MemMove(&waiting->v[best], &waiting->v[best + 1], (waiting->header.count - best - 1) * sizeof(request));
+        --waiting->header.count;
+        Prog__MakeThumbnail(state, request);
+    }
+    // Only with nothing else to make, one at a time, the last one shown first.
+    if (!waiting->header.count && !state->thumbnailsMaking && !state->opening && state->thumbnailWarming.header.count) {
+        Prog_IconRequest request = state->thumbnailWarming.v[--state->thumbnailWarming.header.count];
+        Prog__MakeThumbnail(state, request);
+    }
+    if (!waiting->header.count) {
+        *waiting = (Prog_ArrayIconRequest){0};
+        ArenaClear(&state->thumbnailWaitArena);
+    }
+}
+
+function void Prog_SubmitIconRequests(Prog_State *state)
+{
+    u64 total = state->iconRequests.header.count, thumbnails = 0;
+    for (u64 i = 0; i < total; ++i) thumbnails += state->iconRequests.v[i].size != state->iconSize && !state->iconRequests.v[i].plain;
+    // The icons in a few jobs side by side, as the shell takes several milliseconds for each folder's own, which the first frame waits for.
+    enum { Prog_IconsAJob = 3, Prog_IconJobs = 4 };
+    u64 icons = total - thumbnails, share = Max((u64)Prog_IconsAJob, (icons + Prog_IconJobs - 1) / Prog_IconJobs);
+    for (u64 at = 0; at < icons; at += share) Prog__SubmitIconJob(state, false, at, Min(share, icons - at));
+    // The thumbnails ask the system's cache first, all in one job, as that answers at once; those it lacks wait to be made.
+    Prog__SubmitIconJob(state, true, 0, thumbnails);
+    state->iconRequests = (Prog_ArrayIconRequest){0};
+    Prog__MakeThumbnails(state);
 }
 
 // Whether the settings have the shown folder's icon views draw its files' thumbnails.

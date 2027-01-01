@@ -20,4 +20,4 @@ function String Prog_UpdateText(Arena *arena, i64 checked, const Prog_LatestRele
 function void Prog_ReadUpdate(Prog_State *state);
 function void Prog_CheckForUpdates(Prog_State *state, b32 manual);
 function void Prog_InstallUpdate(Prog_State *state);
-function void Prog_UpdateTick(Prog_State *state);
+function void Prog_UpdatesTick(Prog_State *state);

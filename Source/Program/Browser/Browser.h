@@ -468,7 +468,7 @@ typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; }
 
 // Listing.c
 function void Prog__FilesRun(P_Job *job);
-function b32 Prog_PanelsTick(Prog_State *state, u64 now);
+function b32 Prog_BrowserTick(Prog_State *state, u64 now);
 function b32 Prog_AnyWalking(const Prog_State *state);
 function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHistory, u64 historyAt);
 // A link whose target is gone, or that loops; Windows' listing reads the link itself, so there it never is.

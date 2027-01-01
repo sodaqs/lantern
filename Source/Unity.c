@@ -469,7 +469,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
         ArenaClear(&state->frameArena);
         state->wakeAt = 0;
         b32 completed = false;
-        ProfileScope("TakeCompletions") completed = Prog_TakeCompletions(state);
+        ProfileScope("Tick") completed = Prog_Tick(state);
         u64 now = PlatformNowMicroseconds(), wake = state->wakeAt;
         loop->gotoAskedAt = hotkey ? hotkey->timeMicroseconds : events.first ? events.first->timeMicroseconds : now;
         if (hotkey) {

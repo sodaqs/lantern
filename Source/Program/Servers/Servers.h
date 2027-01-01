@@ -156,7 +156,7 @@ function void Prog_RemoveServer(Prog_State *state, Prog_Server *server);
 function void Prog_PickServerKey(Prog_State *state);
 function void Prog_ServerAskUser(Prog_State *state, Prog_Server *server);
 function void Prog_ServerAnswer(Prog_State *state, u32 answer);
-function b32 Prog_ServersTick(Prog_State *state, u64 now);
+function b32 Prog__ConnectionsTick(Prog_State *state, u64 now);
 function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server);
 
 // ServerFiles.c
@@ -170,7 +170,7 @@ function b32 Prog_QuitShows(const Prog_State *state);
 function b32 Prog_MayClose(Prog_State *state);
 function u32 Prog_OpenedUnsent(const Prog_State *state, const Prog_OpenedFile **first);
 function b32 Prog__OpenedWaits(const Prog_State *state, String root);
-function b32 Prog_OpenedTick(Prog_State *state, u64 now);
+function b32 Prog_ServersTick(Prog_State *state, u64 now);
 function void Prog_OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count);
 
 // ServerViews.c

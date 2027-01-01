@@ -184,6 +184,27 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
     return true;
 }
 
+// Before each frame: what happens by itself, and what the jobs that are done came to. True when what is shown changed. The order matters: the
+// settings come first, as the rest goes by them, and what a folder's listing tells git's status, a torrent's or a video's player waits for its
+// job to be taken. The active panel is the current one between the ticks, which leave it so.
+function b32 Prog_Tick(Prog_State *state)
+{
+    u64 now = PlatformNowMicroseconds();
+    Prog_EnsurePanel(state);
+    b32 result = Prog_SettingsTick(state);
+    result |= Prog_BrowserTick(state, now);
+    Prog_UpdatesTick(state);
+    Prog_SidebarTick(state, now);
+    Prog_GoToTick(state, now);
+    result |= Prog_ServersTick(state, now);
+    result |= Prog_TakeJobs(state);
+    Prog_GitTick(state, now);
+    Prog_TorrentsTick(state);
+    Prog_LookUpPrograms(state);
+    Prog_InspectorTick(state);
+    return result;
+}
+
 function void Prog_Release(Prog_State *state)
 {
     Prog_CloseMenu(state);

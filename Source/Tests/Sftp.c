@@ -221,7 +221,7 @@ function void TestServerList(String folder)
         Check(!state.serverAsk && state.serverCount == 3);
         Prog_RemoveServer(&state, Prog_ServerOf(&state, S("sftp://pi@10.0.0.7")));
         u32 slot = Prog__SaveSlot(Prog_ServersFile);
-        for (u64 start = PlatformNowMicroseconds(); state.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+        for (u64 start = PlatformNowMicroseconds(); state.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
         Check(P_ReadFile(&arena, file, &text) && StrIndexStr(text, S("Box\tsftp://me@nas:2022/data"), SSF_None).exists && StrIndexStr(text, S("Shop\tsftp://deploy@web:2222/srv\tC:/keys/web"), SSF_None).exists &&
               !StrIndexStr(text, S("10.0.0.7"), SSF_None).exists && !StrIndexStr(text, S("nonsense"), SSF_None).exists);
         // The dialog that connects offers the hosts of ~/.ssh/config that are not in the list, by what is typed.
@@ -547,7 +547,7 @@ function void TestSftpTransfers(Arena *arena, String local, String remote)
 #define TestSftpUntil(state, done) \
     do { \
         for (u64 start = PlatformNowMicroseconds(); !(done) && PlatformNowMicroseconds() - start < Millions(8); P__TestPause()) { \
-            Prog_TakeCompletions(state); \
+            Prog_Tick(state); \
         } \
         Check(done); \
     } while (0)
@@ -642,7 +642,7 @@ function void TestSftpProgram(String local, String remote, String known)
         // Ended by the user, it stays so until it is asked for.
         Prog_DisconnectServer(&state, server);
         for (u32 i = 0; i < 30; ++i, P__TestPause()) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             Prog_ServersTick(&state, PlatformNowMicroseconds());
         }
         Check(server->parted && !server->job && !server->retryAt && P_ServerStateOf(remote) == P_ServerState_Off);
@@ -709,7 +709,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     TestSftpUntil(&state, file->asks);
     Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && file->theirs.size == 9 && Prog_OpenedAsked(&state) == file);
     Prog_AnswerOpened(&state, 0);
-    for (u32 i = 0; i < 60; ++i, P__TestPause()) Prog_TakeCompletions(&state);
+    for (u32 i = 0; i < 60; ++i, P__TestPause()) Prog_Tick(&state);
     Check(!file->asks && !file->job && file->unsent && StrIsEqual(TestSftpText(&arena, there), S("another's")) && !Prog_MayClose(&state));
     Prog_AnswerQuit(&state, false);
     Check(!state.quitAsked && !state.quitAnyway);

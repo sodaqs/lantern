@@ -7,7 +7,6 @@
 
 typedef struct Prog_Command Prog_Command;
 typedef struct Prog_Entry Prog_Entry;
-typedef struct Prog_JobInput Prog_JobInput;
 typedef struct Prog_State Prog_State;
 
 // Where a command's hotkeys work: the browser, any text box, the rename box (before the text box's), Go To, the folder dropdown, or every program.
@@ -95,13 +94,6 @@ typedef struct Prog_JobType {
 
 // The owner of a job for the whole window, whose `done` has the active panel current, in place of a panel's id.
 #define Prog_JobOwner_Window UINT64_C(0)
-
-typedef enum Prog_JobKind {
-    Prog_JobKind_Icons,
-    Prog_JobKind_Save,
-    Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
-    Prog_JobKind_Count,
-} Prog_JobKind;
 
 typedef struct Prog_IconRequest {
     String path;
@@ -240,7 +232,6 @@ function Prog_Metrics Prog_FrameMetrics(const Prog_State *state, const R_Font *f
 
 // Storage.c
 function void Prog_SetList(Arena *arena, ArrayStr *list, const String *items, u64 count);
-function u32 Prog__SaveSlot(String file);
 function String Prog_ListText(Arena *arena, ArrayStr list);
 function void Prog_SaveList(Prog_State *state, String file, ArrayStr list);
 function String Prog_SavedSelection(const Prog_State *state, String path);
@@ -279,10 +270,8 @@ function const Prog_Icon *Prog_ImageIcon(Prog_State *state, P_Image image);
 function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicroseconds);
 function i32 Prog_ThumbnailTier(i32 size);
 function void Prog_ResetIcons(Prog_State *state, i32 size);
-function void Prog__TakeIcons(Prog_State *state, P_Job *job);
 
 // Jobs.c
 function P_Job *Prog_JobCreate(Prog_State *state, const Prog_JobType *type, u64 owner);
-function b32 Prog_TakeCompletions(Prog_State *state);
-function void Prog_DirectoryJob(P_Job *job);
+function b32 Prog_TakeJobs(Prog_State *state);
 function void Prog_WakeAt(Prog_State *state, u64 at);

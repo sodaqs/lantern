@@ -454,7 +454,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
 
 // VideoView.c
 function u64 Prog_VideoClock(Prog_State *state, u64 now);
-function void Prog_AutoplayVideo(Prog_State *state);
+function void Prog_InspectorTick(Prog_State *state);
 function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function u64 Prog_VideoNext(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock, u64 now);

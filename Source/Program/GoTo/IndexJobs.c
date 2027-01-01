@@ -373,7 +373,7 @@ function void Prog__WalkOn(Prog_State *state)
     P_JobSubmit(job);
 }
 
-function void Prog_IndexTick(Prog_State *state, u64 now)
+function void Prog_GoToTick(Prog_State *state, u64 now)
 {
     if (!state->indexStarted && state->gotoDrives && state->drives.header.count) Prog__StartIndex(state);
     // The index waits while a panel walks a tree, which wants the disk to itself.

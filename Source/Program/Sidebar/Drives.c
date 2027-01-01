@@ -300,7 +300,7 @@ function b32 Prog__PlacesDone(Prog_State *state, P_Job *job)
 global const Prog_JobType Prog_PlacesJob = { .name = "Places", .queue = Prog_Queue_Quick, .run = Prog__PlacesRun, .done = Prog__PlacesDone };
 
 // Drives are listed again every few seconds while the sidebar shows them, and at once when the system tells of one coming or going.
-function void Prog_PlacesTick(Prog_State *state, u64 now)
+function void Prog__PlacesTick(Prog_State *state, u64 now)
 {
     if (state->placesJob || !(state->placesWanted || state->drivesChanged)) return;
     if (!state->drivesChanged && state->placesTime && now - state->placesTime < Millions(5)) return;

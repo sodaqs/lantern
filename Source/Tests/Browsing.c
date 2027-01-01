@@ -295,7 +295,7 @@ function b32 TestWaitDirectory(Prog_State *state)
 {
     u64 start = PlatformNowMicroseconds();
     while (state->directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
-        Prog_TakeCompletions(state);
+        Prog_Tick(state);
         if (state->directoryJob) P__TestPause();
     }
     return !state->directoryJob;
@@ -366,7 +366,7 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
         if (!ready) P__TestPause();
     }
     Check(ready);
-    Prog_TakeCompletions(state);
+    Prog_Tick(state);
     Check(StrIsEqual(state->directory.path, empty) && !state->directory.count && !state->error.length);
     if (!ready) P_JobsShutdown(&state->queues[Prog_Queue_Quick]);
 }
@@ -1976,7 +1976,7 @@ function void TestRename(TestFileFixture *fixture)
     Check(!state.renaming);
     u64 start = PlatformNowMicroseconds();
     while (!state.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         if (!state.directoryJob) P__TestPause();
     }
     Check(TestWaitDirectory(&state) && !state.error.length);
@@ -2166,7 +2166,7 @@ function void TestFilter(TestFileFixture *fixture)
 function b32 TestWaitFilesPopup(Prog_State *state)
 {
     for (u64 start = PlatformNowMicroseconds(); state->filesOpen && !state->filesListed && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(state);
+        Prog_Tick(state);
     }
     return state->filesOpen && state->filesListed;
 }
@@ -2297,13 +2297,13 @@ function void TestGitFetchLimit(TestFileFixture *fixture)
     P_Job *fetching = state.gitFetchJob;
     Prog_FetchGit(&state, second);
     Check(fetching && state.gitFetchJob == fetching);
-    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(!state.gitFetchJob);
     Prog_FetchGit(&state, first);
     Check(!state.gitFetchJob);
     Prog_FetchGit(&state, second);
     Check(state.gitFetchJob != NULL);
-    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     ArenaRelease(&arena);
     Prog_Release(&state);
 }
@@ -2402,7 +2402,7 @@ function void TestTextIndex(TestFileFixture *fixture)
     state.previewPath = state.textReadPath = path;
     state.previewSize = text.buffer.length;
     Prog_RequestTextIndex(&state);
-    for (u64 start = PlatformNowMicroseconds(); state.textIndexJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); state.textIndexJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
     const Prog_TextIndex *index = &state.textIndex;
     Check(index->done && index->lines == 100000 && index->count == 4);
     // Each step's first line starts at or after the step's start, on the 40 bytes of each line.
@@ -2420,7 +2420,7 @@ function void TestTextIndex(TestFileFixture *fixture)
         state.inspectorFilter.length = (u32)needles[n].length;
         ++state.inspectorFilter.version;
         Prog_RequestTextFind(&state);
-        for (u64 start = PlatformNowMicroseconds(); state.textFindJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_TakeCompletions(&state);
+        for (u64 start = PlatformNowMicroseconds(); state.textFindJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
         const Prog_FoundLines *found = &state.textFind;
         Check(found->done && found->version == state.inspectorFilter.version && found->count == 1 && !found->cut && found->numbers[0] == numbers[n]);
         Check(found->count == 1 && found->lines[1] == 40 && found->text.length == 40 && (found->states[0] != 0) == (n == 1));
@@ -2450,7 +2450,7 @@ function void TestRepoCommits(TestFileFixture *fixture)
         String name = S("clone");
         for (u32 pass = 0; pass < 2; ++pass) {
             Prog__RepoJob(&state, &name, 1, pass == 1);
-            for (u64 start = PlatformNowMicroseconds(); state.reposJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_TakeCompletions(&state);
+            for (u64 start = PlatformNowMicroseconds(); state.reposJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
         }
         const Prog_Repo *repo = MapsGetPtrNull(state.repos, name);
         Check(repo && repo->branch.length && repo->changes == 0 && repo->ahead == 1 && repo->behind == 0);
@@ -2526,12 +2526,12 @@ function void TestRepoFetch(TestFileFixture *fixture)
         Prog_RequestRepos(&state);
         // Every status known first, git.fetch turned on after starts the fetches all the same.
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && (state.reposJob || state.reposNext < state.repos.header.count); P__TestPause()) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         state.gitFetch = true;
         const Prog_Repo *mine = NULL;
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(30); P__TestPause()) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             mine = MapsGetPtrNull(state.repos, S("mine"));
             if (mine && mine->behind == 1 && !state.gitFetchJob && !state.reposJob) break;
         }
@@ -2583,7 +2583,7 @@ function void TestGitDistrust(TestFileFixture *fixture)
         Check(Prog_Init(&state, mine, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
         state.gitFetch = true;
         Prog_RequestGitStatus(&state, mine);
-        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.git.behind != 1; P__TestPause()) Prog_TakeCompletions(&state);
+        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.git.behind != 1; P__TestPause()) Prog_Tick(&state);
         Check(state.git.behind == 1 && !P_PathExists(mark));
         Prog_Release(&state);
     }
@@ -2823,7 +2823,7 @@ function void TestContainingPath(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_OpenContainingPath, 0);
     b32 shown = false;
     for (u64 start = PlatformNowMicroseconds(); !shown && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         TestWaitDirectory(&state);
         shown = TestEndsWith(state.directory.path, S("/Folder2")) && state.hasFocus && state.focusedRow < state.directory.count &&
                 StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("inside.txt"));
@@ -2868,7 +2868,7 @@ function void TestExpand(TestFileFixture *fixture)
     TestRenameType(&state, S("moved.txt"));
     TestRenameKey(&state, Key_Enter, 0);
     for (u64 start = PlatformNowMicroseconds(); !state.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         if (!state.directoryJob) P__TestPause();
     }
     Check(TestWaitDirectory(&state) && !state.error.length);
@@ -2910,7 +2910,7 @@ function void TestWatch(TestFileFixture *fixture)
         Check(P__TestRemovePath(fixture, S("watched.txt"), false));
         b32 gone = false, usable = true;
         for (u64 start = PlatformNowMicroseconds(); !gone && PlatformNowMicroseconds() - start < Millions(5);) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             usable &= !state.loading;
             gone = TestEntryIndex(&state, S("watched.txt")) == UINT64_MAX;
             if (!gone) P__TestPause();
@@ -3164,7 +3164,7 @@ function void TestMeasure(TestFileFixture *fixture)
         if (grouped.queues[Prog_Queue_Quick].initialized) {
             Check(TestWaitDirectory(&grouped));
             for (u64 start = PlatformNowMicroseconds(); grouped.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
-                Prog_TakeCompletions(&grouped);
+                Prog_Tick(&grouped);
                 if (grouped.measureJob) P__TestPause();
             }
             u64 folder = TestEntryIndex(&grouped, S("Folder2"));
@@ -3180,7 +3180,7 @@ function void TestMeasure(TestFileFixture *fixture)
     if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
         for (u64 start = PlatformNowMicroseconds(); state.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             if (state.measureJob) P__TestPause();
         }
         u64 folder = TestEntryIndex(&state, S("Folder2")), empty = TestEntryIndex(&state, S("Empty"));
@@ -3398,7 +3398,7 @@ function void TestFileCommand(Prog_State *state, Prog_CommandKind kind)
     Prog_QueueCommand(state, kind, 0, 1, 0);
     Prog_ProcessCommands(state);
     for (u64 start = PlatformNowMicroseconds(); !state->directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(state);
+        Prog_Tick(state);
         if (!state->directoryJob) P__TestPause();
     }
     Check(TestWaitDirectory(state));
@@ -3412,7 +3412,7 @@ function b32 TestWaitCount(Prog_State *state, u64 count)
         b32 transferring = false;
         for (u32 i = 0; i < Prog_MaxTransfers; ++i) transferring |= state->transfers[i].job != NULL;
         if (state->directory.count == count && !state->directoryJob && !transferring) break;
-        Prog_TakeCompletions(state);
+        Prog_Tick(state);
         P__TestPause();
     }
     return state->directory.count == count;
@@ -3430,7 +3430,7 @@ function u32 TestAskingTransfer(Prog_State *state)
 
 function void TestWaitTransfer(Prog_State *state, u32 slot)
 {
-    for (u64 start = PlatformNowMicroseconds(); state->transfers[slot].job && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(state);
+    for (u64 start = PlatformNowMicroseconds(); state->transfers[slot].job && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(state);
 }
 #endif
 
@@ -3455,7 +3455,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     u32 inner = Prog_InspectorPanel(&state, state.panels[state.currentPanel].id, false);
     Check(inner != UINT32_MAX);
     for (u64 start = PlatformNowMicroseconds(); state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         if (state.panels[inner].directoryJob) P__TestPause();
     }
     Check(!state.panels[inner].directoryJob && state.renaming);
@@ -3540,7 +3540,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         // The refresh the folder's watch defers for the files that changed comes before the next steps.
         u64 settle = PlatformNowMicroseconds();
         while (PlatformNowMicroseconds() - settle < UINT64_C(2000) * P_WatchPause) P__TestPause();
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         Check(TestWaitDirectory(&state));
     }
 #endif
@@ -3600,7 +3600,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(state.selectedCount == 1 && state.directory.entries[state.focusedRow].selected);
     TestBrowsingCommand(&state, Prog_CommandKind_SelectionCopyNextPanel, 0);
     for (u64 start = PlatformNowMicroseconds(); !TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && TestHasFile(&arena, fixture, S("Commands/New folder"), S("a.txt")));
@@ -3618,11 +3618,11 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(!state.error.length && TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
     // Undo takes it back out of the trash, selected, and Redo sends it there again.
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
-    for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(TestWaitDirectory(&state) && !state.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && !TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
     Check(state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected && state.redo.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
-    for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
     // A new item undone goes to the trash, and Redo takes it back out, as Explorer's Redo makes it again, selected.
     String made = {0};
@@ -3631,12 +3631,12 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Prog_PushUndo(&state, Prog_UndoKind_Create, NULL, &remade, 1);
     u64 steps = state.undo.header.count;
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
-    for (u64 start = PlatformNowMicroseconds(); P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
-    for (u64 start = PlatformNowMicroseconds(); !state.redo.header.count && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    for (u64 start = PlatformNowMicroseconds(); !state.redo.header.count && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(!P_PathExists(remade) && state.redo.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
-    for (u64 start = PlatformNowMicroseconds(); !P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
-    for (u64 start = PlatformNowMicroseconds(); state.undo.header.count != steps && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+    for (u64 start = PlatformNowMicroseconds(); !P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    for (u64 start = PlatformNowMicroseconds(); state.undo.header.count != steps && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(P_PathExists(remade) && !state.error.length && state.undo.header.count == steps && !state.redo.header.count);
     if (saved.length) setenv("XDG_DATA_HOME", P__FilePathCString(&arena, saved), 1);
     else unsetenv("XDG_DATA_HOME");
@@ -3644,7 +3644,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     // The listing has to show the folder Redo made again first: one listing bringing both it and New folder would be two items new at
     // once, which starts no rename.
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, Prog_EntryLeaf(remade)) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
     }
     Check(TestWaitDirectory(&state) && TestEntryIndex(&state, Prog_EntryLeaf(remade)) != UINT64_MAX);
 
@@ -3662,7 +3662,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         Prog_QueueCommand(&state, Prog_CommandKind_ContextMenuInvoke, newFolder, 1, 0);
         Prog_ProcessCommands(&state);
         for (u64 start = PlatformNowMicroseconds(); !state.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             if (!state.directoryJob) P__TestPause();
         }
         Check(TestWaitDirectory(&state) && !state.menuOpen && state.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
@@ -3679,7 +3679,7 @@ finish:
 function b32 TestWaitTree(Prog_State *state, String path)
 {
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(state);
+        Prog_Tick(state);
         u32 node = Prog_TreeNodeOf(state, path, false);
         if (node != UINT32_MAX && state->treeNodes.v[node].listed && !state->treeNodes.v[node].listing) return true;
         P__TestPause();
@@ -4016,7 +4016,7 @@ function void TestSidebarNames(TestFileFixture *fixture)
     String renamed = Prog_JoinPath(&arena, fixture->path, S("Renamed"));
     b32 followed = false;
     for (u64 start = PlatformNowMicroseconds(); !followed && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         followed = state.userGroups[1].folders.header.count == 1 && StrIsEqual(state.userGroups[1].folders.v[0], renamed);
     }
     Check(followed && P_IsDirectory(renamed) && !P_PathExists(Prog_JoinPath(&arena, fixture->path, S("Renamable"))));
@@ -4241,14 +4241,14 @@ function void TestTreeFileCommands(TestFileFixture *fixture)
     Prog_SelectRow(&state, TestEntryIndex(&state, S("Sub")), 0);
     TestFileCommand(&state, Prog_CommandKind_CreateFolder);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("Sub/New folder")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
     }
     Check(TestHasFile(&arena, fixture, S("TreeOps/Sub"), S("New folder")) && !TestHasFile(&arena, fixture, S("TreeOps"), S("New folder")));
     Check(state.renaming && state.focusedRow == TestEntryIndex(&state, S("Sub/New folder")));
     TestRenameKey(&state, Key_Escape, 0);
     Check(!P_CreateItem(&arena, Prog_JoinPath(&arena, root, S("Sub")), S("outside.txt"), false, &created).code);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("Sub/outside.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
     }
     Check(TestEntryIndex(&state, S("Sub/outside.txt")) != UINT64_MAX);
 finish:
@@ -4468,7 +4468,7 @@ function void TestTabs(TestFileFixture *fixture)
     Check(offered == 0 && StrIsEqual(folder, fixture->path));
     u64 start = PlatformNowMicroseconds();
     while (!state.gotoListed && PlatformNowMicroseconds() - start < Millions(5)) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Prog_GoToItem *found = Prog_GoToMatches(&state, &offered, &folder);
@@ -4708,12 +4708,12 @@ function void TestTabs(TestFileFixture *fixture)
     String cache = Prog_JoinPath(&driveArena, fixture->path, created);
     state.configDirectory = state.cacheDirectory = cache;
     // It waits for Go To to search the drives.
-    Prog_TakeCompletions(&state);
+    Prog_Tick(&state);
     Check(!state.indexStarted);
     state.gotoDrives = true;
     start = PlatformNowMicroseconds();
     do {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     } while ((!state.indexDone || state.indexJob || state.indexLoadJob) && PlatformNowMicroseconds() - start < Millions(5));
     Check(state.indexStarted && state.indexDone && !state.indexJob && state.index.count >= 2);
@@ -4822,11 +4822,11 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         u64 entries = state.index.count;
         state.gotoDrives = true;
-        for (start = PlatformNowMicroseconds(); !state.indexSaved && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
-        Prog_TakeCompletions(&state);
+        for (start = PlatformNowMicroseconds(); !state.indexSaved && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+        Prog_Tick(&state);
         Check(state.indexSaved && state.indexIdle && state.index.count == entries && state.wakeAt);
         state.indexIdle -= Prog_IndexIdleMicroseconds;
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         Check(!state.index.count && !state.index.names && !state.indexStarted && !state.gotoDrives && state.indexKnown);
         String late = Prog_JoinPath(&driveArena, fixture->path, S("made-later.txt"));
         Check(!P_WriteFile(&driveArena, late, S("x")).code);
@@ -4837,7 +4837,7 @@ function void TestTabs(TestFileFixture *fixture)
         state.gotoDrives = true;
         b32 there = false;
         for (start = PlatformNowMicroseconds(); !there && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             for (u64 i = entries; i < state.index.count; ++i) there |= StrIsEqual(Prog_IndexName(&state.index, i), S("made-later.txt"));
         }
         Check(there && state.indexDone && !state.indexIdle);
@@ -5132,7 +5132,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
         u64 start = PlatformNowMicroseconds(), now = 1;
         do {
             TestWindowFrame(&state, NULL, 0, now++);
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             P__TestPause();
         } while (!state.previewLines && PlatformNowMicroseconds() - start < Millions(5));
         // The text view is laid out in the first frame that has it, and its place is known from the next.
@@ -5213,7 +5213,7 @@ function void TestInspectorAgain(TestFileFixture *fixture)
             u64 start = PlatformNowMicroseconds();
             do {
                 TestWindowFrame(&state, NULL, 0, now++);
-                Prog_TakeCompletions(&state);
+                Prog_Tick(&state);
                 P__TestPause();
             } while (!StrIsEqual(state.previewText, contents[pass]) && PlatformNowMicroseconds() - start < Millions(5));
             Check(StrIsEqual(state.previewText, contents[pass]) && StrIsEqual(state.previewPath, path));
@@ -5244,7 +5244,7 @@ function void TestLongLine(TestFileFixture *fixture)
         u64 now = 1;
         for (u64 start = PlatformNowMicroseconds(); !state.previewText.length && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now++);
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         Check(StrIsEqual(state.previewText, script.buffer) && state.previewLineCount == 1);
         u8 *tokens = ArenaPushArray(&arena, script.buffer.length + 1, u8);
@@ -5355,7 +5355,7 @@ function void TestVideoStrip(TestFileFixture *fixture)
         UI_Key seekKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("VideoSeek"));
         for (u64 start = PlatformNowMicroseconds(); (!state.previewImage || state.previewJob || !UI_Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now += 20000);
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         TestWindowFrame(&state, NULL, 0, now += 20000);
         UI_Block *bar = UI_Find(seekKey);
@@ -5370,7 +5370,7 @@ function void TestVideoStrip(TestFileFixture *fixture)
             b32 whole = false;
             for (u64 start = PlatformNowMicroseconds(); !whole && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now += 20000);
-                Prog_TakeCompletions(&state);
+                Prog_Tick(&state);
                 whole = state.strip.states[75] == Prog_StripTile_Exact;
                 for (u32 i = 0; i < Prog_StripTiles; ++i) whole &= state.strip.states[i] == Prog_StripTile_Near || state.strip.states[i] == Prog_StripTile_Exact;
             }
@@ -5490,7 +5490,7 @@ function void TestDraft(TestFileFixture *fixture)
             }
             for (u64 start = PlatformNowMicroseconds(); !state.previewDraft && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
-                Prog_TakeCompletions(&state);
+                Prog_Tick(&state);
             }
             Check(state.previewDraft && state.previewImage && state.previewTexture.u64[0] && state.previewTextureWidth < width && state.previewImageWidth == width && state.previewImageHeight == height);
             Check(state.previewJob && !Prog_PreviewComing(&state));
@@ -5506,7 +5506,7 @@ function void TestDraft(TestFileFixture *fixture)
             TestWindowFrame(&state, NULL, 0, now++);
             for (u64 start = PlatformNowMicroseconds(); state.previewJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
-                Prog_TakeCompletions(&state);
+                Prog_Tick(&state);
             }
             TestWindowFrame(&state, NULL, 0, now++);
             Check(!state.previewJob && !state.previewDraft && !state.previewDropped && state.previewImage && state.previewTextureWidth == width && state.previewTextureHeight == height);
@@ -5516,7 +5516,7 @@ function void TestDraft(TestFileFixture *fixture)
         Prog_SelectRow(&state, 2, 0);
         for (u64 start = PlatformNowMicroseconds(); (!TestEndsWith(state.previewPath, S("c.jpg")) || state.previewJob) && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now++);
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             Check(!state.previewDraft);
         }
         Check(state.previewImage && state.previewTextureWidth == 640);
@@ -5559,7 +5559,7 @@ function void TestUnseen(TestFileFixture *fixture)
             for (u64 start = PlatformNowMicroseconds(); !state.previewTexture.u64[0] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
                 Check(!pass || (state.previewImage && state.previewImageWidth == width));
-                Prog_TakeCompletions(&state);
+                Prog_Tick(&state);
             }
             Check(state.previewTexture.u64[0] && !state.previewDropped && !state.previewJob && state.previewHeld == (u64)width * (u64)height * 4);
             if (pass) Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 3 && state.imagePan.x == 5);
@@ -5697,7 +5697,7 @@ function void TestPanels(TestFileFixture *fixture)
         u64 start = PlatformNowMicroseconds();
         while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         Check(inner != UINT32_MAX && state.panels[inner].directory.count == 1 && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
         if (inner != UINT32_MAX) {
@@ -5728,7 +5728,7 @@ function void TestPanels(TestFileFixture *fixture)
         start = PlatformNowMicroseconds();
         while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         Check(state.previewShown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
     }
@@ -5744,14 +5744,14 @@ function void TestPanels(TestFileFixture *fixture)
         u64 start = PlatformNowMicroseconds();
         while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         Check(state.selectLength == 9);
         Prog_Reload(&state);
         start = PlatformNowMicroseconds();
         while (state.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
         }
         Check(!state.selectLength && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("plain.txt")));
         TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
@@ -5829,7 +5829,7 @@ function void TestPanels(TestFileFixture *fixture)
     {
         u64 start = PlatformNowMicroseconds();
         while ((state.measureJob || !state.sizes.header.count) && PlatformNowMicroseconds() - start < Millions(5)) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             P__TestPause();
         }
         Check(state.sizes.header.count > 0);
@@ -5841,7 +5841,7 @@ function void TestPanels(TestFileFixture *fixture)
         Check(folder != UINT64_MAX && state.directory.entries[folder].measured);
         start = PlatformNowMicroseconds();
         while (state.measureJob && PlatformNowMicroseconds() - start < Millions(5)) {
-            Prog_TakeCompletions(&state);
+            Prog_Tick(&state);
             P__TestPause();
         }
         Check(!state.directory.entries[TestEntryIndex(&state, S("Folder2"))].remeasure);
@@ -6197,7 +6197,7 @@ function void TestUndo(TestFileFixture *fixture)
     Prog_TransferPaths(&state, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true);
     u64 start = PlatformNowMicroseconds();
     while (!state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5)) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(state.undo.header.count == 1 && state.undo.v[0].kind == Prog_UndoKind_Move && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
@@ -6205,7 +6205,7 @@ function void TestUndo(TestFileFixture *fixture)
     Check(state.undo.header.count == 0);
     start = PlatformNowMicroseconds();
     while (!TestHasFile(&arena, fixture, S(""), S("plain.txt")) && PlatformNowMicroseconds() - start < Millions(5)) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(TestHasFile(&arena, fixture, S(""), S("plain.txt")) && !TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
@@ -6213,19 +6213,19 @@ function void TestUndo(TestFileFixture *fixture)
     Check(state.noticeCount && StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("Nothing to undo")));
     // Redo moves it again, which Undo can then reverse once more.
     for (start = PlatformNowMicroseconds(); !state.redo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(state.redo.header.count == 1);
     Prog_RedoLast(&state);
     for (start = PlatformNowMicroseconds(); !state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(state.undo.header.count == 1 && !state.redo.header.count && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
     Prog_UndoLast(&state);
     for (start = PlatformNowMicroseconds(); !TestHasFile(&arena, fixture, S(""), S("plain.txt")) && PlatformNowMicroseconds() - start < Millions(5);) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         P__TestPause();
     }
     Check(TestHasFile(&arena, fixture, S(""), S("plain.txt")));
@@ -6258,7 +6258,7 @@ function void TestSaveAgain(TestFileFixture *fixture)
         }
     }
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        Prog_TakeCompletions(&state);
+        Prog_Tick(&state);
         b32 saving = false;
         for (u32 i = 0; i < CArrayCount(state.saving); ++i) saving |= state.saving[i] || state.saveNext[i];
         if (!saving) break;
@@ -6397,7 +6397,7 @@ function void TestSidebar(TestFileFixture *fixture)
         Prog_AddRecent(&state, Prog_JoinPath(&arena, fixture->path, S("Gone")), false, false);
         u64 before = state.recents.header.count;
         Prog_CheckRecents(&state);
-        for (u64 start = PlatformNowMicroseconds(); state.recentsCheckJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_TakeCompletions(&state);
+        for (u64 start = PlatformNowMicroseconds(); state.recentsCheckJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
         Check(!state.recentsCheckJob && state.recents.header.count == before - 1 && TestEndsWith(state.recents.v[0], S("/Empty")));
         Prog_Release(&state);
     }

@@ -90,7 +90,7 @@ global const Prog_JobType Prog_TorrentProgressJob = { .name = "TorrentProgress",
 
 // Asks how far the files of the torrent the active inspector shows are: once it shows them, every two seconds while its download runs, and
 // once more after.
-function void Prog_PollTorrentProgress(Prog_State *state)
+function void Prog_TorrentsTick(Prog_State *state)
 {
     if (!state->previewShown || !state->torrent.fileCount || !state->torrentSkip || state->torrentProgressJob) return;
     u64 now = PlatformNowMicroseconds(), next = state->torrentProgressAt + 2000000;

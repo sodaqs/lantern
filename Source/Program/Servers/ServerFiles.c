@@ -350,7 +350,7 @@ function b32 Prog__LookAtOpened(Prog_State *state)
 }
 
 // Each frame: sends back what was saved, a moment after the last change, and lets the window close once there is nothing left to send.
-function b32 Prog_OpenedTick(Prog_State *state, u64 now)
+function b32 Prog__OpenedTick(Prog_State *state, u64 now)
 {
     if (!state->opened.header.count) return false;
     b32 changed = false;
@@ -378,6 +378,13 @@ function b32 Prog_OpenedTick(Prog_State *state, u64 now)
         Prog_WakeAt(state, state->quitAsked + Prog_QuitAskMicroseconds);
     }
     return changed;
+}
+
+// Each frame: the connections, and the files opened from servers.
+function b32 Prog_ServersTick(Prog_State *state, u64 now)
+{
+    b32 result = Prog__ConnectionsTick(state, now);
+    return Prog__OpenedTick(state, now) || result;
 }
 
 // Whether the window may close now. While something saved is not on its server yet it closes on its own once that is there, or as the user

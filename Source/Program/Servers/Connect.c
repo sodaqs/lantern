@@ -518,7 +518,7 @@ function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 ask
 }
 
 // Each frame: sees connections go, and makes them again while a panel shows one of their folders, a while apart that grows.
-function b32 Prog_ServersTick(Prog_State *state, u64 now)
+function b32 Prog__ConnectionsTick(Prog_State *state, u64 now)
 {
     b32 changed = false;
     for (u32 i = 0; i < state->serverCount; ++i) {
