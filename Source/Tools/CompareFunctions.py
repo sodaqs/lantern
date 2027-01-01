@@ -3,8 +3,9 @@
 Usage: python Source/Tools/CompareFunctions.py <revision> [--renames <file>]
 
 Compares every function, type, variable and macro under Source/ in <revision> with the working tree's, wherever they are now, and ends
-with 1 when one is gone, new or different. The comment over a definition, and the #if it is in, belong to it. Prototypes and #include
-lines follow the files, so they are only counted. Each line of the --renames file is an old name and its new one.
+with 1 when one is gone, new or different. The comment over a definition, and the #if it is in, belong to it. Prototypes, structs named
+ahead and #include lines follow the files, so they are left out of it, as is the way up in an #embed's path. Each line of the --renames
+file is an old name and its new one.
 """
 import argparse
 import collections
@@ -53,6 +54,9 @@ def name_of(code):
         return "function", called.group(1)
     if re.match(r"\s*(function|extern|static)\b", code) and called and "{" not in code and "=" not in head:
         return "prototype", called.group(1)
+    ahead = re.match(r"\s*typedef\s+struct\s+(\w+)\s+\1\s*;", code)
+    if ahead:
+        return "prototype", ahead.group(1)
     if re.match(r"\s*typedef\b", code):
         pointer = re.search(r"\(\s*\*?\s*(\w+)\s*\)\s*\(", code)
         names = re.findall(r"\w+", re.sub(r"\([^()]*\)\s*;\s*$", ";", code.rsplit("}", 1)[-1]))
@@ -141,6 +145,7 @@ def gather(files, renames):
     for path, text in files:
         if pattern:
             text = pattern.sub(lambda match: renames[match.group(1)], text)
+        text = re.sub(r'(#embed ")(?:\.\./)+', r"\1", text)
         for kind, name, conditions, body, where in definitions(path, text):
             if kind == "prototype":
                 prototypes += 1
