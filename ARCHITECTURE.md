@@ -36,7 +36,7 @@ Base        arenas, strings, arrays, maps
 7. **A file is one topic, a function one task.** Above 800 lines a file is probably two topics. Above 200 lines a function needs dividing.
 8. **The second copy is a coincidence, the third is a function.** Do not build an abstraction for a use that is not there yet.
 
-Everything is still one compilation unit (`Source/Unity.c`), so these files cost nothing at run time or at start: there are no interfaces, no dynamic loading and no calls through pointers in a frame's drawing. It also means that the compiler does not enforce the rules. `Tools/Codegen.c` does, in every build, as far as reading the text can tell. It fails on:
+Everything is still one compilation unit (`Source/Unity.c`), so these files cost nothing at run time or at start: there are no interfaces, no dynamic loading, and the only calls through pointers are one for each job, each command run and each look at whether a command can be done. It also means that the compiler does not enforce the rules. `Tools/Codegen.c` does, in every build, as far as reading the text can tell. It fails on:
 
 - what a layer names of one above it: a function, type, value or macro. `App/State.h` is open from Core up;
 - `_WIN32` and `__linux__` above the platform;
@@ -60,7 +60,9 @@ A click in a view queues a command. The command's handler changes the state or s
 
 Some things happen by themselves: a watched folder changed, a notice's time is up, pictures not shown for 15 seconds are dropped. A feature that has such things declares `Prog_<Feature>Tick`, and `App/App.c` calls the ticks once a frame in an order that is written there and matters. A tick is cheap when it has nothing to do, and asks for a later frame with `Prog_WakeAt` rather than keeping the window awake.
 
-So "why did this change?" has one of three answers: a command, a finished job or a tick.
+What follows from whatever the commands did, as the inspector reading the item that is selected now, is not in every command: a feature declares `Prog_<Feature>Settle`, and `Prog_ProcessCommands` in `App/RunCommands.c` calls these after the commands, twice a frame, before the window is laid out and after.
+
+So "why did this change?" has one of three answers: a command, a finished job or a tick, with what settled after it.
 
 ## What a feature holds
 
@@ -71,7 +73,7 @@ Program/Git/
 ├─ Git.h           Prog_GitState, and the functions others may call
 ├─ Git.c           what git is asked, and reading what it answers
 ├─ GitJobs.c       its jobs and its tick, and what changes the state
-├─ GitCommands.c   the handlers of its commands
+├─ GitCommands.c   what its commands do, and when they can be done
 └─ GitViews.c      what is drawn
 ```
 
@@ -122,10 +124,16 @@ command GitPull {
 ```
 
 ```c
+function b32 Prog_CanPull(const Prog_State *state, Prog_CommandKind kind) { ... }
 function void Prog_OnGitPull(Prog_State *state, const Prog_Command *command) { Prog_GitPull(state); }
 ```
 
-A command without its `Prog_On…` function does not compile. Commands that share a handler name it with `handler = "MoveCursor"`. `available` names the function that says whether it can be done now.
+- **A command without its `Prog_On…` function does not build.** Codegen declares them all and makes the table that `App/RunCommands.c` runs the commands from (`Meta/CommandHandlers.meta.h`), as App may name every feature. Core asks the table, and names none.
+- **Commands that share a handler name it** with `handler = "MoveCursor"`, and it tells them apart by `command->kind`.
+- **`available` names the function that says whether it would do anything now,** which dims its button and its row in the palette. Without it the command always can. The function gets the kind, as several commands may share it, and takes the state as it is: it is called for every row that is drawn. What draws a button asks `Prog_CommandAvailable`, whichever feature the command is of.
+- **A handler looks at the state itself.** A command can come from a hotkey, the palette or a program's request, so it may be run when it cannot be done.
+
+`Tests/Commands.c` tries every command in the tests' world, in one situation after another, until it has done something; a new one that needs a situation of its own gets it there.
 
 ### State by feature
 
@@ -157,7 +165,7 @@ Which part a field goes to is decided by where it is now: a field of `Prog_Panel
 A widget takes values and returns what happened. Its caller queues the command.
 
 ```c
-UI_Interaction pull = Prog_IconButton(S("GitPull"), Icon_Download, theme->icon, Prog_CanPull(state), m);
+UI_Interaction pull = Prog_IconButton(S("GitPull"), Icon_Download, theme->icon, Prog_CommandAvailable(state, Prog_CommandKind_GitPull), m);
 if (pull.clicked) Prog_QueueCommand(state, Prog_CommandKind_GitPull, 0, 0, pull.clickOrder);
 ```
 
@@ -181,13 +189,13 @@ With the new look, every time and spring is a name in `Widgets/Motion.h`, one fo
 | To add | Write | Nothing else |
 |---|---|---|
 | A source file | The file with a line on its topic at its head, its line in `Program/Sources.inc`, and in its folder's header what other files call | A table of its own that files above it read has to be in the header or come before them |
-| A command | Its entry in `Commands.txt` and `Prog_On<Name>` in the feature | Codegen fills the table, the palette and the Shortcuts tab |
+| A command | Its entry in `Commands.txt` and `Prog_On<Name>` in the feature's `*Commands.c`, with the function its `available` names if it cannot always be done | Codegen fills the table, the palette and the Shortcuts tab |
 | Background work | A `Prog_JobType` with `run` and `done` in the feature | Core is not touched |
 | An option | Its line in `Prog_Options` and in `Prog_SettingsRows` | A test checks that it is shown once |
 | A widget | A file in `Widgets/`, and its states on the widget sheet, once there is one | What runs a command with it goes to `Core/CommandWidgets.c`, or stays in the view when only one does |
 | A file format | A reader in `Formats/` that takes bytes and an arena | The inspector's view of it in `Inspector/` |
 | An OS call | A `P_` function in `Platform/Files.h` and both systems' files | |
-| A feature | A folder with its header, its parts' lines in `App/State.h`, its tick in `App/App.c` if it has one | |
+| A feature | A folder with its header, its parts' lines in `App/State.h`, its tick in `App/App.c` and its `Settle` in `App/RunCommands.c` if it has them | |
 
 Where code goes when it is not obvious: does it need `Prog_State`? If not, it is Common, Formats or Widgets. If so, which feature's folder would be deleted together with it? If several would, it is Core when it knows none of them, and App when it knows all of them.
 
@@ -208,7 +216,7 @@ What decided it is how the code changes: nearly every change is to one feature, 
 
 What it takes from them: the port from Hexagonal, where there really are two systems; the array from ECS, for entries; one direction of data from the Elm and Redux family.
 
-What it costs: a change to what several features share, as a new kind of panel, goes through several folders. The features still know each other. Besides their calls to Browser there are 302 between 53 pairs, and 10 pairs call each other both ways, so a folder cannot simply be deleted or read alone. That is accepted as the starting point: the check counts the calls of every pair, and a count may only fall.
+What it costs: a change to what several features share, as a new kind of panel, goes through several folders. The features still know each other. Besides their calls to Browser there are 285 between 47 pairs, and 10 pairs call each other both ways, so a folder cannot simply be deleted or read alone. That is accepted as the starting point: the check counts the calls of every pair, and a count may only fall.
 
 ### The principles, in C
 
@@ -232,10 +240,11 @@ Source/
 │  └─ Model/   Mesh Obj Stl Ply Gltf Fbx Blend BlendModifiers Usd UsdText Collada 3mf 3ds Model Draw
 ├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress, later Motion and Toast
 ├─ Program/
-│  ├─ Commands.txt
-│  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Storage Language Programs FileIcons
-│  ├─ App/       State.h App Window Input
+│  ├─ Commands.txt  the commands, which each feature does in its <Feature>Commands.c
+│  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Notify Storage Language Programs FileIcons
+│  ├─ App/       State.h App Window Input RunCommands Drops WindowCommands
 │  ├─ Browser/   the open folder: Listing Sort Filter Grouping Selection Navigation Tabs Panels Columns FolderViews Recents Measure Session Layouts,
+│  │             what its commands do: SelectionCommands NavigationCommands TabCommands ViewCommands,
 │  │             TakeListing, its views: ListView IconView MillerView TreeView Cells PanelView TabStrip TabSearch Toolbar Breadcrumbs TypesPopup StatusBar Zoom
 │  │             LayoutViews Tooltips
 │  ├─ Sidebar/   Places Groups Drives FolderTree Keys Sidebar SidebarRow
@@ -264,9 +273,9 @@ Each step leaves a program that works and passes its tests on Windows and Linux,
 | 3, done | **The rules in the build.** The 381 names that other folders use lost their second underscore, in a commit of its own, by a list that the script accepted. Codegen checks the rules, and today's exceptions are listed: Widgets name the state and the features 126 times and Core the features 1,161 times, 26 functions are too long | Each rule broken on purpose fails the build |
 | 4, done | **Widgets without `Prog_State`.** They take values and return what happened; what runs commands with them went to `Core/CommandWidgets.c`, `EditKeys.c` and `Look.c`. 18 copies of a popup's opening, more than the 13 counted before, became `Prog_PopupBox`. The boxes of the tips, the cards, the menus and the video's controls stay their own, as each is drawn another way. Seven screens that showed popups no test drew came first, from the old code | `Widgets/` has no exceptions, and the 234 screens are the same |
 | 5, done | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Tests of every kind came first (`Tests/Jobs.c`), and passed after each move. `Prog_DirectoryJob`, `Prog_JobInput` and the 61 kinds are gone; there are 67 types, as a kind that did different things by its input became several. What happened beside the results is a tick of each feature, which `Prog_Tick` in `App/App.c` calls. `Core/Jobs.c` went from 2,637 lines to 57 and what Core names of the features from 1,159 places to 664, while the counted calls between features rose from 249 to 302, as they were Core's before | Core has no branch on a kind of job |
-| 6 | **Commands name their handlers.** First the cases of `Prog_ProcessCommands` go to a `switch` in each feature, which can be a stop; then each gets its function, and `Prog_CommandAvailable` its `available` lines. Every command is tried by a test first, or is on a list of those that only hand over to the system. What the function does after the commands becomes ticks | Core calls no feature by name |
+| 6, done | **Commands name their handlers.** A test came first that tries all 463 commands, in 60 situations until each has done something (`Tests/Commands.c`); it found three crashes, fixed before anything moved. Then the 2,100 lines of `Prog_ProcessCommands` became 284 functions in the features, and the cases of `Prog_CommandAvailable` 41 that their `available` lines name. What every command came to with seven sets of arguments is the same as before. What the function did after the commands is each feature's `Settle`. The rest of what Core named went where both can reach it: the list of notices, a listing's item. `Core/Commands.c` went from 2,256 lines to 67, and the calls between features fell from 302 to 285 | Core calls no feature by name |
 | 7 | **State by feature,** one feature at a time, each a stop. The 789 fields of `Prog_State` and the 224 that panels and tabs have their own of go into the features' parts. The fingerprints include two panels and two tabs | No feature writes another's fields |
-| 8 | **The large functions.** 25 have more than 200 lines, two of them the platforms'. Steps 5 and 6 remove three; the other 22, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
+| 8 | **The large functions.** 25 have more than 200 lines, two of them the platforms'. Steps 5 and 6 removed three; the other 22, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
 | 9 | **Tidying.** The nine `_WIN32` of `Program/` go to the platform, the tests get a file for each folder | `Exceptions.txt` holds only counts of calls between features and the reasons of step 8 |
 
 The start is measured after steps 2, 4 and 9, the builds from before and after started in turn: the first frame is to come no later. After step 4 ten starts of each gave 97 ms both before and after.
