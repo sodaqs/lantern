@@ -2,7 +2,7 @@
 
 How Lantern's code is divided, why it is divided that way, and where new code goes. `README.md` is for people who use Lantern; `AGENTS.md` holds the working rules, the toolchain and what each feature does.
 
-> **Status: the files are in place, what is in them is on its way.** [Moving there](#moving-there) lists the steps and which of them are done. The folders below are the code's since step 2; jobs that describe themselves, commands that name their handlers, state by feature and widgets without `Prog_State` are still the target. Delete this note and that section with the last step.
+> **Status: the files are in place, what is in them is on its way.** [Moving there](#moving-there) lists the steps and which of them are done. The folders below are the code's since step 2; jobs that describe themselves, commands that name their handlers and state by feature are still the target. Delete this note and that section with the last step.
 
 ## In short
 
@@ -155,12 +155,24 @@ Which part a field goes to is decided by where it is now: a field of `Prog_Panel
 A widget takes values and returns what happened. Its caller queues the command.
 
 ```c
-if (W_Button(S("Pull"), (W_ButtonLook){ .icon = Icon_Download, .disabled = !Prog_CanPull(state) }).clicked) {
-    Prog_QueueCommand(state, Prog_CommandKind_GitPull, 0, 0, 0);
-}
+UI_Interaction pull = Prog_IconButton(S("GitPull"), Icon_Download, theme->icon, Prog_CanPull(state), m);
+if (pull.clicked) Prog_QueueCommand(state, Prog_CommandKind_GitPull, 0, 0, pull.clickOrder);
 ```
 
-Every time and spring is a name in `Widgets/Motion.h`, one for each job it does (a highlight, a hover, a popup coming, a popup leaving). A view never writes a number of milliseconds. The shapes and the motion follow [CUI](https://github.com/yappologistic/CUI) (MIT), written anew on Lantern's own blocks.
+What many views do with a widget, such as running a command from a toolbar's button, giving it its tip or closing a popup, is in `Core/CommandWidgets.c`, which knows both the state and the widgets.
+
+Every popup is opened the same way. `Prog_PopupBox` draws its shadow and its box, `Prog_CloseOutside` runs the command that closes it when the press is beside it, and only what is in the box is the popup's own:
+
+```c
+Prog_CloseOutside(state, S("BranchesCatcher"), Prog_CommandKind_GitBranchesOpen, 0);
+Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("BranchesReveal")));
+Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .fill = theme->menu };
+UI_Parent(Prog_PopupBox(UI_KeyFromStr(0, S("Branches")), &popup, UI_Flag_LeftMouseClickable, m)) { ... }
+```
+
+A question over the whole window is a `Prog_DialogBox` over a `Prog_DialogBackdrop`.
+
+With the new look, every time and spring is a name in `Widgets/Motion.h`, one for each job it does (a highlight, a hover, a popup coming, a popup leaving). A view never writes a number of milliseconds. The shapes and the motion follow [CUI](https://github.com/yappologistic/CUI) (MIT), written anew on Lantern's own blocks.
 
 ## Adding something
 
@@ -170,7 +182,7 @@ Every time and spring is a name in `Widgets/Motion.h`, one for each job it does 
 | A command | Its entry in `Commands.txt` and `Prog_On<Name>` in the feature | Codegen fills the table, the palette and the Shortcuts tab |
 | Background work | A `Prog_JobType` with `run` and `done` in the feature | Core is not touched |
 | An option | Its line in `Prog_Options` and in `Prog_SettingsRows` | A test checks that it is shown once |
-| A widget | A file in `Widgets/`, and its states on the widget sheet | |
+| A widget | A file in `Widgets/`, and its states on the widget sheet, once there is one | What runs a command with it goes to `Core/CommandWidgets.c`, or stays in the view when only one does |
 | A file format | A reader in `Formats/` that takes bytes and an arena | The inspector's view of it in `Inspector/` |
 | An OS call | A `P_` function in `Platform/Files.h` and both systems' files | |
 | A feature | A folder with its header, its parts' lines in `App/State.h`, its tick in `App/App.c` if it has one | |
@@ -219,7 +231,7 @@ Source/
 ├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress, later Motion and Toast
 ├─ Program/
 │  ├─ Commands.txt
-│  ├─ Core/      Jobs Commands Hotkeys Storage Language Programs FileIcons
+│  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Storage Language Programs FileIcons
 │  ├─ App/       State.h App Window Input
 │  ├─ Browser/   the open folder: Listing Sort Filter Grouping Selection Navigation Tabs Panels Columns FolderViews Recents Measure Session Layouts,
 │  │             its views: ListView IconView MillerView TreeView Cells PanelView TabStrip TabSearch Toolbar Breadcrumbs TypesPopup StatusBar Zoom
@@ -248,11 +260,11 @@ Each step leaves a program that works and passes its tests on Windows and Linux,
 | 1, done | **A safety net.** A test draws 227 screens without a window and keeps a fingerprint of everything drawn (`Tests/Screens.c`); the clock, the drives, the home folder and the version come from the test (`Tests/World.c`). A script compares the bodies of all functions before and after a move (`Tools/CompareFunctions.py`) | Runs side by side, on two processor cores and in CI give the same fingerprints. On Linux, CI compares with the commit before. Both catch a change made on purpose |
 | 2, done | **Files by topic.** The 45,932 lines of `Program/*.c` went to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changed, so names stayed too: 367 functions named `Prog__` are called from another folder and have prototypes in its header. `Sources.inc` gives Codegen its files | The script finds the same 1,460 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
 | 3, done | **The rules in the build.** The 381 names that other folders use lost their second underscore, in a commit of its own, by a list that the script accepted. Codegen checks the rules, and today's exceptions are listed: Widgets name the state and the features 126 times and Core the features 1,161 times, 26 functions are too long | Each rule broken on purpose fails the build |
-| 4 | **Widgets without `Prog_State`.** They take values and return what happened; the 13 copies of a popup's opening become one | `Widgets/` has no exceptions |
+| 4, done | **Widgets without `Prog_State`.** They take values and return what happened; what runs commands with them went to `Core/CommandWidgets.c`, `EditKeys.c` and `Look.c`. 18 copies of a popup's opening, more than the 13 counted before, became `Prog_PopupBox`. The boxes of the tips, the cards, the menus and the video's controls stay their own, as each is drawn another way. Seven screens that showed popups no test drew came first, from the old code | `Widgets/` has no exceptions, and the 234 screens are the same |
 | 5 | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Each kind has a test before it moves. What `Prog_TakeCompletions` does beside results, 190 lines of it, becomes ticks. It goes, and with it `Prog_DirectoryJob`, the 61 kinds and the 89 fields of `Prog_JobInput` | Core has no branch on a kind of job |
 | 6 | **Commands name their handlers.** First the cases of `Prog_ProcessCommands` go to a `switch` in each feature, which can be a stop; then each gets its function, and `Prog_CommandAvailable` its `available` lines. Every command is tried by a test first, or is on a list of those that only hand over to the system. What the function does after the commands becomes ticks | Core calls no feature by name |
 | 7 | **State by feature,** one feature at a time, each a stop. The 789 fields of `Prog_State` and the 224 that panels and tabs have their own of go into the features' parts. The fingerprints include two panels and two tabs | No feature writes another's fields |
-| 8 | **The large functions.** 26 have more than 200 lines, two of them the platforms'. Steps 5 and 6 remove three; the other 23, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
+| 8 | **The large functions.** 25 have more than 200 lines, two of them the platforms'. Steps 5 and 6 remove three; the other 22, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
 | 9 | **Tidying.** The nine `_WIN32` of `Program/` go to the platform, the tests get a file for each folder | `Exceptions.txt` holds only counts of calls between features and the reasons of step 8 |
 
-The start is measured after steps 2, 4 and 9: the first frame stays at its 117 ms.
+The start is measured after steps 2, 4 and 9, the builds from before and after started in turn: the first frame is to come no later. After step 4 ten starts of each gave 97 ms both before and after.
