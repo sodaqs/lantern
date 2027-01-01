@@ -1,0 +1,550 @@
+// Text in the inspector: its rows, wrapped or not, highlighted, selected and searched.
+
+// Where each match of `needle` in `text` starts, apart from case, one after another without overlapping, into `out` when given; returns how many.
+function u32 Prog_FindMatches(String text, String needle, u64 *out)
+{
+    u32 count = 0;
+    // A first letter of ASCII rules out most places at a glance.
+    u8 lead = needle.length && (u8)needle.value[0] < 0x80 ? Prog__FoldAscii((u8)needle.value[0]) : 0;
+    for (u64 at = 0; needle.length && at + needle.length <= text.length && count < UINT32_MAX;) {
+        b32 may = lead ? Prog__FoldAscii((u8)text.value[at]) == lead : ((u8)text.value[at] & 0xC0) != 0x80;
+        if (may && Prog__StartsFolded(StrFrom(text, at), needle)) {
+            if (out) out[count] = at;
+            ++count;
+            at += needle.length;
+        } else {
+            ++at;
+        }
+    }
+    return count;
+}
+
+// Selects the inspector's next match after the selection, or with `back` the one before it, round from the end to the start, and scrolls to it.
+function void Prog__InspectorFindStep(Prog_State *state, b32 back)
+{
+    if (!state->findCount || !state->findMatches) return;
+    u64 at = state->previewAnchor;
+    u32 pick = back ? state->findCount - 1 : 0;
+    for (u32 i = 0; i < state->findCount; ++i) {
+        u32 k = back ? state->findCount - 1 - i : i;
+        if (back ? state->findMatches[k] < at : state->findMatches[k] > at) {
+            pick = k;
+            break;
+        }
+    }
+    state->previewAnchor = state->findMatches[pick];
+    state->previewCaret = state->previewAnchor + Prog_EditText(&state->inspectorFilter).length;
+    state->findJump = true;
+}
+
+// The character cells `text` takes, with tabs to the next stop of four.
+function u32 Prog__TextCells(String text)
+{
+    u32 cells = 0;
+    for (u64 i = 0; i < text.length;) {
+        u32 width = 0;
+        rune c = StrDecodeCells(text, &i, &width);
+        cells += c == '\t' ? 4 - cells % 4 : width;
+    }
+    return cells;
+}
+
+// The same, but no more than about `most`, however long the text goes on.
+function u32 Prog__TextCellsWithin(String text, u32 most)
+{
+    u32 cells = 0;
+    for (u64 i = 0; i < text.length && cells < most;) {
+        u32 width = 0;
+        rune c = StrDecodeCells(text, &i, &width);
+        cells += c == '\t' ? 4 - cells % 4 : width;
+    }
+    return cells;
+}
+
+// The offset in `text`, one row of the inspector, nearest to `cell` cells from its start, between its characters.
+function u64 Prog__OffsetAtCell(String text, f32 cell)
+{
+    u32 cells = 0;
+    for (u64 i = 0; i < text.length;) {
+        u64 next = i;
+        u32 width = 0;
+        rune c = StrDecodeCells(text, &next, &width);
+        if (c == '\t') width = 4 - cells % 4;
+        if (width && cell < (f32)cells + (f32)width * 0.5f) return i;
+        cells += width;
+        i = next;
+    }
+    return text.length;
+}
+
+// Letters, digits and underscores, and any byte of a character past ASCII, which a double click selects runs of.
+function b32 Prog__WordByte(u8 c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
+}
+
+// The rows `line` takes wrapped at `columns` cells: a space that does not fit starts the next row, and a word that does not is moved to it whole,
+// unless it is the row's only one. `starts`, when not NULL, gets where each of the first `room` rows starts.
+function u32 Prog__WrapLine(String line, u32 columns, u32 *starts, u32 room)
+{
+    u32 rows = 1, cells = 0;
+    u64 rowStart = 0, breakAt = 0;
+    if (starts && room) starts[0] = 0;
+    for (u64 i = 0; i < line.length;) {
+        u8 c = (u8)line.value[i];
+        u64 next = i;
+        u32 characterCells = 0;
+        StrDecodeCells(line, &next, &characterCells);
+        u32 width = c == '\t' ? 4 - cells % 4 : characterCells;
+        if (cells && cells + width > columns) {
+            u64 at = c != ' ' && c != '	' && breakAt > rowStart ? breakAt : i;
+            if (starts && rows < room) starts[rows] = (u32)at;
+            ++rows;
+            rowStart = breakAt = at;
+            cells = Prog__TextCells(StrFromTo(line, at, (i64)i));
+            width = c == '\t' ? 4 - cells % 4 : characterCells;
+        }
+        cells += width;
+        if (c == ' ' || c == '\t') breakAt = next;
+        i = next;
+    }
+    return rows;
+}
+
+// One row of the inspector's text in `font`, `cell` wide per character: tabs to their stops, with `marks` spaces as dots and tabs as dashes,
+// and the bytes flagged in `matched`, when not NULL, in the match color.
+// A code token's color: lighter hues on a dark theme and deeper ones on a light one, told apart by how bright its text is.
+function R_Color Prog__TokenColor(const Prog_Theme *theme, u8 kind)
+{
+    switch (kind) {
+        case Prog_Token_Keyword: return theme->codeKeyword;
+        case Prog_Token_String: return theme->codeString;
+        case Prog_Token_Comment: return theme->textDim;
+        case Prog_Token_Number: return theme->codeNumber;
+        case Prog_Token_Heading: return theme->codeHeading;
+        default: return theme->text;
+    }
+}
+
+// Nothing is made for what is past `most` cells, the row's right edge, as a line not wrapped may be megabytes long.
+function void Prog__InspectorRow(Prog_State *state, String text, const u8 *matched, const u8 *tokens, const R_Font *font, f32 cell, u32 most, f32 height, b32 marks, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 cells = 0;
+    for (u64 start = 0; start < text.length && cells < most;) {
+        u8 c = (u8)text.value[start];
+        if (c == '\t') {
+            u32 width = 4 - cells % 4;
+            cells += width;
+            ++start;
+            UI_SetNextPrefWidth(UI_Pixels((f32)width * cell));
+            UI_SetNextPrefHeight(UI_Pixels(height));
+            UI_Block *tab = UI_AddBlock(0);
+            if (marks) UI_Parent(tab) {
+                // A dash from the tab's first cell, short of the next stop.
+                f32 thick = MaxF32(1, floorf(1.6f * m->scale + 0.5f));
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((height - thick + 1) * 0.5f) });
+                UI_SetNextPrefWidth(UI_Pixels((f32)width * cell - floorf(cell * 0.67f)));
+                UI_SetNextPrefHeight(UI_Pixels(thick));
+                UI_SetNextColors((UI_Colors){ .background = theme->textDim });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+            continue;
+        }
+        // A run of spaces, as dots when marked, or of everything else up to the next tab or space, or to where the filter's letters start or stop.
+        b32 spaces = c == ' ', match = matched && matched[start];
+        u8 token = tokens ? tokens[start] : 0;
+        u64 end = start;
+        u32 runCells = 0;
+        while (end < text.length && cells + runCells < most && text.value[end] != '\t' && (text.value[end] == ' ') == spaces && (matched && matched[end]) == match &&
+               (tokens ? tokens[end] : 0) == token) {
+            u32 width = 0;
+            StrDecodeCells(text, &end, &width);
+            runCells += width;
+        }
+        String run = StrFromTo(text, start, (i64)end);
+        cells += runCells;
+        start = end;
+        if (spaces && !marks) {
+            Prog__Spacer(UI_Pixels((f32)runCells * cell), UI_Pixels(height));
+            continue;
+        }
+        StrBuilder dots = {0};
+        if (spaces) for (u64 i = 0; i < run.length; ++i) StrBuildStr(&state->frameArena, &dots, S("·"));
+        UI_SetNextFont(font);
+        Prog__Label(spaces ? dots.buffer : run, UI_Pixels((f32)runCells * cell), height, 0, spaces ? theme->textDim : match ? theme->textMatch : Prog__TokenColor(theme, token), 0);
+    }
+}
+
+// Which of the inspector text's shown lines holds `row`: the row itself without wrapping, else found among the lines' first rows.
+function u32 Prog__TextRowLine(const Prog_State *state, u32 row, u32 columns, u32 shownCount)
+{
+    if (!columns) return row;
+    u32 low = 0, high = shownCount;
+    while (low + 1 < high) {
+        u32 middle = (low + high) / 2;
+        if (state->previewRows[middle] <= row) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+
+// A big text file's scroll bar, for the whole file rather than the window it holds: the thumb sits where the top line is in the file, by its
+// bytes, and let go elsewhere, the view goes there, in the window when it holds that place, else at the count's step there once counted.
+function void Prog__TextScrollBar(Prog_State *state, UI_Block *view, f32 pitch, u32 top, u32 columns, u32 shownCount, const Prog_Metrics *m)
+{
+    u32 count = state->previewLineCount;
+    String text = state->previewText;
+    f32 viewHeight = view->rect.y1 - view->rect.y0;
+    if (viewHeight <= 0 || !state->previewSize || !count) return;
+    u64 at = state->previewOffset + state->previewLines[Min(top, count - 1)];
+    f64 lines = state->textIndex.done ? (f64)state->textIndex.lines : (f64)state->previewSize * (f64)count / (f64)Max(text.length, (u64)1);
+    f32 target = 0;
+    if (!Prog__WholeScrollBar(view, (f32)((f64)at / (f64)state->previewSize), (f32)MinF64(1, (f64)viewHeight / (lines * (f64)pitch)), S("InspectorText"), &target, m)) return;
+    u64 place = (u64)((f64)target * (f64)state->previewSize);
+    if (place >= state->previewOffset && place < state->previewOffset + text.length) {
+        u32 low = 0, high = count;
+        while (low + 1 < high) {
+            u32 middle = (low + high) / 2;
+            if (state->previewOffset + state->previewLines[middle] <= place) low = middle;
+            else high = middle;
+        }
+        // The view's rows are the lines kept by a filter, so the line found becomes the last kept one at or above it.
+        u32 kept = 0;
+        high = shownCount;
+        while (kept + 1 < high) {
+            u32 middle = (kept + high) / 2;
+            if (state->previewKept[middle] <= low) kept = middle;
+            else high = middle;
+        }
+        view->scrollOffset.y = view->scrollShown.y = (f32)(columns && state->previewRows ? state->previewRows[kept] : kept) * pitch;
+    } else if (state->textIndex.done && state->textIndex.count) {
+        u64 step = Min(place / Prog_TextStep, state->textIndex.count - 1);
+        Prog_RequestTextWindow(state, state->textIndex.offsets[step], state->textIndex.numbers[step], state->textIndex.states[step], true);
+    }
+}
+
+function void Prog__WrapLook(Arena *arena, Prog_LineLook *look, String whole, u32 columns, u32 room)
+{
+    look->starts = ArenaPushArrayNoZero(arena, room, u32);
+    look->starts[0] = 0;
+    look->rows = columns ? Min(Prog__WrapLine(whole, columns, look->starts, room), room) : 1;
+}
+
+// The look of the line `whole`, the text's line `line`, wrapped into `room` rows of `columns` cells unless that is 0, with what `filter` or, when
+// `found` is what it finds, that marks. A long line's is kept while it shows, the others' are made in the frame arena.
+function Prog_LineLook Prog__LookAtLine(Prog_State *state, String whole, u32 line, String filter, String found, u32 columns, u32 room)
+{
+    Arena *arena = &state->frameArena;
+    Prog_LongLine *kept = NULL;
+    if (whole.length >= Prog_LongLineBytes) {
+        Prog_LongLine wanted = { .text = whole.value, .length = whole.length, .textVersion = state->textVersion, .filterVersion = state->inspectorFilter.version,
+                                 .columns = columns, .finding = (b8)(state->inspectorFind != 0), .plain = (b8)(state->noHighlight != 0) };
+        for (u32 i = 0; i < Prog_LongLines; ++i) {
+            Prog_LongLine *slot = &state->longLines[i];
+            if (slot->text == wanted.text && slot->length == wanted.length && slot->textVersion == wanted.textVersion && slot->filterVersion == wanted.filterVersion &&
+                slot->finding == wanted.finding && slot->plain == wanted.plain) {
+                slot->drawn = UI->frameIndex;
+                if (slot->columns != columns) {
+                    slot->columns = columns;
+                    ArenaPopTo(&slot->arena, slot->wrapAt);
+                    Prog__WrapLook(&slot->arena, &slot->look, whole, columns, room);
+                }
+                return slot->look;
+            }
+            if (!kept || slot->drawn < kept->drawn) kept = slot;
+        }
+        ArenaReset(&kept->arena, Prog_IdleArenaBytes);
+        wanted.arena = kept->arena;
+        wanted.drawn = UI->frameIndex;
+        *kept = wanted;
+        arena = &kept->arena;
+    }
+    Prog_LineLook look = {0};
+    if (filter.length || found.length) look.matched = ArenaPushArray(arena, whole.length + 1, u8);
+    if (filter.length) {
+        Prog_FilterMatch(whole, filter, look.matched);
+    } else if (found.length) {
+        // What it finds is lit where it is, each match whole; the first that reaches into the line is looked for by halves.
+        u64 from = state->previewLines[line], to = from + whole.length;
+        u32 low = 0, high = state->findCount;
+        while (low < high) {
+            u32 middle = low + (high - low) / 2;
+            if (state->findMatches[middle] + found.length <= from) low = middle + 1;
+            else high = middle;
+        }
+        for (u32 k = low; k < state->findCount && state->findMatches[k] < to; ++k) {
+            for (u64 b = Max(state->findMatches[k], from); b < Min(state->findMatches[k] + found.length, to); ++b) look.matched[b - from] = 1;
+        }
+    }
+    if (state->previewLineStates && !state->noHighlight) {
+        look.tokens = ArenaPushArrayNoZero(arena, whole.length + 1, u8);
+        Prog_SyntaxLine(state->previewSyntax, whole, state->previewLineStates[line], look.tokens);
+    }
+    if (kept) kept->wrapAt = ArenaPos(arena);
+    Prog__WrapLook(arena, &look, whole, columns, room);
+    if (kept) kept->look = look;
+    return look;
+}
+
+// The inspector's text: its lines in the monospace font, numbered in a gutter unless hidden, wrapped to the width when asked.
+// Only the rows in sight get blocks, with spacers for the rest.
+function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    const R_Font *font = state->monoFont ? state->monoFont : m->font;
+    f32 s = m->scale, size = (f32)(state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize);
+    f32 pitch = floorf((size + 6.8f) * s + 0.5f), cell = R_TextWidth(font, S("M"));
+    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefHeight(UI_Flex());
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    // The text stops short of the right edge, leaving the scroll bar room.
+    f32 margin = floorf(32.8f * s + 0.5f);
+    UI_SetNextChildrenPadding((UI_Padding){ 0, floorf(13.6f * s + 0.5f), margin, floorf(4.0f * s + 0.5f) });
+    // Its text is selected by dragging over it, a word by a double click and a line by a third.
+    UI_Block *view = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorText")), UI_Flag_Clip | UI_Flag_Scrollable | UI_Flag_LeftMouseClickable);
+    UI_Interaction press = UI_InteractionFromBlock(view);
+    b32 dragging = UI->activeKey == view->key;
+    state->inspectorTextRect = view->rect;
+    if (UI->hotKey == view->key || dragging) state->cursor = PlatformCursor_Text;
+    if (state->inspectorResetScroll) {
+        view->scrollOffset = view->scrollShown = (UI_Vec2){0};
+        state->inspectorResetScroll = false;
+    }
+    if (!UI->animate) view->scrollShown = view->scrollOffset;
+    UI_LimitScrollEase(view);
+    if (view->rect.y1 <= view->rect.y0) UI_KeepAnimating();
+    // A big file's filter looks through the whole file in a job, whose lines show in place of the window once found; until then, the
+    // window's that it keeps. A filter changed or cleared puts the window back where it was.
+    String found = Prog_EditText(&state->inspectorFilter);
+    // Finding keeps every line, with what it finds lit.
+    String filter = state->inspectorFind ? (String){0} : found;
+    if (state->previewWindowed) {
+        u32 version = state->inspectorFilter.version;
+        if (state->textFound && (!filter.length || state->textFind.version != version)) {
+            Prog_ShowTextWindow(state);
+            view->scrollOffset.y = view->scrollShown.y = state->textSavedScroll;
+        }
+        if (filter.length && state->textFindAsked != version) Prog_RequestTextFind(state);
+        if (filter.length && !state->textFound && state->textFind.done && state->textFind.version == version) {
+            state->textSaved = (Prog_FoundLines){ .text = state->previewText, .lines = state->previewLines, .states = state->previewLineStates, .count = state->previewLineCount };
+            state->textSavedScroll = view->scrollOffset.y;
+            ++state->textVersion;
+            state->previewText = state->textFind.text;
+            state->previewLines = state->textFind.lines;
+            state->previewLineStates = state->textFind.states;
+            state->previewLineCount = state->textFind.count;
+            state->previewNumbers = state->textFind.numbers;
+            state->previewKept = state->previewRows = NULL;
+            state->previewAnchor = state->previewCaret = 0;
+            state->textFound = true;
+            view->scrollOffset.y = view->scrollShown.y = 0;
+        }
+    }
+    String text = state->previewText;
+    // What is worked out of a big file's window goes with it.
+    Arena *textArena = state->previewWindowed ? &state->textWindowArena : &state->previewArena;
+    u64 selectFrom = Min(state->previewAnchor, state->previewCaret), selectTo = Max(state->previewAnchor, state->previewCaret);
+    u32 lineCount = state->previewLineCount;
+    // The lines the filter keeps, picked again when it changes; the rows are then worked out again too.
+    // Only what it finds typed anew picks a match, not a big file's window moving on.
+    if (state->previewKeptVersion != state->inspectorFilter.version && state->inspectorFind && found.length) state->findPick = true;
+    if (!state->previewKept || state->previewKeptVersion != state->inspectorFilter.version) {
+        state->previewKept = ArenaPushArray(textArena, lineCount + 1, u32);
+        // The rows' starts, made once wrapping needs them, are refilled in place as the width changes, which a divider's drag or the inspector's opening does every frame.
+        state->previewRows = NULL;
+        u32 kept = 0;
+        for (u32 i = 0; i < lineCount; ++i) {
+            if (!filter.length || Prog_FilterMatch(StrFromTo(text, state->previewLines[i], (i64)state->previewLines[i + 1]), filter, NULL)) state->previewKept[kept++] = i;
+        }
+        state->previewKeptCount = kept;
+        state->previewKeptVersion = state->inspectorFilter.version;
+        state->previewRowColumns = 0;
+        // ponytail: a big file finds only in the window it holds; finding across the whole of it would go through a job, as filtering does.
+        state->findCount = state->inspectorFind ? Prog_FindMatches(text, found, NULL) : 0;
+        state->findMatches = state->findCount ? ArenaPushArrayNoZero(textArena, state->findCount, u64) : NULL;
+        if (state->findCount) Prog_FindMatches(text, found, state->findMatches);
+    }
+    // Typing more of what it finds stays on the match it was on, or goes on to the next.
+    if (state->findPick) {
+        state->findPick = false;
+        if (state->findCount) {
+            u64 at = Min(state->previewAnchor, state->previewCaret);
+            u32 pick = 0;
+            while (pick < state->findCount && state->findMatches[pick] < at) ++pick;
+            state->previewAnchor = state->findMatches[pick < state->findCount ? pick : 0];
+            state->previewCaret = state->previewAnchor + found.length;
+            state->findJump = true;
+        }
+    }
+    for (; state->findSteps > 0; --state->findSteps) Prog__InspectorFindStep(state, false);
+    for (; state->findSteps < 0; ++state->findSteps) Prog__InspectorFindStep(state, true);
+    u32 shownCount = state->previewKeptCount;
+    // The numbers sit in a gutter that grows for long files; the text starts closer to the edge without them.
+    u32 digits = 1;
+    u64 total = !state->previewWindowed ? lineCount : state->textIndex.done ? state->textIndex.lines : state->previewFirstLine + lineCount;
+    for (u64 n = total; n >= 10; n /= 10) ++digits;
+    f32 digitWidth = R_TextWidth(m->detail, S("0")), numbers = (f32)digits * digitWidth;
+    // A hex dump has its offsets for numbers and an archive's listing its sizes, and their lines are not wrapped.
+    b32 numbered = !state->inspectorHideNumbers && !state->previewHex && !state->previewArchive;
+    f32 gap = floorf(10.4f * s + 0.5f), left = !numbered ? floorf(9.6f * s + 0.5f) : MaxF32(floorf(52.0f * s + 0.5f), floorf(26.4f * s + 0.5f) + numbers + gap);
+    f32 room = MaxF32(cell, view->rect.x1 - view->rect.x0 - left - margin);
+    b32 wrap = state->previewDocument ? !state->documentUnwrapped : state->inspectorWrap;
+    u32 columns = wrap && !state->previewHex && !state->previewArchive ? Max((u32)(room / cell), 1u) : 0;
+    // Each line's first row, worked out again when the width in characters changes.
+    if (columns && (state->previewRowColumns != columns || !state->previewRows)) {
+        if (!state->previewRows) state->previewRows = ArenaPushArray(textArena, lineCount + 1, u32);
+        u32 rows = 0;
+        for (u32 i = 0; i < shownCount; ++i) {
+            u32 line = state->previewKept[i];
+            state->previewRows[i] = rows;
+            rows += Prog__WrapLine(StrFromTo(text, state->previewLines[line], (i64)state->previewLines[line + 1]), columns, NULL, 0);
+        }
+        state->previewRows[shownCount] = rows;
+        state->previewRowColumns = columns;
+    }
+    u32 rowCount = columns ? state->previewRows[shownCount] : shownCount;
+    // A match gone to is brought into sight, in the middle when it was out of it; finding keeps every line, so the shown ones are the lines.
+    if (state->findJump && state->inspectorFind && lineCount && shownCount == lineCount) {
+        state->findJump = false;
+        u64 at = state->previewAnchor;
+        u32 low = 0, high = lineCount - 1;
+        while (low < high) {
+            u32 mid = (low + high + 1) / 2;
+            if (state->previewLines[mid] <= at) low = mid;
+            else high = mid - 1;
+        }
+        u32 row = low;
+        if (columns) {
+            // As many row starts as the line wraps into, however long it is.
+            u32 room = Max(state->previewRows[low + 1] - state->previewRows[low], 1u);
+            u32 *starts = ArenaPushArrayNoZero(&state->frameArena, room, u32);
+            String whole = StrFromTo(text, state->previewLines[low], (i64)state->previewLines[low + 1]);
+            u32 rows = Min(Prog__WrapLine(whole, columns, starts, room), room), r = 0;
+            while (r + 1 < rows && starts[r + 1] <= at - state->previewLines[low]) ++r;
+            row = state->previewRows[low] + r;
+        }
+        f32 y = (f32)row * pitch, tall = view->rect.y1 - view->rect.y0;
+        if (y < view->scrollOffset.y || y + pitch > view->scrollOffset.y + tall) view->scrollOffset.y = MaxF32(0, y - floorf((tall - pitch) * 0.5f));
+    }
+    // A big file's window: a new one keeps the line that was at the top there, and the line at the top now is noted for the next.
+    if (state->previewWindowed && !state->textFound && shownCount) {
+        if (state->textKeepTop) {
+            u64 at = state->textTopLine >= state->previewFirstLine ? state->textTopLine - state->previewFirstLine : 0;
+            u32 shown = (u32)Min(at, (u64)shownCount - 1);
+            f32 y = (f32)(columns ? state->previewRows[shown] : shown) * pitch + state->textTopPart, moved = y - view->scrollOffset.y;
+            view->scrollOffset.y = MaxF32(0, y);
+            view->scrollShown.y = MaxF32(0, view->scrollShown.y + moved);
+            state->textKeepTop = false;
+        }
+        u32 top = Min(Prog__TextRowLine(state, (u32)MaxF32(0, floorf(view->scrollOffset.y / pitch)), columns, shownCount), shownCount - 1);
+        state->textTopLine = state->previewFirstLine + state->previewKept[top];
+        state->textTopPart = view->scrollOffset.y - (f32)(columns ? state->previewRows[top] : top) * pitch;
+    }
+    f32 from = MinF32(view->scrollOffset.y, view->scrollShown.y), to = MaxF32(view->scrollOffset.y, view->scrollShown.y) + (view->rect.y1 - view->rect.y0);
+    u32 first = Min((u32)MaxF32(0, floorf(from / pitch)), rowCount), last = Min((u32)MaxF32(0, ceilf(to / pitch)) + 1, rowCount);
+    // The row and cell under the pointer, among the rows in sight; above them it is the first one's start, and below the last one's end.
+    f32 pointerRow = floorf((UI->mouse.y - view->rect.y0 - floorf(13.6f * s + 0.5f) + view->scrollShown.y) / pitch);
+    f32 pointerCell = (UI->mouse.x - view->rect.x0 - left) / cell;
+    if (pointerRow < (f32)first) pointerCell = -1;
+    if (pointerRow >= (f32)last) pointerCell = 1e9f;
+    u32 hitRow = last > first ? (u32)MinF32(MaxF32(pointerRow, (f32)first), (f32)(last - 1)) : UINT32_MAX, hitLine = 0;
+    u64 hit = UINT64_MAX;
+    // A big file's window moves on as the view nears either of its ends: ahead from a line it holds, back to a step of the count, once the
+    // whole file has been counted.
+    if (state->previewWindowed && !filter.length && lineCount) {
+        u32 reach = 2000, top = Min(Prog__TextRowLine(state, first, columns, shownCount), lineCount - 1), bottom = Prog__TextRowLine(state, last, columns, shownCount);
+        if (bottom + reach >= lineCount && state->previewOffset + text.length < state->previewSize && top > 0) {
+            u32 from = top > reach ? top - reach : top;
+            Prog_RequestTextWindow(state, state->previewOffset + state->previewLines[from], state->previewFirstLine + from, state->previewLineStates ? state->previewLineStates[from] : 0, false);
+        } else if (top < reach && state->previewOffset > 0 && state->textIndex.done && state->textIndex.count) {
+            u64 at = state->previewOffset + state->previewLines[top], back = at > Prog_TextWindow / 2 ? at - Prog_TextWindow / 2 : 0;
+            u64 step = Min(back / Prog_TextStep, state->textIndex.count - 1);
+            while (step > 0 && state->textIndex.offsets[step] >= state->previewOffset) --step;
+            if (state->textIndex.offsets[step] < state->previewOffset) {
+                Prog_RequestTextWindow(state, state->textIndex.offsets[step], state->textIndex.numbers[step], state->textIndex.states[step], false);
+            }
+        }
+    }
+    // How many cells there are up to the view's right edge, and one more for the one it cuts.
+    u32 across = (u32)(MaxF32(0, view->rect.x1 - view->rect.x0 - left) / cell) + 2;
+    UI_Parent(view) {
+        Prog__Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
+        // The shown line holding the first row in sight.
+        u32 shown = Prog__TextRowLine(state, first, columns, shownCount);
+        for (u32 row = first; row < last && shown < shownCount; ++shown) {
+            u32 line = state->previewKept[shown];
+            String whole = StrFromTo(text, state->previewLines[line], (i64)state->previewLines[line + 1]);
+            if (whole.length && whole.value[whole.length - 1] == '\n') --whole.length;
+            if (whole.length && whole.value[whole.length - 1] == '\r') --whole.length;
+            u32 room = columns ? Max(state->previewRows[shown + 1] - state->previewRows[shown], 1u) : 1;
+            Prog_LineLook look = Prog__LookAtLine(state, whole, line, filter, state->inspectorFind ? found : (String){0}, columns, room);
+            const u8 *matched = look.matched, *tokens = look.tokens;
+            const u32 *starts = look.starts;
+            u32 rows = look.rows;
+            u32 lineRow = columns ? state->previewRows[shown] : shown;
+            for (u32 r = row - lineRow; r < rows && row < last; ++r, ++row) {
+                u64 end = r + 1 < rows ? starts[r + 1] : whole.length;
+                u64 lineStart = state->previewLines[line], rowFrom = lineStart + starts[r], rowTo = lineStart + end;
+                if (row == hitRow) {
+                    // Below the last row, its end.
+                    hit = pointerCell >= 1e9f ? rowTo : rowFrom + Prog__OffsetAtCell(StrFromTo(whole, starts[r], (i64)end), pointerCell);
+                    hitLine = line;
+                }
+                UI_SetNextPrefWidth(UI_Flex());
+                UI_SetNextPrefHeight(UI_Pixels(pitch));
+                UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+                UI_Block *rowBlock = UI_AddBlock(UI_Flag_Clip);
+                UI_Parent(rowBlock) {
+                    // What of the row is selected, behind its text, and a cell more for the line break when the selection goes on past it.
+                    if (selectFrom < selectTo && selectTo > rowFrom && selectFrom <= rowTo) {
+                        u64 a = Max(selectFrom, rowFrom), b = Min(selectTo, rowTo);
+                        f32 x0 = (f32)Prog__TextCellsWithin(StrFromTo(whole, starts[r], (i64)(a - lineStart)), across) * cell;
+                        f32 x1 = (f32)Prog__TextCellsWithin(StrFromTo(whole, starts[r], (i64)(b - lineStart)), across) * cell + (selectTo > rowTo && r + 1 == rows ? cell : 0);
+                        if (x1 > x0) {
+                            UI_SetNextFloatingOffset((UI_Vec2){ left + x0, 0 });
+                            UI_SetNextPrefWidth(UI_Pixels(x1 - x0));
+                            UI_SetNextPrefHeight(UI_Pixels(pitch));
+                            UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+                        }
+                    }
+                    // The number shows on a line's first row, right-aligned against the gap before the text.
+                    if (numbered && r == 0) {
+                        UI_SetNextFont(m->detail);
+                        u64 number = state->previewNumbers ? state->previewNumbers[line] : state->previewFirstLine + line;
+                        Prog__Label(StrFormat(&state->frameArena, "%llu", (unsigned long long)(number + 1)), UI_Pixels(left - gap), pitch, 0, theme->textDim, 1);
+                        Prog__Spacer(UI_Pixels(gap), UI_Pixels(pitch));
+                    } else {
+                        Prog__Spacer(UI_Pixels(left), UI_Pixels(pitch));
+                    }
+                    Prog__InspectorRow(state, StrFromTo(whole, starts[r], (i64)end), matched ? matched + starts[r] : NULL, tokens ? tokens + starts[r] : NULL, font, cell, across, pitch,
+                                       state->inspectorWhitespace, m);
+                }
+            }
+        }
+        Prog__Spacer(UI_Flex(), UI_Pixels((f32)(rowCount - last) * pitch));
+    }
+    if (hit != UINT64_MAX && press.pressed) {
+        state->previewAnchor = state->previewCaret = hit;
+        state->previewClicks = press.pressCount;
+        state->previewTextFocus = true;
+        if (press.pressCount == 2) {
+            while (state->previewAnchor > 0 && Prog__WordByte((u8)text.value[state->previewAnchor - 1])) --state->previewAnchor;
+            while (state->previewCaret < text.length && Prog__WordByte((u8)text.value[state->previewCaret])) ++state->previewCaret;
+        } else if (press.pressCount >= 3) {
+            state->previewAnchor = state->previewLines[hitLine];
+            state->previewCaret = state->previewLines[hitLine + 1];
+        }
+    } else if (hit != UINT64_MAX && dragging && state->previewClicks < 2) {
+        state->previewCaret = hit;
+        // Holding the pointer past the top or bottom edge scrolls, faster the further out it is, as the lists' boxes do.
+        f32 over = UI->mouse.y < view->rect.y0 ? UI->mouse.y - view->rect.y0 : UI->mouse.y > view->rect.y1 ? UI->mouse.y - view->rect.y1 : 0;
+        if (over != 0) {
+            view->scrollOffset.y = MaxF32(0, view->scrollOffset.y + over * 0.25f);
+            UI_KeepAnimating();
+        }
+    }
+    if (state->previewWindowed && !state->textFound) Prog__TextScrollBar(state, view, pitch, shownCount ? state->previewKept[Min(Prog__TextRowLine(state, first, columns, shownCount), shownCount - 1)] : 0, columns, shownCount, m);
+    else Prog__ScrollBar(view, pitch, S("InspectorText"), 1, m);
+}
