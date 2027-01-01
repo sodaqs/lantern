@@ -61,8 +61,6 @@ function u32 *Prog_ResizeIcon(Arena *arena, P_Image source, i32 size)
     return result;
 }
 
-function b32 Prog__EqualFolded(String a, String b);
-
 function b32 Prog_IsSvg(String path) { return path.length >= 4 && Prog__EqualFolded(StrFrom(path, path.length - 4), S(".svg")); }
 
 function b32 Prog__IsOwnPicture(String path)

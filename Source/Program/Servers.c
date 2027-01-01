@@ -1,6 +1,9 @@
 // The servers the user connects to over SFTP: their addresses as typed and as ~/.ssh/config has them, the list Servers.conf keeps, and the
 // connections, which are made in jobs, asked about in a dialog when a server wants to know something, and made again once they are lost.
 
+// Whether the shown folder's items are out of other programs' reach: inside an archive, or on a server.
+function b32 Prog_Distant(const Prog_State *state) { return state->directory.archive || P_IsServerPath(state->directory.path); }
+
 // The scheme's length with its "://", or 0 for a path or anything else without one.
 function u64 Prog__SchemeLength(String text)
 {

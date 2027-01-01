@@ -1,6 +1,5 @@
 #define Prog_CommandsTable
 #include "Meta/Commands.meta.h"
-#include "Meta/Icons.meta.h"
 
 // Commands' labels and descriptions, made once, with the bin named as this system names it where Commands.txt names Windows' Recycle Bin.
 global Arena Prog__CommandTextArena;
@@ -229,11 +228,6 @@ function void Prog__ApplyMenuPins(Prog_State *state)
         }
     }
 }
-
-// Shown items of a menu level: unlabeled owner-drawn items are dropped, and so are separators at the ends or next to another separator.
-function b32 Prog__ContainsFolded(String text, String needle);
-function u64 Prog__CrumbStart(const Prog_State *state, String path, b32 *drive);
-function void Prog__EditReplace(Prog_TextEdit *edit, const u8 *bytes, u32 count);
 
 function u32 Prog_MenuVisible(const P_ContextMenu *menu, u32 first, u32 count, String filter, u32 *out)
 {
@@ -949,8 +943,6 @@ global const u16 Prog_PaletteTree[] = {
 };
 static_assert((u32)Prog_CommandKind_Count + (u32)Prog_CommandGroup_Count <= UINT16_MAX, "commands and groups fit Prog_PaletteTree");
 
-function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
-
 // Whether the palette's group `group` is easing shut, whose rows are listed until it has.
 function b32 Prog__PaletteFolding(const Prog_State *state, u32 group)
 {
@@ -1245,34 +1237,10 @@ function i32 Prog__GoToScore(const Prog_State *state, String name, String path, 
     return other.length ? Max(result, Prog_FuzzyScore(name, shown, other, NULL, NULL) / 2) : result;
 }
 
-// Go To's search ranks matches by score; ranks of Prog_GoToRanks and above tie, which only long texts of several words reach.
-// The drive index's matches rank after all of the short list's, by their own scores.
-enum { Prog_GoToShortRanks = 8192, Prog_GoToRanks = 2 * Prog_GoToShortRanks, Prog_GoToPool = 2048 };
-
 function u16 Prog__GoToRank(i32 score)
 {
     return (u16)(Prog_GoToShortRanks - 1 - Min(Max(score, 0), (i32)Prog_GoToShortRanks - 1));
 }
-
-typedef struct Prog__GoToFound {
-    u32 entry;
-    i32 score;
-} Prog__GoToFound;
-
-enum { Prog_GoToBlock = 2048 };
-
-// A frame's look through the drive index: the lanes take blocks of its entries in turn until the time is up, so that a block costly to
-// look through holds up no other lane, and the blocks taken are the first ones.
-typedef struct Prog__GoToLook {
-    const Prog_State *state;
-    const Prog_Index *index;
-    String text, other;  // the text typed with the other keyboard layout on, empty when that is the same
-    u64 first, count, until;
-    u32 floor;
-    atomic_uint_fast64_t next;  // the next block to take
-    Prog__GoToFound *found;     // per block, from its first entry's place on
-    u32 *foundCount;            // per block
-} Prog__GoToLook;
 
 // Whether `name` holds each of the words of `text`, apart from case.
 function b32 Prog__HoldsWords(String name, String text)
@@ -1788,8 +1756,6 @@ function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
     }
 }
 
-function String Prog__CrumbsPath(Prog_State *state, u64 *shownEnd);
-
 // The folder of the crumb a path command carries, the length of its path in the crumbs' path, as a crumb's click does: the trail's while it
 // goes on from the shown folder; 0 is This PC, before a drive's name.
 function String Prog__CrumbTarget(Prog_State *state, u64 row)
@@ -2103,8 +2069,6 @@ function void Prog__MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
     state->menu.rootCount += shift;
 }
 
-function String Prog__NameStem(String name);
-
 // Adds the Archive submenu to the items' menu, before Properties: packing them into a zip or 7z named as Add To would, and for one archive,
 // taking it out here or into a folder named after it.
 function void Prog__MenuAddArchive(Prog_State *state)
@@ -2138,8 +2102,6 @@ function void Prog__MenuAddArchive(Prog_State *state)
     state->menu.count = count;
     state->menu.rootCount += 1;
 }
-
-function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item);
 
 function void Prog__StopPlayer(Prog_State *state)
 {
@@ -2276,8 +2238,6 @@ function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job)
     if (!got && !asked->exact) for (u32 i = 0; i < Prog_StripTiles; ++i) if (!strip->states[i]) strip->states[i] = Prog_StripTile_Unkeyed;
 }
 
-function void Prog__StartPlayer(Prog_State *state, String path, u64 start);
-
 // A video the inspector shows plays at once while video.autoplay is on, its sound as video.muted says; once each time it is shown, not
 // again as its preview is read again, as a refresh of its folder does, nor while it plays or is paused. The active panel's alone, which the
 // keyboard is in.
@@ -2403,6 +2363,8 @@ function void Prog__StartPlayer(Prog_State *state, String path, u64 start)
     if (video && !Prog__StartVideo(state, path, start)) atomic_store(&state->playerHeld, false);
 }
 
+function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item);
+
 // Compress Video after the Archive submenu, when a video is among the items, Convert Audio when an audio file is, and Download Torrent for a .torrent.
 function void Prog__MenuAddVideo(Prog_State *state)
 {
@@ -2417,8 +2379,6 @@ function void Prog__MenuAddVideo(Prog_State *state)
     if (audio) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_ConvertAudio), .action = P_MenuAction_ConvertAudio });
     if (torrent) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_DownloadTorrent), .action = P_MenuAction_DownloadTorrent });
 }
-
-function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item);
 
 // Adding the folders the menu is for to each of the user's groups, when they are all folders.
 function void Prog__MenuAddGroups(Prog_State *state, b32 folders)
@@ -3034,9 +2994,6 @@ function void Prog__RenameInsert(Prog_State *state, Prog_CommandKind kind)
     }
     if (text.length) Prog__EditReplace(&state->rename, (const u8 *)text.value, (u32)text.length);
 }
-
-function void Prog__FileCommand(Prog_State *state, Prog_CommandKind kind);
-function void Prog__FileJob(Prog_State *state, Prog_JobKind kind, const String *paths, u64 count, String directory, b32 flag, String name);
 
 function void Prog__InvokeMenu(Prog_State *state, u32 index)
 {
@@ -3707,8 +3664,6 @@ function void Prog__ReadSetup(Prog_State *state)
     state->setupDefault = state->setup.installed && state->setup.setDefault;
     state->setupMenu = state->setup.installed && state->setup.contextMenu;
 }
-
-function void Prog__LoadLogo(Prog_State *state);
 
 // The Lantern Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
 function void Prog__OpenSetup(Prog_State *state)
@@ -6619,8 +6574,6 @@ function u32 Prog__InspectorAt(const Prog_State *state, f32 x, f32 y)
     }
     return UINT32_MAX;
 }
-
-function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String request);
 
 // Moves what the sidebar's row `at` holds a place up or down among the rows of its kind: a group by its title, a bookmark, a place or a folder in a group of the user's past the one beside it that shows.
 function void Prog__SidebarMoveRow(Prog_State *state, u32 at, b32 up, u64 order)

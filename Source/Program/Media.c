@@ -1,7 +1,3 @@
-// Audio and video through the FFmpeg tools found on the PATH: the details ffprobe reads of a file, an audio file's waveform and a video's frame,
-// videos compressed, on the graphics card when it has an encoder, and audio decoded by ffmpeg for the platform's sound; downloads by URL with yt-dlp, and torrents
-// with Aria2 Next.
-
 function b32 Prog__HasExtension(String path, const String *extensions, u32 count)
 {
     Index dot = StrIndexChar(path, '.', SSF_SearchBackwards);
@@ -1375,9 +1371,6 @@ function void Prog__DropTorrentState(Arena *arena, String cache, String source, 
     }
     P_DeleteItems(arena, gone, count, false, NULL);
 }
-
-// The file in a download's state that says the files it writes are its own: none of them was there before it began.
-#define Prog__TorrentMark "Own"
 
 function void Prog_DiscardTorrent(Arena *arena, String cache, String source, String folder)
 {

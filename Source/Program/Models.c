@@ -1,10 +1,3 @@
-#include <math.h>
-
-// Model previews: small readers for the common 3D formats, which gather a file's triangles into one mesh placed as the file places its
-// parts, and a software rasterizer that draws the mesh from a fixed view in front of it, above and to its right. Both run in the preview job.
-
-// FBX compresses its arrays with zlib, whose decoder comes with the stb_image each platform builds.
-
 // Compressed .blend files are zstd frames.
 #pragma push_macro("function")
 #pragma push_macro("global")
@@ -38,55 +31,8 @@
 #pragma pop_macro("global")
 #pragma pop_macro("function")
 
-// ponytail: a file is read whole, so larger ones get no preview; reading the formats in pieces lifts it if that ever matters.
-#define Prog_ModelMaxBytes Megabytes(256)
-
-// Pictures a model's materials use that are read at most, and the side of the square they are shrunk to fit for the inspector and for
-// thumbnails.
-#define Prog_ModelMaxImages 16
-#define Prog_ModelImageSide 1024
-#define Prog_ModelThumbnailImageSide 256
 // What a model without colors of its own is drawn in, as straight RGBA.
 #define Prog_ModelGray 0xFFD4CCC8u
-
-typedef struct Prog_ArrayF32 { ArrayHeader header; f32 *v; } Prog_ArrayF32;
-typedef struct Prog_ArrayMeshPart { ArrayHeader header; Prog_MeshPart *v; } Prog_ArrayMeshPart;
-typedef struct Prog_ArrayImage { ArrayHeader header; P_Image *v; } Prog_ArrayImage;
-typedef struct Prog_ArrayString { ArrayHeader header; String *v; } Prog_ArrayString;
-
-// A picture a reader found, decoded on a lane of its own while the reader goes on, into an arena of its own.
-typedef struct Prog__Picture {
-    String name, bytes;
-    Arena arena;
-    P_Image image;
-} Prog__Picture;
-
-typedef struct Prog__Pictures {
-    P_Mutex mutex;
-    P_Condition wake;
-    Prog__Picture list[Prog_ModelMaxImages];
-    u32 count, next;
-    b32 closed;  // the reader is done, so no more come
-} Prog__Pictures;
-
-typedef struct Prog_Mesh {
-    Prog_ArrayF32 positions;  // x, y and z of each vertex
-    Prog_ArrayU32 indices;    // the three vertices of each triangle; one out of range, as a broken file can give, leaves its triangle out
-    // Once a vertex has them, each vertex's texture coordinate, from a picture's top left, and straight RGBA color; the vertices before
-    // are padded to 0 and Prog_ModelUnset, and so are those after when the shape is made.
-    Prog_ArrayF32 uvs;
-    Prog_ArrayU32 colors;
-    Prog_ArrayMeshPart parts;  // none draws every triangle in the default color
-    Prog_ArrayImage images;    // the parts' pictures, with the name each was read by
-    Prog_ArrayString imageNames;
-    String path;               // the file, next to which the pictures it names are looked for
-    i32 imageSide;             // the pictures are read to fit this square; 0 reads none
-    Prog__Pictures *pictures;  // where they are queued to decode alongside the reading, or NULL to decode them as they come
-    b32 zUp;                   // Z points up rather than Y
-} Prog_Mesh;
-
-// A vertex color left unset: the default gray in a part without a color or picture of its own, else white.
-#define Prog_ModelUnset 0x00FFFFFFu
 
 // The colors of every vertex so far, padding the new ones unset, for the reader to set those it has.
 function u32 *Prog__MeshColors(Arena *arena, Prog_Mesh *mesh)
@@ -205,9 +151,6 @@ function u32 Prog__MeshImage(Arena *arena, Prog_Mesh *mesh, String name, String 
     return (u32)(mesh->images.header.count - 1);
 }
 
-// A row-major 3 by 4 matrix: x' = m[0] x + m[1] y + m[2] z + m[3], and so on.
-typedef struct Prog__Affine { f32 m[12]; } Prog__Affine;
-
 global const Prog__Affine Prog__AffineIdentity = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 } };
 
 function Prog__Affine Prog__AffineMultiply(Prog__Affine a, Prog__Affine b)
@@ -308,25 +251,6 @@ function b32 Prog__Number(const char **at, const char *end, f64 *value)
     *at = p;
     return true;
 }
-
-// -----------------------------------------------------------------------------
-// OBJ: "v x y z" lines, with an "r g b" color after them as some programs write, "vt u v" texture coordinates and "f a b c ..." polygons,
-// whose corners may carry texture and normal indices after slashes and count from the end when negative. Each corner's vertex and
-// texture coordinate together make one vertex of the mesh. "usemtl" picks a material of the .mtl files "mtllib" names, whose "Kd" color
-// or "map_Kd" picture its faces are drawn in.
-// -----------------------------------------------------------------------------
-
-// A corner of a face by its point and the other values it was given, which together make one vertex of the mesh.
-typedef struct Prog__MeshCorner { u32 point, a, b, c; } Prog__MeshCorner;
-
-// The vertices made so far, found again by their corner: each point's chain of the corners made from it, as a point has only a few that
-// differ, which is much faster than hashing every corner.
-typedef struct Prog__Corners {
-    u32 *first;             // each point's last made, UINT32_MAX for none
-    u32 *next, *vertex;     // each made one's next in its point's chain and its vertex
-    Prog__MeshCorner *keys;
-    u64 count, capacity;
-} Prog__Corners;
 
 function Prog__Corners Prog__CornersMake(Arena *arena, u64 points, u64 corners)
 {
@@ -621,11 +545,6 @@ function b32 Prog__ReadObj(Arena *arena, String data, const P_CancelToken *cance
     return !cancelled && mesh->indices.header.count != 0;
 }
 
-// -----------------------------------------------------------------------------
-// STL: binary, an 80-byte header, the triangle count and 50 bytes for each triangle, or text with "vertex x y z" lines, three to a facet.
-// Its files have Z up, as the CAD programs and printers they come from do.
-// -----------------------------------------------------------------------------
-
 function b32 Prog__ReadStl(Arena *arena, String data, const P_CancelToken *cancel, Prog_Mesh *mesh)
 {
     mesh->zUp = true;
@@ -688,12 +607,6 @@ function b32 Prog__ReadStl(Arena *arena, String data, const P_CancelToken *cance
     }
     return mesh->indices.header.count != 0;
 }
-
-// -----------------------------------------------------------------------------
-// PLY: a text header naming its elements and their properties, then the elements in text or in little- or big-endian binary. The vertex
-// element's x, y and z, its color and texture coordinates, and the face element's index list are read; everything else is stepped over.
-// The picture is the one a "comment TextureFile" names. Z is taken to point up, as Blender and the printing tools write it.
-// -----------------------------------------------------------------------------
 
 enum { Prog__PlyAscii, Prog__PlyLittle, Prog__PlyBig };
 
@@ -992,21 +905,6 @@ function b32 Prog__ReadPly(Arena *arena, String data, const P_CancelToken *cance
     return !P_IsCancelled(cancel) && vertices && mesh->indices.header.count != 0;
 }
 
-// -----------------------------------------------------------------------------
-// glTF: a JSON scene of nodes and meshes whose triangles are in buffers, inside a .glb or in files or data URIs next to a .gltf. Plain float
-// positions are read; meshes compressed by an extension are left out.
-// -----------------------------------------------------------------------------
-
-typedef struct Prog__Json Prog__Json;
-struct Prog__Json {
-    String key;          // its name, in an object
-    String text;         // a string's characters with escapes as written, or a number's or keyword's
-    String raw;          // the whole value as written, as the MCP server hands a call's params on
-    Prog__Json **items;  // an object's or array's members
-    u64 count;
-    u8 kind;             // '{', '[', '"', or 'v' for a number, true, false or null
-};
-
 typedef struct Prog__JsonList { ArrayHeader header; Prog__Json **v; } Prog__JsonList;
 
 function void Prog__JsonSkip(const char **at, const char *end)
@@ -1113,9 +1011,6 @@ function u64 Prog__JsonCount(const Prog__Json *node, u64 fallback)
     f64 value = Prog__JsonNumber(node, -1);
     return value >= 0 && value < 1e15 ? (u64)value : UINT64_MAX;
 }
-
-// The most nodes a model's tree is gone through, far more than real scenes have.
-#define Prog__ModelVisits (1u << 20)
 
 typedef struct Prog__Gltf {
     const Prog__Json *root;
@@ -1410,12 +1305,6 @@ function b32 Prog__ReadGltf(Arena *arena, String path, String data, b32 binary, 
     }
     return !P_IsCancelled(cancel) && mesh->indices.header.count != 0;
 }
-
-// -----------------------------------------------------------------------------
-// FBX: the binary form, a tree of named nodes with typed values, whose arrays may be zlib-compressed. Each mesh's vertices and polygons
-// are read, placed by the models they hang from through the file's connections, with each model's translation, pre-rotation, rotation
-// (in the default X, Y, Z order) and scale, and its geometric offset. The text form, skinning and animation are left out.
-// -----------------------------------------------------------------------------
 
 typedef struct Prog__FbxNode Prog__FbxNode;
 struct Prog__FbxNode {
@@ -2081,36 +1970,6 @@ function b32 Prog__ReadFbx(Arena *arena, String data, const P_CancelToken *cance
     return !P_IsCancelled(cancel) && mesh->indices.header.count != 0;
 }
 
-// -----------------------------------------------------------------------------
-// Drawing
-// -----------------------------------------------------------------------------
-
-
-// -----------------------------------------------------------------------------
-// Preview
-// -----------------------------------------------------------------------------
-// Blender: the meshes of a .blend's mesh objects, placed by their location, rotation, scale and parents, without their modifiers.
-// A .blend holds its structs as Blender laid them out, and describes them in its SDNA block, so fields are found by name there rather than
-// at offsets of one version. Blender 5 keeps a mesh's positions and corners as named attributes, Blender 3.4 to 4.x as named custom data
-// layers, and older ones in vertex, face and loop structs; all three are read. Files saved compressed are zstd frames, or gzip before 3.0.
-
-typedef struct Prog__BlendBlock { u64 old; const u8 *data; u64 length; u32 sdna; u32 count; u32 code; } Prog__BlendBlock;
-typedef struct Prog__ArrayBlendBlock { ArrayHeader header; Prog__BlendBlock *v; } Prog__ArrayBlendBlock;
-typedef struct Prog__BlendIndex { MapHeader header; struct { u64 key; u32 value; } *v; } Prog__BlendIndex;
-
-typedef struct Prog__Blend {
-    u32 pointer;           // 4 or 8 bytes
-    Prog__ArrayBlendBlock blocks;  // in the file's order
-    Prog__BlendIndex byOld;        // each block's index by the address it had when it was written, which pointers in other blocks name
-    // The SDNA: field names, type names and sizes, and each struct's type and fields as (type, name) pairs.
-    String *names, *types;
-    u16 *typeSizes;
-    u16 **structs;
-    u32 nameCount, typeCount, structCount;
-} Prog__Blend;
-
-#define Prog__BlendCode(a, b, c, d) ((u32)(a) | (u32)(b) << 8 | (u32)(c) << 16 | (u32)(d) << 24)
-
 function u32 Prog__Read32(const u8 *at) { return (u32)at[0] | (u32)at[1] << 8 | (u32)at[2] << 16 | (u32)at[3] << 24; }
 function u64 Prog__Read64(const u8 *at) { return (u64)Prog__Read32(at) | (u64)Prog__Read32(at + 4) << 32; }
 
@@ -2519,7 +2378,6 @@ function Prog_MeshPart Prog__BlendLook(Arena *arena, const Prog__Blend *blend, c
     return result;
 }
 
-
 // The color of element `at` of a color attribute, `bytes` long: four floats, linear, or four bytes, sRGB.
 function u32 Prog__BlendColor(const Prog__BlendBlock *values, u64 at, u32 bytes)
 {
@@ -2530,18 +2388,6 @@ function u32 Prog__BlendColor(const Prog__BlendBlock *values, u64 at, u32 bytes)
     }
     return Prog__Read32(values->data + at * 4) | 0xFF000000u;
 }
-
-// A mesh as polygons, which its modifiers change: its points, its faces, each the corners from faceStart up to the next face's, the point,
-// texture coordinate and color of each corner, when it has them, and each face's material slot.
-typedef struct Prog__BlendPolys {
-    f32 *points;
-    u64 pointCount;
-    u32 *faceStart, *faceLook;
-    u64 faceCount;
-    u32 *cornerPoint, *cornerColor;
-    f32 *cornerUv;
-    u64 cornerCount;
-} Prog__BlendPolys;
 
 // The polygons `copies` times over, each copy's points through `move(copy, point)`, in place of the ones given.
 function void Prog__BlendCopies(Arena *arena, Prog__BlendPolys *polys, u32 copies, void (*move)(void *, u32, f32 *), void *user)
@@ -2849,13 +2695,6 @@ function void Prog__BlendSubdivide(Arena *arena, Prog__BlendPolys *polys)
     ReleaseScratch(scratch);
 }
 
-// The object's modifiers that show in the viewport, in their order: Mirror across its axes about the object's origin or its mirror
-// object's, Array's copies one step apart, by a constant offset and one relative to the mesh's size, with its caps, Subdivision Surface's
-// Catmull-Clark levels, at most three, while the result stays below a few million corners, and Solidify's shell and rim. The others, and
-// these modifiers' finer options, are passed over.
-function Prog__Affine Prog__BlendPlace(const Prog__Blend *blend, u32 objectType, const Prog__BlendBlock *object, u32 depth);
-function b32 Prog__BlendReadPolys(Arena *arena, const Prog__Blend *blend, const Prog__BlendBlock *block, u32 lookCount, Prog__BlendPolys *out);
-
 function void Prog__BlendModify(Arena *arena, const Prog__Blend *blend, const Prog__BlendBlock *object, u32 lookCount, Prog__BlendPolys *polys)
 {
     u32 objectType = Prog__BlendStruct(blend, S("Object")), modifierType = Prog__BlendStruct(blend, S("ModifierData"));
@@ -3146,11 +2985,6 @@ function b32 Prog__ReadBlend(Arena *arena, String data, const P_CancelToken *can
     return mesh->indices.header.count > 0;
 }
 
-// -----------------------------------------------------------------------------
-// USD: the meshes of a binary .usdc, or of the .usdc a .usdz zips, placed by their prims' transform ops and their parents', as of their
-// default values (time samples are not read). The crate format keeps its tokens, fields, paths and specs in sections, most of them LZ4
-// compressed, and arrays of integers as deltas in 1, 2 or 4 bytes as each needs.
-
 // The bytes of `name` inside the zip archive `zip`, already read, from its central directory: a view of a stored entry, a deflated one
 // inflated into `arena`; empty when there is no such entry. An empty `name` takes the first entry, as a .usdz's root layer is.
 function String Prog__ZipView(Arena *arena, String zip, String name)
@@ -3224,26 +3058,6 @@ function u64 Prog__UsdInflate(const u8 *in, u64 length, u8 *out, u64 size)
     }
     return made;
 }
-
-typedef struct Prog__Usd {
-    String file;
-    b32 counts64;          // arrays start with a 64-bit count, from version 0.7
-    String *tokens;
-    u32 tokenCount;
-    const u8 *strings;    // each string value's token, four bytes each
-    u32 stringCount;
-    u32 *fieldTokens;
-    u64 *fieldValues;
-    u32 fieldCount;
-    i32 *fieldSets;
-    u32 fieldSetCount;
-    u32 *pathParent, *pathToken;  // each path's parent, UINT32_MAX for the root, and its last element
-    b8 *pathProperty;             // the element is a property, ".points", rather than a prim
-    u32 pathCount;
-    u32 *specPath, *specFieldSet, *specType;
-    u32 specCount;
-    u32 xformOpOrder;     // the token, or UINT32_MAX
-} Prog__Usd;
 
 // Each property's spec by its prim's path and its name token, as prim << 32 | token.
 typedef struct Prog__UsdProperties { MapHeader header; struct { u64 key; u32 value; } *v; } Prog__UsdProperties;
@@ -4197,16 +4011,6 @@ function b32 Prog__ReadUsd(Arena *arena, String path, String data, const P_Cance
     return Prog__UsdMeshes(arena, &usd, zip, cancel, mesh);
 }
 
-// -----------------------------------------------------------------------------
-// XML, for Collada and 3MF: elements with their attributes left as written, to be looked through by name, and the text that first follows
-// each element's start, as a list of numbers is, in place in the file.
-
-typedef struct Prog__Xml Prog__Xml;
-struct Prog__Xml {
-    String name, attributes, text;
-    Prog__Xml *first, *last, *next;
-};
-
 // Past `from` to just after `marker`, or to the end.
 function const char *Prog__XmlPast(const char *from, const char *end, const char *marker)
 {
@@ -4326,20 +4130,12 @@ function f32 *Prog__XmlNumbers(Arena *arena, String text, u64 limit, u64 *count)
     return result;
 }
 
-// Elements by their ids, kept as pointers.
-typedef struct Prog__XmlIds { MapHeader header; struct { String key; u64 value; } *v; } Prog__XmlIds;
-
 // The element a "#id" or "id" names.
 function Prog__Xml *Prog__XmlAt(const Prog__XmlIds *ids, String reference)
 {
     if (reference.length && reference.value[0] == '#') reference = StrFrom(reference, 1);
     return reference.length ? (Prog__Xml *)(uintptr_t)MapsGet(*ids, u64, reference) : NULL;
 }
-
-// -----------------------------------------------------------------------------
-// Collada (.dae): the visual scene's nodes, placed by their matrix, translate, rotate and scale steps, and the geometries they name, each
-// primitive in its bound material's diffuse color or texture; without a scene, every geometry where it is.
-
 
 typedef struct Prog__Dae {
     Prog__XmlIds ids;
@@ -4603,10 +4399,6 @@ function b32 Prog__ReadCollada(Arena *arena, String data, const P_CancelToken *c
     return mesh->indices.header.count > 0;
 }
 
-// -----------------------------------------------------------------------------
-// 3MF: a zip whose model part lists objects, each a mesh or components placed in it, and the build's items that place them, Z up. A
-// triangle takes its color from a base material or a color group, its corners' each, or its picture's coordinates from a texture group.
-
 typedef struct Prog__3mf {
     Prog__XmlIds ids;  // the resources by their ids
     String zip;
@@ -4758,11 +4550,6 @@ function b32 Prog__Read3mf(Arena *arena, String data, const P_CancelToken *cance
     }
     return mesh->indices.header.count > 0;
 }
-
-// -----------------------------------------------------------------------------
-// 3DS: chunks, each an id and its length with its header, nested. The editor's objects hold triangle meshes, their points already where
-// they go, Z up, with a texture coordinate a point and their faces' material groups, whose materials have a diffuse color and a texture
-// map's file.
 
 typedef struct Prog__3dsMaterial { String name; Prog_MeshPart look; } Prog__3dsMaterial;
 typedef struct Prog__3dsMaterials { ArrayHeader header; Prog__3dsMaterial *v; } Prog__3dsMaterials;
@@ -4928,27 +4715,6 @@ function b32 Prog__Read3ds(Arena *arena, String data, const P_CancelToken *cance
     }
     return mesh->indices.header.count > 0;
 }
-
-// -----------------------------------------------------------------------------
-
-typedef enum Prog_ModelKind {
-    Prog_ModelKind_None,
-    Prog_ModelKind_Obj,
-    Prog_ModelKind_Stl,
-    Prog_ModelKind_Ply,
-    Prog_ModelKind_Gltf,
-    Prog_ModelKind_Glb,
-    Prog_ModelKind_Fbx,
-    Prog_ModelKind_Blend,
-    Prog_ModelKind_Usd,
-    Prog_ModelKind_Usdc,
-    Prog_ModelKind_Usdz,
-    Prog_ModelKind_Usda,
-    Prog_ModelKind_Dae,
-    Prog_ModelKind_3mf,
-    Prog_ModelKind_3ds,
-    Prog_ModelKind_Count,
-} Prog_ModelKind;
 
 function Prog_ModelKind Prog_ModelKindOf(String path)
 {
@@ -5304,8 +5070,6 @@ function u32 *Prog_DrawMesh(Arena *arena, const Prog_ModelShape *shape, i32 size
     return result;
 }
 
-function b32 Prog__ModelShape(Arena *arena, const Prog_Mesh *mesh, Prog_ModelShape *shape);
-
 // The icon views' picture of the model at `path`, `size` squared, drawn in software on the thumbnail job's thread; NULL when it is no model,
 // too large or has nothing to draw.
 function u32 *Prog_ModelThumbnail(Arena *arena, String path, i32 size, const P_CancelToken *cancel)
@@ -5418,4 +5182,3 @@ function b32 Prog_ModelMesh(Arena *arena, String path, u64 size, const P_CancelT
     ReleaseScratch(scratch);
     return result;
 }
-

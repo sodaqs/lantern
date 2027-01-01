@@ -1,9 +1,3 @@
-// Browser UI.
-// Sizes derive from the font's line height so the layout keeps its proportions at any font size and display scale.
-
-#include <math.h>
-
-#include "Meta/Icons.meta.h"
 #include "Meta/Strings.meta.h"
 
 // The languages built into Lantern: their names as they call themselves, and their text, as a language file has it.
@@ -92,13 +86,6 @@ function const char *Prog_TrFormat(const char *english)
     return found.value;
 }
 
-// How the chosen language picks a counted text's form, which its file names on a line "# plural: french" or "# plural: polish".
-typedef enum Prog_Plural {
-    Prog_Plural_Forms,   // by how many forms there are: one for every count, two as English's, three as Russian's for one, a few and many
-    Prog_Plural_French,  // two, the first for 0 and 1, as French and Brazilian Portuguese have
-    Prog_Plural_Polish,  // three, for 1 alone, a few (2 to 4, 22 to 24, but not 12 to 14) and many, as Polish has
-    Prog_Plural_Count,
-} Prog_Plural;
 global Prog_Plural Prog_LanguagePlural;
 global const char *const Prog_PluralNames[Prog_Plural_Count] = { "", "french", "polish" };
 
@@ -328,52 +315,6 @@ function String Prog_LanguageTemplate(Arena *arena, String name)
 
 #define Prog_Rgb(r, g, b) { (r) / 255.0f, (g) / 255.0f, (b) / 255.0f, 1 }
 
-typedef struct Prog_Theme {
-    R_Color window;        // cleared behind everything
-    R_Color background;    // toolbar and list base
-    R_Color inner;         // fields inside panels, such as the palette's
-    R_Color caption;       // the tab strip and the bar above the sidebar
-    R_Color menu;          // context menus, which cover other content
-    R_Color panel;         // sidebar and bottom pills
-    R_Color alternateRow;
-    R_Color separator;
-    R_Color hover;
-    R_Color selection;
-    R_Color focus;         // outline of the focused row
-    R_Color tabBorder;     // outline of the shown tab, which the strip's bottom line and the sidebar's edge continue
-    R_Color text;
-    R_Color textDim;
-    R_Color textHeading;   // sidebar section titles
-    R_Color textMatch;     // letters a filter matched
-    R_Color marquee;       // the box drawn by dragging across rows
-    R_Color accent;        // the filled part of the zoom bar
-    R_Color track;         // the zoom bar behind its fill, and hotkey chips
-    R_Color outline;       // the edge of hotkey chips
-    R_Color danger;        // actions that cannot be undone
-    R_Color icon;
-    R_Color iconDisabled;
-    R_Color file;          // the names of files in the lists
-    R_Color folder;        // and of folders
-    R_Color contentHover;  // the text of an item under the pointer
-    R_Color contentSelection;
-    R_Color contentDisabledSelection;  // of a selected item that would do nothing now
-    R_Color outlineHover;  // the edge of a control under the pointer
-    R_Color outlineSelection;          // of one on a selected row
-    R_Color outlineDisabledSelection;
-    R_Color matchHover;    // letters a filter matched, in an item under the pointer
-    R_Color matchSelection;
-    R_Color matchDisabledSelection;
-    R_Color codeKeyword;   // the inspector's code: keywords, strings, numbers and headings; comments take textDim
-    R_Color codeString;
-    R_Color codeNumber;
-    R_Color codeHeading;
-    // Grays whose brightness is an amount: how much of the selection color washes an item under the pointer, and how much shows of a
-    // hidden item and of one that would do nothing now.
-    R_Color hoverAmount;
-    R_Color hiddenAmount;
-    R_Color disabledAmount;
-} Prog_Theme;
-
 #define Prog_Hex(v) { (((v) >> 16) & 255) / 255.0f, (((v) >> 8) & 255) / 255.0f, ((v) & 255) / 255.0f, 1 }
 
 // The default scheme, the first built-in one, as Prog__ThemeFromScheme makes it from its colors.
@@ -435,7 +376,6 @@ global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = 
     // as its sidebar's are rather than blue.
     { 0x070707, 0x070707, 0x0B0B0B, 0x141414, 0x262626, 0x171717, 0x181818, 0x272727, 0x1E1E1E, 0x0F0F0F, 0x919191, 0xFAFAFA, 0x919191, 0x8A8A8A, 0xFAFAFA, 0xFAFAFA, 0x7F1D1D, 0xF5F5F5, 0x262626, 0xA3A3A3, 0x60A5FA, 0x707070, 0x8C8C8C, 0x5E5E5E, 0xFAFAFA, 0xFAFAFA, 0xA3A3A3, 0x505050, 0x3A3A3A, 0x262626, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
 };
-
 
 function R_Color Prog__HexColor(u32 hex) { return (R_Color){ (f32)((hex >> 16) & 255) / 255.0f, (f32)((hex >> 8) & 255) / 255.0f, (f32)(hex & 255) / 255.0f, 1 }; }
 
@@ -515,13 +455,6 @@ global const struct { const char *name; u64 offset; } Prog_ThemeColors[] = {
 };
 static_assert(sizeof(Prog_ThemeColors) / sizeof(Prog_ThemeColors[0]) * sizeof(R_Color) == sizeof(Prog_Theme));
 
-// The tints as the settings give them, each at its opacity: the transparent theme's window over what is behind it, and the floating boxes'
-// over the blur under them, in every theme. Their colors are the scheme's unless the settings give their own. The floating boxes' tint and
-// blur are Sonora's popovers': the surface color at 82% over a blur of a gaussian's spread of 8 pixels, which keeps their text readable over
-// whatever is under them while it still shows through softened.
-#define Prog_DefaultGlassOpacity 0.8f
-#define Prog_DefaultPopupOpacity 0.6f
-#define Prog_DefaultGlassBlur 8
 global R_Color Prog_GlassWindow = { 0, 0, 0, Prog_DefaultGlassOpacity }, Prog_GlassPopup = { 0, 0, 0, Prog_DefaultPopupOpacity };
 global b32 Prog_GlassWindowOwn, Prog_GlassPopupOwn;
 
@@ -1591,9 +1524,6 @@ global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
     { Prog_SettingsGroup_Archives, Prog_Option_CompressionLevel },
 };
 
-// The most rows a tab can show: the commands on Shortcuts, or the rows and the theme's colors.
-#define Prog_SettingsMaxRows (CArrayCount(Prog_PaletteTree) + CArrayCount(Prog_SettingsRows) + Prog_ColorGroupCount)
-
 // The group of Shortcuts' rows as Prog_CommandGroup counts them, past the screen's own groups.
 #define Prog_SettingsCommandGroup(group) (Prog_SettingsGroup_Count + (group))
 
@@ -1992,8 +1922,6 @@ function void Prog_SetScheme(Prog_State *state, String name, String text, b32 re
     ReleaseScratch(scratch);
 }
 
-function String Prog__OptionName(Arena *arena, Prog_Option option, String name);
-
 // An editable copy of the scheme `scheme`, by its place among the built-in and custom ones, named "Custom" with the first number not
 // taken, which `option` then shows.
 function b32 Prog_ForkScheme(Prog_State *state, u32 scheme, Prog_Option option)
@@ -2336,7 +2264,6 @@ function void Prog_PickerTyped(Prog_State *state)
     Prog_PickColor(state, channel, (f32)Min(value, greatest[channel]) / (f32)greatest[channel]);
 }
 
-
 // Sets an option that takes a name, such as a font's, to `text`; an empty one goes back to the default.
 function void Prog_SetOptionText(Prog_State *state, Prog_Option option, String text)
 {
@@ -2451,28 +2378,6 @@ function void Prog_SetTransparent(Prog_State *state, b32 transparent)
     state->transparent = transparent;
     Prog__ApplyTheme(state);
 }
-
-typedef struct Prog_Metrics {
-    f32 line;        // font line height
-    f32 row;         // list rows and the column header
-    f32 bar;         // tab strip and toolbar
-    f32 pill;        // bottom filter and status pills
-    f32 separator;
-    f32 stroke;      // the outlines of panels, tabs, boxes and popups
-    f32 sidebar;
-    f32 inset;       // list rows to the list edges
-    f32 gap;         // text padding inside cells and buttons
-    f32 iconSlot;    // reserved for file icons
-    f32 radius;
-    f32 scale;
-    const R_Font *font;
-    const R_Font *detail;  // the details columns beside the names
-    const R_Font *section; // the sidebar's section titles, Sonora's small text
-    const R_Font *title;   // the Settings screen's page titles, Sonora's title text
-    const R_Font *icons;
-    const R_Font *iconsSmall;
-    const R_Font *iconsMedium;
-} Prog_Metrics;
 
 // The text's size in pixels, its em, or as near as its line height tells where the font does not say.
 function f32 Prog__TextPixels(const R_Font *font)
@@ -2695,7 +2600,6 @@ function f32 Prog__SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f *
 // The room the sidebar's toggle takes from the window's left edge: its padding, itself and a gap after it.
 function f32 Prog__ToggleRoom(const Prog_Metrics *m) { return Prog__SidebarPad(m) + Prog__ToolbarButtonHeight(m) + floorf(8.0f * m->scale + 0.5f); }
 
-
 // A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
 // easing both ways. Its animations are kept only while there is something to show.
 function R_Color Prog__ButtonWash(UI_Key key, b32 hot, b32 pressed, R_Color wash)
@@ -2802,8 +2706,6 @@ function f32 Prog__StripHeight(const Prog_Metrics *m) { return m->bar - floorf(0
 // A strip along the window's top: a little shorter while the window is maximized, so that the tabs reach the top edge.
 function f32 Prog__TitleStripHeight(const Prog_Metrics *m) { return Prog__StripHeight(m) - (PlatformWindowIsMaximized() ? floorf(1.6f * m->scale + 0.5f) : 0); }
 
-// Toolbar buttons are a little wider than tall.
-
 // The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
 function i32 Prog__WheelNotches(const UI_Block *block)
 {
@@ -2886,12 +2788,6 @@ function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
 #undef Prog__Curve
     return result;
 }
-
-// How a popup that rises into place looks: how large, from its center, and how opaque.
-typedef struct Prog__PopupLook {
-    f32 scale;
-    f32 opacity;
-} Prog__PopupLook;
 
 // The palette's, Go To's and the layouts' look, as Sonora's menus rise: from 2% smaller and clear into place over 250 ms, easing out
 // sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `paletteFade` says, a little smaller.
@@ -3150,15 +3046,6 @@ function void Prog__ExpandButton(Prog_State *state, b32 on, const Prog_Metrics *
 // Windows' caption buttons are 46 pixels wide at 100%.
 function f32 Prog__WindowButtonWidth(f32 scale) { return floorf(46.0f * scale + 0.5f); }
 
-function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius);
-
-typedef enum Prog_WindowButton {
-    Prog_WindowButton_Minimize,
-    Prog_WindowButton_Maximize,
-    Prog_WindowButton_Restore,
-    Prog_WindowButton_Close,
-} Prog_WindowButton;
-
 // A window button at the strip's right end, as Windows draws its caption buttons: the wash under the pointer fills the button's whole cell,
 // square and flush with its neighbors and the window's edges, and the close button turns the solid system red with a white cross.
 // The glyphs are drawn as Windows draws its own caption buttons', rather than taken from the icon font: thin one-pixel strokes in a 10 px
@@ -3234,8 +3121,6 @@ function b32 Prog__TabHot(Prog_State *state, i64 slot)
     UI_Key key = Prog__TabKey(state, (u32)slot);
     return UI->hotKey == key || UI->hotKey == UI_KeyFromStr(key, S("Close"));
 }
-
-// The tab strip's and the toolbar's height, a pixel under the bar's; the title bar's strip has the window's top border over it too.
 
 // The strip's line under it from `x0` to `x1`, which the shown tab opens into the toolbar; it is as thick as the sidebar's edge it meets.
 function void Prog__StripLine(f32 x0, f32 x1, f32 y, const Prog_Metrics *m)
@@ -3334,7 +3219,6 @@ function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_
         }
     }
 }
-
 
 // `lead` is the room the strip leaves at its left end for the sidebar's toggle over it, and `corner` the radius of the sheet's corner there,
 // which its line starts past.
@@ -3989,8 +3873,6 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
     return hovered;
 }
 
-function R_Color Prog__GitInk(Prog_GitMark mark);
-
 // `color` softened toward the secondary text, as the git status's counts take it beside the plain branch name.
 function R_Color Prog__Muted(R_Color color)
 {
@@ -4131,24 +4013,6 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// A column as the header and the rows lay it out: what it shows, how wide it is (0 takes the room left) and where its values sit.
-typedef struct Prog_Column {
-    String title;
-    f32 width;
-    f32 alignX;
-    enum8(Prog_ColumnId) id;
-    u8 place;      // its place among the panel's columns, which the Folders and Files of Items share
-    b8 lineAfter;  // a line parts it from the next; Folders and Files share their slot, and the last has none
-} Prog_Column;
-
-typedef struct Prog_Columns {
-    u32 count;
-    f32 room;      // the rows' width the shares are of
-    f32 shrink;    // what the shares were scaled by, where they add up to more than Name leaves room for
-    b32 narrowed;  // some columns are left out for room, as none wide, which are then neither dragged nor resized
-    Prog_Column v[Prog_ColumnKind_Count + 1];
-} Prog_Columns;
-
 // The sort a column's title selects; the usage columns sort by size, and Git by nothing (Prog_Sort_Count).
 global const Prog_Sort Prog_ColumnSort[Prog_ColumnId_Count] = {
     Prog_Sort_Name, Prog_Sort_Type, Prog_Sort_Modified, Prog_Sort_Folders, Prog_Sort_Files, Prog_Sort_Size, Prog_Sort_Created, Prog_Sort_Accessed, Prog_Sort_Size, Prog_Sort_Size,
@@ -4254,9 +4118,6 @@ function f32 Prog__ColumnRight(u32 column, const Prog_Metrics *m)
 {
     return column == Prog_ColumnId_Size ? floorf(16.0f * m->scale + 0.5f) : column == Prog_ColumnId_Folders ? 0 : m->gap;
 }
-
-function String Prog__Ellipsize(Arena *arena, const R_Font *font, String text, f32 width);
-function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, String *values);
 
 // Sizes the panel's columns marked by fitColumn to their widest value among the items shown and their title, at most 5000 items in.
 // ponytail: the first 5000 items only; measure in a job if huge folders need every one.
@@ -4713,9 +4574,6 @@ function void Prog__NameLabel(String name, u64 prefix, const u8 *marks, UI_Size 
     }
 }
 
-// What a row or cell shows in each column: folders show their totals once measured; zero counts and files' counts read "--".
-function String Prog__FormatCount(Arena *arena, u64 count);
-
 // The totals counted so far of the shown folder's subfolder `entry` while it is being measured; `complete` once its tree is all counted.
 function b32 Prog__LiveTotals(const Prog_State *state, const Prog_Entry *entry, P_DirectoryTotals *totals)
 {
@@ -4805,11 +4663,6 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
     if (repo) values[Prog_ColumnId_Git] = repo->changes > 0 ? StrFormat(frame, "     %S  ~%d", repo->branch, repo->changes) : StrFormat(frame, "     %S", repo->branch);
 }
 
-// `text` cut at a codepoint boundary to fit `width`, with an ellipsis when anything was cut.
-// `text` in at most `most` lines no wider than `width`, into `lines`: each broken after the last space, dash, dot or underscore that fits, or
-// where the room runs out without one, and the last ellipsized while text is left over. Measured once through, as every visible icon's name
-// is each frame.
-function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most);
 function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most)
 {
     u32 count = 0;
@@ -4882,9 +4735,6 @@ function String Prog__EllipsizeMiddle(Arena *arena, const R_Font *font, String t
     return StrFormat(arena, "%S%S", head, tail);
 }
 
-function b32 Prog__EntryFaded(const Prog_Entry *entry);
-function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry);
-
 // The color of a name git marks, as code editors show them: new in green, changed in amber and conflicting in red, darker on a light
 // scheme.
 function R_Color Prog__GitInk(Prog_GitMark mark)
@@ -4895,6 +4745,9 @@ function R_Color Prog__GitInk(Prog_GitMark mark)
     local_persist const u32 bright[Prog_GitMark_Count] = { 0, 0x2F8F3A, 0x3C7D45, 0x9A6B00, 0xC03030 };
     return Prog__HexColor((light ? bright : dark)[mark]);
 }
+
+function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry);
+function b32 Prog__EntryFaded(const Prog_Entry *entry);
 
 // The color of an item's text: the content colors while it is selected or under the pointer, else its name's by its kind, and the
 // secondary one for its other values and a hidden item's name; and the color of the letters a filter matched in it.
@@ -4916,11 +4769,6 @@ function R_Color Prog__ItemMatch(const Prog_Entry *entry, b32 hot)
     const Prog_Theme *theme = Prog_CurrentTheme();
     return entry->selected ? theme->matchSelection : hot ? theme->matchHover : theme->textMatch;
 }
-
-// How an item's box shows: filled with the selection color when selected and the keyboard's item or pointed at, washed with it when selected otherwise or under the pointer,
-// outlined under the pointer, and outlined as the keyboard's item.
-// `wash` takes the line under the item toward the selection color with the list, as under a drag into its folder.
-typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; } Prog_ItemLook;
 
 function Prog_ItemLook Prog__ItemLook(b32 selected, b32 hot, b32 focused)
 {
@@ -5173,10 +5021,6 @@ function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32
         Prog__LabelPadded(value, UI_Flex(), height, 0, 0, color, 1);
     }
 }
-
-// Where a scroll bar's track runs along the right edge of a view: a small margin above and below, and the lane the thumb takes presses in.
-#define Prog__ScrollMargin(s) floorf(4.0f * (s) + 0.5f)
-#define Prog__ScrollLane(s) floorf(12.0f * (s) + 0.5f)
 
 // A scroll bar's thumb, as newer apps draw it: a thin pill at the view's right edge that widens as the pointer comes over it or drags it.
 // The block that takes presses is the lane's full width, so the thin pill is easy to catch; the pill inside it is drawn right-aligned.
@@ -5539,11 +5383,6 @@ function f32 Prog__DriveCellExtra(f32 iconSize, const Prog_Metrics *m)
 {
     return floorf(10.4f * m->scale + 0.5f) + Prog__DriveBarHeight(iconSize, m);
 }
-
-// An icon view cell: the icon over the name and the size, centered, on a rounded box that shows only when selected, hovered or focused.
-// A drive's shows how full it is instead of its size, as a bar over its free space.
-// How many lines a name takes in the icon views at most.
-#define Prog_IconNameLines 2
 
 function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width, f32 height, f32 iconSize, const Prog_Metrics *m)
 {
@@ -6110,8 +5949,6 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     UI_Parent(UI->root) Prog__ScrollBar(list, pitch.y, NoTr("Files"), 1, m);
 }
 
-function String Prog__FormatCount(Arena *arena, u64 count);
-
 // A bar filled to `fraction` with `label` over it, as the zoom shows in the status bar.
 function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
 {
@@ -6149,8 +5986,6 @@ function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
     }
 }
 
-function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
-
 // An icon glyph in a bottom bar's pill. The icon font sets its glyphs higher in their line than the text's, so it is moved down to center
 // its ink on the pill, as the text's is.
 function void Prog__StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
@@ -6158,6 +5993,8 @@ function void Prog__StatusIcon(String icon, f32 width, f32 height, R_Color color
     Prog__Icon(icon, width, height, color, 0.5f, m);
     UI->parent->last->props.childrenPadding.top = 2 * floorf(0.8f * m->scale + 0.5f);
 }
+
+function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
 
 function void Prog__StatusBar(Prog_State *state, const Prog_Metrics *m)
 {
@@ -6394,8 +6231,8 @@ function void Prog__AskSidebarRename(Prog_State *state, Prog_Group group, u64 in
     state->sidebarRenamePress = UI->lastPressTime;
 }
 
-function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Block *row, const Prog_Metrics *m);
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path);
+function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Block *row, const Prog_Metrics *m);
 
 // A section's title, as Sonora's sidebar sets them: its name in small dim letters where the rows' icons start, a small control tall and a pad
 // below what is over it, with the arrow that folds it at its right.
@@ -6506,12 +6343,6 @@ function f32 Prog__TreeBodyHeight(Prog_State *state, u32 node, u32 depth, f32 ro
     if (body) return body->rect.y1 - body->rect.y0;
     return folder->easing ? 0 : (f32)Prog__TreeRows(state, node) * row;
 }
-
-// One location under a section title: its folder icon, or a drive glyph, and its name.
-// Drives show how full they are under the name, and bookmarks get a remove button while hovered.
-// A row of the sidebar's `group`; a `faded` one, hidden, is dimmed as the list dims hidden items.
-function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color);
-function R_Color Prog__GitInk(Prog_GitMark mark);
 
 // Whether the keyboard is on the sidebar's row of `group`, its title or its item of the folder `path`.
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path)
@@ -9491,8 +9322,6 @@ function void Prog__ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     #undef Prog__ZoomY
 }
 
-function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m);
-
 // Load Layout: the saved layouts by name in the palette's box, which the typed text narrows, with a button on the highlighted one that
 // deletes it.
 function void Prog__LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
@@ -10507,10 +10336,6 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
-// How a question was answered this frame: `answered` when it was, `confirmed` for the answer that goes ahead rather than Cancel or a press
-// outside it, `other` for the one between them, and `order`, the click's order among this frame's.
-typedef struct Prog__Answer { b32 answered, confirmed, other; u64 order; } Prog__Answer;
-
 // A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then `refusal`, or Cancel when empty, and
 // `answer`, both in `tint`, as the danger color for what cannot be undone, with `other` between them where there is a third. It grows and fades in as the menus do, over a shadow.
 function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
@@ -10895,6 +10720,8 @@ function void Prog__ServerDialog(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
+function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m);
+
 // The palette, Go To, Search Tabs or Options while open, and for a moment after they close as they fade out.
 function void Prog__Palette(Prog_State *state, const Prog_Metrics *m)
 {
@@ -11269,13 +11096,6 @@ function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 
     }
     return count;
 }
-
-// Where a stack of cards goes: the box from whose bottom right corner it rises, `margin` in from it, and the top of the stack so far.
-typedef struct Prog__CardStack {
-    R_Rect corner;
-    f32 margin;
-    f32 bottom;
-} Prog__CardStack;
 
 // A card's shadow, at `x`, `y` from `view`'s corner, kept within its stack's corner, so that a card in the sidebar casts none over the panel beside it.
 function void Prog__CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m)
@@ -12338,7 +12158,6 @@ function void Prog__InspectorRow(Prog_State *state, String text, const u8 *match
     }
 }
 
-
 // How a byte of the hex view looks: its kind, zero, a printable character or neither, and how bright its value makes it, in four steps.
 function u32 Prog__HexLook(u8 byte)
 {
@@ -13021,12 +12840,6 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
     }
 }
 
-// The card of the item's details, at the inspector's top right: its name with buttons to fold and close the card, then what it is.
-// The card of the inspected item's details at the pane's top right, reaching left as far as the toolbar's controls let it, at `room` from
-// the pane's left, up to a width that holds most paths.
-function b32 Prog__HasFfmpeg(Prog_State *state);
-function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b32 shared, f32 side, const Prog_Metrics *m);
-
 // The value of the audio field `field` in a row of the inspector's details, lit under the pointer, which a press types in, in a field while it
 // does; `dim` for one with no value of its own, cut to `room` and aligned at `alignX`; a `locked` one, too long to edit, takes no press.
 function void Prog__TagField(Prog_State *state, u32 field, String value, b32 dim, b32 locked, f32 room, f32 row, f32 alignX, const Prog_Metrics *m)
@@ -13282,8 +13095,6 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
-
-function UI_Key Prog_PanelKeySeed(u64 id);
 
 // Makes the inspector's panel of panel `owner` (an id) current, with its own block keys, and returns its index; UINT32_MAX while there is none.
 // Prog__LeaveInspectorPanel puts the owner and its keys back.
@@ -15684,12 +15495,6 @@ function void Prog__WindowBorder(const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder | UI_Flag_KeepCorners);
 }
 
-// The Settings screen, in place of the panels, as Sonora's settings are a page of its own: a search box and the tabs over a column of
-// groups, each named at its left over its rows, a row's name with an (i) whose tip describes it, and its control at the right.
-// Its measures are Sonora's: rows at least 40 tall, controls 32 (Prog_RowHeight) and switches 22, pickers 190 wide or 260 for a family or
-// a language, the column at most 640 wide and 24 from the sheet's sides, its groups' names in its first 124, and groups 18 from the lines
-// between them.
-
 // The icon of the Settings screen's tab `tab`.
 function String Prog_SettingsTabIcon(u32 tab)
 {
@@ -16928,7 +16733,6 @@ function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
     }
 }
 #endif
-
 function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
 {
     state->iconsPending = 0;

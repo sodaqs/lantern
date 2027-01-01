@@ -1,0 +1,235 @@
+#pragma once
+
+// What the views are put together from: colors, sizes, icons, buttons, fields and popups.
+
+#include "Meta/Icons.meta.h"
+
+// ponytail: one step of undo, which Redo takes back; keep a stack of steps if one falls short.
+typedef struct Prog_TextEdit {
+    u8 text[1024];
+    u32 length;
+    u32 cursor;
+    u32 anchor;
+    u32 version;  // bumped by every change to the text
+    // The text before the last change, a run of typing counting as one, or once undone the text the undo replaced.
+    u8 other[1024];
+    u32 otherLength;
+    u32 otherCursor;
+    b8 undoable;
+    b8 undone;    // Redo swaps it back
+    b8 typing;    // the last change typed a character, which the next typed one joins
+} Prog_TextEdit;
+
+typedef struct Prog_Theme {
+    R_Color window;        // cleared behind everything
+    R_Color background;    // toolbar and list base
+    R_Color inner;         // fields inside panels, such as the palette's
+    R_Color caption;       // the tab strip and the bar above the sidebar
+    R_Color menu;          // context menus, which cover other content
+    R_Color panel;         // sidebar and bottom pills
+    R_Color alternateRow;
+    R_Color separator;
+    R_Color hover;
+    R_Color selection;
+    R_Color focus;         // outline of the focused row
+    R_Color tabBorder;     // outline of the shown tab, which the strip's bottom line and the sidebar's edge continue
+    R_Color text;
+    R_Color textDim;
+    R_Color textHeading;   // sidebar section titles
+    R_Color textMatch;     // letters a filter matched
+    R_Color marquee;       // the box drawn by dragging across rows
+    R_Color accent;        // the filled part of the zoom bar
+    R_Color track;         // the zoom bar behind its fill, and hotkey chips
+    R_Color outline;       // the edge of hotkey chips
+    R_Color danger;        // actions that cannot be undone
+    R_Color icon;
+    R_Color iconDisabled;
+    R_Color file;          // the names of files in the lists
+    R_Color folder;        // and of folders
+    R_Color contentHover;  // the text of an item under the pointer
+    R_Color contentSelection;
+    R_Color contentDisabledSelection;  // of a selected item that would do nothing now
+    R_Color outlineHover;  // the edge of a control under the pointer
+    R_Color outlineSelection;          // of one on a selected row
+    R_Color outlineDisabledSelection;
+    R_Color matchHover;    // letters a filter matched, in an item under the pointer
+    R_Color matchSelection;
+    R_Color matchDisabledSelection;
+    R_Color codeKeyword;   // the inspector's code: keywords, strings, numbers and headings; comments take textDim
+    R_Color codeString;
+    R_Color codeNumber;
+    R_Color codeHeading;
+    // Grays whose brightness is an amount: how much of the selection color washes an item under the pointer, and how much shows of a
+    // hidden item and of one that would do nothing now.
+    R_Color hoverAmount;
+    R_Color hiddenAmount;
+    R_Color disabledAmount;
+} Prog_Theme;
+
+// The tints as the settings give them, each at its opacity: the transparent theme's window over what is behind it, and the floating boxes'
+// over the blur under them, in every theme. Their colors are the scheme's unless the settings give their own. The floating boxes' tint and
+// blur are Sonora's popovers': the surface color at 82% over a blur of a gaussian's spread of 8 pixels, which keeps their text readable over
+// whatever is under them while it still shows through softened.
+#define Prog_DefaultGlassOpacity 0.8f
+#define Prog_DefaultPopupOpacity 0.6f
+#define Prog_DefaultGlassBlur 8
+
+typedef struct Prog_Metrics {
+    f32 line;        // font line height
+    f32 row;         // list rows and the column header
+    f32 bar;         // tab strip and toolbar
+    f32 pill;        // bottom filter and status pills
+    f32 separator;
+    f32 stroke;      // the outlines of panels, tabs, boxes and popups
+    f32 sidebar;
+    f32 inset;       // list rows to the list edges
+    f32 gap;         // text padding inside cells and buttons
+    f32 iconSlot;    // reserved for file icons
+    f32 radius;
+    f32 scale;
+    const R_Font *font;
+    const R_Font *detail;  // the details columns beside the names
+    const R_Font *section; // the sidebar's section titles, Sonora's small text
+    const R_Font *title;   // the Settings screen's page titles, Sonora's title text
+    const R_Font *icons;
+    const R_Font *iconsSmall;
+    const R_Font *iconsMedium;
+} Prog_Metrics;
+
+// How a popup that rises into place looks: how large, from its center, and how opaque.
+typedef struct Prog__PopupLook {
+    f32 scale;
+    f32 opacity;
+} Prog__PopupLook;
+
+// Where a scroll bar's track runs along the right edge of a view: a small margin above and below, and the lane the thumb takes presses in.
+#define Prog__ScrollMargin(s) floorf(4.0f * (s) + 0.5f)
+#define Prog__ScrollLane(s) floorf(12.0f * (s) + 0.5f)
+
+// How a question was answered this frame: `answered` when it was, `confirmed` for the answer that goes ahead rather than Cancel or a press
+// outside it, `other` for the one between them, and `order`, the click's order among this frame's.
+typedef struct Prog__Answer { b32 answered, confirmed, other; u64 order; } Prog__Answer;
+
+// Where a stack of cards goes: the box from whose bottom right corner it rises, `margin` in from it, and the top of the stack so far.
+typedef struct Prog__CardStack {
+    R_Rect corner;
+    f32 margin;
+    f32 bottom;
+} Prog__CardStack;
+
+// Theme.c
+function const Prog_Theme *Prog_CurrentTheme(void);
+function R_Color Prog__CaptionInk(const Prog_Theme *theme);
+function R_Color Prog__SheetTint(const Prog_State *state);
+function void Prog__ApplyTheme(Prog_State *state);
+function R_Color Prog__OnAccent(void);
+
+// Metrics.c
+function f32 Prog_RowHeight(const R_Font *font, f32 scale);
+function f32 Prog__Roomy(const R_Font *font, f32 design, f32 lines, f32 scale);
+function Prog_Metrics Prog__FrameMetrics(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
+function f32 Prog__CaretWidth(const Prog_Metrics *m);
+function UI_Block *Prog__Box(UI_Size width, UI_Size height, UI_Layout layout, R_Color background, UI_Flags flags);
+function void Prog__Spacer(UI_Size width, UI_Size height);
+function void Prog__LabelPadded(String text, UI_Size width, f32 height, f32 left, f32 right, R_Color color, f32 alignX);
+function R_Color Prog__FloatingFill(void);
+function R_Color Prog__ReadableFill(void);
+function f32 Prog__FloatingBlur(const Prog_Metrics *m);
+function void Prog__Label(String text, UI_Size width, f32 height, f32 padding, R_Color color, f32 alignX);
+
+// Icon.c
+function String Prog__FoldGlyph(UI_Key key, b32 open);
+function void Prog__SmallIcon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m);
+function void Prog__SortArrow(b32 down, f32 width, f32 height, R_Color color, const Prog_Metrics *m);
+function void Prog__Icon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m);
+function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, f32 down, const Prog_Metrics *m);
+function void Prog__DashedOutline(f32 width, f32 height, f32 inset, R_Color color, const Prog_Metrics *m);
+function void Prog__StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m);
+function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius);
+function void Prog__RoundDashedOutline(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 thick, f32 dash, f32 gap, R_Color color);
+
+// Label.c
+function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most);
+function String Prog__Ellipsize(Arena *arena, const R_Font *font, String text, f32 width);
+function String Prog__EllipsizeMiddle(Arena *arena, const R_Font *font, String text, f32 width);
+function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color);
+function void Prog__MarkedLabel(Prog_State *state, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m);
+function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most);
+
+// Popup.c
+function i32 Prog__WheelNotches(const UI_Block *block);
+function f32 Prog__FadeIn(UI_Key key);
+function f32 Prog__PopupReveal(UI_Key key);
+function f32 Prog__PopupGrow(UI_Key key);
+function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2);
+function Prog__PopupLook Prog__PaletteLook(const Prog_State *state, UI_Key key);
+function f32 Prog__SlideCap(const Prog_Metrics *m);
+function void Prog__DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words);
+function void Prog__PopupTooltip(Prog_State *state, String words);
+function void Prog__DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m);
+function void Prog__CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m);
+
+// Button.c
+function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m);
+function f32 Prog__ButtonRadius(const Prog_Metrics *m);
+function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m);
+function f32 Prog__SidebarPad(const Prog_Metrics *m);
+function f32 Prog__SidebarIndent(const Prog_Metrics *m);
+function f32 Prog__SidebarFooterHeight(const Prog_Metrics *m);
+function f32 Prog__SidebarIconGap(const Prog_Metrics *m);
+function f32 Prog__ToggleRoom(const Prog_Metrics *m);
+function R_Color Prog__ButtonWash(UI_Key key, b32 hot, b32 pressed, R_Color wash);
+function UI_Interaction Prog__TextButton(String identity, String text, const R_Font *font, UI_Size width, f32 height, f32 padding,
+                                         R_Color color, R_Color hotColor, R_Color disabledColor, b32 enabled, const Prog_Metrics *m);
+function R_Color Prog__Fade(R_Color color, f32 opacity);
+function R_Color Prog__DropWashed(R_Color color, f32 into);
+function f32 Prog__DialogButtonWidth(String text, const Prog_Metrics *m);
+function UI_Interaction Prog__DialogButton(UI_Key key, String text, R_Color color, R_Color fill, const Prog_Metrics *m);
+function f32 Prog__ActionButtonWidth(String text, const Prog_Metrics *m);
+function UI_Interaction Prog__ActionButton(String identity, String text, b32 enabled, const Prog_Metrics *m);
+function f32 Prog__StripHeight(const Prog_Metrics *m);
+function f32 Prog__TitleStripHeight(const Prog_Metrics *m);
+function void Prog__ToolbarButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, const Prog_Metrics *m);
+function UI_Interaction Prog__CloseButton(String identity, const Prog_Metrics *m);
+function void Prog__PillButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 on, const Prog_Metrics *m);
+function UI_Vec2 Prog__CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics *m);
+function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_Metrics *m);
+function void Prog__Chip(String text, f32 slotHeight, b32 lit, b32 idle, const Prog_Metrics *m);
+function UI_Interaction Prog__SettingsButton(String identity, String label, String icon, b32 enabled, const Prog_Metrics *m);
+
+// Toggle.c
+function UI_Interaction Prog__Switch(UI_Key key, b32 on, f32 wide, f32 tall, f32 inset, const Prog_Metrics *m);
+function void Prog__ChoiceGroup(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
+                                Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m);
+
+// Edit.c
+function String Prog_EditText(const Prog_TextEdit *edit);
+function u32 Prog__EditStep(const Prog_TextEdit *edit, u32 at, i32 step);
+function void Prog__EditReplace(Prog_TextEdit *edit, const u8 *bytes, u32 count);
+function void Prog__EditInsert(Prog_TextEdit *edit, rune c);
+function void Prog__EditClick(Prog_TextEdit *edit, u32 at, KeyMods mods, u32 pressCount);
+function b32 Prog__EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind);
+function b32 Prog__EditKeyOver(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event, b32 overList);
+function b32 Prog__EditKey(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event);
+function i32 Prog__ListCursorKey(const Prog_State *state, const PlatformEvent *event);
+
+// Field.c
+function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m);
+function Prog_Command *Prog__EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m);
+
+// Dropdown.c
+function UI_Interaction Prog__SettingsPicker(Arena *frame, UI_Key key, String label, b32 open, f32 width, const Prog_Metrics *m);
+
+// ScrollBar.c
+function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total);
+function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 opacity, f32 s);
+function b32 Prog__ScrollBarNear(UI_Key key, const UI_Block *view, f32 s);
+function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m);
+function f32 Prog__ScrollGutter(const Prog_Metrics *m);
+
+// Progress.c
+function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m);
+
+// Dialog.c
+function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
+                                      const Prog_Metrics *m);

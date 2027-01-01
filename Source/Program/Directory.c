@@ -1,6 +1,3 @@
-#include <inttypes.h>
-#include <math.h>
-
 function String Prog_JoinPath(Arena *arena, String path, String name)
 {
     // This PC's and the Recycle Bin's items are named by their whole paths, and the Network's computers by their servers'.
@@ -78,8 +75,6 @@ function void Prog_IndexLink(Prog_Index *index)
         index->firstChild[parent] = (u32)i;
     }
 }
-
-function u8 Prog__FoldAscii(u8 c);
 
 // Whether entry `entry` is gone, or a folder it is inside is.
 function b32 Prog_IndexGone(const Prog_Index *index, u32 entry)
@@ -545,8 +540,6 @@ function u16 Prog_FilterRank(i32 score)
     return (u16)(Prog_FilterRanks - 1 - Min(Max(score, 0), (i32)Prog_FilterRanks - 1));
 }
 
-#define Prog_WalkLanes 8
-
 enum { Prog_FilterBlock = 4096, Prog_FilterHidden = 0xFFFF };
 
 // The filter's look through a listing: lanes take blocks of its entries in turn and rank each, or leave it out.
@@ -710,8 +703,6 @@ function u32 Prog__PercentGroup(u64 part, u64 whole)
     if (part >= whole) return 10;
     return Min((u32)((f64)part * 100.0 / (f64)whole) / 10, 9u);
 }
-
-function b32 Prog__EqualFolded(String a, String b);
 
 // Whether two paths, or two names in one folder, are the same, ignoring case only where the system does.
 function b32 Prog__PathsEqual(String a, String b) { return P_PathsIgnoreCase() ? Prog__EqualFolded(a, b) : StrIsEqual(a, b); }
@@ -1411,8 +1402,6 @@ function b32 Prog_TreeIsOpen(const Prog_State *state, String name)
     return false;
 }
 
-function b32 Prog__PathInside(String path, String folder);
-
 // Unfolds the tree's folders, or folds them: Open In Tree and Open All In Tree unfold the selected folders, the second with everything inside them as the listing finds it; Close In Tree folds them, keeping what is unfolded inside for when they are unfolded again, and Close All In Tree folds that too.
 // A file folds the folder it is in, and opening turns the tree on.
 function void Prog_TreeCommand(Prog_State *state, Prog_CommandKind kind)
@@ -1557,7 +1546,6 @@ function b32 Prog__SortByTotals(Prog_State *state)
 // Whether the start of a file reads as text: no NUL bytes, and nearly all of it UTF-8; the end may cut a character.
 // The archives the inspector lists by their extension; the system is asked only for these, since it is slow to say no.
 #define Prog_PreviewArchiveItems 50000
-function b32 Prog__EqualFolded(String a, String b);
 
 function b32 Prog__IsArchive(String path)
 {
@@ -2040,11 +2028,6 @@ function void Prog__MarkTokens(u8 *classes, u64 from, u64 to, Prog_Token kind)
 // What a line can leave open for the next ones: a comment over several lines, Python's triple-quoted strings, a Markdown code fence.
 enum { Prog__Open_None, Prog__Open_Comment, Prog__Open_Triple2, Prog__Open_Triple1, Prog__Open_Fence, Prog__Open_Tag };
 
-// Marks what each byte of `line` is in `syntax` into `classes` when it is not NULL (a byte each), starting inside what `open` says the lines
-// before left open; returns what this one leaves open. A line at a time, so that only the lines in sight are worked out, after one pass that
-// keeps only what each line starts inside of.
-function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classes);
-
 // Where each line of `text` starts, and one past its end, and with `syntax` what each starts inside of, from `open` at the first; a last
 // newline ends a line rather than starting one.
 function u32 Prog_TextLines(Arena *arena, String text, Prog_Syntax syntax, u8 open, u32 **lines, u8 **states)
@@ -2337,8 +2320,6 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
     return open;
 }
 
-function b32 Prog__TakeNumber(String *text, u64 *value);
-
 // The branch of a HEAD file's `head`, "ref: refs/heads/main", or the first seven digits of a detached one's hash.
 function String Prog_GitBranch(String head)
 {
@@ -2406,14 +2387,6 @@ function b32 Prog__ReadGitHead(Arena *arena, String at, String *head)
     return found;
 }
 
-// What git is run with in `folder`, into `environment`, so that a command that needs a sign-in fails at once rather than asking where no one can answer.
-// Git, its credential manager and an askpass program, which an empty GIT_ASKPASS stands in for, are told not to ask.
-// For a `remote` command ssh gets BatchMode too, added to the ssh command git would run.
-// That is GIT_SSH_COMMAND, else core.sshCommand, else GIT_SSH's program, else ssh.
-// Only ssh itself takes its options; another program, as PuTTY's plink or a wrapper, is left as it is.
-#define Prog_GitQuietCount 4
-#define Prog_GitDistrustMost 64
-#define Prog_GitStatusMost (Prog_GitDistrustMost + 8)
 function u32 Prog__GitQuiet(Arena *arena, String folder, b32 remote, String *environment)
 {
     u32 count = 0;
@@ -2678,25 +2651,6 @@ function b32 Prog__LooksLikeText(String start)
     return invalid * 50 <= runes;
 }
 
-// A walk through a whole tree: the folders still to list, by their path below the listed one, and what each lane has found.
-typedef struct Prog__Walk {
-    Prog_JobInput *input;
-    const P_CancelToken *cancel;
-    P_Mutex mutex;
-    P_Condition condition;
-    Arena arena;  // `pending`, which only grows; the names in it live in the lanes' arenas
-    ArrayStr pending;
-    u32 busy;     // lanes listing a folder, which can still add to `pending`
-    struct { Arena arena; P_FileArray found; } lanes[Prog_WalkLanes];  // `found` grows under the mutex, so that the first lane can read it
-    // The listing so far is handed over now and then: its own folder's items, the result it fills in, and when it is next due.
-    P_FileArray top;
-    const Prog_Directory *base;
-    u64 nextPartial;
-} Prog__Walk;
-
-function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 count);
-function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
-
 // The rows found so far, as a listing of their own handed to the window. What each lane has found is read under the lock; an array that grows
 // afterwards moves on and leaves the part read here in place.
 function void Prog__WalkPartial(Prog__Walk *walk)
@@ -2771,17 +2725,6 @@ function void Prog__WalkLane(void *user, u32 index)
         if (index == 0 && walk->input->partial && PlatformNowMicroseconds() >= walk->nextPartial) Prog__WalkPartial(walk);
     }
 }
-
-// A slice of the drive index's walk: the lanes take the slice's folders in turn until its time is up, each listing into its own arena,
-// so that every folder taken is listed and the ones listed are the first ones, in the order the index takes what they hold.
-typedef struct Prog__IndexSlice {
-    const Prog_JobInput *input;
-    const P_CancelToken *cancel;
-    u64 until;
-    atomic_uint_fast64_t next;
-    P_DirectoryResult *listings;
-    Arena lanes[Prog_WalkLanes];
-} Prog__IndexSlice;
 
 function void Prog__IndexLane(void *user, u32 lane)
 {
@@ -2949,14 +2892,6 @@ function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 co
     atomic_fetch_add(&input->shownFiles, shownFiles);
 }
 
-function b32 Prog__SamePath(String a, String b);
-
-function b32 Prog_VersionNewer(String release, String current);
-function Prog_LatestRelease Prog_ParseRelease(Arena *arena, String json);
-function String Prog__UpdateText(Arena *arena, i64 checked, const Prog_LatestRelease *release, String shown);
-
-function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count);
-
 // Devices.conf in the cache folder: the phones and cameras of the last full listing, a line each of a name and a type, a tab apart, for the
 // next run's window to open with, rather than have their rows come in a moment later and move those after them.
 #define Prog_DevicesFile S("Devices.conf")
@@ -2991,8 +2926,6 @@ function void Prog__RememberDevices(Arena *arena, const Prog_JobInput *input, Pr
     result->devicesHash = MapHashBytes(text.value, text.length);
     if (result->devicesHash != input->devicesHash) P_WriteFile(arena, input->name, text);
 }
-
-function void Prog__ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel);
 
 function void Prog__DirectoryJob(P_Job *job)
 {
@@ -4388,8 +4321,6 @@ function void Prog_TidyRunFolders(Prog_State *state)
     P_JobSubmit(job);
 }
 
-function void Prog__UsePanel(Prog_State *state, u32 index);
-
 // The window shows: what waited while it opened starts, in every panel.
 function void Prog_Opened(Prog_State *state)
 {
@@ -4433,10 +4364,6 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
     job->input = input;
     P_JobSubmit(job);
 }
-
-function void Prog_WakeAt(Prog_State *state, u64 at);
-function void Prog__TakeVideoTiles(Prog_State *state, const P_Job *job);
-function void Prog__DropStrip(Prog_State *state);
 
 // Whether Go To shows, over the window or in its own.
 function b32 Prog__GoToShows(const Prog_State *state)
@@ -4739,8 +4666,6 @@ function void Prog__NextRepoFetch(Prog_State *state)
     }
 }
 
-function b32 Prog_PathOnline(const Prog_State *state, String path);
-
 // Shows a notice, or counts up the same one shown, which then comes back to the front.
 // The kind of the notice of an operation that failed, from its verb: "Paste shortcut" gives "pasteshortcut.failed".
 function String Prog__NoticeKey(Arena *arena, String verb)
@@ -4768,8 +4693,6 @@ function String Prog_NoticeKindName(Arena *arena, String key)
     return Prog_Tr(name);
 }
 
-function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
-
 // A notice with a button that runs `action` on it, which stays until the button is used or it is closed.
 function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label)
 {
@@ -4782,8 +4705,6 @@ function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String 
     notice->actionLength = (u32)Min(label.length, sizeof(notice->actionLabel));
     MemCopy(notice->actionLabel, label.value, notice->actionLength);
 }
-
-function b32 Prog__ContainsFolded(String text, String needle);
 
 // The folder crash reports go to, in the cache folder.
 function String Prog_CrashFolder(Arena *arena, const Prog_State *state)
@@ -4825,12 +4746,12 @@ function void Prog_CheckCrashes(Prog_State *state)
 }
 
 #define Prog_UpdateFile S("Update.conf")
+
 #if defined(_WIN32)
 #define Prog_ReleaseArchive S("-windows-x64.zip")
 #else
 #define Prog_ReleaseArchive S("-linux-x64.tar.gz")
 #endif
-
 // The first three numbers of a version, as of "v1.2.3", "1.2.3-4-gabc" or "0.1.0+abc", the ones it lacks left at 0.
 function void Prog__VersionNumbers(String version, u64 numbers[3])
 {
@@ -5055,6 +4976,8 @@ function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, S
     state->notices[state->noticeCount++] = notice;
 }
 
+function b32 Prog_PathOnline(const Prog_State *state, String path);
+
 // Checks in a job that the recents are still there, dropping those that are gone. One on a share, or on a drive that is not there now,
 // is left alone, as it may only be out of reach for a while.
 function void Prog_CheckRecents(Prog_State *state)
@@ -5156,13 +5079,6 @@ function void Prog_InspectFolder(Prog_State *state, String path)
     state->tipJob = job;
     P_JobSubmit(job);
 }
-
-function b32 Prog__TakeNumber(String *text, u64 *value);
-function String Prog__ApplyWindowLine(String text);
-function void Prog__ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob);
-function void Prog__ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
-function void Prog__ApplyFolderView(Prog_State *state, String path);
-function void Prog__SetFolderView(Prog_State *state, String path, const Prog_ViewSettings *view);
 
 // The tab's trail, when it goes on from the folder shown, or This PC shows; empty otherwise.
 function String Prog_TrailText(const Prog_State *state)
@@ -5327,32 +5243,10 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     P_JobSubmit(job);
 }
 
-function void Prog__EnsureTab(Prog_State *state);
-function void Prog__EnsurePanel(Prog_State *state);
-function void Prog__EndRename(Prog_State *state, b32 commit);
-function void Prog__OpenFontPicker(Prog_State *state, Prog_Option option);
-
-// Bookmarks and recents, one path per line in the config folder.
-#define Prog_BookmarksFile S("Bookmarks.conf")
-// The window's panels and their tabs, and which sidebar groups are open, kept in the config folder between runs.
-#define Prog_SessionFile S("Session.conf")
-#define Prog_RecentsFile   S("Recents.conf")
-#define Prog_FolderViewsFile S("FolderViews.conf")
-#define Prog_MenuPinsFile S("MenuPins.conf")
-#define Prog_QuickCommandsFile S("QuickCommands.conf")
-#define Prog_MutedNoticesFile S("MutedNotices.conf")
-#define Prog_MenuHiddenFile S("MenuHidden.conf")
-#define Prog_MenuOrderFile S("MenuOrder.conf")
-#define Prog_PlacesHiddenFile S("PlacesHidden.conf")
-#define Prog_PlacesOrderFile S("PlacesOrder.conf")
-#define Prog_UserGroupsFile S("Groups.conf")
-#define Prog_ServersFile S("Servers.conf")
-#define Prog_TorrentsFile S("Torrents.conf")
 #define Prog_MaxRecents    300
 #define Prog_RecentScoreMax 10
 // What a first visit scores.
 #define Prog_RecentScoreNew 6
-
 
 // The save slot of each list file.
 function u32 Prog__SaveSlot(String file)
@@ -5594,13 +5488,6 @@ function void Prog__DefaultQuick(Prog_State *state)
     Prog__SetList(&state->quickArena, &state->quickCommands, quick, CArrayCount(quick));
 }
 
-// Loads the bookmarks and recents saved in `configDirectory`, which keeps them from then on; the drive index is kept in `cacheDirectory`.
-// Without a bookmarks file, the user's desktop, documents, downloads and pictures start as bookmarks.
-function u32 Prog_SidebarGroupCount(const Prog_State *state);
-function void Prog_AskArchivePassword(Prog_State *state, String archive);
-function void Prog_ClosePassword(Prog_State *state);
-function void Prog__LoadUserGroups(Prog_State *state);
-
 function void Prog_LoadSettings(Prog_State *state, String configDirectory, String cacheDirectory)
 {
     ArenaClear(&state->settingsArena);
@@ -5789,9 +5676,6 @@ function void Prog__NoteFolders(Prog_State *state, String path, const Prog_Entry
         ArrayPush(&state->knownArena, state->knownFolders, folder);
     }
 }
-
-// Bookmarks and recents at or inside items Lantern moved or renamed from `from` to `to` follow them, as Explorer's pinned folders do.
-function void Prog__SetUserGroups(Prog_State *state, const Prog_UserGroup *groups, u32 count);
 
 // Where `path` is after the items `from` moved to `to`: in the place of the one it was or was inside, else where it was.
 function String Prog__MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count)
@@ -7021,10 +6905,6 @@ function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
     state->zoomedPanel = 0;
 }
 
-// Moves, or with `copy` copies, a tab to where it was dropped; the tab takes its folder and history there, and the place it lands becomes active.
-// Its zoom and focused item come along; ponytail: the rest of the selection and the scroll start over, carry the whole Prog_Tab across when that matters.
-function String Prog__TabTraits(Prog_State *state, u32 slot);
-
 function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
 {
     u32 from = Prog_PanelIndex(state, drop.fromPanel), into = Prog_PanelIndex(state, drop.panel);
@@ -7587,7 +7467,6 @@ function void Prog_SetFolderViewScope(Prog_State *state, Prog_ViewScope scope)
     if (scope != Prog_ViewScope_None) Prog__ApplyFolderView(state, path);
 }
 
-
 // Back to the panel's own view after the shown folder's lets go of its, listed again when its order changes.
 function void Prog__RestoreOwnView(Prog_State *state)
 {
@@ -7615,8 +7494,6 @@ function void Prog_ClearFolderViews(Prog_State *state)
     Prog__SaveList(state, Prog_FolderViewsFile, state->folderViews);
     Prog__RestoreOwnView(state);
 }
-
-
 
 // The digits at the start of `*text`, which moves past them and one space.
 function b32 Prog__TakeNumber(String *text, u64 *value)
@@ -8101,7 +7978,6 @@ function String Prog_NewTabPath(Prog_State *state, Arena *arena, String current)
     return home.length ? home : current;
 }
 
-
 // A drive with a medium to read: its size, or its file system, which an audio CD shows without one; a busy drive is taken to have one.
 function b32 Prog__HasMedium(const P_Place *drive) { return drive->totalBytes || drive->fileSystem.length || drive->busy || drive->device; }
 
@@ -8577,8 +8453,6 @@ function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
     state->previewImageHeight = preview->sourceHeight;
 }
 
-function void Prog__SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
-
 // Whether the inspector's item is still being read for the first time, or again after its picture went: read again as it changed, what is known
 // of it stands until then.
 function b32 Prog_PreviewComing(const Prog_State *state)
@@ -8636,8 +8510,6 @@ function void Prog__ClearPreview(Prog_State *state, String path)
     state->previewSize = state->previewOffset = state->previewFirstLine = state->textTopLine = 0;
     state->textTopPart = 0;
 }
-
-function void Prog__StartWaitingTorrents(Prog_State *state);
 
 // Whether the download of the .torrent `path` with the files `selection` chooses took every file in it.
 function b32 Prog__TorrentWhole(String path, String selection)
