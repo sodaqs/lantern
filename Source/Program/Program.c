@@ -271,53 +271,6 @@ function String Prog_LanguageTemplate(Arena *arena, String name)
 
 #define Prog_Rgb(r, g, b) { (r) / 255.0f, (g) / 255.0f, (b) / 255.0f, 1 }
 
-#define Prog_Hex(v) { (((v) >> 16) & 255) / 255.0f, (((v) >> 8) & 255) / 255.0f, ((v) & 255) / 255.0f, 1 }
-
-// The default scheme, the first built-in one, as Prog__ThemeFromScheme makes it from its colors.
-global const Prog_Theme Prog_ThemeCustom = {
-    .window                   = Prog_Hex(0x191919),
-    .background               = Prog_Hex(0x191919),
-    .inner                    = Prog_Hex(0x191919),
-    .caption                  = Prog_Hex(0x1F1F1F),
-    .menu                     = Prog_Hex(0x1F1F1F),
-    .panel                    = Prog_Hex(0x1F1F1F),
-    .alternateRow             = Prog_Hex(0x1C1C1C),
-    .separator                = Prog_Hex(0x1C1C1C),
-    .hover                    = Prog_Hex(0x595959),
-    .selection                = Prog_Hex(0x505050),
-    .focus                    = Prog_Hex(0x505050),
-    .tabBorder                = Prog_Hex(0x383838),
-    .text                     = Prog_Hex(0xDDDEE0),
-    .textDim                  = Prog_Hex(0x6B7078),
-    .textHeading              = Prog_Hex(0xA1A1A1),
-    .textMatch                = Prog_Hex(0x00AAFF),
-    .marquee                  = Prog_Hex(0x00ADEE),
-    .accent                   = Prog_Hex(0x0079A6),
-    .track                    = Prog_Hex(0x383C3D),
-    .outline                  = Prog_Hex(0x1F1F1F),
-    .danger                   = Prog_Hex(0xFF6358),
-    .icon                     = Prog_Hex(0x9A9A9A),
-    .iconDisabled             = Prog_Hex(0x464646),
-    .file                     = Prog_Hex(0xDDDEE0),
-    .folder                   = Prog_Hex(0xDDDEE0),
-    .contentHover             = Prog_Hex(0xDDDEE0),
-    .contentSelection         = Prog_Hex(0xDDDEE0),
-    .contentDisabledSelection = Prog_Hex(0xA4A5A6),
-    .outlineHover             = Prog_Hex(0x757C80),
-    .outlineSelection         = Prog_Hex(0xA5AEB3),
-    .outlineDisabledSelection = Prog_Hex(0x464A4D),
-    .matchHover               = Prog_Hex(0x00B9FF),
-    .matchSelection           = Prog_Hex(0x00AAFF),
-    .matchDisabledSelection   = Prog_Hex(0x44B8E3),
-    .codeKeyword              = Prog_Hex(0xC678DD),
-    .codeString               = Prog_Hex(0x98C379),
-    .codeNumber               = Prog_Hex(0xD19A66),
-    .codeHeading              = Prog_Hex(0x61AFEF),
-    .hoverAmount              = Prog_Hex(0x595959),
-    .hiddenAmount             = Prog_Hex(0x595959),
-    .disabledAmount           = Prog_Hex(0x595959),
-};
-
 // The built-in schemes' colors, popular themes' palettes and Lantern's own dark one, in Prog_OptionSchemes' order, each by Prog_Option_ColorClear's
 // order of the groups.
 global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = {
@@ -381,21 +334,6 @@ function Prog_Theme Prog__ThemeFromScheme(const u32 *groups)
     return theme;
 }
 
-global const Prog_Theme *Prog_Theme_ = &Prog_ThemeCustom;
-
-function const Prog_Theme *Prog_CurrentTheme(void) { return Prog_Theme_; }
-
-// The title bar's icons, brighter than the toolbar's: the text color at three quarters.
-function R_Color Prog__CaptionInk(const Prog_Theme *theme)
-{
-    R_Color result = theme->text;
-    result.a *= 0.75f;
-    return result;
-}
-
-// The custom theme with the settings' colors.
-global Prog_Theme Prog_ThemeUser = Prog_ThemeCustom;
-
 // The theme's colors by the names the settings give them.
 global const struct { const char *name; u64 offset; } Prog_ThemeColors[] = {
 #define Prog__ThemeColor(field) { #field, offsetof(Prog_Theme, field) }
@@ -410,62 +348,6 @@ global const struct { const char *name; u64 offset; } Prog_ThemeColors[] = {
 #undef Prog__ThemeColor
 };
 static_assert(sizeof(Prog_ThemeColors) / sizeof(Prog_ThemeColors[0]) * sizeof(R_Color) == sizeof(Prog_Theme));
-
-global R_Color Prog_GlassWindow = { 0, 0, 0, Prog_DefaultGlassOpacity }, Prog_GlassPopup = { 0, 0, 0, Prog_DefaultPopupOpacity };
-global b32 Prog_GlassWindowOwn, Prog_GlassPopupOwn;
-
-// The transparent theme, the scheme with its floating boxes see-through over their blur, and how far the floating boxes blur what is under
-// them, as a gaussian's standard deviation in logical pixels.
-global Prog_Theme Prog_ThemeGlassUser, Prog_ThemeFrostUser;
-global f32 Prog_GlassBlur = Prog_DefaultGlassBlur;
-
-// The scheme over a see-through window: the window is one translucent layer of its color and the surfaces on it faint tints of its text,
-// so that they do not stack into an opaque color, on a dark scheme or a light one. The floating boxes blur what is under them, so their
-// tint lets it show through softened.
-function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
-{
-    Prog_Theme result = *scheme;
-    R_Color ink = scheme->text;
-#define Prog__Tint(alpha) ((R_Color){ ink.r, ink.g, ink.b, (alpha) })
-    result.window = Prog_GlassWindowOwn ? Prog_GlassWindow : (R_Color){ scheme->window.r, scheme->window.g, scheme->window.b, Prog_GlassWindow.a };
-    result.menu = Prog_GlassPopupOwn ? Prog_GlassPopup : (R_Color){ scheme->menu.r, scheme->menu.g, scheme->menu.b, Prog_GlassPopup.a };
-    // The strip is clear like the panels, as the shown tab cannot hide a tint under it the way an opaque tab does, and would show lighter
-    // than its panel.
-    result.background = result.caption = (R_Color){0};
-    result.inner = Prog__Tint(0.02f);
-    result.panel = Prog__Tint(0.025f);
-    result.alternateRow = Prog__Tint(0.012f);
-    result.separator = Prog__Tint(0.03f);
-    result.tabBorder = Prog__Tint(0.04f);
-    result.hover = Prog__Tint(0.2f);
-    result.outline = Prog__Tint(0.08f);
-    result.outlineHover = Prog__Tint(0.3f);
-    result.outlineSelection = Prog__Tint(0.5f);
-    result.outlineDisabledSelection = Prog__Tint(0.15f);
-    // The selection keeps the scheme's color, a little see-through.
-    result.selection.a = result.focus.a = 0.8f;
-#undef Prog__Tint
-    return result;
-}
-
-// Over a see-through window, what the panels lie on: the scheme's background as a tint of the window that keeps its alpha, as Sonora's page
-// is as see-through as its chrome. Clear over an opaque window, whose panels are opaque, and over one tinted its own color.
-function R_Color Prog__SheetTint(const Prog_State *state)
-{
-    R_Color background = Prog_ThemeUser.background;
-    return state->transparent && !Prog_GlassWindowOwn ? (R_Color){ background.r, background.g, background.b, 1 } : (R_Color){0};
-}
-
-function void Prog__ApplyTheme(Prog_State *state)
-{
-    Prog_ThemeGlassUser = Prog__GlassTheme(&Prog_ThemeUser);
-    // An opaque scheme's floating boxes are tinted over their blur too, at the popups' opacity, while they blur at all; unblurred they stay
-    // opaque, as there is no wash behind their text to keep it readable.
-    Prog_ThemeFrostUser = Prog_ThemeUser;
-    if (Prog_GlassBlur > 0) Prog_ThemeFrostUser.menu.a *= Prog_GlassPopup.a;
-    Prog_Theme_ = state->transparent ? &Prog_ThemeGlassUser : &Prog_ThemeFrostUser;
-    state->ui.defaultColors = (UI_Colors){ .background = Prog_Theme_->background, .border = Prog_Theme_->separator, .text = Prog_Theme_->text };
-}
 
 // The hex digits of `text`, "#rrggbb" or "#rrggbbaa".
 function b32 Prog__ParseColor(String text, R_Color *color)
@@ -2246,107 +2128,6 @@ function void Prog_SetTransparent(Prog_State *state, b32 transparent)
     Prog__ApplyTheme(state);
 }
 
-// The text's size in pixels, its em, or as near as its line height tells where the font does not say.
-function f32 Prog__TextPixels(const R_Font *font)
-{
-    return font->pixelSize > 0 ? font->pixelSize : font->lineHeight / 1.2f;
-}
-
-// `design` pixels at the scale, as Sonora sizes its controls, or `lines` times the text's size where that is more, so that a larger text
-// still fits.
-function f32 Prog__Roomy(const R_Font *font, f32 design, f32 lines, f32 scale)
-{
-    return MaxF32(floorf(design * scale + 0.5f), floorf(Prog__TextPixels(font) * lines + 0.5f));
-}
-
-// A control's height, Sonora's: list rows, the column header, the sidebar's rows and the pills are as tall.
-function f32 Prog_RowHeight(const R_Font *font, f32 scale)
-{
-    return Prog__Roomy(font, 32.0f, 2.0f, scale);
-}
-
-function Prog_Metrics Prog__Metrics(const R_Font *font, const R_Font *icons, f32 scale)
-{
-    f32 line = font->lineHeight;
-    // The title strip, a pixel shorter than the bar, is as tall as Sonora's title bar.
-    f32 title = Prog__Roomy(font, 36.0f, 2.4f, scale);
-    return (Prog_Metrics){
-        .font = font,
-        .detail = font,
-        .section = font,
-        .title = font,
-        .icons = icons,
-        .iconsSmall = icons,
-        .iconsMedium = icons,
-        .line = line,
-        .row = Prog_RowHeight(font, scale),
-        .bar = title + floorf(0.8f * scale + 0.5f),
-        .pill = Prog_RowHeight(font, scale),
-        .separator = MaxF32(1.0f, floorf(1.6f * scale + 0.5f)),
-        .stroke = 1.2f * scale,
-        .sidebar = floorf(Prog_SidebarDefault * scale + 0.5f),
-        .inset = floorf(15.0f * scale + 0.5f),
-        .gap = floorf(8.0f * scale + 0.5f),
-        .iconSlot = floorf(30.0f * scale + 0.5f),
-        .radius = 3.0f * scale,
-        .scale = scale,
-    };
-}
-
-// The metrics of a frame as the settings have them: the spacing, the borders and the sidebar's width, with the fonts the app made.
-function Prog_Metrics Prog__FrameMetrics(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
-{
-    Prog_Metrics metrics = Prog__Metrics(font, icons, scale);
-    if (state->sidebarWidth > 0) metrics.sidebar = floorf(state->sidebarWidth * scale + 0.5f);
-    // Spacing moves the rows apart or together from the default 4, two pixels a step at 125%.
-    metrics.row = MaxF32(metrics.line + 2, metrics.row + (f32)state->spacingShift * floorf(1.6f * scale + 0.5f));
-    // The border size is in pixels at any scale: the outlines' as it is, half pixels drawn soft, and the lines between areas, which the
-    // layout sizes boxes by, in the nearest whole pixels, so that they stay crisp.
-    f32 border = 1 + 0.5f * (f32)state->borderSize;
-    metrics.stroke = border;
-    metrics.separator = floorf(border + 0.5f);
-    metrics.detail = state->smallFont ? state->smallFont : font;
-    metrics.section = state->sectionFont ? state->sectionFont : font;
-    metrics.title = state->titleFont ? state->titleFont : font;
-    metrics.iconsSmall = state->smallIcons ? state->smallIcons : icons;
-    metrics.iconsMedium = state->mediumIcons ? state->mediumIcons : icons;
-    return metrics;
-}
-
-function f32 Prog__CaretWidth(const Prog_Metrics *m)
-{
-    return MaxF32(1.0f, floorf(1.6f * m->scale + 0.5f));
-}
-
-function UI_Block *Prog__Box(UI_Size width, UI_Size height, UI_Layout layout, R_Color background, UI_Flags flags)
-{
-    UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(height);
-    UI_SetNextChildrenLayout(layout);
-    // Horizontal strips center their items vertically; vertical stacks start at the top.
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, layout == UI_Layout_Horizontal ? 0.5f : 0 });
-    UI_SetNextColors((UI_Colors){ .background = background });
-    return UI_AddBlock(UI_Flag_DrawBackground | flags);
-}
-
-function void Prog__Spacer(UI_Size width, UI_Size height)
-{
-    UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(height);
-    UI_AddBlock(0);
-}
-
-function void Prog__LabelPadded(String text, UI_Size width, f32 height, f32 left, f32 right, R_Color color, f32 alignX)
-{
-    UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenPadding((UI_Padding){ left, 0, right, 0 });
-    UI_SetNextTextAlignment((UI_Vec2){ alignX, 0.5f });
-    UI_SetNextColors((UI_Colors){ .text = color });
-    UI_SetNextText(text);
-    UI_AddBlock(UI_Flag_DrawText | UI_Flag_Clip);
-}
-
 // The fill of a box floating over the window, such as the palette: the background, or the menus' fill where a translucent theme leaves it clear,
 // so that what is under the box does not show through.
 // Asks for a frame at `at` without input, the earliest of those asked for in a frame.
@@ -2354,325 +2135,6 @@ function void Prog_WakeAt(Prog_State *state, u64 at)
 {
     state->wakeAt = state->wakeAt ? Min(state->wakeAt, at) : at;
 }
-
-function R_Color Prog__FloatingFill(void)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    return theme->background.a < 1 ? theme->menu : theme->background;
-}
-
-// The menus' color, opaque enough to read over what is under it, for a box with no blur to set it apart, as a dragged tab.
-function R_Color Prog__ReadableFill(void)
-{
-    R_Color result = Prog_CurrentTheme()->menu;
-    result.a = MaxF32(result.a, 0.9f);
-    return result;
-}
-
-// How far a floating box blurs what is under it: only where its fill lets that show through, as in the transparent theme.
-// With no blur set there, -1, which tints what is under it unblurred the same way.
-function f32 Prog__FloatingBlur(const Prog_Metrics *m)
-{
-    if (Prog_CurrentTheme()->menu.a >= 1) return 0;
-    f32 blur = floorf(Prog_GlassBlur * m->scale + 0.5f);
-    return blur > 0 ? blur : -1;
-}
-
-function void Prog__Label(String text, UI_Size width, f32 height, f32 padding, R_Color color, f32 alignX)
-{
-    UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenPadding((UI_Padding){ padding, 0, padding, 0 });
-    UI_SetNextTextAlignment((UI_Vec2){ alignX, 0.5f });
-    UI_SetNextColors((UI_Colors){ .text = color });
-    UI_SetNextText(text);
-    UI_AddBlock(UI_Flag_DrawText | UI_Flag_Clip);
-}
-
-// The glyph of a two-way control, for the block added next: `from` while off and `to` while on, `from` turned by `radians` while it changes,
-// which `key` keeps the turn of, eased out. At rest it is the glyph itself, which lands on whole pixels as a turned one may not.
-function String Prog__TurnGlyph(UI_Key key, b32 on, String from, String to, f32 radians)
-{
-    f32 turn = UI_Steady(UI_KeyFromStr(key, S("Turn")), on ? 1.0f : 0.0f, 0.15f);
-    if (turn <= 0) return from;
-    if (turn >= 1) return to;
-    // Quick away from where it was, gentle into place, whichever way it turns.
-    f32 eased = on ? 1 - (1 - turn) * (1 - turn) * (1 - turn) : turn * turn * turn;
-    UI_SetNextRotation(eased * radians);
-    return from;
-}
-
-// The arrow of something that folds, pointing right while folded and down while open.
-function String Prog__FoldGlyph(UI_Key key, b32 open) { return Prog__TurnGlyph(key, open, Icon_ChevronRight, Icon_ChevronDown, 1.5707964f); }
-
-// An icon at the smaller size, for the breadcrumbs' separators.
-function void Prog__SmallIcon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
-{
-    UI_SetNextFont(m->iconsSmall);
-    Prog__Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
-}
-
-// The header's sort arrow in the middle of a `width` by `height` slot: a solid head on a short stem, pointing up or `down`, in whole pixels.
-function void Prog__SortArrow(b32 down, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
-{
-    f32 rows = MaxF32(2, floorf(3.2f * m->scale + 0.5f)), stem = MaxF32(1, floorf(1.6f * m->scale + 0.5f)), tail = floorf(4.8f * m->scale + 0.5f);
-    f32 top = floorf((height - rows - tail) * 0.5f), middle = floorf(width * 0.5f);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_Block *slot = UI_AddBlock(0);
-    UI_Parent(slot) {
-        // The head widens a pixel on each side per row, from the stem's width at its point.
-        for (f32 r = 0; r < rows; ++r) {
-            f32 across = stem + 2 * r;
-            UI_SetNextFloatingOffset((UI_Vec2){ middle - floorf(across * 0.5f), down ? top + tail + rows - 1 - r : top + r });
-            UI_SetNextPrefWidth(UI_Pixels(across));
-            UI_SetNextPrefHeight(UI_Pixels(1));
-            UI_SetNextColors((UI_Colors){ .background = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
-        UI_SetNextFloatingOffset((UI_Vec2){ middle - floorf(stem * 0.5f), down ? top : top + rows });
-        UI_SetNextPrefWidth(UI_Pixels(stem));
-        UI_SetNextPrefHeight(UI_Pixels(tail));
-        UI_SetNextColors((UI_Colors){ .background = color });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-}
-
-function void Prog__Icon(String icon, f32 width, f32 height, R_Color color, f32 alignX, const Prog_Metrics *m)
-{
-    UI_SetNextFont(m->icons);
-    Prog__Label(icon, width > 0 ? UI_Pixels(width) : UI_TextContent(), height, 0, color, alignX);
-}
-
-// The search glass where Prog__Icon would put its glyph, `down` lower, drawn as a ring and a handle: the glyph's ring is off the center of
-// its square, so that it lands unevenly on the pixels at most sizes, while this one's is a whole number of them across, at whole pixels.
-function void Prog__SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, f32 down, const Prog_Metrics *m)
-{
-    // Lucide's glass, as every icon; `down` moves it below the middle of its line.
-    Prog__Icon(Icon_Search, width, height, color, alignX, m);
-    if (down != 0) UI->parent->last->props.childrenPadding.top += down * 2;
-}
-// Icon buttons are squares of one size, with one rounding of their corners, throughout the app.
-// Sonora's small controls: 26 pixels square, rounded by 6.
-function f32 Prog__ToolbarButtonWidth(const Prog_Metrics *m) { return floorf(26.0f * m->scale + 0.5f); }
-function f32 Prog__ButtonRadius(const Prog_Metrics *m) { return floorf(6.0f * m->scale + 0.5f); }
-function f32 Prog__ToolbarButtonHeight(const Prog_Metrics *m) { return floorf(26.0f * m->scale + 0.5f); }
-// The sidebar's padding at its sides, Sonora's, where the sidebar's toggle stands off the window's left edge too.
-function f32 Prog__SidebarPad(const Prog_Metrics *m) { return floorf(12.0f * m->scale + 0.5f); }
-// How far into a sidebar row its icon or its section's title starts, and the room between an icon and its name.
-function f32 Prog__SidebarIndent(const Prog_Metrics *m) { return floorf(8.0f * m->scale + 0.5f); }
-// The sidebar's foot, its Settings row and the palette's button, 8 below the list and 10 above the window's edge.
-function f32 Prog__SidebarFooterHeight(const Prog_Metrics *m) { return m->row + floorf(8.0f * m->scale + 0.5f) + floorf(10.0f * m->scale + 0.5f); }
-function f32 Prog__SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f * m->scale + 0.5f); }
-// The room the sidebar's toggle takes from the window's left edge: its padding, itself and a gap after it.
-function f32 Prog__ToggleRoom(const Prog_Metrics *m) { return Prog__SidebarPad(m) + Prog__ToolbarButtonHeight(m) + floorf(8.0f * m->scale + 0.5f); }
-
-// A button's wash of `wash`, the selection color for most: faint under the pointer and fading out after it, and solid while pressed,
-// easing both ways. Its animations are kept only while there is something to show.
-function R_Color Prog__ButtonWash(UI_Key key, b32 hot, b32 pressed, R_Color wash)
-{
-    UI_Key hoverKey = UI_KeyFromStr(key, S("Hover")), pressKey = UI_KeyFromStr(key, S("Press"));
-    f32 hover = hot || pressed || UI_Kept(hoverKey) > 0.01f ? UI_Fall(hoverKey, hot || pressed ? 1.0f : 0.0f) : 0;
-    f32 press = pressed || UI_Kept(pressKey) > 0.01f ? UI_Animate(pressKey, pressed ? 1.0f : 0.0f, 0) : 0;
-    f32 amount = Prog_CurrentTheme()->hoverAmount.r;
-    wash.a *= amount * hover + (1 - amount * hover) * press;
-    return wash;
-}
-
-// Text button that tints its text when hot and greys out when disabled, washed in `washColor` under the pointer.
-// A NULL font uses the default one.
-// `clickable` says the buttons that press it, the left one or more.
-function UI_Interaction Prog__WashedButtonBy(String identity, String text, const R_Font *font, UI_Size width, f32 height, f32 padding, R_Color color, R_Color hotColor,
-                                             R_Color disabledColor, R_Color washColor, b32 enabled, UI_Flags clickable, const Prog_Metrics *m)
-{
-    UI_Key key = UI_KeyFromStr(0, identity);
-    b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
-    UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    // The icon font sets its glyphs higher in their line than the text's, so an icon is moved down to center its ink in the wash, as
-    // Prog__StatusIcon does in the bottom bar.
-    b32 icon = font && (font == m->icons || font == m->iconsSmall);
-    UI_SetNextChildrenPadding((UI_Padding){ padding, icon ? 2 * floorf(0.8f * m->scale + 0.5f) : 0, padding, 0 });
-    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    R_Color wash = Prog__ButtonWash(key, hot, pressed, washColor);
-    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
-    UI_SetNextColors((UI_Colors){ .background = wash, .text = !enabled ? disabledColor : hot || pressed ? hotColor : color });
-    UI_SetNextText(text);
-    if (font) UI_SetNextFont(font);
-    UI_Block *block = UI_AddBlockFromKey(key, UI_Flag_DrawText | (wash.a > 0 ? UI_Flag_DrawBackground : 0) | (enabled ? clickable : 0));
-    UI_Interaction result = UI_InteractionFromBlock(block);
-    if (!enabled) result.clicked = false;
-    return result;
-}
-
-function UI_Interaction Prog__WashedButton(String identity, String text, const R_Font *font, UI_Size width, f32 height, f32 padding,
-                                           R_Color color, R_Color hotColor, R_Color disabledColor, R_Color washColor, b32 enabled, const Prog_Metrics *m)
-{
-    return Prog__WashedButtonBy(identity, text, font, width, height, padding, color, hotColor, disabledColor, washColor, enabled, UI_Flag_LeftMouseClickable, m);
-}
-
-// Under the pointer, the same wash of the selection color as a hovered row.
-function UI_Interaction Prog__TextButton(String identity, String text, const R_Font *font, UI_Size width, f32 height, f32 padding,
-                                         R_Color color, R_Color hotColor, R_Color disabledColor, b32 enabled, const Prog_Metrics *m)
-{
-    return Prog__WashedButton(identity, text, font, width, height, padding, color, hotColor, disabledColor, Prog_CurrentTheme()->selection, enabled, m);
-}
-
-function R_Color Prog__Fade(R_Color color, f32 opacity) { color.a *= opacity; return color; }
-
-// `color` taken `into` of the way to the selection color, as the list is while a drag would drop into its folder.
-function R_Color Prog__DropWashed(R_Color color, f32 into)
-{
-    R_Color wash = Prog_CurrentTheme()->selection;
-    return (R_Color){ color.r + (wash.r - color.r) * into, color.g + (wash.g - color.g) * into, color.b + (wash.b - color.b) * into, color.a + (1 - color.a) * into };
-}
-
-function f32 Prog__DialogButtonWidth(String text, const Prog_Metrics *m) { return MaxF32(R_TextWidth(m->font, text) + 2 * floorf(m->inset * 1.5f), m->line * 5); }
-
-// A dialog's answer: filled with `fill` and outlined in it, the fill stronger under the pointer and when pressed, as wide as a short word at least.
-function UI_Interaction Prog__DialogButton(UI_Key key, String text, R_Color color, R_Color fill, const Prog_Metrics *m)
-{
-    R_Color wash = Prog__ButtonWash(key, UI->hotKey == key, UI->activeKey == key, fill), background = fill, border = fill;
-    background.a = MinF32(1, fill.a + wash.a);
-    border.a = MinF32(1, fill.a * 2.5f);
-    UI_SetNextPrefWidth(UI_Pixels(Prog__DialogButtonWidth(text, m)));
-    UI_SetNextPrefHeight(UI_Pixels(floorf(m->bar * 0.9f)));
-    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    UI_SetNextCornerRadius(m->radius * 2);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = background, .border = border, .text = color });
-    UI_SetNextText(text);
-    return UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable));
-}
-
-// The button that does what a line of the inspector is for, as Convert: outlined and filled faintly in the text's color, as a dialog's Cancel is,
-// the fill stronger under the pointer and when pressed, in the details' font; dim where it cannot be pressed.
-function f32 Prog__ActionButtonWidth(String text, const Prog_Metrics *m) { return R_TextWidth(m->detail, text) + 2 * floorf(9.6f * m->scale + 0.5f); }
-
-function UI_Interaction Prog__ActionButton(String identity, String text, b32 enabled, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Key key = UI_KeyFromStr(0, identity);
-    R_Color tint = enabled ? theme->text : theme->textDim, fill = Prog__Fade(tint, 0.08f), border = Prog__Fade(tint, 0.22f);
-    fill.a = MinF32(1, fill.a + Prog__ButtonWash(key, enabled && UI->hotKey == key, enabled && UI->activeKey == key, fill).a);
-    UI_SetNextPrefWidth(UI_Pixels(Prog__ActionButtonWidth(text, m)));
-    UI_SetNextPrefHeight(UI_Pixels(floorf(23.2f * m->scale + 0.5f)));
-    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    UI_SetNextCornerRadius(floorf(4.8f * m->scale + 0.5f));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = fill, .border = border, .text = enabled ? theme->text : theme->textDim });
-    UI_SetNextText(text);
-    UI_SetNextFont(m->detail);
-    UI_Interaction result = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_DrawBackground | UI_Flag_DrawBorder | (enabled ? UI_Flag_LeftMouseClickable : 0)));
-    if (!enabled) result.clicked = false;
-    return result;
-}
-
-function f32 Prog__StripHeight(const Prog_Metrics *m) { return m->bar - floorf(0.8f * m->scale + 0.5f); }
-
-// A strip along the window's top: a little shorter while the window is maximized, so that the tabs reach the top edge.
-function f32 Prog__TitleStripHeight(const Prog_Metrics *m) { return Prog__StripHeight(m) - (PlatformWindowIsMaximized() ? floorf(1.6f * m->scale + 0.5f) : 0); }
-
-// The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
-function i32 Prog__WheelNotches(const UI_Block *block)
-{
-    if (UI->hotKey != block->key || UI->wheel.y == 0 || (UI->mods & KeyMod_Control)) return 0;
-    i32 notches = (i32)roundf(UI->wheel.y);
-    return notches ? notches : UI->wheel.y > 0 ? 1 : -1;
-}
-
-// How far a popup has faded in under `key`: evenly over 85 ms.
-function f32 Prog__FadeIn(UI_Key key)
-{
-    if (!UI->animate) return 1;
-    f32 shown = MinF32(1, (f32)UI_TimeSince(key) / 85000.0f);
-    if (shown < 1) UI_KeepAnimating();
-    return shown;
-}
-
-// How far a popup that opened as `key` was first used has grown into place, from 0 to 1, easing with an 18 ms time constant.
-// Menus, context menus and Go To all open so: a tenth smaller, growing into place while they fade in.
-function f32 Prog__PopupReveal(UI_Key key)
-{
-    if (!UI->animate) return 1;
-    f32 reveal = 1 - expf(-(f32)UI_TimeSince(key) / 18000.0f);
-    if (reveal >= 0.995f) return 1;
-    UI_KeepAnimating();
-    return reveal;
-}
-
-// The size a popup opening as `key` takes of its own, as it grows from a tenth smaller into place.
-function f32 Prog__PopupGrow(UI_Key key) { return 0.9f + 0.1f * Prog__PopupReveal(key); }
-
-// The scroll bar of the palette's or Go To's list, at `x`, `y` in the block being built: a rail `width` wide and `track` long, the gutter,
-// which takes the pointer, with a thumb `thumb` long `at` down it, `bar` wide in its middle. The thumb is dragged, and a press on the rail
-// elsewhere takes the thumb's middle there. It shows while the list, `total` long and `scrolled` down, scrolls and while the pointer is over
-// the rail. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
-function f32 Prog__ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Key key = UI_KeyFromStr(0, identity);
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(track));
-    UI_Block *rail = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
-    UI_Interaction drag = UI_InteractionFromBlock(rail);
-    b32 held = UI->activeKey == key, hot = UI->hotKey == key;
-    f32 visible = UI_ScrollBarShown(key, scrolled, total, held || hot);
-    if (drag.pressed) {
-        f32 inside = UI->mouse.y - rail->rect.y0 - at;
-        state->scrollGrab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
-    }
-    f32 result = held ? UI__Clamp(UI->mouse.y - rail->rect.y0 - state->scrollGrab, 0, MaxF32(0, track - thumb)) : -1;
-    UI_Parent(rail) {
-        UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - bar) * 0.5f), at });
-        UI_SetNextPrefWidth(UI_Pixels(bar));
-        UI_SetNextPrefHeight(UI_Pixels(thumb));
-        UI_SetNextOpacity(visible);
-        UI_SetNextCornerRadius(floorf(bar * 0.5f));
-        UI_SetNextColors((UI_Colors){ .background = held || hot ? theme->textDim : theme->track });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-    return result;
-}
-
-// A cubic Bezier easing from 0 to 1 through the control points (x1, y1) and (x2, y2), as CSS's cubic-bezier(), at `t` of the way.
-function f32 Prog__Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
-{
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-#define Prog__Curve(u, a, b) (3 * (1 - (u)) * (1 - (u)) * (u) * (a) + 3 * (1 - (u)) * (u) * (u) * (b) + (u) * (u) * (u))
-    // The curve's parameter where its x is `t`, halving the span it is in: x rises with it throughout for control points' x in [0, 1].
-    f32 low = 0, high = 1, u = t;
-    for (u32 i = 0; i < 24; ++i) {
-        f32 x = Prog__Curve(u, x1, x2);
-        if (fabsf(x - t) < 1e-5f) break;
-        if (x < t) low = u;
-        else high = u;
-        u = (low + high) * 0.5f;
-    }
-    f32 result = Prog__Curve(u, y1, y2);
-#undef Prog__Curve
-    return result;
-}
-
-// The palette's, Go To's and the layouts' look, as Sonora's menus rise: from 2% smaller and clear into place over 250 ms, easing out
-// sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `paletteFade` says, a little smaller.
-// Their rows and size stay as they are throughout, so that nothing shifts as they come and go.
-function Prog__PopupLook Prog__PaletteLook(const Prog_State *state, UI_Key key)
-{
-    f32 in = 1;
-    if (UI->animate) {
-        f32 t = MinF32(1, (f32)UI_TimeSince(key) / 250000.0f);
-        if (t < 1) UI_KeepAnimating();
-        in = Prog__Bezier(t, 0.16f, 1, 0.3f, 1);
-    }
-    f32 out = 1 - state->paletteFade;
-    return (Prog__PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * state->paletteFade };
-}
-
-// How far from its place a slide starts at most, whatever the distance.
-function f32 Prog__SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
 
 // Notes the button just added as the one under the pointer, for Prog__Tooltip.
 function void Prog__NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label)
@@ -2693,32 +2155,6 @@ function void Prog__NoteTooltip(Prog_State *state, Prog_CommandKind kind, String
     state->tooltipChip = (String){0};
 }
 
-// Gives the tip of the button just added, when it is under the pointer, `words` over its command `kind`, a line each; with kind None only the words.
-function void Prog__DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words)
-{
-    Prog__NoteTooltip(state, kind, (String){0});
-    UI_Block *button = UI->parent->last;
-    if (!button || state->tooltipKey != button->key) return;
-    state->tooltipDetail = words;
-    state->tooltipDescribes = true;
-}
-
-// The same for a button inside a menu or the palette, whose tip shows over them.
-function void Prog__PopupTooltip(Prog_State *state, String words)
-{
-    Prog__DescribeTooltip(state, Prog_CommandKind_None, words);
-    UI_Block *button = UI->parent->last;
-    if (button && state->tooltipKey == button->key) state->tooltipAbove = true;
-}
-
-// The same with `key`, which does what the button does, in a chip after the words.
-function void Prog__PopupTooltipKey(Prog_State *state, String words, String key)
-{
-    Prog__PopupTooltip(state, words);
-    UI_Block *button = UI->parent->last;
-    if (button && state->tooltipKey == button->key) state->tooltipChip = key;
-}
-
 // The Type column header's button for the Types popup: a funnel, solid while some types are picked.
 function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics *m)
 {
@@ -2736,23 +2172,6 @@ function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics
     UI_Interaction interaction = UI_InteractionFromBlock(button);
     if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesPopupOpen, 0, 0, interaction.clickOrder);
     Prog__DescribeTooltip(state, Prog_CommandKind_TypesPopupOpen, Prog_Commands[Prog_CommandKind_TypesPopupOpen].tooltip);
-}
-
-function void Prog__ToolbarButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction interaction = Prog__TextButton(identity, icon, m->icons, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0,
-                                                  theme->icon, theme->text, theme->iconDisabled, enabled, m);
-    if (enabled) Prog__NoteTooltip(state, kind, (String){0});
-    if (interaction.hot) state->hotToolbarCommand = (u16)kind;
-    if (interaction.clicked) Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
-}
-
-// The close button of popups, cards and lists, one size and look everywhere: a toolbar button's, with the icon font's cross.
-function UI_Interaction Prog__CloseButton(String identity, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    return Prog__TextButton(identity, Icon_X, m->icons, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, true, m);
 }
 
 // Toolbar button that opens one of Lantern's menus below it, lit in the selection color while that menu is open, `height` tall or the
@@ -2815,16 +2234,6 @@ function void Prog__MenuButton(Prog_State *state, String identity, String icon, 
         command->at = at;
         if (rect.x0 > (UI->root->rect.x0 + UI->root->rect.x1) * 0.5f) command->atRight = rect.x1;
     }
-}
-
-// Icon button inside a bottom pill; `on` shows a toggle that is set.
-function void Prog__PillButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 on, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction interaction = Prog__TextButton(identity, icon, m->icons, UI_Pixels(Prog__ToolbarButtonWidth(m)), Prog__ToolbarButtonHeight(m), 0,
-                                                  on ? theme->text : theme->icon, theme->text, theme->iconDisabled, true, m);
-    Prog__NoteTooltip(state, kind, (String){0});
-    if (interaction.clicked) Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
 }
 
 // The expand button's glyph, two folders each with a dash at its side; no icon in the font has its shape.
@@ -3047,43 +2456,6 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
         UI_SetNextBorderThickness(stroke);
         UI_SetNextColors((UI_Colors){ .background = fill, .border = theme->selection });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
-    }
-}
-
-// A panel's tab strip `width` wide: one tab per slot, the shown one filled like the toolbar it joins, the others parted by faint lines.
-// Tabs share the strip's width up to a fixed size, and dragging one moves it between the others.
-// In the title bar (`caption`) the strip's empty space moves the window; `lead` puts the sidebar button first while the sidebar is hidden, and `controls` the window buttons last.
-// The tab's close cross, centered in the block being built, `width` by `height`: two crisp diagonal strokes drawn a pixel at a time, each row two
-// solid pixels with a faint one on either side, rather than the icon font's softer glyph.
-// The middle of the cross Prog__CloseCross draws in a box `width` by `height`.
-function UI_Vec2 Prog__CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics *m)
-{
-    f32 size = floorf(8.0f * m->scale + 0.5f), rows = size + 1;
-    return (UI_Vec2){ floorf((width - size) * 0.5f) + size * 0.5f, floorf((height - rows) * 0.5f) + rows * 0.5f };
-}
-
-function void Prog__CloseCross(f32 width, f32 height, R_Color color, const Prog_Metrics *m)
-{
-    f32 s = m->scale, size = floorf(8.0f * s + 0.5f), half = 0.628f * s, reach = 5.6f * s;
-    i32 columns = (i32)size, rows = (i32)size + 1;
-    f32 left = floorf((width - size) * 0.5f), top = floorf((height - (f32)rows) * 0.5f), cx = size * 0.5f, cy = (f32)rows * 0.5f;
-    for (i32 y = 0; y < rows; ++y) {
-        for (i32 x = 0; x < columns; ++x) {
-            f32 px = (f32)x + 0.5f - cx, py = (f32)y + 0.5f - cy, ink = 0;
-            // Each stroke by its distance across from the pixel's middle, faded where it ends.
-            for (u32 stroke = 0; stroke < 2; ++stroke) {
-                f32 across = fabsf(stroke ? px + py : px - py) * 0.70710678f, along = fabsf(stroke ? px - py : px + py) * 0.70710678f;
-                ink += UI__Clamp((half - across) * 1.16f + 0.5f, 0, 1) * UI__Clamp(reach - along, 0, 1);
-            }
-            if (ink < 0.04f) continue;
-            R_Color shade = color;
-            shade.a *= MinF32(ink, 1);
-            UI_SetNextFloatingOffset((UI_Vec2){ left + (f32)x, top + (f32)y });
-            UI_SetNextPrefWidth(UI_Pixels(1));
-            UI_SetNextPrefHeight(UI_Pixels(1));
-            UI_SetNextColors((UI_Colors){ .background = shade });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
     }
 }
 
@@ -4257,119 +3629,6 @@ function void Prog__Header(Prog_State *state, const Prog_Columns *columns, const
     }
 }
 
-// The caret blinks once every 1.05 s: lit for 325 ms, fading from 90% to almost nothing over 340 ms and back over 385 ms.
-// A change starts it 150 ms into the lit part, so that it stays lit a moment after every keystroke.
-function f32 Prog__CaretOpacity(const Prog_TextEdit *edit)
-{
-    UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "Caret/%p/%u/%u/%llu", (const void *)edit, edit->cursor, edit->anchor, (unsigned long long)Prog_EditText(edit).length));
-    u64 since = (UI_TimeSince(key) + 150000) % 1050000;
-    if (!UI->animate) return 1;
-    // It holds still while lit, and its fade is drawn at about 30 frames a second rather than at the display's rate, which would keep the GPU busy for a blink.
-    if (since < 325000) {
-        UI_WakeAt(UI->nowMicroseconds + 325000 - since);
-        return 1;
-    }
-    UI_WakeAt(UI->nowMicroseconds + 33000);
-    f32 high = 0.9f, low = 0.04f;
-    if (since < 665000) return high + (low - high) * (f32)(since - 325000) / 340000.0f;
-    return low + (high - low) * (f32)(since - 665000) / 385000.0f;
-}
-
-// The text of `edit` with its selection and, when `caret` is set, its caret, floating at `x`, `y` in the current parent.
-// How far the text of `edit` is scrolled left in its box, which keeps the caret in sight once the text is wider than the box.
-function UI_Key Prog__EditScrollKey(const Prog_TextEdit *edit) { return UI_KeyFromStr(1, StrFormat(UI->frameArena, "EditScroll/%p", (const void *)edit)); }
-function f32 Prog__EditScroll(const Prog_TextEdit *edit) { return UI_Kept(Prog__EditScrollKey(edit)); }
-
-function void Prog__EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    String text = Prog_EditText(edit);
-    // A text wider than its box scrolls as far as keeps the caret in sight, and back once it fits; the box keeps the inset the text starts
-    // at on its other side too. The box is measured by a block of its own across it, as the boxes holding the texts have no keys of theirs.
-    UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-    UI_SetNextPrefWidth(UI_Percent(1));
-    UI_SetNextPrefHeight(UI_Pixels(1));
-    // A box given its width in pixels, as the rename box growing with its text is, has this frame's width to go by rather than the last's,
-    // which would scroll the text for a frame as each letter widens it.
-    UI_Block *box = UI->parent;
-    // Keyed by the box it is in too, as two boxes drawn from the same text in a frame keep apart.
-    UI_Block *owner = box;
-    while (owner && !owner->key) owner = owner->parent;
-    UI_Block *across = UI_AddBlockFromKey(UI_KeyFromStr(owner ? owner->key : 1, StrFormat(UI->frameArena, "EditBox/%p", (const void *)edit)), UI_Flag_Floating);
-    f32 boxWidth = box->props.width.kind == UI_SizeKind_Pixels ? box->props.width.value : across->rect.x1 - across->rect.x0;
-    f32 room = boxWidth - x - MaxF32(x, Prog__CaretWidth(m)), scroll = 0;
-    if (room > 0) {
-        f32 caretAt = R_TextWidth(m->font, StrMake(text.value, edit->cursor));
-        scroll = Prog__EditScroll(edit);
-        if (caretAt - scroll > room) scroll = caretAt - room;
-        if (caretAt < scroll) scroll = caretAt;
-        scroll = MaxF32(0, floorf(MinF32(scroll, MaxF32(0, R_TextWidth(m->font, text) - room))));
-    }
-    UI_Slide(Prog__EditScrollKey(edit), scroll, 1e9f);
-    x -= scroll;
-    u32 from = Min(edit->cursor, edit->anchor), to = Max(edit->cursor, edit->anchor);
-    f32 x0 = floorf(x + R_TextWidth(m->font, StrMake(text.value, from)) + 0.5f);
-    f32 target = floorf(R_TextWidth(m->font, StrMake(text.value, to)) - R_TextWidth(m->font, StrMake(text.value, from)) + 0.5f);
-    // The caret jumps where it goes, but the selection's width eases, so that clearing the text draws the selection back to its start;
-    // the caret waits for that. Typed over, it goes at once, rather than sliding back over the text after what was typed.
-    UI_Key selection = UI_KeyFromStr(0, StrFormat(UI->frameArena, "EditSelection/%p", (const void *)edit));
-    f32 width = floorf((edit->typing ? UI_Slide(selection, target, 0) : UI_Animate(selection, target, target)) + 0.5f);
-    f32 x1 = x0 + width;
-    b32 collapsing = to == from && width > 0;
-    f32 caretX = edit->cursor == from ? x0 : x0 + target;
-    if (caret && width > 0) {
-        UI_SetNextFloatingOffset((UI_Vec2){ x0, y });
-        UI_SetNextPrefWidth(UI_Pixels(x1 - x0));
-        UI_SetNextPrefHeight(UI_Pixels(m->line));
-        UI_SetNextColors((UI_Colors){ .background = theme->selection });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextPrefHeight(UI_Pixels(m->line));
-    UI_SetNextColors((UI_Colors){ .text = theme->text });
-    UI_SetNextText(text);
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-    if (caret && !collapsing) {
-        UI_SetNextFloatingOffset((UI_Vec2){ caretX, y });
-        UI_SetNextPrefWidth(UI_Pixels(Prog__CaretWidth(m)));
-        UI_SetNextPrefHeight(UI_Pixels(m->line));
-        UI_SetNextColors((UI_Colors){ .background = theme->text });
-        UI_SetNextOpacity(Prog__CaretOpacity(edit));
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-}
-
-// The caret position in `edit` nearest to `x`, measured from where its text starts.
-function u32 Prog__EditOffsetAt(const Prog_TextEdit *edit, const R_Font *font, f32 x)
-{
-    String text = Prog_EditText(edit);
-    u32 result = 0;
-    f32 previous = 0;
-    for (u64 at = 0; at < text.length;) {
-        u64 next = at;
-        StrDecodeUtf8(text, &next);
-        f32 width = R_TextWidth(font, StrMake(text.value, next));
-        if (x < (previous + width) * 0.5f) break;
-        result = (u32)next;
-        previous = width;
-        at = next;
-    }
-    return result;
-}
-
-// Clicks and drags in `block`, where the text of `edit` starts `x` in, become `kind` commands that move the caret.
-function Prog_Command *Prog__EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
-{
-    UI_Interaction interaction = UI_InteractionFromBlock(block);
-    // A drag once the pointer moves; held still, as between a double click's press and its release, the word it selected stays selected.
-    b32 drag = interaction.active && !interaction.pressed && interaction.isDragging;
-    if (interaction.button != MouseButton_Left || (!interaction.pressed && !drag)) return NULL;
-    u32 at = Prog__EditOffsetAt(edit, m->font, UI->mouse.x - block->rect.x0 - x + Prog__EditScroll(edit));
-    Prog_Command *command = Prog_QueueCommand(state, kind, at, interaction.pressCount, interaction.pressed ? interaction.pressOrder : 0);
-    command->mods = interaction.mods | (drag ? KeyMod_Shift : 0);
-    return command;
-}
-
 // The name being edited, with its selection and caret, in place of the name label: in a row's cell at its left, or in an icon view's
 // cell, `width` pixels wide, in the middle, its text where the name's was.
 function void Prog__RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m)
@@ -4528,78 +3787,6 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
     // A repository's branch and changes, with room at its front for the branch icon, for sizing the column to fit.
     const Prog_Repo *repo = state->repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->repos, entry->file.name) : NULL;
     if (repo) values[Prog_ColumnId_Git] = repo->changes > 0 ? StrFormat(frame, "     %S  ~%d", repo->branch, repo->changes) : StrFormat(frame, "     %S", repo->branch);
-}
-
-function u32 Prog__WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most)
-{
-    u32 count = 0;
-    for (u64 start = 0; start < text.length && count < most;) {
-        String rest = StrFrom(text, start);
-        if (count + 1 == most) {
-            lines[count++] = Prog__Ellipsize(arena, font, rest, width);
-            break;
-        }
-        u64 fit = 0, broken = 0;
-        f32 taken = 0;
-        for (u64 at = 0; at < rest.length;) {
-            u64 next = at;
-            StrDecodeUtf8(rest, &next);
-            taken += R_TextWidth(font, StrFromTo(rest, at, (i64)next));
-            if (taken > width) break;
-            char c = rest.value[at];
-            if (c == ' ' || c == '-' || c == '.' || c == '_') broken = next;
-            fit = at = next;
-        }
-        if (fit == rest.length) {
-            lines[count++] = rest;
-            break;
-        }
-        // Not even one character fits, and then one goes on the line whole, not a byte of it.
-        u64 whole = 0;
-        StrDecodeUtf8(rest, &whole);
-        u64 take = broken ? broken : fit ? fit : Max(whole, (u64)1);
-        String line = StrFromTo(rest, 0, (i64)take);
-        while (line.length && line.value[line.length - 1] == ' ') --line.length;
-        lines[count++] = line;
-        start += take;
-        while (start < text.length && text.value[start] == ' ') ++start;
-    }
-    return count;
-}
-
-function String Prog__Ellipsize(Arena *arena, const R_Font *font, String text, f32 width)
-{
-    if (R_TextWidth(font, text) <= width) return text;
-    String dots = S("...");
-    f32 room = width - R_TextWidth(font, dots);
-    u64 fit = 0;
-    // ponytail: measures every prefix; names are short, so this stays cheap.
-    for (u64 at = 0; at < text.length;) {
-        u64 next = at + 1;
-        while (next < text.length && (text.value[next] & 0xC0) == 0x80) ++next;
-        if (R_TextWidth(font, StrMake(text.value, next)) > room) break;
-        fit = at = next;
-    }
-    return StrFormat(arena, "%S%S", StrMake(text.value, fit), dots);
-}
-
-// `text` cut to `width` in its middle, keeping its start and more of its end, as a path's last folders say most about it.
-function String Prog__EllipsizeMiddle(Arena *arena, const R_Font *font, String text, f32 width)
-{
-    if (R_TextWidth(font, text) <= width) return text;
-    String dots = S("...");
-    f32 room = width - R_TextWidth(font, dots);
-    // The end takes up to two thirds of the room, the start what is left.
-    u64 from = text.length;
-    while (from > 0) {
-        u64 at = from - 1;
-        while (at > 0 && (text.value[at] & 0xC0) == 0x80) --at;
-        if (R_TextWidth(font, StrFrom(text, at)) > room * (2.0f / 3.0f)) break;
-        from = at;
-    }
-    String tail = StrFrom(text, from);
-    String head = Prog__Ellipsize(arena, font, StrMake(text.value, from), room - R_TextWidth(font, tail) + R_TextWidth(font, dots));
-    return StrFormat(arena, "%S%S", head, tail);
 }
 
 // The color of a name git marks, as code editors show them: new in green, changed in amber and conflicting in red, darker on a light
@@ -4887,85 +4074,6 @@ function void Prog__UsageCell(String value, f32 width, f32 height, f32 left, f32
         UI_SetNextFont(m->detail);
         Prog__LabelPadded(value, UI_Flex(), height, 0, 0, color, 1);
     }
-}
-
-// A scroll bar's thumb, as newer apps draw it: a thin pill at the view's right edge that widens as the pointer comes over it or drags it.
-// The block that takes presses is the lane's full width, so the thin pill is easy to catch; the pill inside it is drawn right-aligned.
-function UI_Block *Prog__ScrollThumb(UI_Key key, f32 x, f32 y, f32 length, f32 opacity, f32 s)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 lane = Prog__ScrollLane(s);
-    b32 wide = UI->hotKey == key || UI->activeKey == key;
-    f32 thin = MaxF32(2, floorf(3.0f * s + 0.5f)), full = floorf(7.0f * s + 0.5f);
-    f32 thick = UI_Animate(UI_KeyFromStr(key, S("Width")), wide ? full : thin, thin);
-    if (fabsf(thick - (wide ? full : thin)) > 0.05f) UI_KeepAnimating();
-    R_Color color = theme->track;
-    if (!wide) color.a *= 0.75f;
-    UI_SetNextFloatingOffset((UI_Vec2){ x - lane, y });
-    UI_SetNextPrefWidth(UI_Pixels(lane));
-    UI_SetNextPrefHeight(UI_Pixels(length));
-    UI_SetNextOpacity(opacity);
-    UI_Block *result = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable);
-    UI_Parent(result) {
-        UI_SetNextFloatingOffset((UI_Vec2){ lane - thick - floorf(2.0f * s + 0.5f), 0 });
-        UI_SetNextPrefWidth(UI_Pixels(thick));
-        UI_SetNextPrefHeight(UI_Pixels(length));
-        UI_SetNextCornerRadius(thick * 0.5f);
-        UI_SetNextColors((UI_Colors){ .background = color });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-    return result;
-}
-
-// Whether the pointer is at `view`'s right edge, where its scroll bar `key` is, or holds that: a bar out of sight comes back under it. A menu
-// or a box over the view keeps the pointer from it, and so does a drag of something else.
-function b32 Prog__ScrollBarNear(UI_Key key, const UI_Block *view, f32 s)
-{
-    if (UI->activeKey) return UI->activeKey == key;
-    if (UI->hotKey == key) return true;
-    R_Rect lane = UI__Intersect((R_Rect){ view->rect.x1 - Prog__ScrollLane(s), view->rect.y0, view->rect.x1, view->rect.y1 }, view->clipRect);
-    if (!UI->mouseKnown || !UI__Contains(lane, UI->mouse)) return false;
-    // What is under the pointer is the view, or in it.
-    const UI_Block *hot = UI__Find(UI->hotKey);
-    while (hot && hot != view) hot = hot->parent;
-    return !UI->hotKey || hot;
-}
-
-// The scroll bar at the right edge of `view`, a block in the current parent: a thin thumb as long as the share in sight, where that is,
-// dragged to scroll. It shows while the view scrolls and while the pointer is at that edge. `pitch` is kept for the callers, which pass the view's row.
-function void Prog__ScrollBar(UI_Block *view, f32 pitch, String name, f32 opacity, const Prog_Metrics *m)
-{
-    (void)pitch;
-    f32 s = m->scale;
-    f32 viewHeight = view->rect.y1 - view->rect.y0, content = view->contentSize.y;
-    if (content > viewHeight && viewHeight > 0) {
-        f32 margin = Prog__ScrollMargin(s), track = MaxF32(0, viewHeight - margin * 2);
-        f32 thumb = MinF32(track, MaxF32(floorf(track * viewHeight / content), floorf(24.0f * s + 0.5f)));
-        f32 at = floorf((track - thumb) * MinF32(1, view->scrollShown.y / (content - viewHeight)));
-        f32 x = view->rect.x1 - UI->parent->rect.x0, y = view->rect.y0 - UI->parent->rect.y0;
-        UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "%S/ScrollThumb", name));
-        f32 shown = UI_ScrollBarShown(key, view->scrollShown.y, content, Prog__ScrollBarNear(key, view, s));
-        UI_Block *bar = Prog__ScrollThumb(key, x, y + margin + at, thumb, opacity * shown, s);
-        // Dragged, the thumb follows the pointer from where it was taken, and the view scrolls with it at once.
-        local_persist f32 grab;
-        UI_Interaction drag = UI_InteractionFromBlock(bar);
-        if (drag.pressed) grab = UI->mouse.y - (view->rect.y0 + margin + at);
-        if (drag.active && track > thumb) {
-            f32 share = MinF32(MaxF32((UI->mouse.y - grab - view->rect.y0 - margin) / (track - thumb), 0), 1);
-            view->scrollOffset.y = view->scrollShown.y = floorf(share * (content - viewHeight) + 0.5f);
-        }
-    }
-}
-
-// The room on the right of a list that scrolls, for its scroll bar.
-function f32 Prog__ScrollGutter(const Prog_Metrics *m) { return floorf(12.8f * m->scale + 0.5f); }
-
-// Text over the accent color: white over a dark accent, a near black over a light one, as a scheme's text may be neither.
-function R_Color Prog__OnAccent(void)
-{
-    R_Color accent = Prog_CurrentTheme()->accent;
-    f32 light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
-    return light > 0.45f ? (R_Color){ 0.08f, 0.08f, 0.1f, 1 } : (R_Color){ 1, 1, 1, 1 };
 }
 
 // A drive's fullness in This PC: an outlined bar as wide as the column, filled to the percent `value` holds, with the percent at the fill's end.
@@ -5330,26 +4438,6 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
             for (u32 i = 0; i < count; ++i) Prog__Label(lines[i], UI_Pixels(width), m->line, 0, Prog__ItemInk(state, entry, hot, true), 0.5f);
             // The size in the item's ink for what is not its name, as a list row's, which stays readable on the selection.
             Prog__Label(Prog__Ellipsize(&state->frameArena, m->font, values[Prog_ColumnId_Size], text), UI_Pixels(width), m->line, 0, Prog__ItemInk(state, entry, hot, false), 0.5f);
-        }
-    }
-}
-
-// A dashed outline around the current parent, `width` x `height`, its dashes starting `inset` from the corners.
-function void Prog__DashedOutline(f32 width, f32 height, f32 inset, R_Color color, const Prog_Metrics *m)
-{
-    f32 thickness = MaxF32(1, floorf(m->scale));
-    f32 dash = floorf(5.0f * m->scale + 0.5f), gap = floorf(2.5f * m->scale + 0.5f);
-    for (u32 edge = 0; edge < 4; ++edge) {
-        b32 horizontal = edge < 2;
-        f32 length = (horizontal ? width : height) - inset;
-        for (f32 at = inset; at < length; at += dash + gap) {
-            f32 piece = MinF32(dash, length - at);
-            UI_Vec2 offset = horizontal ? (UI_Vec2){ at, edge == 0 ? 0 : height - thickness } : (UI_Vec2){ edge == 2 ? 0 : width - thickness, at };
-            UI_SetNextFloatingOffset(offset);
-            UI_SetNextPrefWidth(UI_Pixels(horizontal ? piece : thickness));
-            UI_SetNextPrefHeight(UI_Pixels(horizontal ? thickness : piece));
-            UI_SetNextColors((UI_Colors){ .background = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
     }
 }
@@ -5814,51 +4902,6 @@ function void Prog__List(Prog_State *state, const Prog_Columns *columns, const P
     // The scroll bar sits in the window's coordinates, since the boxes around the list have no layout of their own yet.
     state->listScrolls = list->contentSize.y > list->rect.y1 - list->rect.y0 + 0.5f && list->rect.y1 > list->rect.y0;
     UI_Parent(UI->root) Prog__ScrollBar(list, pitch.y, NoTr("Files"), 1, m);
-}
-
-// A bar filled to `fraction` with `label` over it, as the zoom shows in the status bar.
-function void Prog__FillBar(String label, f32 fraction, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 barWidth = floorf(40.8f * m->scale + 0.5f), barHeight = floorf(m->line * 1.2f), radius = floorf(4.0f * m->scale + 0.5f);
-    f32 filled = floorf(barWidth * fraction);
-    UI_SetNextPrefWidth(UI_Pixels(barWidth));
-    UI_SetNextPrefHeight(UI_Pixels(barHeight));
-    UI_Block *bar = UI_AddBlock(UI_Flag_Clip);
-    UI_Parent(bar) {
-        // The fill and the track are each the bar's rounded shape cut off where the fill ends, so that the fill's end is straight and
-        // neither one's smoothed corners show through the other's.
-        f32 from[2] = { 0, filled }, to[2] = { filled, barWidth };
-        R_Color colors[2] = { theme->accent, theme->track };
-        for (u32 i = 0; i < 2; ++i) {
-            if (to[i] <= from[i]) continue;
-            UI_SetNextFloatingOffset((UI_Vec2){ from[i], 0 });
-            UI_SetNextPrefWidth(UI_Pixels(to[i] - from[i]));
-            UI_SetNextPrefHeight(UI_Pixels(barHeight));
-            UI_Block *cut = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-            UI_Parent(cut) {
-                UI_SetNextFloatingOffset((UI_Vec2){ -from[i], 0 });
-                UI_SetNextPrefWidth(UI_Pixels(barWidth));
-                UI_SetNextPrefHeight(UI_Pixels(barHeight));
-                UI_SetNextCornerRadius(radius);
-                UI_SetNextColors((UI_Colors){ .background = colors[i] });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                // The label is cut with them, the part over the fill in its contrast and the rest in the text's color.
-                UI_SetNextFloatingOffset((UI_Vec2){ -from[i], 0 });
-                UI_SetNextPrefWidth(UI_Pixels(barWidth));
-                UI_SetNextPrefHeight(UI_Pixels(barHeight));
-                UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog__Label(label, UI_Pixels(barWidth), barHeight, 0, i ? theme->text : Prog__OnAccent(), 0.5f);
-            }
-        }
-    }
-}
-
-// An icon glyph in a bottom bar's pill. The icon font sets its glyphs higher in their line than the text's, so it is moved down to center
-// its ink on the pill, as the text's is.
-function void Prog__StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m)
-{
-    Prog__Icon(icon, width, height, color, 0.5f, m);
-    UI->parent->last->props.childrenPadding.top = 2 * floorf(0.8f * m->scale + 0.5f);
 }
 
 function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
@@ -6935,31 +5978,6 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// A key chip as the menus and the palette show hotkeys, centered in a slot `slotHeight` tall; `lit` draws it for a highlighted row, and `idle`
-// fades it for a hotkey that does nothing now, as a key that types while letters filter, rather than marking it as an error.
-function void Prog__Chip(String text, f32 slotHeight, b32 lit, b32 idle, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 pad = floorf(4.8f * m->scale + 0.5f), height = floorf(m->line * 1.35f + 0.5f);
-    UI_SetNextPrefWidth(UI_Pixels(MaxF32(R_TextWidth(m->detail, text) + 2 * pad, floorf(30.4f * m->scale + 0.5f))));
-    UI_SetNextPrefHeight(UI_Pixels(slotHeight));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_Block *slot = UI_AddBlock(0);
-    UI_Parent(slot) {
-        UI_SetNextPrefWidth(UI_Flex());
-        UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
-        UI_SetNextBorderThickness(0.8f * m->scale);
-        UI_SetNextFont(m->detail);
-        if (idle) UI_SetNextOpacity(0.45f);
-        UI_SetNextColors((UI_Colors){ .background = theme->track, .border = lit ? theme->text : theme->outline, .text = lit ? theme->text : theme->icon });
-        UI_SetNextText(text);
-        UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_DrawText);
-    }
-}
-
 // How wide Prog__HotkeyChipButton draws `chip`.
 function f32 Prog__HotkeyChipWidth(const Prog_HotkeyChip *chip, const Prog_Metrics *m)
 {
@@ -7353,21 +6371,6 @@ function void Prog__MenuBorderDraw(const Prog_MenuBorder *border, const Prog_Met
             }
         }
     }
-}
-
-// The shadow of menus, the palette and Go To: only to the right and below, a fifth dark at the box's edge and fading out over 10.4 logical pixels.
-// Offsets are from the root.
-function void Prog__DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m)
-{
-    f32 reach = floorf(10.4f * m->scale + 0.5f), shift = floorf(0.8f * m->scale + 0.5f);
-    UI_SetNextPrefWidth(UI_Pixels(width + reach));
-    UI_SetNextPrefHeight(UI_Pixels(height + reach));
-    UI_SetNextFloatingOffset((UI_Vec2){ x + shift, y + shift });
-    UI_SetNextCornerRadius(radius + reach);
-    UI_SetNextSoftness(reach);
-    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, 0.2f } });
-    UI_SetNextOpacity(opacity);
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
 }
 
 // The quick actions' icons.
@@ -8253,47 +7256,6 @@ function void Prog__PaletteHints(const char *const *keys, const String *words, u
     }
 }
 
-// `text` in `color` with the bytes flagged in `marks`, when not NULL, in the match color.
-function void Prog__MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color)
-{
-    UI_SetNextPrefWidth(UI_Flex());
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_Block *line = UI_AddBlock(UI_Flag_Clip);
-    UI_Parent(line) {
-        for (u64 start = 0, end = 0; start < text.length; start = end) {
-            b32 match = marks && marks[start];
-            while (end < text.length && (marks && marks[end]) == match) ++end;
-            UI_SetNextFont(font);
-            Prog__Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, match ? Prog_CurrentTheme()->textMatch : color, 0);
-        }
-    }
-}
-
-// `text` in `color` with what `search` finds in it in the match color, faded with the text when `faded` is set: the first place it appears
-// whole, else its letters in order. On a highlighted row the match color goes to its full blue, which stands out from the highlight's.
-function void Prog__MarkedLabel(Prog_State *state, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m)
-{
-    R_Color match = Prog_CurrentTheme()->textMatch;
-    if (lit) match.b = 1.0f;
-    if (faded) match.a *= 0.5f;
-    u8 *marks = search.length ? ArenaPushArray(&state->frameArena, Max(text.length, (u64)1), u8) : NULL;
-    b32 whole = false;
-    for (u64 start = 0; marks && !whole && start + search.length <= text.length; ++start) {
-        if (!Prog__ContainsFolded(StrFromTo(text, start, (i64)(start + search.length)), search)) continue;
-        for (u64 i = 0; i < search.length; ++i) marks[start + i] = 1;
-        whole = true;
-    }
-    if (marks && !whole && !Prog_FilterMatchEither(text, search, marks)) marks = NULL;
-    for (u64 start = 0, end = 0; start < text.length; start = end) {
-        b32 isMatch = marks && marks[start];
-        while (end < text.length && (marks && marks[end]) == isMatch) ++end;
-        R_Color matched = isMatch ? match : color;
-        UI_SetNextFont(font);
-        Prog__Label(StrFromTo(text, start, (i64)end), UI_TextContent(), height, 0, matched, 0);
-    }
-}
-
 // The heights of Go To's parts: the field typed in, the footer and what is left between its rows and their edges.
 typedef struct Prog__GoToParts { f32 field, footer, pad; } Prog__GoToParts;
 function Prog__GoToParts Prog__GoToSizes(f32 s) { return (Prog__GoToParts){ floorf(39.2f * s + 0.5f), floorf(31.2f * s + 0.5f), floorf(4.0f * s + 0.5f) }; }
@@ -8705,45 +7667,6 @@ function String Prog__OptionName(Arena *arena, Prog_Option option, String name)
     String result = StrCopy(arena, name);
     if (result.length && result.value[0] >= 'a' && result.value[0] <= 'z') ((char *)result.value)[0] = (char)(result.value[0] - 'a' + 'A');
     return Prog_Tr(result);
-}
-
-// A switch `wide` by `tall` with a knob `inset` from its edges, on while `on`, which reports its clicks.
-function UI_Interaction Prog__Switch(UI_Key key, b32 on, f32 wide, f32 tall, f32 inset, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 knob = tall - 2 * inset;
-    UI_SetNextPrefWidth(UI_Pixels(wide));
-    UI_SetNextPrefHeight(UI_Pixels(tall));
-    UI_SetNextCornerRadius(tall * 0.5f);
-    UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * m->scale + 0.5f)));
-    // On, it fills with the accent, as the bars do, which stands apart from the track on a light scheme as well as a dark one.
-    UI_SetNextColors((UI_Colors){ .background = on ? theme->accent : theme->track, .border = theme->outline });
-    UI_Block *toggle = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_LeftMouseClickable | (on ? 0 : UI_Flag_DrawBorder));
-    UI_Interaction result = UI_InteractionFromBlock(toggle);
-    // The knob slides across, easing; the color changes at once.
-    f32 knobX = UI_Animate(UI_KeyFromStr(key, S("Knob")), on ? wide - inset - knob : inset, on ? wide - inset - knob : inset);
-    UI_Parent(toggle) {
-        UI_SetNextFloatingOffset((UI_Vec2){ floorf(knobX + 0.5f), inset });
-        UI_SetNextPrefWidth(UI_Pixels(knob));
-        UI_SetNextPrefHeight(UI_Pixels(knob));
-        UI_SetNextCornerRadius(knob * 0.5f);
-        // The knob's side and the track's color say whether it is on, without a check on it.
-        UI_SetNextColors((UI_Colors){ .background = on ? Prog__OnAccent() : theme->textDim });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-    return result;
-}
-
-// A rectangle of an icon drawn from them, filled, or outlined `border` thick.
-function void Prog__IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius)
-{
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextCornerRadius(radius);
-    if (border > 0) UI_SetNextBorderThickness(border);
-    UI_SetNextColors((UI_Colors){ .background = color, .border = color });
-    UI_AddBlock(UI_Flag_Floating | (border > 0 ? UI_Flag_DrawBorder : UI_Flag_DrawBackground));
 }
 
 // The folder sort's icon in the block being built: the top of a folder over a bar for folders first, of a file for files
@@ -10192,93 +9115,6 @@ function void Prog__PasswordBox(Prog_State *state, const Prog_Metrics *m)
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
-// A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then `refusal`, or Cancel when empty, and
-// `answer`, both in `tint`, as the danger color for what cannot be undone, with `other` between them where there is a third. It grows and fades in as the menus do, over a shadow.
-function Prog__Answer Prog__Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
-                                      const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Rect view = UI->root->rect;
-    UI_Key panelKey = UI_KeyFromStr(0, identity), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
-    f32 opacity = Prog__FadeIn(UI_KeyFromStr(revealKey, S("Fade"))), grow = Prog__PopupGrow(revealKey);
-    Prog__Answer result = {0};
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    // Over a see-through window the dimming would make it a dark, nearly opaque sheet, so there it only takes the clicks, as the palette does.
-    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (theme->background.a < 1 ? 0 : 0.35f) * opacity } });
-    UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(panelKey, S("Catcher")),
-                                                                        UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
-    if (outside.pressed) result = (Prog__Answer){ .answered = true, .order = outside.pressOrder };
-    f32 badge = floorf(m->row * 1.5f), textWidth = R_TextWidth(m->font, title);
-    for (u32 i = 0; i < detailCount; ++i) textWidth = MaxF32(textWidth, R_TextWidth(m->font, details[i]));
-    textWidth = MaxF32(textWidth, R_TextWidth(m->font, note));
-    if (!refusal.length) refusal = Tr("Cancel");
-    u32 lines = 1 + detailCount + (note.length ? 1 : 0);
-    f32 least = m->line * 22;
-    if (other.length) least = MaxF32(least, R_TextWidth(m->font, refusal) + R_TextWidth(m->font, other) + R_TextWidth(m->font, answer) + 11 * m->inset + 2 * m->gap);
-    f32 width = floorf(MinF32(MaxF32(badge + textWidth + 3 * m->inset, least), view.x1 - view.x0 - 2 * m->inset));
-    f32 header = MaxF32(badge, m->row * (f32)lines), height = floorf(header + m->bar + m->inset * 3);
-    f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow);
-    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf((view.y1 - view.y0 - shownHeight) * 0.4f) };
-    f32 radius = m->radius * 2;
-    Prog__DropShadow(at.x, at.y, shownWidth, shownHeight, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ at.x - floorf((width - shownWidth) * 0.5f), at.y - floorf((height - shownHeight) * 0.5f) });
-    UI_SetNextScale(grow);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ m->inset, m->inset, m->inset, m->inset });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog__FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
-    // Every button's press on it stays in it, rather than reaching the catcher under it and leaving the question.
-    UI_Block *panel = UI_AddBlockFromKey(panelKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
-    UI_Parent(panel) {
-        UI_SetNextPrefWidth(UI_Flex());
-        UI_SetNextPrefHeight(UI_Pixels(header));
-        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0 });
-        UI_Block *top = UI_AddBlock(0);
-        UI_Parent(top) {
-            UI_SetNextPrefWidth(UI_Pixels(badge));
-            UI_SetNextPrefHeight(UI_Pixels(badge));
-            UI_SetNextCornerRadius(badge * 0.5f);
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextFont(m->icons);
-            UI_SetNextText(icon);
-            UI_SetNextColors((UI_Colors){ .background = Prog__Fade(tint, 0.15f), .text = tint });
-            UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawText);
-            Prog__Spacer(UI_Pixels(m->inset), UI_Pixels(badge));
-            UI_Block *text = Prog__Box(UI_Flex(), UI_Flex(), UI_Layout_Vertical, (R_Color){0}, 0);
-            UI_Parent(text) {
-                Prog__Label(title, UI_Flex(), m->row, 0, theme->text, 0);
-                for (u32 i = 0; i < detailCount; ++i) Prog__Label(details[i], UI_Flex(), m->row, 0, theme->textDim, 0);
-                if (note.length) Prog__Label(note, UI_Flex(), m->row, 0, tint, 0);
-            }
-        }
-        Prog__Spacer(UI_Flex(), UI_Flex());
-        UI_Block *buttons = Prog__Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
-        UI_Parent(buttons) {
-            Prog__Spacer(UI_Flex(), UI_Pixels(m->bar));
-            UI_Interaction cancel = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), refusal, theme->text, Prog__Fade(theme->text, 0.08f), m);
-            Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->bar));
-            UI_Interaction between = {0};
-            if (other.length) {
-                between = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Other")), other, theme->text, Prog__Fade(theme->text, 0.08f), m);
-                Prog__Spacer(UI_Pixels(m->gap), UI_Pixels(m->bar));
-            }
-            UI_Interaction confirm = Prog__DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), answer, tint, Prog__Fade(tint, 0.16f), m);
-            // The first of a frame's answers counts, as a later one finds the question gone.
-            if (cancel.clicked && (!result.answered || cancel.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .order = cancel.clickOrder };
-            if (between.clicked && (!result.answered || between.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .other = true, .order = between.clickOrder };
-            if (confirm.clicked && (!result.answered || confirm.clickOrder < result.order)) result = (Prog__Answer){ .answered = true, .confirmed = true, .order = confirm.clickOrder };
-        }
-    }
-    return result;
-}
-
 // What the layouts ask before overwriting or deleting one, over everything, with a button to go ahead and one not to.
 function void Prog__LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
 {
@@ -10922,45 +9758,6 @@ function u64 Prog_NoticeLeft(const Prog_Notice *notice, u64 now)
     if (notice->kind == Prog_NoticeKind_Error || notice->action || notice->stays) return UINT64_MAX;
     u64 lasts = notice->kind == Prog_NoticeKind_Warning ? Prog_NoticeWarningMicroseconds : Prog_NoticeInfoMicroseconds, gone = now - Min(notice->since, now);
     return gone < lasts ? lasts - gone : 0;
-}
-
-// `text` broken at its spaces into lines no wider than `width`, the first no wider than `first`, at most `most`, the last one cut with an ellipsis when more is left.
-function u32 Prog__WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most)
-{
-    u32 count = 0;
-    u64 at = 0;
-    f32 full = width;
-    while (at < text.length && count < most) {
-        width = count ? full : first;
-        while (at < text.length && text.value[at] == ' ') ++at;
-        if (at >= text.length) break;
-        if (count + 1 == most) {
-            lines[count++] = Prog__Ellipsize(arena, font, StrFrom(text, at), width);
-            break;
-        }
-        // As many words as fit, or the first one whole however long.
-        u64 end = at, fit = at;
-        while (end < text.length) {
-            u64 next = end;
-            while (next < text.length && text.value[next] == ' ') ++next;
-            while (next < text.length && text.value[next] != ' ') ++next;
-            if (fit > at && R_TextWidth(font, StrFromTo(text, at, (i64)next)) > width) break;
-            fit = end = next;
-        }
-        lines[count++] = Prog__Ellipsize(arena, font, StrFromTo(text, at, (i64)fit), width);
-        at = fit;
-    }
-    return count;
-}
-
-// A card's shadow, at `x`, `y` from `view`'s corner, kept within its stack's corner, so that a card in the sidebar casts none over the panel beside it.
-function void Prog__CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m)
-{
-    UI_SetNextFloatingOffset((UI_Vec2){ corner.x0 - view.x0, corner.y0 - view.y0 });
-    UI_SetNextPrefWidth(UI_Pixels(corner.x1 - corner.x0));
-    UI_SetNextPrefHeight(UI_Pixels(corner.y1 - corner.y0));
-    UI_Block *clip = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-    UI_Parent(clip) Prog__DropShadow(x - (corner.x0 - view.x0), y - (corner.y0 - view.y0), width, height, m->radius * 2, opacity, m);
 }
 
 // A card narrower than this puts on lines of their own what a wide one has side by side.
@@ -12615,42 +11412,6 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
     else Prog__ScrollBar(view, pitch, S("InspectorText"), 1, m);
 }
 
-// A dashed outline with round corners, `width` by `height` at `x`, `y` in the parent: the corners are cut from a rounded outline,
-// and the edges between them dashes of `dash` with gaps of `gap`.
-function void Prog__RoundDashedOutline(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 thick, f32 dash, f32 gap, R_Color color)
-{
-    for (u32 corner = 0; corner < 4; ++corner) {
-        b32 right = (b32)(corner & 1), lower = (b32)(corner >> 1);
-        UI_SetNextFloatingOffset((UI_Vec2){ x + (right ? width - radius : 0), y + (lower ? height - radius : 0) });
-        UI_SetNextPrefWidth(UI_Pixels(radius));
-        UI_SetNextPrefHeight(UI_Pixels(radius));
-        UI_Block *clip = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-        UI_Parent(clip) {
-            UI_SetNextFloatingOffset((UI_Vec2){ right ? -radius : 0, lower ? -radius : 0 });
-            UI_SetNextPrefWidth(UI_Pixels(2 * radius));
-            UI_SetNextPrefHeight(UI_Pixels(2 * radius));
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(thick);
-            UI_SetNextColors((UI_Colors){ .border = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
-        }
-    }
-    for (u32 side = 0; side < 4; ++side) {
-        b32 across = side < 2;
-        f32 length = (across ? width : height) - 2 * radius;
-        for (f32 at = 0; at < length; at += dash + gap) {
-            f32 piece = MinF32(dash, length - at);
-            f32 px = across ? x + radius + at : (side == 2 ? x : x + width - thick);
-            f32 py = across ? (side == 0 ? y : y + height - thick) : y + radius + at;
-            UI_SetNextFloatingOffset((UI_Vec2){ px, py });
-            UI_SetNextPrefWidth(UI_Pixels(across ? piece : thick));
-            UI_SetNextPrefHeight(UI_Pixels(across ? thick : piece));
-            UI_SetNextColors((UI_Colors){ .background = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
-    }
-}
-
 // The item's permissions where the system has them, as the inspector's toolbar shows them: their letters, owner's, group's and others',
 // each turned on and off by a click.
 function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, f32 height, const Prog_Metrics *m)
@@ -13074,49 +11835,6 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
             Prog__SearchIcon(m->iconSlot - m->gap, m->pill, theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
             Prog__Label(prompt, UI_Flex(), m->pill, m->gap * 0.5f, theme->textDim, 0);
         }
-    }
-}
-
-// A row of buttons in a dashed outline, the chosen one lit, each running `kind` with its place in the row;
-// their tips say what each does over the command `tipKind`. A NULL font is the icon font's. A button is a toolbar button's square, or as
-// wide as its words and a little room beside them where they would not fit in it, as a codec's name.
-function void Prog__ChoiceGroup(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
-                                Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale, bar = Prog__StripHeight(m), pad = floorf(4.0f * s + 0.5f), gap = floorf(6.4f * s + 0.5f), side = floorf(6.0f * s + 0.5f);
-    f32 widths[8], width = (f32)(count - 1) * gap + 2 * pad, height = floorf(29.6f * s + 0.5f);
-    Assert(count <= CArrayCount(widths));
-    for (u32 i = 0; i < count; ++i) {
-        f32 words = fonts && fonts[i] ? ceilf(R_TextWidth(fonts[i], labels[i])) + 2 * side : 0;
-        widths[i] = MaxF32(Prog__ToolbarButtonWidth(m), words);
-        width += widths[i];
-    }
-    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_Block *group = Prog__Box(UI_Pixels(width), UI_Pixels(bar), UI_Layout_Horizontal, (R_Color){0}, 0);
-    UI_Parent(group) {
-        R_Color wash = theme->selection;
-        wash.a *= theme->hoverAmount.r;
-        for (u32 i = 0; i < count; ++i) {
-            if (i) Prog__Spacer(UI_Pixels(gap), UI_Pixels(bar));
-            UI_Key key = UI_KeyFromStr(0, keys[i]);
-            b32 lit = chosen == i || UI->hotKey == key;
-            UI_SetNextPrefWidth(UI_Pixels(widths[i]));
-            UI_SetNextPrefHeight(UI_Pixels(Prog__ToolbarButtonHeight(m)));
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-            UI_SetNextColors((UI_Colors){ .background = wash, .text = lit ? theme->text : theme->icon });
-            UI_SetNextFont(fonts && fonts[i] ? fonts[i] : m->icons);
-            UI_SetNextText(labels[i]);
-            UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
-            Prog__DescribeTooltip(state, tipKind, Prog_Tr(tips[i]));
-            UI_Interaction interaction = UI_InteractionFromBlock(button);
-            if (interaction.clicked) Prog_QueueCommand(state, kind, i, 0, interaction.clickOrder);
-        }
-        // From the group's edge, which floating blocks count from inside its padding.
-        Prog__RoundDashedOutline(-pad, floorf((bar - height) * 0.5f), width, height, floorf(8.0f * s + 0.5f), MaxF32(1, floorf(1.2f * s + 0.5f)),
-                                 floorf(4.8f * s + 0.5f), floorf(2.4f * s + 0.5f), theme->outline);
     }
 }
 
@@ -15396,58 +14114,6 @@ function f32 Prog__SettingsRowSize(Prog_State *state, u32 row, f32 width, const 
     if (row >= Prog_SettingsRow_Command) return Prog__Roomy(m->font, 38.0f, 2.5f, s);
     if (row < Prog_Option_Count && Prog_Options[row].control == Prog_OptionControl_Color) return Prog__Roomy(m->font, 34.0f, 2.3f, s);
     return Prog__SettingsRowHeight(m);
-}
-
-// A button of the Settings screen, Sonora's outlined one: 32 tall, rounded as the small buttons are, washed under the pointer.
-function UI_Interaction Prog__SettingsButton(String identity, String label, String icon, b32 enabled, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Key key = UI_KeyFromStr(0, identity);
-    f32 s = m->scale, height = Prog_RowHeight(m->font, s), pad = floorf(12.0f * s + 0.5f), glyph = icon.length ? floorf(22.0f * s + 0.5f) : 0;
-    R_Color wash = Prog__ButtonWash(key, enabled && UI->hotKey == key, enabled && UI->activeKey == key, theme->selection);
-    UI_SetNextPrefWidth(UI_Pixels(ceilf(R_TextWidth(m->font, label)) + 2 * pad + glyph));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ pad - (glyph > 0 ? floorf(4.0f * s + 0.5f) : 0), 0, pad, 0 });
-    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
-    UI_SetNextBorderThickness(MaxF32(1, floorf(s + 0.5f)));
-    UI_SetNextColors((UI_Colors){ .background = wash, .border = theme->outline });
-    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | (enabled ? UI_Flag_LeftMouseClickable : 0));
-    UI_Parent(button) {
-        R_Color ink = enabled ? theme->text : theme->textDim;
-        if (glyph > 0) {
-            UI_SetNextFont(m->iconsMedium);
-            Prog__Label(icon, UI_Pixels(glyph), height, 0, enabled ? theme->icon : theme->iconDisabled, 0);
-        }
-        Prog__Label(label, UI_Flex(), height, 0, ink, 0);
-    }
-    UI_Interaction result = UI_InteractionFromBlock(button);
-    if (!enabled) result.clicked = false;
-    return result;
-}
-
-// A picker's button, Sonora's: outlined, its value at the left and a chevron at the right, lit while its list is open.
-function UI_Interaction Prog__SettingsPicker(Arena *frame, UI_Key key, String label, b32 open, f32 width, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale, height = Prog_RowHeight(m->font, s), pad = floorf(12.0f * s + 0.5f), chevron = floorf(16.0f * s + 0.5f);
-    R_Color wash = Prog__ButtonWash(key, UI->hotKey == key, UI->activeKey == key, theme->selection);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ pad, 0, floorf(8.0f * s + 0.5f), 0 });
-    UI_SetNextCornerRadius(Prog__ButtonRadius(m));
-    UI_SetNextBorderThickness(MaxF32(1, floorf(s + 0.5f)));
-    UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : wash, .border = open ? theme->selection : theme->outline });
-    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip);
-    UI_Parent(button) {
-        Prog__Label(Prog__Ellipsize(frame, m->font, label, width - pad - chevron - floorf(16.0f * s + 0.5f)), UI_Flex(), height, 0, open ? theme->contentSelection : theme->text, 0);
-        UI_SetNextFont(m->iconsMedium);
-        Prog__Label(Icon_ChevronDown, UI_Pixels(chevron), height, 0, open ? theme->contentSelection : theme->icon, 0.5f);
-    }
-    return UI_InteractionFromBlock(button);
 }
 
 // The width of the picker of `option`.
