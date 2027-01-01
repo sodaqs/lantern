@@ -158,8 +158,7 @@ Lantern opens about three times as fast, has a Settings screen in place of the O
 
 ## [0.1.0] - 2026-12-18
 
-The first release of Lantern, a fast, good-looking file manager for Windows and Linux. Lantern is built on Filey, the MIT-licensed
-file manager by Constantine Romakhov, renamed and given a new look.
+The first release of Lantern, a fast, good-looking file manager for Windows and Linux.
 
 ### A new look
 

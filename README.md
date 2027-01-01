@@ -170,12 +170,6 @@ Lantern builds with Clang 19 or later (`-std=c23`).
 
 Add `test` to either command to run the tests. The build goes to `Bin/release`.
 
-## History
-
-Lantern started as a fork of **Filey**, a file manager by Constantine Romakhov. Filey's own repository is no longer available, and
-Lantern has since gone its own way, with its own name, look and features. Filey was in turn modeled on
-[File Pilot](https://filepilot.tech/) by Vjekoslav Krajačić.
-
 ## License
 
-[MIT](LICENSE). The copyright notice of Filey, which Lantern is built on, is kept in `LICENSE`.
+[MIT](LICENSE).

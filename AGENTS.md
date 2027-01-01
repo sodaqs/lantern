@@ -1,6 +1,6 @@
 # Lantern
 
-A fast, keyboard-first file manager for Windows and Linux, written in C23. This repository is an independent product built on Filey, the MIT-licensed file manager by Constantine Romakhov, and renamed Lantern: keep `LICENSE` and its copyright notice. The first start of Lantern moves the settings folder Filey left (`%APPDATA%\Filey`, `~/.config/filey`) to Lantern's when Lantern has none yet. The code and this file are the design documentation; there is no separate specification and no reference application to compare with.
+A fast, keyboard-first file manager for Windows and Linux, written in C23. It grew out of Filey, an MIT-licensed file manager, so every copyright line in `LICENSE` stays, and the README, the changelog and the code name no earlier authors. The first start of Lantern moves the settings folder Filey left (`%APPDATA%\Filey`, `~/.config/filey`) to Lantern's when Lantern has none yet. The code and this file are the design documentation; there is no separate specification and no reference application to compare with.
 
 ## Goals
 
