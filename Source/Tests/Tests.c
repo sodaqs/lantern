@@ -9,6 +9,10 @@
 #include "UI/UI.h"
 #include "Program/Program.h"
 
+// The same in every build, as the screens the tests draw show it.
+#undef LANTERN_VERSION
+#define LANTERN_VERSION "9.8.7"
+
 #if defined(_WIN32)
 #include "Win/WinPlatform.c"
 #include "Win/WinThreads.c"
@@ -31,6 +35,7 @@
 #include "Platform/PlatformEvents.c"
 #include "Platform/PlatformJobs.c"
 #include "Platform/PlatformProfile.c"
+#include "Tests/World.c"
 #include "UI/UI.c"
 #include "Program/Icons.c"
 #include "Program/Directory.c"
@@ -62,6 +67,7 @@ global i32 CheckFailures;
 #include "Tests/Office.c"
 #include "Tests/Blp.c"
 #include "Tests/Sftp.c"
+#include "Tests/Screens.c"
 
 global u32 TestModalFrameCount;
 
@@ -792,6 +798,17 @@ function void TestProfiler(void)
     Check(P_Profile.events == NULL && atomic_load(&P_Profile.count) == 0);
 }
 
+// How many checks failed, as the process's exit code says it.
+function i32 TestEnd(void)
+{
+    if (CheckFailures != 0) {
+        fprintf(stderr, "%d check(s) failed\n", CheckFailures);
+        return 1;
+    }
+    printf("All headless tests passed\n");
+    return 0;
+}
+
 int main(void)
 {
 #if defined(_WIN32)
@@ -799,6 +816,11 @@ int main(void)
     i32 code = 0;
     if (TestFakeSsh(&code) || P_AnswerAsk(&code)) return code;
 #endif
+    // The screens alone, taken as they are or compared (Tests/Screens.c).
+    if (getenv("LANTERN_SCREENS")) {
+        TestScreens();
+        return TestEnd();
+    }
     TestArena();
     TestBootstrap();
     TestScratch();
@@ -848,11 +870,7 @@ int main(void)
 #endif
     TestServers();
     TestSftp();
+    TestScreens();
 
-    if (CheckFailures != 0) {
-        fprintf(stderr, "%d check(s) failed\n", CheckFailures);
-        return 1;
-    }
-    printf("All headless tests passed\n");
-    return 0;
+    return TestEnd();
 }
