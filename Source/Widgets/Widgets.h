@@ -7,13 +7,13 @@
 // A single-line text field. Offsets are bytes into `text`; names never reach the buffer size on any file system.
 // ponytail: one step of undo, which Redo takes back; keep a stack of steps if one falls short.
 typedef struct Prog_TextEdit {
-    u8 text[1024];
+    u8 text[Prog_TextEditBytes];
     u32 length;
     u32 cursor;
     u32 anchor;
     u32 version;  // bumped by every change to the text
     // The text before the last change, a run of typing counting as one, or once undone the text the undo replaced.
-    u8 other[1024];
+    u8 other[Prog_TextEditBytes];
     u32 otherLength;
     u32 otherCursor;
     b8 undoable;

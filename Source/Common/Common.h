@@ -21,6 +21,9 @@
 // The folder that lists the drives, as Explorer's This PC does; no real path looks like it.
 #define Prog_ThisPC S("This PC")
 
+// The bytes a single-line text field holds with its end, which tell too whether a file's tag can be typed in one whole.
+#define Prog_TextEditBytes 1024
+
 typedef struct Prog_ArrayFlag { ArrayHeader header; b8 *v; } Prog_ArrayFlag;
 
 typedef struct Prog_ArrayU32 { ArrayHeader header; u32 *v; } Prog_ArrayU32;
@@ -47,6 +50,8 @@ function const char *Prog_TrFormat(const char *english);
 function const char *Prog_TrPlural(u64 count, const char *one, const char *other);
 
 // Paths.c
+function u64 Prog__SchemeLength(String text);
+function String Prog_ServerRoot(String address);
 function String Prog_ParentPath(String path);
 function String Prog_JoinPath(Arena *arena, String path, String name);
 function String Prog__NameStem(String name);

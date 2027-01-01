@@ -112,7 +112,6 @@ typedef struct Prog_OpenedFiles { ArrayHeader header; Prog_OpenedFile *v; } Prog
 
 // Servers.c
 function b32 Prog_IsServerAddress(String path);
-function String Prog_ServerRoot(String address);
 function String Prog_ServerShown(String root);
 function b32 Prog_ServerParted(Prog_State *state, String path);
 function b32 Prog_ParseServer(Arena *arena, String typed, Prog_ServerAddress *address);
@@ -126,7 +125,6 @@ function void Prog_SaveServers(Prog_State *state);
 function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Server *server);
 function String Prog_PercentEncoded(Arena *arena, String path);
 function void Prog__ServerConnect(Prog_State *state, Prog_Server *server, b32 asks);
-function u64 Prog__SchemeLength(String text);
 function void Prog__LoadServers(Prog_State *state);
 function void Prog_ReleaseServers(Prog_State *state);
 function void Prog_RefreshSshHosts(Prog_State *state);

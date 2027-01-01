@@ -459,6 +459,19 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     Prog_UseLanguage(state, StrMake(state->language.text, state->language.length));
 }
 
+// Settings.conf, or the defaults without it, with the custom schemes it can name read again first.
+// Without a settings folder, the lines set for this run stand in for the file.
+function void Prog_ReloadSettingsFile(Prog_State *state)
+{
+    Scratch scratch = GetScratch();
+    String text = {0};
+    state->settingsHash = Prog__SettingsHash(state, &text, scratch.arena);
+    if (!state->configDirectory.length) text = state->runSettings;
+    Prog_LoadSchemes(state);
+    Prog_ApplySettings(state, text);
+    ReleaseScratch(scratch);
+}
+
 // Every setting, commented out at its default, for a first edit.
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
 {

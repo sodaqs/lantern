@@ -147,19 +147,6 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     P_DirectoryWatchStart(&state->configWatch, configDirectory, state->jobs.wake, state->jobs.wakeUser);
 }
 
-// Settings.conf, or the defaults without it, with the custom schemes it can name read again first.
-// Without a settings folder, the lines set for this run stand in for the file.
-function void Prog_ReloadSettingsFile(Prog_State *state)
-{
-    Scratch scratch = GetScratch();
-    String text = {0};
-    state->settingsHash = Prog__SettingsHash(state, &text, scratch.arena);
-    if (!state->configDirectory.length) text = state->runSettings;
-    Prog_LoadSchemes(state);
-    Prog_ApplySettings(state, text);
-    ReleaseScratch(scratch);
-}
-
 // A start without folders to open: the last run's panels and tabs, or the place the settings name.
 function void Prog_StartUp(Prog_State *state)
 {

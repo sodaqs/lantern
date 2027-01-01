@@ -95,7 +95,7 @@ function b32 Prog_ReadAudioTags(Arena *arena, String path, const P_CancelToken *
                 if (!Prog__EqualFolded(tag, Prog_AudioTagKeys[t])) continue;
                 b32 more = false;
                 String value = Prog__FlatValue(arena, raw, &more);
-                u32 cut = more || value.length >= sizeof(((Prog_TextEdit *)0)->text) ? 1u << t : 0;
+                u32 cut = more || value.length >= Prog_TextEditBytes ? 1u << t : 0;
                 // The value shown is its first line.
                 Index newline = StrIndexChar(value, '\n', SSF_None);
                 if (newline.exists) value = StrFromTo(value, 0, (i64)newline.value);

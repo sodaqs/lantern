@@ -34,6 +34,26 @@ function String Prog_EntryParent(String name)
     return slash.exists ? StrFromTo(name, 0, (i64)slash.value) : (String){0};
 }
 
+// The scheme's length with its "://", or 0 for a path or anything else without one.
+function u64 Prog__SchemeLength(String text)
+{
+    Index scheme = StrIndexStr(text, S("://"), SSF_None);
+    if (!scheme.exists || scheme.value < 2) return 0;
+    for (u64 i = 0; i < scheme.value; ++i) {
+        u8 c = Prog__FoldAscii((u8)text.value[i]);
+        if (!((c >= 'a' && c <= 'z') || (i && ((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.')))) return 0;
+    }
+    return scheme.value + 3;
+}
+
+// The part of a server's address, or of a path on it, that names the server; the whole of any other path.
+function String Prog_ServerRoot(String address)
+{
+    u64 scheme = Prog__SchemeLength(address);
+    if (!scheme) return address;
+    return StrFromTo(address, 0, (i64)(scheme + StrIndexChar(StrFrom(address, scheme), '/', SSF_CountOnFail).value));
+}
+
 function String Prog_ParentPath(String path)
 {
     u64 root = 1;

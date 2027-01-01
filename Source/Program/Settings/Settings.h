@@ -319,6 +319,7 @@ function void Prog__SchemesDropdown(Prog_State *state, const Prog_Metrics *m);
 // Settings.c
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function void Prog_ApplySettings(Prog_State *state, String text);
+function void Prog_ReloadSettingsFile(Prog_State *state);
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state);
 function void Prog__ToggleSettings(Prog_State *state);
 function void Prog__OpenSchemes(Prog_State *state, Prog_Option option);

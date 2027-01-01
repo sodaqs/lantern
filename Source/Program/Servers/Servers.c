@@ -4,31 +4,11 @@
 // Whether the shown folder's items are out of other programs' reach: inside an archive, or on a server.
 function b32 Prog_Distant(const Prog_State *state) { return state->directory.archive || P_IsServerPath(state->directory.path); }
 
-// The scheme's length with its "://", or 0 for a path or anything else without one.
-function u64 Prog__SchemeLength(String text)
-{
-    Index scheme = StrIndexStr(text, S("://"), SSF_None);
-    if (!scheme.exists || scheme.value < 2) return 0;
-    for (u64 i = 0; i < scheme.value; ++i) {
-        u8 c = Prog__FoldAscii((u8)text.value[i]);
-        if (!((c >= 'a' && c <= 'z') || (i && ((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.')))) return 0;
-    }
-    return scheme.value + 3;
-}
-
 // Whether `path` is an address to connect to rather than a folder: one with a scheme, as "sftp://host/folder".
 function b32 Prog_IsServerAddress(String path)
 {
     u64 scheme = Prog__SchemeLength(path);
     return scheme && path.length > scheme && !Prog__StartsFolded(path, S("file:"));
-}
-
-// The part of a server's address, or of a path on it, that names the server; the whole of any other path.
-function String Prog_ServerRoot(String address)
-{
-    u64 scheme = Prog__SchemeLength(address);
-    if (!scheme) return address;
-    return StrFromTo(address, 0, (i64)(scheme + StrIndexChar(StrFrom(address, scheme), '/', SSF_CountOnFail).value));
 }
 
 // Whether a user's name or a host's holds only what one can. A host that starts with a dash is refused, though ssh is told not to take one for
