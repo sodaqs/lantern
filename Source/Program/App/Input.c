@@ -1,3 +1,5 @@
+// Which part of the window a key or a click goes to.
+
 function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
 {
     Prog__HoldGlobalKeys(state);
