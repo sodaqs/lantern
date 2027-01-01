@@ -122,7 +122,7 @@ function b32 PlatformClipboardGetFiles(Arena *arena, ArrayStr *paths, b32 *cut)
 }
 
 // The window code is left out too.
-global u32 TestWindowCalls[4];  // minimize, maximize, close, move
+global u32 TestWindowCalls[5];  // minimize, maximize, close, move, fullscreen
 
 // The control channel has no window to listen in, in the tests.
 function b32 PlatformControlListen(String key) { (void)key; return false; }
@@ -153,7 +153,7 @@ function PlatformWindowInfo PlatformWindowGetInfo(void) { return (PlatformWindow
 function void PlatformWindowMinimize(void) { ++TestWindowCalls[0]; }
 function void P_WakeWindow(void) {}
 function void PlatformWindowToggleMaximize(void) { ++TestWindowCalls[1]; }
-function void PlatformWindowToggleFullscreen(void) {}
+function void PlatformWindowToggleFullscreen(void) { ++TestWindowCalls[4]; }
 function void PlatformWindowClose(void) { ++TestWindowCalls[2]; }
 function b32 PlatformOtherWindowAtPointer(String paths) { (void)paths; return false; }
 function void PlatformDragHover(b32 active, String tab) { (void)active, (void)tab; }

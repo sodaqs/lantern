@@ -95,7 +95,7 @@ function void TestScreenWait(TestStage *t, u32 milliseconds)
 }
 
 // A start of Lantern in `folder`, a path of the tests' world, with the lines of `settings`.
-function void TestScreenOpen(TestStage *t, String folder, String settings)
+function void TestScreenStart(TestStage *t, String folder, String settings)
 {
     atomic_store(&TestWorldClock, Millions(1000));
     t->drawnAt = Millions(1000);
@@ -117,6 +117,12 @@ function void TestScreenOpen(TestStage *t, String folder, String settings)
     state->placesWanted = !state->sidebarHidden;
     t->shown = false;
     TestScreenSettle(t);
+}
+
+// The same, and what eases in has come.
+function void TestScreenOpen(TestStage *t, String folder, String settings)
+{
+    TestScreenStart(t, folder, settings);
     TestScreenWait(t, 400);
 }
 
@@ -199,19 +205,20 @@ function void TestScreenRest(TestStage *t, String name)
     TestScreenPoint(t, at.x, at.y, 2000);
 }
 
-// Selects the item named `name` of the shown folder.
-function void TestScreenPick(TestStage *t, String name)
+// Selects the item named `name` of the shown folder, and lets `milliseconds` go by.
+function void TestScreenPickIn(TestStage *t, String name, u32 milliseconds)
 {
     for (u64 i = 0; i < t->state->directory.count; ++i) {
         if (!StrIsEqual(t->state->directory.entries[i].file.name, name)) continue;
         u64 view = i;
         for (u64 row = 0; row < t->state->viewCount; ++row) if (t->state->view[row] == i) view = row;
-        TestScreenDo(t, SelectRow, view);
+        TestScreenRun(t, Prog_CommandKind_SelectRow, view, milliseconds);
         return;
     }
     fprintf(stderr, "check failed: no \"%.*s\" in the shown folder\n", (int)name.length, name.value);
     ++CheckFailures;
 }
+function void TestScreenPick(TestStage *t, String name) { TestScreenPickIn(t, name, 500); }
 
 // The line of the hashes' file for the screen `name`, without the name.
 function String TestScreenKept(const TestStage *t, String name)

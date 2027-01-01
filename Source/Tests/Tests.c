@@ -58,6 +58,7 @@ global i32 CheckFailures;
 #include "Tests/Sftp.c"
 #include "Tests/Screens.c"
 #include "Tests/Jobs.c"
+#include "Tests/Commands.c"
 
 global u32 TestModalFrameCount;
 
@@ -816,6 +817,11 @@ int main(void)
         TestJobKinds();
         return TestEnd();
     }
+    // The commands alone (Tests/Commands.c).
+    if (getenv("LANTERN_COMMANDS")) {
+        TestCommands();
+        return TestEnd();
+    }
     TestArena();
     TestBootstrap();
     TestScratch();
@@ -868,6 +874,7 @@ int main(void)
     TestSftp();
     TestScreens();
     TestJobKinds();
+    TestCommands();
 
     return TestEnd();
 }
