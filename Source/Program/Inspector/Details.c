@@ -158,8 +158,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     // It opens under the toolbar, whose name and button stay in sight over it, as a menu does: fading in while its rows spread from a little closer together.
     if (!state->inspectorDetails) return;
     UI_Key reveal = UI_KeyFromStr(0, S("InspectorDetailsReveal"));
-    f32 opacity = Prog_FadeIn(reveal);
-    f32 s = m->scale, row = floorf(20.8f * s * Prog_PopupGrow(reveal) + 0.5f), margin = floorf(9.6f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(reveal);
+    f32 s = m->scale, row = floorf(20.8f * s * look.scale + 0.5f), margin = floorf(9.6f * s + 0.5f);
     f32 width = floorf(MinF32(MaxF32(paneWidth - 2 * margin, 244.0f * s), 358.4f * s) + 0.5f);
     f32 top = floorf(3.2f * s + 0.5f), bottom = floorf(6.4f * s + 0.5f), left = floorf(13.6f * s + 0.5f), right = floorf(12.8f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     Arena *frame = &state->frameArena;
@@ -217,15 +217,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     // In a pane too short for all of it, it stops short of the pane's bottom and scrolls.
     f32 whole = (f32)count * row + extra + top + bottom, height = MinF32(whole, MaxF32(row, paneHeight - under - margin));
     b32 scrolls = height < whole;
-    UI_SetNextOpacity(opacity);
-    UI_SetNextFloatingOffset((UI_Vec2){ paneWidth - width - margin, under });
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill() });
-    UI_Block *card = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorDetails")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable | (scrolls ? UI_Flag_Scrollable : 0));
+    Prog_Popup popup = { .x = paneWidth - width - margin, .y = under, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noShadow = true, .fill = Prog_FloatingFill() };
+    UI_Block *card = Prog_PopupBox(UI_KeyFromStr(0, S("InspectorDetails")), &popup, UI_Flag_LeftMouseClickable | (scrolls ? UI_Flag_Scrollable : 0), m);
     UI_Parent(card) {
         {
             Prog_Spacer(UI_Flex(), UI_Pixels(top));
@@ -296,14 +289,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
             }
         }
     }
-    UI_SetNextOpacity(opacity);
-    UI_SetNextFloatingOffset((UI_Vec2){ paneWidth - width - margin, under });
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }
 
 // An item's type and size, and a folder's counts once measured, the line under its name in the inspector.

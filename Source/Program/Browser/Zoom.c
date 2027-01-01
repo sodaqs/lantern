@@ -23,6 +23,8 @@ function f32 Prog__ZoomIconSize(u32 zoom, f32 scale)
     return floorf((48.0f + t * (204.8f - 48.0f) + beyond * (512.0f - 204.8f)) * scale + 0.5f);
 }
 
+// Ctrl+wheel's popup over the view button: the views from Details up to XL Icons beside a slider at the zoom, the shown view's row lit.
+// Details, List, Columns and M Icons are a row apart; the icon sizes above them spread along the slider by their percentage.
 function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
 {
     R_Rect anchor = state->zoomAnchor;
@@ -44,9 +46,8 @@ function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     f32 s = m->scale;
     f32 header = floorf(28.0f * s + 0.5f);
     // It opens as the menus do, growing up from its button while it fades in, and fades out as it closes.
-    UI_Key revealKey = UI_KeyFromStr(0, S("ZoomPopupReveal"));
-    f32 grow = Prog_PopupGrow(revealKey);
-    f32 width = floorf(166.4f * s * grow + 0.5f), height = floorf((237.6f * s + header) * grow + 0.5f), radius = floorf(8.0f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("ZoomPopupReveal")));
+    f32 width = floorf(166.4f * s * look.scale + 0.5f), height = floorf((237.6f * s + header) * look.scale + 0.5f), radius = floorf(8.0f * s + 0.5f);
     f32 x = anchor.x1 - width, y = anchor.y0 - floorf(1.6f * s + 0.5f) - height;
     // The gap down to the button counts as the popup, so that the pointer can cross it.
     state->zoomBox = (R_Rect){ x, y, x + width, anchor.y0 };
@@ -54,17 +55,8 @@ function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     f32 pitch = floorf(20.0f * s + 0.5f), bottomRow = height - floorf(21.6f * s + 0.5f), topRow = header + floorf(20.0f * s + 0.5f);
     f32 iconsRow = bottomRow - 3 * pitch;
     #define Prog__ZoomY(fraction) ((fraction) <= 0.3f ? bottomRow - (fraction) * 10 * pitch : iconsRow - ((fraction) - 0.3f) / 0.7f * (iconsRow - topRow))
-    f32 opacity = wanted ? Prog_FadeIn(revealKey) : shown;
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextOpacity(opacity);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
-    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ZoomPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = wanted ? look.opacity : shown, .edge = m->stroke, .fill = Prog_FloatingFill() };
+    UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("ZoomPopup")), &popup, UI_Flag_LeftMouseClickable, m);
     Prog_View view = Prog_ZoomView(state->zoom);
     u32 lit = view != Prog_View_Icons ? (u32)view : state->zoom < Prog_ZoomLarge ? 3u : state->zoom < Prog_ZoomXL ? 4u : 5u;
     local_persist const String names[] = { TrInit("Details"), TrInit("List"), TrInit("Columns"), TrInit("M Icons"), TrInit("L Icons"), TrInit("XL Icons") };

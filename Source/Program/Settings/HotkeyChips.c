@@ -98,25 +98,14 @@ function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
     if (!state->hotkeyAsking) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("HotkeyQuestionCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("HotkeyQuestionCatcher"), Prog_CommandKind_HotkeyCancel, 0);
     String title = Tr("Delete assigned hotkey?");
     f32 button = floorf(96.0f * m->scale + 0.5f), gap = floorf(8.0f * m->scale + 0.5f), pad = floorf(8.0f * m->scale + 0.5f);
     f32 width = MaxF32(R_TextWidth(m->font, title) + 2 * m->inset, 2 * button + gap + 2 * pad), height = m->row + m->bar + 3 * pad;
     f32 x = MinF32(state->hotkeyAskAt.x, view.x1 - width - m->inset), y = MinF32(state->hotkeyAskAt.y, view.y1 - height - m->inset);
-    UI_SetNextPrefWidth(UI_Pixels(floorf(width)));
-    UI_SetNextPrefHeight(UI_Pixels(floorf(height)));
-    UI_SetNextFloatingOffset((UI_Vec2){ floorf(MaxF32(x, view.x0) - view.x0), floorf(MaxF32(y, view.y0) - view.y0) });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-    UI_SetNextCornerRadius(m->radius * 2);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
-    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("HotkeyQuestion")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = floorf(MaxF32(x, view.x0) - view.x0), .y = floorf(MaxF32(y, view.y0) - view.y0), .width = floorf(width), .height = floorf(height),
+                         .radius = m->radius * 2, .opacity = 1, .edge = m->stroke, .padding = { pad, pad, pad, pad }, .noShadow = true, .fill = theme->menu };
+    UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("HotkeyQuestion")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(box) {
         Prog_Label(title, UI_Flex(), m->row, 0, theme->text, 0.5f);
         Prog_Spacer(UI_Flex(), UI_Pixels(pad));

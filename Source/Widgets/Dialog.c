@@ -1,5 +1,35 @@
 // A question over the window, with a button for each answer.
 
+// Darkens the window behind a dialog, `opacity` of the way, and takes the presses outside it. Over a see-through window the dimming would make it
+// a dark, nearly opaque sheet, so there it only takes the presses, as the palette does.
+function UI_Interaction Prog_DialogBackdrop(UI_Key key, f32 opacity)
+{
+    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (Prog_CurrentTheme()->background.a < 1 ? 0 : 0.35f) * opacity } });
+    return Prog_Backdrop(key, UI_Flag_DrawBackground);
+}
+
+// A dialog's box in the middle of the window's width over its shadow, drawn larger from its center as it opens; `top` is where its edge is as it
+// is drawn then. Every button's press on it stays in it, rather than reaching what is behind it and closing the dialog.
+function UI_Block *Prog_DialogBox(UI_Key key, f32 width, f32 height, f32 top, Prog_PopupLook look, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 shownWidth = floorf(width * look.scale), shownHeight = floorf(height * look.scale), radius = m->radius * 2;
+    f32 x = floorf((UI->root->rect.x1 - UI->root->rect.x0 - shownWidth) * 0.5f);
+    Prog_DropShadow(x, top, shownWidth, shownHeight, radius, look.opacity, m);
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextFloatingOffset((UI_Vec2){ x - floorf((width - shownWidth) * 0.5f), top - floorf((height - shownHeight) * 0.5f) });
+    UI_SetNextScale(look.scale);
+    UI_SetNextOpacity(look.opacity);
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ m->inset, m->inset, m->inset, m->inset });
+    UI_SetNextCornerRadius(radius);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextBlur(Prog_FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
+    return UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+}
+
 // A question over a dimmed window that takes every click: `icon` in a tinted circle beside its title, lines of detail and a `note` in `tint`, then `refusal`, or Cancel when empty, and
 // `answer`, both in `tint`, as the danger color for what cannot be undone, with `other` between them where there is a third. It grows and fades in as the menus do, over a shadow.
 function Prog_Answer Prog_Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
@@ -7,15 +37,10 @@ function Prog_Answer Prog_Question(String identity, String icon, String title, c
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_Key panelKey = UI_KeyFromStr(0, identity), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(revealKey, S("Fade"))), grow = Prog_PopupGrow(revealKey);
+    UI_Key panelKey = UI_KeyFromStr(0, identity);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(panelKey, S("Reveal")));
     Prog_Answer result = {0};
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    // Over a see-through window the dimming would make it a dark, nearly opaque sheet, so there it only takes the clicks, as the palette does.
-    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (theme->background.a < 1 ? 0 : 0.35f) * opacity } });
-    UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(panelKey, S("Catcher")),
-                                                                        UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
+    UI_Interaction outside = Prog_DialogBackdrop(UI_KeyFromStr(panelKey, S("Catcher")), look.opacity);
     if (outside.pressed) result = (Prog_Answer){ .answered = true, .order = outside.pressOrder };
     f32 badge = floorf(m->row * 1.5f), textWidth = R_TextWidth(m->font, title);
     for (u32 i = 0; i < detailCount; ++i) textWidth = MaxF32(textWidth, R_TextWidth(m->font, details[i]));
@@ -26,23 +51,7 @@ function Prog_Answer Prog_Question(String identity, String icon, String title, c
     if (other.length) least = MaxF32(least, R_TextWidth(m->font, refusal) + R_TextWidth(m->font, other) + R_TextWidth(m->font, answer) + 11 * m->inset + 2 * m->gap);
     f32 width = floorf(MinF32(MaxF32(badge + textWidth + 3 * m->inset, least), view.x1 - view.x0 - 2 * m->inset));
     f32 header = MaxF32(badge, m->row * (f32)lines), height = floorf(header + m->bar + m->inset * 3);
-    f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow);
-    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf((view.y1 - view.y0 - shownHeight) * 0.4f) };
-    f32 radius = m->radius * 2;
-    Prog_DropShadow(at.x, at.y, shownWidth, shownHeight, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ at.x - floorf((width - shownWidth) * 0.5f), at.y - floorf((height - shownHeight) * 0.5f) });
-    UI_SetNextScale(grow);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ m->inset, m->inset, m->inset, m->inset });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
-    // Every button's press on it stays in it, rather than reaching the catcher under it and leaving the question.
-    UI_Block *panel = UI_AddBlockFromKey(panelKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+    UI_Block *panel = Prog_DialogBox(panelKey, width, height, floorf((view.y1 - view.y0 - floorf(height * look.scale)) * 0.4f), look, m);
     UI_Parent(panel) {
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(header));

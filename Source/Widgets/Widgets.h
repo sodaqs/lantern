@@ -106,6 +106,19 @@ typedef struct Prog_PopupLook {
     f32 opacity;
 } Prog_PopupLook;
 
+// A popup's box: where it is, from the corner of the block it is built in, which is the window for most, and how it looks.
+typedef struct Prog_Popup {
+    f32 x, y, width, height;
+    f32 radius;
+    f32 opacity;
+    f32 scale;          // how large it is drawn, from its center; 0 for its own size
+    f32 edge;           // its outline's thickness; 0 for none, as where Prog_PopupEdge draws it over the rows
+    R_Color fill;
+    UI_Padding padding;
+    b32 noShadow;
+    b32 noBlur;         // its fill is to be read over what is under it as it is
+} Prog_Popup;
+
 // Where a scroll bar's track runs along the right edge of a view: a small margin above and below, and the lane the thumb takes presses in.
 #define Prog_ScrollMargin(s) floorf(4.0f * (s) + 0.5f)
 #define Prog__ScrollLane(s) floorf(12.0f * (s) + 0.5f)
@@ -187,7 +200,11 @@ function f32 Prog_PopupReveal(UI_Key key);
 function f32 Prog_PopupGrow(UI_Key key);
 function f32 Prog_Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2);
 function Prog_PopupLook Prog_PaletteLook(f32 fade, UI_Key key);
+function Prog_PopupLook Prog_PopupOpening(UI_Key key);
 function f32 Prog_SlideCap(const Prog_Metrics *m);
+function UI_Interaction Prog_Backdrop(UI_Key key, UI_Flags flags);
+function UI_Block *Prog_PopupBox(UI_Key key, const Prog_Popup *popup, UI_Flags flags, const Prog_Metrics *m);
+function void Prog_PopupEdge(const Prog_Popup *popup, const Prog_Metrics *m);
 function void Prog_DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m);
 function void Prog_CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m);
 
@@ -251,5 +268,7 @@ function f32 Prog_ScrollGutter(const Prog_Metrics *m);
 function void Prog_FillBar(String label, f32 fraction, const Prog_Metrics *m);
 
 // Dialog.c
+function UI_Interaction Prog_DialogBackdrop(UI_Key key, f32 opacity);
+function UI_Block *Prog_DialogBox(UI_Key key, f32 width, f32 height, f32 top, Prog_PopupLook look, const Prog_Metrics *m);
 function Prog_Answer Prog_Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
                                       const Prog_Metrics *m);

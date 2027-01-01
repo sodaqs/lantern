@@ -23,18 +23,16 @@ function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
     if (!anchorBlock || anchorBlock->rect.x1 <= anchorBlock->rect.x0) return;
     R_Rect anchor = anchorBlock->rect;
     // A press anywhere else closes it.
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(0, S("BranchesCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_GitBranchesOpen, 0, 0, outside.pressOrder)->panel = state->branchesPanel;
+    Prog_Command *close = Prog_CloseOutside(state, S("BranchesCatcher"), Prog_CommandKind_GitBranchesOpen, 0);
+    if (close) close->panel = state->branchesPanel;
     u32 *matches = ArenaPushArray(frame, state->branches.header.count + 1, u32);
     u32 count = Prog_BranchMatches(state, matches);
     state->branchesHighlight = count ? Min(state->branchesHighlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line, radius = floorf(6.4f * s + 0.5f), gap = floorf(0.8f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("BranchesReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("BranchesReveal")));
-    row = floorf(row * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("BranchesReveal")));
+    row = floorf(row * look.scale + 0.5f);
     f32 width = MaxF32(anchor.x1 - anchor.x0, floorf(240.0f * s + 0.5f));
     f32 x = UI_Clamp(anchor.x1 - view.x0 - width, 0, MaxF32(0, view.x1 - view.x0 - width));
     u32 visible = (u32)UI_Clamp(floorf((view.y1 - anchor.y1 - gap - field - line - 2 * pad + line) / row), 1, 12);
@@ -43,17 +41,8 @@ function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
     state->branchesScroll = count > visible ? Min(state->branchesScroll, count - visible) : 0;
     u32 first = state->branchesScroll, shown = Min(count - Min(first, count), visible);
     f32 listHeight = (f32)Max(shown, 1u) * row - line + 2 * pad, height = field + line + listHeight, y = anchor.y1 - view.y0 + gap;
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(line);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Branches")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .fill = theme->menu };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Branches")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         UI_SetNextChildrenPadding((UI_Padding){ floorf(10.4f * s + 0.5f), 0, inset, 0 });
         UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);

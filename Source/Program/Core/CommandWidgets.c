@@ -1,4 +1,4 @@
-// The widgets that run commands: buttons and text boxes, and the tips that say which command it is.
+// The widgets that run commands: buttons, text boxes and what closes a popup, and the tips that say which command it is.
 
 // Notes `block`, a button just added, as the one under the pointer when it is, for Prog_Tooltip.
 function void Prog__NoteTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String label)
@@ -61,4 +61,12 @@ function Prog_Command *Prog_EditMouse(Prog_State *state, UI_Block *block, const 
     Prog_Command *command = Prog_QueueCommand(state, kind, press.at, press.count, press.order);
     command->mods = press.mods;
     return command;
+}
+
+// Covers the window under a popup, as Prog_Backdrop: a press outside the popup goes no further and runs `kind` on `value`, which is to close it.
+// Returns that command, or NULL without a press.
+function Prog_Command *Prog_CloseOutside(Prog_State *state, String identity, Prog_CommandKind kind, u64 value)
+{
+    UI_Interaction outside = Prog_Backdrop(UI_KeyFromStr(0, identity), 0);
+    return outside.pressed ? Prog_QueueCommand(state, kind, value, 0, outside.pressOrder) : NULL;
 }

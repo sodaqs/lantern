@@ -1,7 +1,5 @@
 // The popup that chooses which types of file a listing shows.
 
-// Ctrl+wheel's popup over the view button: the views from Details up to XL Icons beside a slider at the zoom, the shown view's row lit.
-// Details, List, Columns and M Icons are a row apart; the icon sizes above them spread along the slider by their percentage.
 // The Types popup under the Type column's header: a box that finds types, with buttons that check and clear them all, over a row for each of
 // the listing's types with how many items have it and a box that shows it. A click on a box toggles it; elsewhere on its row, it also closes.
 function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
@@ -11,19 +9,15 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TypesCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_TypesPopupClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("TypesCatcher"), Prog_CommandKind_TypesPopupClose, 0);
     u32 *rows = ArenaPushArray(frame, Max(state->typeCount, 1u), u32);
     u32 count = Prog_TypeMatches(state, rows), toggled = 0;
     for (u32 t = 0; t < state->typeCount; ++t) toggled += Prog_TypeShown(&state->types, state->typeNames[t]) && state->types.length;
     if (state->typesHighlight >= count) state->typesHighlight = count ? count - 1 : 0;
     f32 width = floorf(270.4f * s + 0.5f), pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("TypesPopupReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("TypesPopupReveal")));
-    pitch = floorf(pitch * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("TypesPopupReveal")));
+    pitch = floorf(pitch * look.scale + 0.5f);
     f32 line = MaxF32(1, floorf(0.8f * s + 0.5f)), radius = floorf(8.0f * s + 0.5f), button = floorf(28.0f * s + 0.5f);
     u32 visible = Min(Max(count, 1u), 12u);
     f32 above = floorf(3.2f * s + 0.5f), listHeight = (f32)visible * pitch, height = fieldHeight + line + listHeight + above + pad;
@@ -31,17 +25,8 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
     R_Rect anchor = state->typesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : floorf((view.x0 + view.x1 - width) * 0.5f), y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(3.2f * s + 0.5f) : view.y0 + m->bar * 2;
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad)), y = MinF32(y, view.y1 - height - pad);
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, y - view.y0 });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
-    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TypesPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = Prog_FloatingFill() };
+    UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("TypesPopup")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
         UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {

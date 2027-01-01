@@ -349,11 +349,7 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FilesCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("FilesCatcher"), Prog_CommandKind_FilesPopupClose, 0);
     u32 *rows = ArenaPushArray(frame, Max(state->filesCount, (u64)1), u32);
     u32 count = Prog_FilesMatches(state, rows);
     if (state->filesHighlight >= count) state->filesHighlight = count ? count - 1 : 0;
@@ -363,8 +359,8 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     }
     f32 pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f), line = MaxF32(1, floorf(1.6f * s + 0.5f));
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("FilesPopupReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("FilesPopupReveal")));
-    pitch = floorf(pitch * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("FilesPopupReveal")));
+    pitch = floorf(pitch * look.scale + 0.5f);
     f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->iconSize;
     // Under its crumb; before the first layout has placed the crumb, under the top of the window.
     R_Rect anchor = state->filesAnchor;
@@ -373,17 +369,8 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad));
     u32 fits = (u32)MaxF32(1, floorf((view.y1 - pad - y - fieldHeight - line - above - pad) / pitch)), visible = Min(Max(count, 1u), fits);
     f32 listHeight = (f32)visible * pitch, height = fieldHeight + line + above + listHeight + pad;
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, y - view.y0 });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill(), .border = theme->tabBorder });
-    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FilesPopup")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = Prog_FloatingFill() };
+    UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("FilesPopup")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
         UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {

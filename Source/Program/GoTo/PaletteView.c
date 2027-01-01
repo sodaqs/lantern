@@ -72,6 +72,8 @@ function void Prog_Palette(Prog_State *state, const Prog_Metrics *m)
     UI_NoInput() Prog__PaletteBody(state, m);
 }
 
+// The command palette under the toolbar: the text typed in a field at the top, the commands it finds in two-line rows with what
+// each does and its hotkeys, and the keys that work it at the bottom.
 function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
 {
     if (state->paletteMode == Prog_PaletteMode_GoTo) {
@@ -93,11 +95,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     }
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
     u32 count = Prog_PaletteMatches(state, rows);
     state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
@@ -158,20 +156,9 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout.
     Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
-    f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
-    UI_SetNextScale(look.scale);
-    Prog_DropShadow(x, top, width, height, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill() });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Palette")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .fill = Prog_FloatingFill() };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Palette")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         UI_SetNextChildrenPadding((UI_Padding){ floorf(12.8f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
         UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, 0);
@@ -355,13 +342,5 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         Prog_PaletteHints(keys, words, CArrayCount(keys), footer, theme->background.a < 1 ? (R_Color){0} : theme->menu, radius, m);
     }
     // The outline over everything inside, so that rows do not cover it.
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }

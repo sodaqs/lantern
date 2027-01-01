@@ -127,11 +127,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
     if (!state->colorPicking) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ColorPickerCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("ColorPickerCatcher"), Prog_CommandKind_ColorPickerClose, 0);
     f32 s = m->scale, line = m->stroke;
     // A good deal smaller than the reference's 588 by 396, which is big for picking one color.
     f32 width = floorf(440.0f * s + 0.5f), height = floorf(320.0f * s + 0.5f), radius = floorf(6.4f * s + 0.5f), bevel = floorf(4.0f * s + 0.5f);
@@ -174,16 +170,8 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
         }
         ReleaseScratch(scratch);
     }
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(line);
-    UI_SetNextColors((UI_Colors){ .background = Prog_ReadableFill(), .border = theme->tabBorder });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ColorPicker")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = opacity, .edge = line, .noBlur = true, .fill = Prog_ReadableFill() };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("ColorPicker")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         // The heading follows the box's rounded top: rounded at all four corners and a radius taller, its lower corners cut off.
         UI_Block *heading = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, (R_Color){0}, UI_Flag_Clip);

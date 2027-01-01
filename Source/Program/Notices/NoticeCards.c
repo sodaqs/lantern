@@ -15,30 +15,17 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 s = m->scale, row = floorf(30.4f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f), line = MaxF32(1, floorf(0.8f * s + 0.5f));
     f32 slot = floorf(24.8f * s + 0.5f), lead = floorf(14.4f * s + 0.5f) - inset, radius = floorf(6.4f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("MutedReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("MutedReveal")));
-    row = floorf(row * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MutedReveal")));
+    row = floorf(row * look.scale + 0.5f);
     f32 width = floorf(240.0f * s + 0.5f);
     for (u64 i = 0; i < count; ++i) width = MaxF32(width, 2 * inset + lead + R_TextWidth(m->font, Prog_NoticeKindName(frame, state->mutedNotices.v[i])) + slot + inset);
     f32 height = 2 * pad + (f32)(count + 1) * row + line;
     f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(0.8f * s + 0.5f);
     if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(0.8f * s + 0.5f) - height);
     // A press anywhere else closes it.
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(0, S("MutedCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, outside.pressOrder);
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ inset, pad, inset, pad });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(line);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Muted")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_CloseOutside(state, S("MutedCatcher"), Prog_CommandKind_MutedNoticesOpen, 0);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .padding = { inset, pad, inset, pad }, .fill = theme->menu };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Muted")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         for (u64 i = 0; i <= count; ++i) {
             // A line before the last row, which shows them all again.

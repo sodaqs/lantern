@@ -27,30 +27,18 @@ function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m)
     if (!state->passwordArchive.length) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PasswordCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("PasswordCatcher"), Prog_CommandKind_ArchivePasswordButton, 1);
     f32 s = m->scale, line = m->separator;
     f32 head = floorf(32.0f * s + 0.5f), field = floorf(36.8f * s + 0.5f), band = floorf(43.2f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     f32 note = state->passwordWrong ? m->row : 0;
     // It opens as the menus do, growing into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("PasswordReveal")));
-    head = floorf(head * grow + 0.5f), field = floorf(field * grow + 0.5f), band = floorf(band * grow + 0.5f);
-    f32 width = floorf(MinF32(view.x1 - view.x0 - 2 * m->inset, 400.0f * s) * grow), height = head + line + field + note + line + band;
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("PasswordReveal")));
+    head = floorf(head * look.scale + 0.5f), field = floorf(field * look.scale + 0.5f), band = floorf(band * look.scale + 0.5f);
+    f32 width = floorf(MinF32(view.x1 - view.x0 - 2 * m->inset, 400.0f * s) * look.scale), height = head + line + field + note + line + band;
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("PasswordReveal")));
-    Prog_DropShadow(x, top, width, height, radius, opacity, m);
     const Prog_TextEdit *typed = &state->password, *shown = Prog_SecretEdit(state, typed);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextColors((UI_Colors){ .background = theme->background.a < 1 ? Prog_ReadableFill() : theme->background });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Password")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noBlur = true, .fill = theme->background.a < 1 ? Prog_ReadableFill() : theme->background };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Password")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         UI_Block *title = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog_ReadableFill(), 0);
         UI_Parent(title) Prog_Label(StrFormat(&state->frameArena, TrF("Password for %S"), Prog_FolderName(state->passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
@@ -84,14 +72,7 @@ function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m)
             if (Prog_LayoutButton(state, S("PasswordCancel"), Tr("Cancel"), true, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, 0);
         }
     }
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }
 
 // Asks before a permanent delete, counting the items it deletes and naming the first few.

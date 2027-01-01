@@ -13,11 +13,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     b32 apart = state->gotoApart;
     R_Rect view = UI->root->rect;
     if (!apart) {
-        UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-        UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-        UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-        UI_Interaction outside = UI_InteractionFromBlock(catcher);
-        if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+        Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     }
     u32 count;
     String folder;
@@ -120,20 +116,9 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout. A window of its own is there at once, whole.
     Prog_PopupLook look = apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("GoToReveal")));
-    f32 opacity = look.opacity;
     f32 radius = apart ? 0 : floorf(8.0f * s + 0.5f);
-    UI_SetNextScale(look.scale);
-    if (!apart) Prog_DropShadow(x, top, width, height, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(apart ? 0 : Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill() });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("GoTo")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .noShadow = apart, .noBlur = apart, .fill = Prog_FloatingFill() };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("GoTo")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
         UI_SetNextPrefWidth(UI_Pixels(width));
@@ -328,15 +313,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
         Prog_PaletteHints(keys, state->gotoDrives ? wordsDrives : words, CArrayCount(keys), footer, theme->background, radius, m);
     }
     if (apart && !PlatformPanelNeedsBorder()) return;
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }
 
 // Go To in its own window, which it fills.

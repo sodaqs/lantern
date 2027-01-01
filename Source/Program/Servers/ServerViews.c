@@ -200,13 +200,10 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
     }
     // The boxes that take text, grown into place as the questions are.
     R_Rect view = UI->root->rect;
-    UI_Key panelKey = UI_KeyFromStr(0, edit ? S("ServerEdit") : connect ? S("ServerConnect") : S("ServerPassword")), revealKey = UI_KeyFromStr(panelKey, S("Reveal"));
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(revealKey, S("Fade"))), grow = Prog_PopupGrow(revealKey);
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, (theme->background.a < 1 ? 0 : 0.35f) * opacity } });
+    UI_Key panelKey = UI_KeyFromStr(0, edit ? S("ServerEdit") : connect ? S("ServerConnect") : S("ServerPassword"));
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(panelKey, S("Reveal")));
     // A press beside it leaves it open, as what was typed would be lost.
-    UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(panelKey, S("Catcher")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
+    Prog_DialogBackdrop(UI_KeyFromStr(panelKey, S("Catcher")), look.opacity);
     String title = edit ? Tr("Edit Server") : Tr("Connect to Server"), asks = Tr("Type the server's password...");
     if (server && !edit) {
         const P_ServerReply *reply = &server->reply;
@@ -244,23 +241,9 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
     u32 hosts[Prog_ShownSshHosts], offered = connect ? Prog_SshMatches(state, hosts, Prog_ShownSshHosts) : 0, shown = Min(offered, (u32)Prog_ShownSshHosts);
     f32 list = shown ? floorf(m->separator + m->inset + m->row * (f32)(shown + 1)) : 0;
     f32 height = floorf(m->row + floorf(gap * 0.5f) + (f32)rows * (field + gap) - gap + (remembers ? m->row : 0) + noted + gap + m->bar + 2 * m->inset + list);
-    f32 shownWidth = floorf(width * grow), shownHeight = floorf(height * grow), radius = m->radius * 2;
     // Its top stays where it is as what is wrong and the hosts come and go.
     f32 room = view.y1 - view.y0, top = MaxF32(0, MinF32((room - (height - list - noted)) * 0.4f, room - height - m->inset));
-    UI_Vec2 at = { floorf((view.x1 - view.x0 - shownWidth) * 0.5f), floorf(top + (height - shownHeight) * 0.5f) };
-    Prog_DropShadow(at.x, at.y, shownWidth, shownHeight, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ at.x - floorf((width - shownWidth) * 0.5f), at.y - floorf((height - shownHeight) * 0.5f) });
-    UI_SetNextScale(grow);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ m->inset, m->inset, m->inset, m->inset });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
-    UI_Block *panel = UI_AddBlockFromKey(panelKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_MouseClickable);
+    UI_Block *panel = Prog_DialogBox(panelKey, width, height, floorf(top + (height - floorf(height * look.scale)) * 0.5f), look, m);
     UI_Parent(panel) {
         Prog_Label(Prog_Ellipsize(frame, m->font, title, inner), UI_Flex(), m->row, 0, theme->text, 0);
         Prog_Spacer(UI_Flex(), UI_Pixels(floorf(gap * 0.5f)));

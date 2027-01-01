@@ -6,11 +6,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxLayouts];
     u32 count = Prog_LayoutMatches(state, matches);
     state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
@@ -22,20 +18,9 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as the palette does.
     Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
-    f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
-    UI_SetNextScale(look.scale);
-    Prog_DropShadow(x, top, width, height, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = Prog_FloatingFill() });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Palette")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .fill = Prog_FloatingFill() };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Palette")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         UI_SetNextChildrenPadding((UI_Padding){ floorf(12.8f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
         UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, 0);
@@ -110,15 +95,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
         local_persist const String words[] = { {0}, {0}, TrInit("to navigate"), {0}, TrInit("to use"), {0}, TrInit("to dismiss") };
         Prog_PaletteHints(keys, words, CArrayCount(keys), footer, theme->background.a < 1 ? (R_Color){0} : theme->menu, radius, m);
     }
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextScale(look.scale);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }
 
 // A button of the layouts' boxes: a filled face with its label, dimmed and taking no clicks while it would do nothing.
@@ -148,28 +125,16 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
     if (!state->layoutSaving || state->nameFor) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("LayoutSaveCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("LayoutSaveCatcher"), Prog_CommandKind_LayoutSaveButton, 2);
     f32 s = m->scale, line = m->separator;
     f32 head = floorf(32.0f * s + 0.5f), field = floorf(36.8f * s + 0.5f), band = floorf(43.2f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     // It opens as the menus do, growing into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("LayoutSaveReveal")));
-    head = floorf(head * grow + 0.5f), field = floorf(field * grow + 0.5f), band = floorf(band * grow + 0.5f);
-    f32 width = floorf(Prog_PaletteWidth(view.x1 - view.x0, floorf(32.8f * s + 0.5f), s) * grow), height = head + line + field + line + band;
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("LayoutSaveReveal")));
+    head = floorf(head * look.scale + 0.5f), field = floorf(field * look.scale + 0.5f), band = floorf(band * look.scale + 0.5f);
+    f32 width = floorf(Prog_PaletteWidth(view.x1 - view.x0, floorf(32.8f * s + 0.5f), s) * look.scale), height = head + line + field + line + band;
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("LayoutSaveReveal")));
-    Prog_DropShadow(x, top, width, height, radius, opacity, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextColors((UI_Colors){ .background = theme->background.a < 1 ? Prog_ReadableFill() : theme->background });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("LayoutSave")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noBlur = true, .fill = theme->background.a < 1 ? Prog_ReadableFill() : theme->background };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("LayoutSave")), &popup, UI_Flag_LeftMouseClickable, m);
     String name = Prog_TrimSpaces(Prog_EditText(&state->layoutName));
     b32 taken = false;
     for (u64 i = 0; i < state->layoutNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->layoutNames.v[i], name);
@@ -204,14 +169,7 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
             if (Prog_LayoutButton(state, S("LayoutSaveCancel"), Tr("Cancel"), true, m)) Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0);
         }
     }
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, top });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
+    Prog_PopupEdge(&popup, m);
 }
 
 // What the layouts ask before overwriting or deleting one, over everything, with a button to go ahead and one not to.

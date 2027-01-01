@@ -1,18 +1,12 @@
 // The list of open tabs, found by name.
 
-// The command palette under the toolbar: the text typed in a field at the top, the commands it finds in two-line rows with what
-// each does and its hotkeys, and the keys that work it at the bottom.
 // The palette's tab mode, Search Tabs: a box hanging from the tab list button with the text typed at the top and under it the
 // panel's tabs it finds, each with its folder's icon, name and path.
 function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Block *catcher = UI_AddBlockFromKey(UI_KeyFromStr(0, S("PaletteCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel);
-    UI_Interaction outside = UI_InteractionFromBlock(catcher);
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, outside.pressOrder);
+    Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxTabs];
     u32 count = Prog_TabMatches(state, matches);
     state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
@@ -20,8 +14,8 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     f32 field = floorf(32.0f * s + 0.5f), rowHeight = floorf(42.4f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 iconSlot = floorf(28.8f * s + 0.5f), lead = floorf(13.6f * s + 0.5f), textGap = floorf(14.4f * s + 0.5f), trail = floorf(8.0f * s + 0.5f);
     // It opens as the menus do, growing into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("TabSearchReveal")));
-    rowHeight = floorf(rowHeight * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("TabSearchReveal")));
+    rowHeight = floorf(rowHeight * look.scale + 0.5f);
     R_Rect button = state->tabListRect;
     f32 top = button.y1 + floorf(4.0f * s + 0.5f);
     f32 room = view.y1 - top - field - line - 2 * pad - m->gap;
@@ -37,20 +31,12 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
         textWidth = MaxF32(textWidth, MaxF32(R_TextWidth(m->font, Prog_PathName(state, path)), R_TextWidth(m->detail, Prog__CrumbPath(state, path))));
     }
     // No narrower than this for a short name.
-    f32 width = floorf(MinF32(MaxF32(inset + lead + iconSlot + textGap + textWidth + trail + inset, 187.2f * s), view.x1 - view.x0 - 2 * m->gap) * grow);
+    f32 width = floorf(MinF32(MaxF32(inset + lead + iconSlot + textGap + textWidth + trail + inset, 187.2f * s), view.x1 - view.x0 - 2 * m->gap) * look.scale);
     f32 height = field + line + 2 * pad + (f32)shown * rowHeight;
     f32 x = floorf(MaxF32(view.x0 + m->gap, button.x1 - width));
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("TabSearchReveal"))) * state->paletteFade;
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, top - view.y0 });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextOpacity(opacity);
     f32 radius = floorf(8.0f * s + 0.5f);
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TabSearch")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x - view.x0, .y = top - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity * state->paletteFade, .noShadow = true, .fill = theme->menu };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("TabSearch")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         // The field's darker color follows the box's rounded top and stops square at the line under it.
         UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });

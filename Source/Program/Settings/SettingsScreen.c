@@ -66,18 +66,8 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
     f32 height = 2 * pad + (count ? (f32)count * rowHeight : rowHeight);
     f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("SettingsResults")));
     // In the page, which its offsets are from.
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
-    UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("SettingsResults")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = opacity, .edge = m->stroke, .padding = { pad, pad, pad, pad }, .fill = theme->menu };
+    UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("SettingsResults")), &popup, UI_Flag_LeftMouseClickable, m);
     state->settingsSearchRect.y1 = MaxF32(state->settingsSearchRect.y1, box->rect.y1);
     UI_Parent(box) {
         if (!count) Prog_Label(Tr("No settings found"), UI_Flex(), rowHeight, floorf(10.0f * s + 0.5f), theme->textDim, 0);

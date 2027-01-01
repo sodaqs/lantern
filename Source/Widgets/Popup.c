@@ -1,4 +1,4 @@
-// What floats over the rest: how a popup comes, and its shadow.
+// What floats over the rest: how a popup comes, its box and its shadow.
 
 // The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
 function i32 Prog_WheelNotches(const UI_Block *block)
@@ -66,6 +66,9 @@ function Prog_PopupLook Prog_PaletteLook(f32 fade, UI_Key key)
     return (Prog_PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * fade };
 }
 
+// The look of a popup that opens as the menus do, from when `key` was first used.
+function Prog_PopupLook Prog_PopupOpening(UI_Key key) { return (Prog_PopupLook){ Prog_PopupGrow(key), Prog_FadeIn(key) }; }
+
 // How far from its place a slide starts at most, whatever the distance.
 function f32 Prog_SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
 
@@ -82,6 +85,52 @@ function void Prog_DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f
     UI_SetNextColors((UI_Colors){ .background = { 0, 0, 0, 0.2f } });
     UI_SetNextOpacity(opacity);
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+}
+
+// Covers the window under a popup, so that presses and the wheel outside it go no further; `flags` are for what else it does, as drawing the
+// color set for it.
+function UI_Interaction Prog_Backdrop(UI_Key key, UI_Flags flags)
+{
+    R_Rect view = UI->root->rect;
+    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
+    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
+    return UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel | flags));
+}
+
+function void Prog__PopupPlace(const Prog_Popup *popup)
+{
+    UI_SetNextPrefWidth(UI_Pixels(popup->width));
+    UI_SetNextPrefHeight(UI_Pixels(popup->height));
+    UI_SetNextFloatingOffset((UI_Vec2){ popup->x, popup->y });
+    UI_SetNextCornerRadius(popup->radius);
+    UI_SetNextOpacity(popup->opacity);
+    UI_SetNextScale(popup->scale);
+}
+
+// A popup's shadow and its box, which what the popup holds is built in, a row under another. `flags` say which presses stay in the box rather
+// than go on to what is under it, and whether it scrolls.
+function UI_Block *Prog_PopupBox(UI_Key key, const Prog_Popup *popup, UI_Flags flags, const Prog_Metrics *m)
+{
+    if (!popup->noShadow) {
+        UI_SetNextScale(popup->scale);
+        Prog_DropShadow(popup->x, popup->y, popup->width, popup->height, popup->radius, popup->opacity, m);
+    }
+    Prog__PopupPlace(popup);
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding(popup->padding);
+    UI_SetNextBorderThickness(popup->edge);
+    if (!popup->noBlur) UI_SetNextBlur(Prog_FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = popup->fill, .border = Prog_CurrentTheme()->tabBorder });
+    return UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | (popup->edge > 0 ? UI_Flag_DrawBorder : 0) | UI_Flag_Clip | flags);
+}
+
+// The outline of a popup whose rows reach its edges, over all that it holds: built after them, beside the box.
+function void Prog_PopupEdge(const Prog_Popup *popup, const Prog_Metrics *m)
+{
+    Prog__PopupPlace(popup);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextColors((UI_Colors){ .border = Prog_CurrentTheme()->tabBorder });
+    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
 }
 
 // A card's shadow, at `x`, `y` from `view`'s corner, kept within its stack's corner, so that a card in the sidebar casts none over the panel beside it.

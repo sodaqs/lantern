@@ -299,8 +299,8 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 lead = floorf((schemes ? 16.0f : 14.4f) * s + 0.5f) - inset, trail = floorf(10.0f * s + 0.5f) + circle + floorf(7.2f * s + 0.5f);
     b32 parted = schemes && count > Prog_BuiltInSchemes;
     // It opens as the menus do, fading in while its rows spread into place.
-    f32 grow = Prog_PopupGrow(UI_KeyFromStr(0, S("SchemesReveal"))), opacity = Prog_FadeIn(UI_KeyFromStr(0, S("SchemesReveal")));
-    row = floorf(row * grow + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("SchemesReveal")));
+    row = floorf(row * look.scale + 0.5f);
     // The schemes' is as wide as their names and buttons need; another a little wider than its button, or than its longest name.
     f32 width = floorf(205.6f * s + 0.5f);
     // A name longer than that, as Catppuccin Frappé, widens it rather than being cut, past the swatch and the copy and choice buttons the row keeps room for.
@@ -314,22 +314,9 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(0.8f * s + 0.5f);
     if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(0.8f * s + 0.5f) - height);
     // A press anywhere else closes it, going no further.
-    UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
-    UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
-    UI_Interaction outside = UI_InteractionFromBlock(UI_AddBlockFromKey(UI_KeyFromStr(0, S("SchemesCatcher")), UI_Flag_Floating | UI_Flag_MouseClickable | UI_Flag_TakesWheel));
-    if (outside.pressed) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, outside.pressOrder);
-    Prog_DropShadow(x, y, width, height, radius, opacity, m);
-    UI_SetNextOpacity(opacity);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextFloatingOffset((UI_Vec2){ x, y });
-    UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ 0, pad, 0, pad });
-    UI_SetNextCornerRadius(radius);
-    UI_SetNextBorderThickness(line);
-    UI_SetNextBlur(Prog_FloatingBlur(m));
-    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Schemes")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+    Prog_CloseOutside(state, S("SchemesCatcher"), Prog_CommandKind_SchemesOpen, (u64)option);
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .padding = { 0, pad, 0, pad }, .fill = theme->menu };
+    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Schemes")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         // The pointer's row is the highlighted one, else the keyboard's.
         u32 pointed = UINT32_MAX;
