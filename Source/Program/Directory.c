@@ -69,19 +69,6 @@ function void Prog_Opened(Prog_State *state)
     Prog_TidyRunFolders(state);
 }
 
-// Asks the system, in a job as it waits for the administrator's consent, to let programs use long paths or not.
-function void Prog_SetLongPaths(Prog_State *state, b32 on)
-{
-    if (state->longPathsSetting || on == state->longPaths) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_LongPaths;
-    input->confirm = on;
-    job->input = input;
-    state->longPathsSetting = true;
-    P_JobSubmit(job);
-}
-
 function void Prog_LoadSettings(Prog_State *state, String configDirectory, String cacheDirectory)
 {
     ArenaClear(&state->settingsArena);
