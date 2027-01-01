@@ -2214,16 +2214,11 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 Prog_Notify(state, Prog_NoticeKind_Error, S("save.failed"), StrFormat(&state->frameArena, TrF("Couldn't save \"%S\""), Prog_FolderName(input->path)), error->message);
                 changed = true;
             }
-            const String files[] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_FolderViewsFile, Prog_MenuPinsFile, Prog_QuickCommandsFile, Prog_MutedNoticesFile, Prog_MenuHiddenFile,
-                                     Prog_MenuOrderFile, Prog_TorrentsFile, Prog_PlacesHiddenFile, Prog_PlacesOrderFile, Prog_UserGroupsFile };
             u32 slot = Prog__SaveSlot(Prog_EntryLeaf(input->path));
-            state->saving[slot] = false;
-            if (state->saveAgain[slot]) {
-                state->saveAgain[slot] = false;
-                if (slot == 12) Prog_SaveServers(state);
-                else Prog_SaveList(state, files[slot], slot == 1 ? state->recents : slot == 2 ? state->folderViews : slot == 3 ? state->menuPins : slot == 4 ? state->quickCommands : slot == 5 ? state->mutedNotices
-                                                 : slot == 6 ? state->menuHidden : slot == 7 ? state->menuOrder : slot == 8 ? state->torrents : state->bookmarks);
-            }
+            P_Job *next = state->saveNext[slot];
+            state->saveNext[slot] = NULL;
+            state->saving[slot] = next != NULL;
+            if (next) P_JobSubmit(next);
         } else if (input->kind == Prog_JobKind_WarmMenu || input->kind == Prog_JobKind_WarmPdf) {
         } else if (input->kind == Prog_JobKind_Tidy) {
             const b32 *waits = job->result;

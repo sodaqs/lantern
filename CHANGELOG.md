@@ -2,6 +2,13 @@
 
 Every release of Lantern is described here, newest first. A release's notes on GitHub are its section of this file.
 
+## [Unreleased]
+
+### Sidebar
+
+- Hiding places in the sidebar one right after another, or moving them or your own groups as quickly, keeps what you chose: the last change
+  could be lost, with the bookmarks written in its place.
+
 ## [0.4.0] - 2026-12-30
 
 Folders on servers open over SFTP on Windows as on Linux, and their files are edited in your own programs. SVGs look as they do in a browser

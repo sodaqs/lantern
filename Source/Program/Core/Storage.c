@@ -33,11 +33,6 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
 {
     if (!state->configDirectory.length) return;
     u32 which = Prog__SaveSlot(file);
-    if (state->saving[which]) {
-        state->saveAgain[which] = true;
-        return;
-    }
-    state->saving[which] = true;
     P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
@@ -51,6 +46,13 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
     }
     input->name = which == 1 ? Prog_RecentsText(&job->arena, state) : Prog_ListText(&job->arena, list);
     job->input = input;
+    // One that changes while it is being saved waits as it is now, in place of an earlier one that waits.
+    if (state->saving[which]) {
+        P_JobRelease(state->saveNext[which]);
+        state->saveNext[which] = job;
+        return;
+    }
+    state->saving[which] = true;
     P_JobSubmit(job);
 }
 

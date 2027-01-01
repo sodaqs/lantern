@@ -1078,9 +1078,10 @@ typedef struct Prog_State {
     b32 recentsCheckAgain;
     u64 recentsCheckTime;
     b32 requestPassing;            // the next Prog_RequestDirectory passes through its folder, as Up does
-    // One save of each list at a time, since two writing one file at once collide; a change during a save saves again after it.
+    // One save of each list at a time, since two writing one file at once collide; what one saves next, for a change during its save, waits
+    // in saveNext.
     b32 saving[13];           // bookmarks, recents, folder views, menu pins, quick commands, muted notices, hidden menu items, menu order, torrents, hidden places, places' order, groups, servers
-    b32 saveAgain[13];
+    P_Job *saveNext[13];
     // The folders whose view is kept, a line each of their zoom, sort, whether it is descending and their path, saved as FolderViews.conf.
     Arena folderViewArena;
     ArrayStr folderViews;

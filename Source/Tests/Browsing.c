@@ -6240,6 +6240,42 @@ function void TestUndo(TestFileFixture *fixture)
 }
 
 // Sidebar locations, and bookmarks and recents kept in a config folder inside the fixture.
+// A list that changes while it is being saved is saved again as it is then, each of them into its own file.
+function void TestSaveAgain(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    Prog_State state = {0};
+    Check(Prog_Init(&state, fixture->path, NULL, NULL));
+    if (!state.jobs.initialized) return;
+    Check(TestWaitDirectory(&state));
+    state.configDirectory = fixture->path;
+    const String files[] = { Prog_BookmarksFile, Prog_FolderViewsFile, Prog_QuickCommandsFile, Prog_MutedNoticesFile, Prog_TorrentsFile, Prog_PlacesHiddenFile, Prog_PlacesOrderFile, Prog_UserGroupsFile };
+    String marks[] = { S("/bookmark") };
+    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, 1);
+    for (u32 change = 1; change <= 3; ++change) {
+        for (u32 i = 0; i < CArrayCount(files); ++i) {
+            ArrayStr list = {0};
+            ArrayPush(&arena, list, StrFormat(&arena, "%S %u", files[i], change));
+            Prog_SaveList(&state, files[i], list);
+        }
+    }
+    for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+        Prog_TakeCompletions(&state);
+        b32 saving = false;
+        for (u32 i = 0; i < CArrayCount(state.saving); ++i) saving |= state.saving[i] || state.saveNext[i];
+        if (!saving) break;
+    }
+    for (u32 i = 0; i < CArrayCount(files); ++i) {
+        String path = Prog_JoinPath(&arena, fixture->path, files[i]), text = {0};
+        Check(P_ReadFile(&arena, path, &text) && StrIsEqual(text, StrFormat(&arena, "%S 3\n", files[i])));
+        Check(!P_DeleteItems(&arena, &path, 1, false, NULL).code);
+    }
+    // What the end of the program saves by itself is not for the fixture's folder.
+    state.configDirectory = (String){0};
+    Prog_Release(&state);
+    ArenaRelease(&arena);
+}
+
 function void TestSidebar(TestFileFixture *fixture)
 {
     Arena arena = {0};
@@ -6960,6 +6996,7 @@ function void TestBrowsing(void)
         TestUndo(&fixture);
         TestSettings();
         TestSidebar(&fixture);
+        TestSaveAgain(&fixture);
         TestRename(&fixture);
         TestFilter(&fixture);
         TestQuickAccessFilter(&fixture);
