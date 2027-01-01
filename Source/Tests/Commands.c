@@ -2,9 +2,10 @@
 // the state, asked the computer for something, or called the window. So a new command is tried without a line here, and one that does nothing
 // anywhere fails: a situation it is for SHOULD be added, unless it is one of those that do nothing, which TestCommandsIdle lists.
 //
-// What a command came to is not looked at here, which the tests of its feature do. But LANTERN_COMMANDS=<situation>, or `all`, prints it for
-// every command with several arguments in that situation: every word of the state that it changed, what the computer was asked for, the
-// notices, and a hash of what is drawn after. Code that was only moved around prints the same as before. LANTERN_COMMANDS=check only tries them.
+// What a command came to is not looked at here, which the tests of its feature do. But LANTERN_COMMANDS=<situation>, or `all`, prints which cannot
+// be done in that situation, then for every command with several arguments what it came to: every word of the state that it changed, what the
+// computer was asked for, the notices, and a hash of what is drawn after. Code that was only moved around prints the same as before.
+// LANTERN_COMMANDS=check only tries them.
 
 typedef struct TestCommandStep {
     u16 kind;  // past the last command, the item `pick` is selected
@@ -366,6 +367,7 @@ function void TestCommands(void)
         b32 idle = true;
         for (u32 kind = Prog_CommandKind_None + 1; kind < Prog_CommandKind_Count; ++kind) idle = idle && (did[kind] || TestCommandsIsIdle(kind)) && !wish;
         if (idle) break;
+        b32 told = argument != 0;
         if (wish ? strcmp(wish, "all") && strcmp(wish, place->name) : i >= round && place->fleeting) continue;
         for (u32 kind = Prog_CommandKind_None + 1; kind < Prog_CommandKind_Count; ++kind) {
             if (did[kind] && !wish) continue;
@@ -373,7 +375,17 @@ function void TestCommands(void)
             if (wish && argument && (kind + argument + (u32)(place - TestCommandPlaces)) % 8) continue;
             // These two take a row that only a click gives: how many parts of the path there are, and which tag.
             if (TestCommandArguments[argument].row == UINT64_MAX && (kind == Prog_CommandKind_CrumbsMenu || kind == Prog_CommandKind_InspectorTagEdit)) continue;
-            if (!t.state) TestCommandsOpen(&t, place);
+            if (!t.state) {
+                TestCommandsOpen(&t, place);
+                if (wish && !argument && !told) {
+                    printf("%s cannot", place->name);
+                    for (u32 k = Prog_CommandKind_None + 1; k < Prog_CommandKind_Count; ++k) {
+                        if (!Prog_CommandAvailable(t.state, (Prog_CommandKind)k)) printf(" %.*s", (int)Prog_Commands[k].name.length, Prog_Commands[k].name.value);
+                    }
+                    printf("\n");
+                    told = true;
+                }
+            }
             ArenaClear(&arena);
             StrBuilder line = {0};
             b32 does = TestCommandsTry(&t, before, (Prog_CommandKind)kind, argument, &arena, i < round ? NULL : &line);

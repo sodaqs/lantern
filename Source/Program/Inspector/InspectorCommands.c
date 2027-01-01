@@ -315,3 +315,15 @@ function void Prog_OnInspectorVideoQuality(Prog_State *state, const Prog_Command
 {
     Prog_SetOption(state, Prog_Option_VideoQuality, (i32)state->videoQuality + (command->row ? 1 : -1));
 }
+
+function b32 Prog_HasInspector(const Prog_State *state, Prog_CommandKind kind) { return state->previewShown; }
+function b32 Prog_HasUsage(const Prog_State *state, Prog_CommandKind kind) { return state->previewShown && state->inspectorUsage && state->usage.path.length; }
+function b32 Prog_HasUsageChoice(const Prog_State *state, Prog_CommandKind kind) { return Prog_UsageHasChoice(state); }
+function b32 Prog_HasInspectorText(const Prog_State *state, Prog_CommandKind kind) { return state->previewShown && state->previewText.length; }
+
+function b32 Prog_CanFindText(const Prog_State *state, Prog_CommandKind kind)
+{
+    return Prog_HasInspectorText(state, kind) && !state->previewFolder && !state->previewHex;
+}
+
+function b32 Prog_HasInspectorImage(const Prog_State *state, Prog_CommandKind kind) { return state->previewShown && state->previewImage; }

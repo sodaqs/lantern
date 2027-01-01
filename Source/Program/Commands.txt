@@ -34,6 +34,7 @@ command OpenFocused {
     tooltip = "Open the focused file or folder."
     hotkey  = "Enter"
     repeat  = "false"
+    available = "Prog_HasItems"
 }
 
 command Refresh {
@@ -48,6 +49,7 @@ command Back {
     tooltip = "Go to the previous folder in the history."
     hotkey  = "Alt+Left"
     hotkey  = "MouseX1"
+    available = "Prog_CanGoBack"
 }
 
 command Forward {
@@ -55,6 +57,7 @@ command Forward {
     tooltip = "Go to the next folder in the history."
     hotkey  = "Alt+Right"
     hotkey  = "MouseX2"
+    available = "Prog_CanGoForward"
 }
 
 command Up {
@@ -62,6 +65,7 @@ command Up {
     tooltip = "Go to the parent folder."
     hotkey  = "Alt+Up"
     hotkey  = "Backspace"
+    available = "Prog_CanGoUp"
 }
 
 command ToggleHidden {
@@ -354,6 +358,7 @@ command Rename {
     hotkey  = "F2"
     hotkey  = "I"
     repeat  = "false"
+    available = "Prog_CanRename"
 }
 
 // Enter in the rename box, or a click outside it.
@@ -382,6 +387,7 @@ command RenameInsertIncrementalID {
     tooltip = "Insert an incremental ID at the text caret."
     scope   = "Rename"
     handler = "RenameInsert"
+    available = "Prog_IsRenaming"
 }
 
 command RenameInsertCurrentDate {
@@ -389,6 +395,7 @@ command RenameInsertCurrentDate {
     tooltip = "Insert the current date at the text caret."
     scope   = "Rename"
     handler = "RenameInsert"
+    available = "Prog_IsRenaming"
 }
 
 command RenameInsertCreateDate {
@@ -396,6 +403,7 @@ command RenameInsertCreateDate {
     tooltip = "Insert the file's creation date at the text caret."
     scope   = "Rename"
     handler = "RenameInsert"
+    available = "Prog_IsRenaming"
 }
 
 command RenameInsertModifiedDate {
@@ -403,6 +411,7 @@ command RenameInsertModifiedDate {
     tooltip = "Insert the file's last modified date at the text caret."
     scope   = "Rename"
     handler = "RenameInsert"
+    available = "Prog_IsRenaming"
 }
 
 command RenamePrev {
@@ -411,6 +420,7 @@ command RenamePrev {
     hotkey  = "Shift+Tab"
     scope   = "Rename"
     handler = "RenameStep"
+    available = "Prog_IsRenaming"
 }
 
 command RenameNext {
@@ -419,6 +429,7 @@ command RenameNext {
     hotkey  = "Tab"
     scope   = "Rename"
     handler = "RenameStep"
+    available = "Prog_IsRenaming"
 }
 
 // The keys of the text boxes: the filter, the rename box, the palette and the others. Autocomplete is Go To's, where it puts the highlighted
@@ -432,6 +443,7 @@ command TextMoveLeft {
     hotkey  = "Left"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendLeft {
@@ -440,6 +452,7 @@ command TextExtendLeft {
     hotkey  = "Shift+Left"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextMoveRight {
@@ -448,6 +461,7 @@ command TextMoveRight {
     hotkey  = "Right"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendRight {
@@ -456,6 +470,7 @@ command TextExtendRight {
     hotkey  = "Shift+Right"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextMoveLeftWord {
@@ -464,6 +479,7 @@ command TextMoveLeftWord {
     hotkey  = "Ctrl+Left"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendLeftWord {
@@ -472,6 +488,7 @@ command TextExtendLeftWord {
     hotkey  = "Ctrl+Shift+Left"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextMoveRightWord {
@@ -480,6 +497,7 @@ command TextMoveRightWord {
     hotkey  = "Ctrl+Right"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendRightWord {
@@ -488,6 +506,7 @@ command TextExtendRightWord {
     hotkey  = "Ctrl+Shift+Right"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextMoveHome {
@@ -496,6 +515,7 @@ command TextMoveHome {
     hotkey  = "Home"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendHome {
@@ -504,6 +524,7 @@ command TextExtendHome {
     hotkey  = "Shift+Home"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextMoveEnd {
@@ -512,6 +533,7 @@ command TextMoveEnd {
     hotkey  = "End"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextExtendEnd {
@@ -520,6 +542,7 @@ command TextExtendEnd {
     hotkey  = "Shift+End"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteLeft {
@@ -529,6 +552,7 @@ command TextDeleteLeft {
     hotkey  = "Shift+Backspace"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteLeftWord {
@@ -538,6 +562,7 @@ command TextDeleteLeftWord {
     hotkey  = "Alt+Backspace"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteRight {
@@ -546,6 +571,7 @@ command TextDeleteRight {
     hotkey  = "Delete"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteRightWord {
@@ -554,6 +580,7 @@ command TextDeleteRightWord {
     hotkey  = "Ctrl+Delete"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextSelectAll {
@@ -562,6 +589,7 @@ command TextSelectAll {
     hotkey  = "Ctrl+A"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextCopySelection {
@@ -570,6 +598,7 @@ command TextCopySelection {
     hotkey  = "Ctrl+C"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextCutSelection {
@@ -578,6 +607,7 @@ command TextCutSelection {
     hotkey  = "Ctrl+X"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextPaste {
@@ -586,6 +616,7 @@ command TextPaste {
     hotkey  = "Ctrl+V"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextUppercase {
@@ -593,6 +624,7 @@ command TextUppercase {
     tooltip = "Convert the selected text to uppercase."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextLowercase {
@@ -600,6 +632,7 @@ command TextLowercase {
     tooltip = "Convert the selected text to lowercase."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextAutocomplete {
@@ -607,6 +640,7 @@ command TextAutocomplete {
     tooltip = "Autocomplete file names or paths, and toggle groups where possible."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextUndo {
@@ -615,6 +649,7 @@ command TextUndo {
     hotkey  = "Ctrl+Z"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextRedo {
@@ -623,6 +658,7 @@ command TextRedo {
     hotkey  = "Ctrl+Shift+Z"
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteLeftToSpace {
@@ -630,6 +666,7 @@ command TextDeleteLeftToSpace {
     tooltip = "Delete back from the text caret to the previous space, slash or dot."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteToStart {
@@ -637,6 +674,7 @@ command TextDeleteToStart {
     tooltip = "Delete from the text caret to the start of the line."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextDeleteToEnd {
@@ -644,6 +682,7 @@ command TextDeleteToEnd {
     tooltip = "Delete from the text caret to the end of the line."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextSwapCharacters {
@@ -651,6 +690,7 @@ command TextSwapCharacters {
     tooltip = "Swap the two characters at the text caret."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextSwapWords {
@@ -658,6 +698,7 @@ command TextSwapWords {
     tooltip = "Swap the words before and after the text caret."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextUppercaseWord {
@@ -665,6 +706,7 @@ command TextUppercaseWord {
     tooltip = "Uppercase the rest of the word at the text caret."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextLowercaseWord {
@@ -672,6 +714,7 @@ command TextLowercaseWord {
     tooltip = "Lowercase the rest of the word at the text caret."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 
 command TextCapitalizeWord {
@@ -679,6 +722,7 @@ command TextCapitalizeWord {
     tooltip = "Capitalize the rest of the word at the text caret."
     scope   = "Text"
     handler = "TextEdit"
+    available = "Prog_CanEditText"
 }
 command FilterCaret {
 }
@@ -695,6 +739,7 @@ command ToggleCursorSelection {
     label   = "Toggle File Cursor Selection"
     tooltip = "Toggle selection for the file or folder at the file cursor position without affecting other selections."
     hotkey  = "Ctrl+Space"
+    available = "Prog_HasFocusedItem"
 }
 
 command OpenInRightSplit {
@@ -702,18 +747,21 @@ command OpenInRightSplit {
     tooltip = "Open selected folders in the new panels to the right. For files, opens containing folders."
     hotkey  = "Ctrl+Alt+S"
     handler = "OpenInSplit"
+    available = "Prog_HasItems"
 }
 
 command OpenInBottomSplit {
     label   = "Open In Bottom Split^panel,below,dual,pane"
     tooltip = "Open selected folders in the new panels to the bottom. For files, opens containing folders."
     handler = "OpenInSplit"
+    available = "Prog_HasItems"
 }
 
 command SelectionCopyPrevPanel {
     label   = "Copy Files To Previous Panel"
     tooltip = "Copy selected files to the previous neighbor panel."
     handler = "SelectionToPanel"
+    available = "Prog_CanSendToPanel"
 }
 
 command SelectionCopyNextPanel {
@@ -721,12 +769,14 @@ command SelectionCopyNextPanel {
     tooltip = "Copy selected files to the next neighbor panel."
     hotkey  = "Ctrl+F6"
     handler = "SelectionToPanel"
+    available = "Prog_CanSendToPanel"
 }
 
 command SelectionMovePrevPanel {
     label   = "Move Files To Previous Panel"
     tooltip = "Move selected files to the previous neighbor panel."
     handler = "SelectionToPanel"
+    available = "Prog_CanSendToPanel"
 }
 
 command SelectionMoveNextPanel {
@@ -734,18 +784,21 @@ command SelectionMoveNextPanel {
     tooltip = "Move selected files to the next neighbor panel."
     hotkey  = "Shift+F6"
     handler = "SelectionToPanel"
+    available = "Prog_CanSendToPanel"
 }
 
 command OpenContainingPath {
     label   = "Open Containing Path"
     tooltip = "Open the target file or folder's real location in its containing folder."
     handler = "OpenContaining"
+    available = "Prog_HasFocusedItem"
 }
 
 command OpenContainingPathInTab {
     label   = "Open Containing Path In Tab"
     tooltip = "Open the target file or folder's real location in its containing folder in a new tab."
     handler = "OpenContaining"
+    available = "Prog_HasFocusedItem"
 }
 
 command OpenRelativePath {
@@ -753,12 +806,14 @@ command OpenRelativePath {
     tooltip = "Open selected file from flattened hierarchy in its parent folder."
     hotkey  = "Ctrl+Shift+E"
     handler = "OpenContaining"
+    available = "Prog_CanOpenRelative"
 }
 
 command OpenRelativePathInTab {
     label   = "Open Relative Path In Tab"
     tooltip = "Open selected file from flattened hierarchy in its parent folder in a new tab."
     handler = "OpenContaining"
+    available = "Prog_CanOpenRelative"
 }
 
 command SelectionInspect {
@@ -766,12 +821,14 @@ command SelectionInspect {
     tooltip = "Open system properties window for the selected files."
     hotkey  = "Alt+Enter"
     repeat  = "false"
+    available = "Prog_HasItems"
 }
 
 command CalcDirsContents {
     label   = "Refresh Folder Stats^reload,calculate,directory,contents,size,count"
     tooltip = "Refresh total child size and item count for the selected folders."
     hotkey  = "Alt+R"
+    available = "Prog_HasItems"
 }
 
 command ToggleExpandFolder {
@@ -783,11 +840,13 @@ command ToggleExpandFolder {
 command ApplyFilter {
     label   = "Apply Filter to Folder"
     tooltip = "Keep the filter and give the keyboard back to the list."
+    available = "Prog_HasFilter"
 }
 
 command RemoveFilter {
     label   = "Remove Filter"
     tooltip = "Show every item again."
+    available = "Prog_HasFilter"
 }
 
 command ToggleFilterPin {
@@ -836,6 +895,7 @@ command FilesPopupPrev {
     hotkey  = "Alt+Left"
     scope   = "Files"
     handler = "FilesPopupOpen"
+    available = "Prog_HasFilesPopup"
 }
 
 command FilesPopupNext {
@@ -844,6 +904,7 @@ command FilesPopupNext {
     hotkey  = "Alt+Right"
     scope   = "Files"
     handler = "FilesPopupOpen"
+    available = "Prog_HasFilesPopup"
 }
 
 // The folder dropdown's row `row`, by its place in the listing, or the highlighted one for UINT64_MAX: a folder is gone to, a file opened.
@@ -872,6 +933,7 @@ command CopySelection {
     hotkey  = "Ctrl+C"
     hotkey  = "Y"
     repeat  = "false"
+    available = "Prog_HasItems"
 }
 
 command CutSelection {
@@ -880,6 +942,7 @@ command CutSelection {
     hotkey  = "Ctrl+X"
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasItems"
 }
 
 command Paste {
@@ -897,6 +960,7 @@ command Trash {
     hotkey  = "Delete"
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasItems"
 }
 
 command SelectionDelete {
@@ -905,6 +969,7 @@ command SelectionDelete {
     hotkey  = "Shift+Delete"
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasItems"
 }
 
 // The delete confirmation's buttons, Enter and Escape.
@@ -922,6 +987,7 @@ command Duplicate {
     hotkey  = "Ctrl+D"
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_CanDuplicate"
 }
 
 command CompressZip {
@@ -929,6 +995,7 @@ command CompressZip {
     tooltip = "Pack the selected items into a new zip archive beside them."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasLocalItems"
 }
 
 command CompressVideo {
@@ -936,6 +1003,7 @@ command CompressVideo {
     tooltip = "Encode the selected videos again, smaller, on the graphics card when it can, each beside itself."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasLocalItems"
 }
 
 command InspectorPlay {
@@ -956,6 +1024,7 @@ command ConvertAudio {
     tooltip = "Convert the selected audio files, or those in the selected folders, to the format the inspector's details choose, into a folder beside them."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_CanConvertAudio"
 }
 
 // The inspector's format for Convert Audio; carries the Prog_AudioFormats index.
@@ -1042,6 +1111,7 @@ command DownloadTorrent {
     tooltip = "Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasLocalItems"
 }
 
 command Compress7z {
@@ -1049,6 +1119,7 @@ command Compress7z {
     tooltip = "Pack the selected items into a new 7z archive beside them."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_HasLocalItems"
 }
 
 command ExtractHere {
@@ -1056,6 +1127,7 @@ command ExtractHere {
     tooltip = "Take everything out of the selected archive into the folder it is in."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_CanExtract"
 }
 
 command ExtractToFolder {
@@ -1063,6 +1135,7 @@ command ExtractToFolder {
     tooltip = "Take everything out of the selected archive into a new folder named after it."
     repeat  = "false"
     handler = "FileCommand"
+    available = "Prog_CanExtract"
 }
 
 command CopyAsPath {
@@ -1114,12 +1187,14 @@ command OpenInTab {
     tooltip = "Open selected folders in new tabs. For files, opens containing folders."
     hotkey  = "Ctrl+Enter"
     repeat  = "false"
+    available = "Prog_HasItems"
 }
 
 command OpenInWindow {
     label   = "Open In New Window^window"
     tooltip = "Open selected folders in new windows. For files, opens containing folders."
     repeat  = "false"
+    available = "Prog_HasItems"
 }
 
 // A crumb of the path bar pressed with the middle button or Ctrl; carries what NavigatePrefix does.
@@ -1160,12 +1235,14 @@ command TabShiftLeft {
     label   = "Shift Tab Left"
     tooltip = "Shift the current tab to the left."
     hotkey  = "Ctrl+Shift+PageUp"
+    available = "Prog_HasTabsLeft"
 }
 
 command TabShiftRight {
     label   = "Shift Tab Right"
     tooltip = "Shift the current tab to the right."
     hotkey  = "Ctrl+Shift+PageDown"
+    available = "Prog_HasTabsRight"
 }
 
 command TabClose {
@@ -1179,18 +1256,21 @@ command TabClose {
 command TabCloseOthers {
     label   = "Close Other Tabs^exit"
     tooltip = "Close all tabs except the currently selected one."
+    available = "Prog_HasTabs"
 }
 
 command TabCloseLeftTabs {
     label   = "Close Left Tabs^exit"
     tooltip = "Close all tabs to the left of the currently selected tab."
     handler = "TabCloseOthers"
+    available = "Prog_HasTabsLeft"
 }
 
 command TabCloseRightTabs {
     label   = "Close Right Tabs^exit"
     tooltip = "Close all tabs to the right of the currently selected tab."
     handler = "TabCloseOthers"
+    available = "Prog_HasTabsRight"
 }
 
 // Ctrl+Shift+W closes the window instead.
@@ -1245,6 +1325,7 @@ command TabReopen {
     tooltip = "Reopen the last closed tab from the list of previously closed tabs."
     hotkey  = "Ctrl+Shift+T"
     repeat  = "false"
+    available = "Prog_CanReopenTab"
 }
 
 command TabSelectNext {
@@ -1253,6 +1334,7 @@ command TabSelectNext {
     hotkey  = "Ctrl+Tab"
     hotkey  = "Ctrl+PageDown"
     handler = "TabStep"
+    available = "Prog_HasTabs"
 }
 
 command TabSelectPrev {
@@ -1261,6 +1343,7 @@ command TabSelectPrev {
     hotkey  = "Ctrl+Shift+Tab"
     hotkey  = "Ctrl+PageUp"
     handler = "TabStep"
+    available = "Prog_HasTabs"
 }
 
 command TabSelect1 {
@@ -1269,6 +1352,7 @@ command TabSelect1 {
     hotkey  = "Ctrl+1"
     hotkey  = "Ctrl+Keypad1"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect2 {
@@ -1277,6 +1361,7 @@ command TabSelect2 {
     hotkey  = "Ctrl+2"
     hotkey  = "Ctrl+Keypad2"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect3 {
@@ -1285,6 +1370,7 @@ command TabSelect3 {
     hotkey  = "Ctrl+3"
     hotkey  = "Ctrl+Keypad3"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect4 {
@@ -1293,6 +1379,7 @@ command TabSelect4 {
     hotkey  = "Ctrl+4"
     hotkey  = "Ctrl+Keypad4"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect5 {
@@ -1301,6 +1388,7 @@ command TabSelect5 {
     hotkey  = "Ctrl+5"
     hotkey  = "Ctrl+Keypad5"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect6 {
@@ -1309,6 +1397,7 @@ command TabSelect6 {
     hotkey  = "Ctrl+6"
     hotkey  = "Ctrl+Keypad6"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect7 {
@@ -1317,6 +1406,7 @@ command TabSelect7 {
     hotkey  = "Ctrl+7"
     hotkey  = "Ctrl+Keypad7"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelect8 {
@@ -1325,6 +1415,7 @@ command TabSelect8 {
     hotkey  = "Ctrl+8"
     hotkey  = "Ctrl+Keypad8"
     handler = "TabSelect"
+    available = "Prog_HasTab"
 }
 
 command TabSelectLast {
@@ -1332,6 +1423,7 @@ command TabSelectLast {
     tooltip = "Select the last tab."
     hotkey  = "Ctrl+9"
     hotkey  = "Ctrl+Keypad9"
+    available = "Prog_HasTabs"
 }
 
 command ToggleQuickAccess {
@@ -1498,16 +1590,19 @@ command ToggleSystemFiles {
 command FolderViewsClear {
     label   = "Clear Folders Views^directory,delete,remove"
     tooltip = "Clear view settings for all folders."
+    available = "Prog_HasFolderViews"
 }
 
 command BookmarksClear {
     label   = "Clear Bookmarks^delete,remove"
     tooltip = "Clear all bookmarked file paths."
+    available = "Prog_HasBookmarks"
 }
 
 command RecentsClear {
     label   = "Clear Recents^delete,remove"
     tooltip = "Clear all recently visited or opened file paths."
+    available = "Prog_HasRecents"
 }
 
 // Sidebar item click; carries the Prog_Group and the item's index in it.
@@ -1606,6 +1701,7 @@ command TogglePreview {
 command SelectionRestore {
     label   = "Restore^undelete,recover"
     tooltip = "Restore selected files into their original location. Applicable in Recycle Bin."
+    available = "Prog_CanRestore"
 }
 
 command TrashRestoreAll {
@@ -1623,6 +1719,7 @@ command Undo {
     label   = "Undo^revert,back,restore"
     tooltip = "Reverse the last rename, new item, copy or move."
     hotkey  = "Ctrl+Z"
+    available = "Prog_CanUndo"
 }
 
 command Redo {
@@ -1630,6 +1727,7 @@ command Redo {
     tooltip = "Make the last rename or move that Undo reversed again."
     hotkey  = "Ctrl+Y"
     hotkey  = "Ctrl+Shift+Z"
+    available = "Prog_CanRedo"
 }
 
 command OpenOptions {
@@ -1896,62 +1994,73 @@ command TogglePanelZoom {
     tooltip = "Zoom the panel to fill the window, or unzoom it if already zoomed."
     hotkey  = "Ctrl+Shift+Enter"
     repeat  = "false"
+    available = "Prog_CanZoomPanel"
 }
 
 command PanelEvenSiblings {
     label   = "Even Panel Siblings^equal,window"
     tooltip = "Even viewport size of all panels in the current panels layout group."
+    available = "Prog_HasPanels"
 }
 
 command PanelEvenAll {
     label   = "Even All Panels^equal,window"
     tooltip = "Even viewport size of all panels."
+    available = "Prog_HasPanels"
 }
 
 command QuickAccessIncreaseViewport {
     label   = "Increase Quick Access Size^sidebar,wider,grow,viewport"
     tooltip = "Make the sidebar wider."
     handler = "QuickAccessViewport"
+    available = "Prog_HasSidebar"
 }
 
 command QuickAccessDecreaseViewport {
     label   = "Decrease Quick Access Size^sidebar,narrower,shrink,viewport"
     tooltip = "Make the sidebar narrower."
     handler = "QuickAccessViewport"
+    available = "Prog_HasSidebar"
 }
 
 command PanelIncreaseViewport {
     label   = "Increase Panel Size^grow,bigger,split,pane,viewport"
     tooltip = "Give the current panel more of its split."
     handler = "PanelViewport"
+    available = "Prog_HasPanels"
 }
 
 command PanelDecreaseViewport {
     label   = "Decrease Panel Size^shrink,smaller,split,pane,viewport"
     tooltip = "Give the current panel less of its split."
     handler = "PanelViewport"
+    available = "Prog_HasPanels"
 }
 
 command PanelInspectorIncreaseViewport {
     label   = "Increase Inspector Size^preview,grow,bigger,viewport"
     tooltip = "Give the inspector more of its panel."
     handler = "InspectorViewport"
+    available = "Prog_HasInspector"
 }
 
 command PanelInspectorDecreaseViewport {
     label   = "Decrease Inspector Size^preview,shrink,smaller,viewport"
     tooltip = "Give the inspector less of its panel."
     handler = "InspectorViewport"
+    available = "Prog_HasInspector"
 }
 
 command PanelSwap {
     label   = "Swap Panels^exchange,flip,mirror,rotate,pane"
     tooltip = "Swap the current panel with what is beside it in its split."
+    available = "Prog_HasPanels"
 }
 
 command PanelResetLayout {
     label   = "Reset Panel Layout^default,single,one panel,close panels,pane"
     tooltip = "Close every panel but the current one; Reopen Closed Tab brings their tabs back."
+    available = "Prog_CanResetPanels"
 }
 
 command ToggleHideUI {
@@ -1965,6 +2074,7 @@ command PanelSelectNext {
     tooltip = "Move to the next panel."
     hotkey  = "Tab"
     handler = "PanelStep"
+    available = "Prog_HasPanels"
 }
 
 command PanelSelectPrev {
@@ -1972,6 +2082,7 @@ command PanelSelectPrev {
     tooltip = "Move to the previous panel."
     hotkey  = "Shift+Tab"
     handler = "PanelStep"
+    available = "Prog_HasPanels"
 }
 
 command PanelLeft {
@@ -1979,6 +2090,7 @@ command PanelLeft {
     tooltip = "Move the keyboard to the panel on the left."
     hotkey  = "Ctrl+Alt+Left"
     repeat  = "false"
+    available = "Prog_HasPanels"
 }
 
 command PanelRight {
@@ -1986,6 +2098,7 @@ command PanelRight {
     tooltip = "Move the keyboard to the panel on the right."
     hotkey  = "Ctrl+Alt+Right"
     repeat  = "false"
+    available = "Prog_HasPanels"
 }
 
 command PanelUp {
@@ -1993,6 +2106,7 @@ command PanelUp {
     tooltip = "Move the keyboard to the panel above."
     hotkey  = "Ctrl+Alt+Up"
     repeat  = "false"
+    available = "Prog_HasPanels"
 }
 
 command PanelDown {
@@ -2000,6 +2114,7 @@ command PanelDown {
     tooltip = "Move the keyboard to the panel below."
     hotkey  = "Ctrl+Alt+Down"
     repeat  = "false"
+    available = "Prog_HasPanels"
 }
 
 // A dragged tab let go; Prog_State.tabDropped says where.
@@ -2154,30 +2269,35 @@ command GroupByDateDeleted {
     label   = "Group By Date Deleted^headings,sections,day,week,month,year,bin,trash"
     tooltip = "Group the items under headings by when they were deleted. Applies in the Recycle Bin."
     handler = "GroupBy"
+    available = "Prog_CanGroupBy"
 }
 
 command GroupByOriginalLocation {
     label   = "Group By Original Location^headings,sections,folder,bin,trash"
     tooltip = "Group the items under headings by the folder they were deleted from. Applies in the Recycle Bin."
     handler = "GroupBy"
+    available = "Prog_CanGroupBy"
 }
 
 command GroupByFreeSpace {
     label   = "Group By Free Space^headings,sections,drive,room"
     tooltip = "Group the drives under headings by how much of them is free. Applies in This PC."
     handler = "GroupBy"
+    available = "Prog_CanGroupBy"
 }
 
 command GroupByFileSystem {
     label   = "Group By File System^headings,sections,drive,ntfs,format"
     tooltip = "Group the drives under headings by their file system. Applies in This PC."
     handler = "GroupBy"
+    available = "Prog_CanGroupBy"
 }
 
 command GroupByPercentFull {
     label   = "Group By Percent Full^headings,sections,drive,used"
     tooltip = "Group the drives under headings by how full they are. Applies in This PC."
     handler = "GroupBy"
+    available = "Prog_CanGroupBy"
 }
 
 command GroupByVolumeUsage {
@@ -2381,6 +2501,7 @@ command CheckForUpdates {
 command UpdateInstall {
     label   = "Update Lantern^upgrade,install,new,version,release"
     tooltip = "Download the newer Lantern and start again in it, with the panels and tabs as they are."
+    available = "Prog_CanUpdate"
 }
 
 // A notice's own button, as a crash report's Report on GitHub: the issue page with the details filled in, and the report selected in a new tab
@@ -2407,12 +2528,14 @@ command NoticeUnmute {
 command NoticesUnmuteAll {
     label   = "Restore Muted Notifications^notices,unmute,show"
     tooltip = "Show the kinds of notice muted with their bell again."
+    available = "Prog_HasMutedNotices"
 }
 
 command GitPull {
     label   = "Git Pull^update,fetch,commits,remote"
     tooltip = "Bring the shown folder's repository up to its remote, only where that moves it forward, without merging."
     repeat  = "false"
+    available = "Prog_CanPull"
 }
 
 command GitBranchesOpen {
@@ -2517,12 +2640,14 @@ command InspectorToggleDetails {
     label   = "Toggle Inspector Details^properties,stats,preview,show,hide"
     tooltip = "Toggle display of extra file metadata details in the inspector."
     hotkey  = "Ctrl+I"
+    available = "Prog_HasInspector"
 }
 
 command InspectorChangeLayout {
     label   = "Toggle Inspector Layout^change,switch,flip"
     tooltip = "Toggle inspector layout between horizontal and vertical."
     hotkey  = "Ctrl+Shift+Space"
+    available = "Prog_HasInspector"
 }
 
 // Inspector layout button; carries the Prog_InspectorLayout.
@@ -2533,6 +2658,7 @@ command InspectorStartFilter {
     label   = "Filter Inspector Content"
     tooltip = "Start filtering contents in the inspector. Applicable to text and folder previews."
     hotkey  = "Shift+F"
+    available = "Prog_HasInspectorText"
 }
 
 // Inspector filter buttons.
@@ -2542,6 +2668,7 @@ command InspectorStartFind {
     tooltip = "Find text in the inspector, going from match to match, with every line left in place."
     hotkey  = "Alt+Shift+F"
     handler = "InspectorStartFilter"
+    available = "Prog_CanFindText"
 }
 
 command InspectorApplyFilter {
@@ -2560,26 +2687,31 @@ command InspectorRemoveFilter {
 command InspectorToggleImageGrid {
     label   = "Toggle Inspector Image Grid^show,hide"
     tooltip = "Toggle display of image grid to better differentiate background from the image contents."
+    available = "Prog_HasInspectorImage"
 }
 
 command InspectorToggleImageMinimap {
     label   = "Toggle Inspector Image Minimap^show,hide"
     tooltip = "Toggle display of minimap when an image is being zoomed."
+    available = "Prog_HasInspectorImage"
 }
 
 command InspectorToggleImageScale {
     label   = "Toggle Inspector Image Scale"
     tooltip = "Toggle inspector image scale between fit to viewport and original source size."
+    available = "Prog_HasInspectorImage"
 }
 
 command InspectorScaleImageUp {
     label   = "Scale Up Inspector Image"
     handler = "InspectorScaleImage"
+    available = "Prog_HasInspectorImage"
 }
 
 command InspectorScaleImageDown {
     label   = "Scale Down Inspector Image"
     handler = "InspectorScaleImage"
+    available = "Prog_HasInspectorImage"
 }
 
 // Inspector image scale button; carries the Prog_ImageScale.
@@ -2591,6 +2723,7 @@ command InspectorIncreaseContentsSize {
     tooltip = "Increase contents size in the inspector; font size for text, zoom for images, etc."
     hotkey  = "Shift+Equals"
     handler = "InspectorContentsSize"
+    available = "Prog_HasInspector"
 }
 
 command InspectorDecreaseContentsSize {
@@ -2598,31 +2731,37 @@ command InspectorDecreaseContentsSize {
     tooltip = "Decrease contents size in the inspector; font size for text, zoom for images, etc."
     hotkey  = "Shift+Minus"
     handler = "InspectorContentsSize"
+    available = "Prog_HasInspector"
 }
 
 command InspectorToggleWordWrap {
     label   = "Toggle Inspector Word Wrap"
     tooltip = "Toggle word wrap option of the previewed text in the inspector."
+    available = "Prog_HasInspectorText"
 }
 
 command InspectorToggleLineNumbers {
     label   = "Toggle Inspector Line Numbers^show,hide"
     tooltip = "Toggle display of line numbers for the previewed text in the inspector."
+    available = "Prog_HasInspectorText"
 }
 
 command InspectorToggleHex {
     label   = "Toggle Inspector Hex View^bytes,binary,hexadecimal"
     tooltip = "Show the bytes of any file in the inspector as hex, or files that are text or pictures as they are."
+    available = "Prog_HasInspector"
 }
 
 command InspectorToggleUsage {
     label   = "Toggle Inspector Disk Usage^treemap,space,size,sizes,wiztree,largest,biggest"
     tooltip = "Show a folder in the inspector by what takes its space: its folders by size, its kinds of file and a map of everything in it."
+    available = "Prog_HasInspector"
 }
 
 command InspectorUsageRescan {
     label   = "Scan Disk Usage Again^refresh,reload,rescan"
     tooltip = "Scan the folder the inspector's disk usage shows again."
+    available = "Prog_HasUsage"
 }
 
 // The disk usage view's menu of the item chosen, at `at`.
@@ -2641,10 +2780,12 @@ command InspectorUsageDelete {
 command InspectorUsageShowInFolder {
     label   = "Show in Folder^reveal,locate,open"
     tooltip = "Show the item chosen in the inspector's disk usage in its folder, in a new tab."
+    available = "Prog_HasUsageChoice"
 }
 
 command InspectorToggleWhitespace {
     label   = "Toggle Inspector Whitespace^show,hide"
     tooltip = "Toggle display of whitespace in the previewed text in the inspector."
+    available = "Prog_HasInspectorText"
 }
 

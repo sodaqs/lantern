@@ -171,3 +171,6 @@ function void Prog_OnGroupItemMove(Prog_State *state, const Prog_Command *comman
 }
 
 function void Prog_OnGroupsRestore(Prog_State *state, const Prog_Command *command) { state->groupsOrdered = false; }
+
+function b32 Prog_HasSidebar(const Prog_State *state, Prog_CommandKind kind) { return !state->sidebarHidden && !state->uiHidden; }
+function b32 Prog_HasBookmarks(const Prog_State *state, Prog_CommandKind kind) { return state->bookmarks.header.count != 0; }

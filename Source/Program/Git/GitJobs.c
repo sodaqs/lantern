@@ -434,7 +434,7 @@ function void Prog_ToggleBranches(Prog_State *state)
 }
 
 // Whether the shown folder's repository can be pulled: no pull is under way, nor a fetch of the same repository.
-function b32 Prog_CanPull(const Prog_State *state)
+function b32 Prog_CanPull(const Prog_State *state, Prog_CommandKind kind)
 {
     u64 root = MapHashBytes(state->git.root.value, state->git.root.length);
     return state->git.branch.length && state->git.pullable && !state->gitPullJob && !(state->gitFetchJob && state->gitFetchHash == root);
@@ -443,7 +443,7 @@ function b32 Prog_CanPull(const Prog_State *state)
 // Pulls the shown folder's repository's new commits in a job, one at a time; a pull fetches too, which counts as the repository's fetch.
 function void Prog_GitPull(Prog_State *state)
 {
-    if (!Prog_CanPull(state)) return;
+    if (!Prog_CanPull(state, Prog_CommandKind_GitPull)) return;
     state->gitPullHash = MapHashBytes(state->git.root.value, state->git.root.length);
     Prog__MarkFetched(state, state->gitPullHash);
     P_Job *job = Prog_JobCreate(state, &Prog_GitPullJob, Prog_PanelId(state));

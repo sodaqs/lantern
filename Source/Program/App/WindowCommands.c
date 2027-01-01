@@ -24,3 +24,5 @@ function void Prog_OnWindowMove(Prog_State *state, const Prog_Command *command) 
 function void Prog_OnWindowMinimize(Prog_State *state, const Prog_Command *command) { PlatformWindowMinimize(); }
 function void Prog_OnWindowToggleMaximize(Prog_State *state, const Prog_Command *command) { PlatformWindowToggleMaximize(); }
 function void Prog_OnWindowClose(Prog_State *state, const Prog_Command *command) { PlatformWindowClose(); }
+
+function b32 Prog_CanEditText(const Prog_State *state, Prog_CommandKind kind) { return state->renaming || state->filtering || state->inspectorFiltering; }

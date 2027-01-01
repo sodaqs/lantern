@@ -742,3 +742,10 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m);
 // PanelView.c
 function UI_Key Prog_PanelKeySeed(u64 id);
 function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect area, f32 scale, const Prog_Metrics *m);
+
+// SelectionCommands.c
+function b32 Prog_HasItems(const Prog_State *state, Prog_CommandKind kind);
+function b32 Prog_HasFocusedItem(const Prog_State *state, Prog_CommandKind kind);
+
+// TabCommands.c
+function b32 Prog_HasPanels(const Prog_State *state, Prog_CommandKind kind);

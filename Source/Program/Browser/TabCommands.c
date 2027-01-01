@@ -147,3 +147,17 @@ function void Prog_OnLayoutDelete(Prog_State *state, const Prog_Command *command
 }
 
 function void Prog_OnLayoutAnswer(Prog_State *state, const Prog_Command *command) { Prog_LayoutAnswer(state, command->row != 0); }
+
+function b32 Prog_HasPanels(const Prog_State *state, Prog_CommandKind kind)
+{
+    u64 order[Prog_MaxPanels];
+    return Prog_PanelsInOrder(state, 0, order, 0) > 1;
+}
+
+function b32 Prog_CanZoomPanel(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasPanels(state, kind) || state->zoomedPanel; }
+function b32 Prog_CanResetPanels(const Prog_State *state, Prog_CommandKind kind) { return state->panelCount > 1 || state->zoomedPanel; }
+function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind) { return state->tabCount > 1; }
+function b32 Prog_HasTabsLeft(const Prog_State *state, Prog_CommandKind kind) { return state->activeTab > 0; }
+function b32 Prog_HasTabsRight(const Prog_State *state, Prog_CommandKind kind) { return state->activeTab + 1 < state->tabCount; }
+function b32 Prog_HasTab(const Prog_State *state, Prog_CommandKind kind) { return state->tabCount > (u32)(kind - Prog_CommandKind_TabSelect1); }
+function b32 Prog_CanReopenTab(const Prog_State *state, Prog_CommandKind kind) { return state->closedTabs.header.count != 0; }

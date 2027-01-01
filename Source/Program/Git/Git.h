@@ -69,7 +69,7 @@ function b32 Prog_ShowsGit(const Prog_State *state);
 function void Prog_RequestRepos(Prog_State *state);
 function void Prog_NextRepoStatus(Prog_State *state);
 function void Prog_NextRepoFetch(Prog_State *state);
-function b32 Prog_CanPull(const Prog_State *state);
+function b32 Prog_CanPull(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_GitTick(Prog_State *state, u64 now);
 
 // GitViews.c

@@ -6,10 +6,14 @@ function void Prog_OnSelectRow(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSort(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNavigatePrefix(Prog_State *state, const Prog_Command *command);
 function void Prog_OnOpenFocused(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasItems(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRefresh(Prog_State *state, const Prog_Command *command);
 function void Prog_OnBack(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanGoBack(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnForward(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanGoForward(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnUp(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanGoUp(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnToggleHidden(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSelectAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSelectTyped(Prog_State *state, const Prog_Command *command);
@@ -34,22 +38,29 @@ function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *comman
 function void Prog_OnMarqueeStart(Prog_State *state, const Prog_Command *command);
 function void Prog_OnMarqueeSelect(Prog_State *state, const Prog_Command *command);
 function void Prog_OnRename(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanRename(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRenameCommit(Prog_State *state, const Prog_Command *command);
 function void Prog_OnRenameCancel(Prog_State *state, const Prog_Command *command);
 function void Prog_OnStartFilter(Prog_State *state, const Prog_Command *command);
 function void Prog_OnRenameCaret(Prog_State *state, const Prog_Command *command);
 function void Prog_OnRenameInsert(Prog_State *state, const Prog_Command *command);
+function b32 Prog_IsRenaming(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRenameStep(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTextEdit(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanEditText(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnFilterCaret(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleExpandFolder(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleCursorSelection(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasFocusedItem(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnOpenInSplit(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanSendToPanel(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnOpenContaining(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanOpenRelative(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnSelectionInspect(Prog_State *state, const Prog_Command *command);
 function void Prog_OnCalcDirsContents(Prog_State *state, const Prog_Command *command);
 function void Prog_OnApplyFilter(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasFilter(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRemoveFilter(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleFilterPin(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTypesPopupOpen(Prog_State *state, const Prog_Command *command);
@@ -57,14 +68,18 @@ function void Prog_OnTypesToggle(Prog_State *state, const Prog_Command *command)
 function void Prog_OnTypesPopupClose(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPaletteQuickToggle(Prog_State *state, const Prog_Command *command);
 function void Prog_OnFilesPopupOpen(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasFilesPopup(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnFilesPopupActivate(Prog_State *state, const Prog_Command *command);
 function void Prog_OnFilesPopupClose(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleKinds(Prog_State *state, const Prog_Command *command);
 function void Prog_OnCopySelection(Prog_State *state, const Prog_Command *command);
 function void Prog_OnFileCommand(Prog_State *state, const Prog_Command *command);
 function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind);
+function b32 Prog_HasLocalItems(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorPlay(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorVolume(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanConvertAudio(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorAudioFormat(Prog_State *state, const Prog_Command *command);
 function void Prog_OnProgramMenu(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorCopyDetail(Prog_State *state, const Prog_Command *command);
@@ -78,6 +93,7 @@ function void Prog_OnInspectorVideoQuality(Prog_State *state, const Prog_Command
 function void Prog_OnTorrentDrop(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTorrentReveal(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorTorrentToggle(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanExtract(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnCopyVersion(Prog_State *state, const Prog_Command *command);
 function void Prog_OnOpenInTab(Prog_State *state, const Prog_Command *command);
 function void Prog_OnOpenInWindow(Prog_State *state, const Prog_Command *command);
@@ -87,17 +103,22 @@ function void Prog_OnCloseTabAt(Prog_State *state, const Prog_Command *command);
 function void Prog_OnMoveTab(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabNew(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabShiftLeft(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasTabsLeft(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabShiftRight(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasTabsRight(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabClose(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabCloseOthers(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabCloseAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPathOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPathCopy(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleCompactPath(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleBreadcrumbs(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabReopen(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanReopenTab(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabStep(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabSelect(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasTab(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabSelectLast(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleQuickAccess(Prog_State *state, const Prog_Command *command);
 function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command);
@@ -124,8 +145,11 @@ function void Prog_OnDecreaseSpacing(Prog_State *state, const Prog_Command *comm
 function void Prog_OnToggleFileExtension(Prog_State *state, const Prog_Command *command);
 function void Prog_OnToggleSystemFiles(Prog_State *state, const Prog_Command *command);
 function void Prog_OnFolderViewsClear(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasFolderViews(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnBookmarksClear(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasBookmarks(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRecentsClear(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasRecents(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnSidebarOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPlaceMenu(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSidebarTreeToggle(Prog_State *state, const Prog_Command *command);
@@ -145,10 +169,13 @@ function void Prog_OnTransferReveal(Prog_State *state, const Prog_Command *comma
 function void Prog_OnPanelHover(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTogglePreview(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSelectionRestore(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanRestore(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTrashRestoreAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command);
 function void Prog_OnUndo(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanUndo(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnRedo(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanRedo(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnOpenOptions(Prog_State *state, const Prog_Command *command);
 function void Prog_OnLanguageCreate(Prog_State *state, const Prog_Command *command);
 function void Prog_OnOpenSettings(Prog_State *state, const Prog_Command *command);
@@ -183,13 +210,18 @@ function void Prog_OnHistoryGo(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNewWindow(Prog_State *state, const Prog_Command *command);
 function void Prog_OnSplit(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTogglePanelZoom(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanZoomPanel(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnPanelEvenSiblings(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasPanels(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnPanelEvenAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnQuickAccessViewport(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasSidebar(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnPanelViewport(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorViewport(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasInspector(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnPanelSwap(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPanelResetLayout(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanResetPanels(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnToggleHideUI(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPanelStep(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPanelLeft(Prog_State *state, const Prog_Command *command);
@@ -211,6 +243,7 @@ function void Prog_OnToggleTreeView(Prog_State *state, const Prog_Command *comma
 function void Prog_OnTree(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTreeToggle(Prog_State *state, const Prog_Command *command);
 function void Prog_OnGroupBy(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanGroupBy(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnGroupFoldAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnGroupToggle(Prog_State *state, const Prog_Command *command);
 function void Prog_OnGroupFoldSettle(Prog_State *state, const Prog_Command *command);
@@ -250,12 +283,15 @@ function void Prog_OnGroupMove(Prog_State *state, const Prog_Command *command);
 function void Prog_OnGroupsRestore(Prog_State *state, const Prog_Command *command);
 function void Prog_OnCheckForUpdates(Prog_State *state, const Prog_Command *command);
 function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNoticeMute(Prog_State *state, const Prog_Command *command);
 function void Prog_OnMutedNoticesOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNoticeUnmute(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNoticesUnmuteAll(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasMutedNotices(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnGitPull(Prog_State *state, const Prog_Command *command);
+function b32 Prog_CanPull(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnGitBranchesOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnGitBranchSwitch(Prog_State *state, const Prog_Command *command);
 function void Prog_OnColorPickerClose(Prog_State *state, const Prog_Command *command);
@@ -268,11 +304,14 @@ function void Prog_OnInspectorToggleDetails(Prog_State *state, const Prog_Comman
 function void Prog_OnInspectorChangeLayout(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorSetLayout(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorStartFilter(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasInspectorText(const Prog_State *state, Prog_CommandKind kind);
+function b32 Prog_CanFindText(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorApplyFilter(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorFindPrev(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorToggleFind(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorRemoveFilter(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorToggleImageGrid(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasInspectorImage(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorToggleImageMinimap(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorToggleImageScale(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorScaleImage(Prog_State *state, const Prog_Command *command);
@@ -283,19 +322,21 @@ function void Prog_OnInspectorToggleLineNumbers(Prog_State *state, const Prog_Co
 function void Prog_OnInspectorToggleHex(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorToggleUsage(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorUsageRescan(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasUsage(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorUsageTrash(Prog_State *state, const Prog_Command *command);
 function void Prog_OnInspectorUsageShowInFolder(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasUsageChoice(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnInspectorToggleWhitespace(Prog_State *state, const Prog_Command *command);
 
 global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = {
     [Prog_CommandKind_SelectRow] = { Prog_OnSelectRow, NULL },
     [Prog_CommandKind_Sort] = { Prog_OnSort, NULL },
     [Prog_CommandKind_NavigatePrefix] = { Prog_OnNavigatePrefix, NULL },
-    [Prog_CommandKind_OpenFocused] = { Prog_OnOpenFocused, NULL },
+    [Prog_CommandKind_OpenFocused] = { Prog_OnOpenFocused, Prog_HasItems },
     [Prog_CommandKind_Refresh] = { Prog_OnRefresh, NULL },
-    [Prog_CommandKind_Back] = { Prog_OnBack, NULL },
-    [Prog_CommandKind_Forward] = { Prog_OnForward, NULL },
-    [Prog_CommandKind_Up] = { Prog_OnUp, NULL },
+    [Prog_CommandKind_Back] = { Prog_OnBack, Prog_CanGoBack },
+    [Prog_CommandKind_Forward] = { Prog_OnForward, Prog_CanGoForward },
+    [Prog_CommandKind_Up] = { Prog_OnUp, Prog_CanGoUp },
     [Prog_CommandKind_ToggleHidden] = { Prog_OnToggleHidden, NULL },
     [Prog_CommandKind_SelectAll] = { Prog_OnSelectAll, NULL },
     [Prog_CommandKind_ToggleSelectAll] = { Prog_OnSelectAll, NULL },
@@ -344,68 +385,68 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_DragSelection] = { Prog_OnDragSelection, NULL },
     [Prog_CommandKind_MarqueeStart] = { Prog_OnMarqueeStart, NULL },
     [Prog_CommandKind_MarqueeSelect] = { Prog_OnMarqueeSelect, NULL },
-    [Prog_CommandKind_Rename] = { Prog_OnRename, NULL },
+    [Prog_CommandKind_Rename] = { Prog_OnRename, Prog_CanRename },
     [Prog_CommandKind_RenameCommit] = { Prog_OnRenameCommit, NULL },
     [Prog_CommandKind_RenameCancel] = { Prog_OnRenameCancel, NULL },
     [Prog_CommandKind_StartFilter] = { Prog_OnStartFilter, NULL },
     [Prog_CommandKind_RenameCaret] = { Prog_OnRenameCaret, NULL },
-    [Prog_CommandKind_RenameInsertIncrementalID] = { Prog_OnRenameInsert, NULL },
-    [Prog_CommandKind_RenameInsertCurrentDate] = { Prog_OnRenameInsert, NULL },
-    [Prog_CommandKind_RenameInsertCreateDate] = { Prog_OnRenameInsert, NULL },
-    [Prog_CommandKind_RenameInsertModifiedDate] = { Prog_OnRenameInsert, NULL },
-    [Prog_CommandKind_RenamePrev] = { Prog_OnRenameStep, NULL },
-    [Prog_CommandKind_RenameNext] = { Prog_OnRenameStep, NULL },
-    [Prog_CommandKind_TextMoveLeft] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendLeft] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextMoveRight] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendRight] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextMoveLeftWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendLeftWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextMoveRightWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendRightWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextMoveHome] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendHome] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextMoveEnd] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextExtendEnd] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteLeft] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteLeftWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteRight] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteRightWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextSelectAll] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextCopySelection] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextCutSelection] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextPaste] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextUppercase] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextLowercase] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextAutocomplete] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextUndo] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextRedo] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteLeftToSpace] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteToStart] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextDeleteToEnd] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextSwapCharacters] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextSwapWords] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextUppercaseWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextLowercaseWord] = { Prog_OnTextEdit, NULL },
-    [Prog_CommandKind_TextCapitalizeWord] = { Prog_OnTextEdit, NULL },
+    [Prog_CommandKind_RenameInsertIncrementalID] = { Prog_OnRenameInsert, Prog_IsRenaming },
+    [Prog_CommandKind_RenameInsertCurrentDate] = { Prog_OnRenameInsert, Prog_IsRenaming },
+    [Prog_CommandKind_RenameInsertCreateDate] = { Prog_OnRenameInsert, Prog_IsRenaming },
+    [Prog_CommandKind_RenameInsertModifiedDate] = { Prog_OnRenameInsert, Prog_IsRenaming },
+    [Prog_CommandKind_RenamePrev] = { Prog_OnRenameStep, Prog_IsRenaming },
+    [Prog_CommandKind_RenameNext] = { Prog_OnRenameStep, Prog_IsRenaming },
+    [Prog_CommandKind_TextMoveLeft] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendLeft] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextMoveRight] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendRight] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextMoveLeftWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendLeftWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextMoveRightWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendRightWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextMoveHome] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendHome] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextMoveEnd] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextExtendEnd] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteLeft] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteLeftWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteRight] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteRightWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextSelectAll] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextCopySelection] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextCutSelection] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextPaste] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextUppercase] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextLowercase] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextAutocomplete] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextUndo] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextRedo] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteLeftToSpace] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteToStart] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextDeleteToEnd] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextSwapCharacters] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextSwapWords] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextUppercaseWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextLowercaseWord] = { Prog_OnTextEdit, Prog_CanEditText },
+    [Prog_CommandKind_TextCapitalizeWord] = { Prog_OnTextEdit, Prog_CanEditText },
     [Prog_CommandKind_FilterCaret] = { Prog_OnFilterCaret, NULL },
     [Prog_CommandKind_StartExpandedSearch] = { Prog_OnToggleExpandFolder, NULL },
-    [Prog_CommandKind_ToggleCursorSelection] = { Prog_OnToggleCursorSelection, NULL },
-    [Prog_CommandKind_OpenInRightSplit] = { Prog_OnOpenInSplit, NULL },
-    [Prog_CommandKind_OpenInBottomSplit] = { Prog_OnOpenInSplit, NULL },
-    [Prog_CommandKind_SelectionCopyPrevPanel] = { Prog_OnSelectionToPanel, NULL },
-    [Prog_CommandKind_SelectionCopyNextPanel] = { Prog_OnSelectionToPanel, NULL },
-    [Prog_CommandKind_SelectionMovePrevPanel] = { Prog_OnSelectionToPanel, NULL },
-    [Prog_CommandKind_SelectionMoveNextPanel] = { Prog_OnSelectionToPanel, NULL },
-    [Prog_CommandKind_OpenContainingPath] = { Prog_OnOpenContaining, NULL },
-    [Prog_CommandKind_OpenContainingPathInTab] = { Prog_OnOpenContaining, NULL },
-    [Prog_CommandKind_OpenRelativePath] = { Prog_OnOpenContaining, NULL },
-    [Prog_CommandKind_OpenRelativePathInTab] = { Prog_OnOpenContaining, NULL },
-    [Prog_CommandKind_SelectionInspect] = { Prog_OnSelectionInspect, NULL },
-    [Prog_CommandKind_CalcDirsContents] = { Prog_OnCalcDirsContents, NULL },
+    [Prog_CommandKind_ToggleCursorSelection] = { Prog_OnToggleCursorSelection, Prog_HasFocusedItem },
+    [Prog_CommandKind_OpenInRightSplit] = { Prog_OnOpenInSplit, Prog_HasItems },
+    [Prog_CommandKind_OpenInBottomSplit] = { Prog_OnOpenInSplit, Prog_HasItems },
+    [Prog_CommandKind_SelectionCopyPrevPanel] = { Prog_OnSelectionToPanel, Prog_CanSendToPanel },
+    [Prog_CommandKind_SelectionCopyNextPanel] = { Prog_OnSelectionToPanel, Prog_CanSendToPanel },
+    [Prog_CommandKind_SelectionMovePrevPanel] = { Prog_OnSelectionToPanel, Prog_CanSendToPanel },
+    [Prog_CommandKind_SelectionMoveNextPanel] = { Prog_OnSelectionToPanel, Prog_CanSendToPanel },
+    [Prog_CommandKind_OpenContainingPath] = { Prog_OnOpenContaining, Prog_HasFocusedItem },
+    [Prog_CommandKind_OpenContainingPathInTab] = { Prog_OnOpenContaining, Prog_HasFocusedItem },
+    [Prog_CommandKind_OpenRelativePath] = { Prog_OnOpenContaining, Prog_CanOpenRelative },
+    [Prog_CommandKind_OpenRelativePathInTab] = { Prog_OnOpenContaining, Prog_CanOpenRelative },
+    [Prog_CommandKind_SelectionInspect] = { Prog_OnSelectionInspect, Prog_HasItems },
+    [Prog_CommandKind_CalcDirsContents] = { Prog_OnCalcDirsContents, Prog_HasItems },
     [Prog_CommandKind_ToggleExpandFolder] = { Prog_OnToggleExpandFolder, NULL },
-    [Prog_CommandKind_ApplyFilter] = { Prog_OnApplyFilter, NULL },
-    [Prog_CommandKind_RemoveFilter] = { Prog_OnRemoveFilter, NULL },
+    [Prog_CommandKind_ApplyFilter] = { Prog_OnApplyFilter, Prog_HasFilter },
+    [Prog_CommandKind_RemoveFilter] = { Prog_OnRemoveFilter, Prog_HasFilter },
     [Prog_CommandKind_ToggleFilterPin] = { Prog_OnToggleFilterPin, NULL },
     [Prog_CommandKind_TypesPopupOpen] = { Prog_OnTypesPopupOpen, NULL },
     [Prog_CommandKind_TypesToggle] = { Prog_OnTypesToggle, NULL },
@@ -414,25 +455,25 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_TypesPopupClose] = { Prog_OnTypesPopupClose, NULL },
     [Prog_CommandKind_PaletteQuickToggle] = { Prog_OnPaletteQuickToggle, NULL },
     [Prog_CommandKind_FilesPopupOpen] = { Prog_OnFilesPopupOpen, NULL },
-    [Prog_CommandKind_FilesPopupPrev] = { Prog_OnFilesPopupOpen, NULL },
-    [Prog_CommandKind_FilesPopupNext] = { Prog_OnFilesPopupOpen, NULL },
+    [Prog_CommandKind_FilesPopupPrev] = { Prog_OnFilesPopupOpen, Prog_HasFilesPopup },
+    [Prog_CommandKind_FilesPopupNext] = { Prog_OnFilesPopupOpen, Prog_HasFilesPopup },
     [Prog_CommandKind_FilesPopupActivate] = { Prog_OnFilesPopupActivate, NULL },
     [Prog_CommandKind_FilesPopupClose] = { Prog_OnFilesPopupClose, NULL },
     [Prog_CommandKind_ToggleFolders] = { Prog_OnToggleKinds, NULL },
     [Prog_CommandKind_ToggleFiles] = { Prog_OnToggleKinds, NULL },
-    [Prog_CommandKind_CopySelection] = { Prog_OnCopySelection, NULL },
-    [Prog_CommandKind_CutSelection] = { Prog_OnFileCommand, NULL },
+    [Prog_CommandKind_CopySelection] = { Prog_OnCopySelection, Prog_HasItems },
+    [Prog_CommandKind_CutSelection] = { Prog_OnFileCommand, Prog_HasItems },
     [Prog_CommandKind_Paste] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_Trash] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_SelectionDelete] = { Prog_OnFileCommand, NULL },
+    [Prog_CommandKind_Trash] = { Prog_OnFileCommand, Prog_HasItems },
+    [Prog_CommandKind_SelectionDelete] = { Prog_OnFileCommand, Prog_HasItems },
     [Prog_CommandKind_DeleteConfirm] = { Prog_OnDeleteAnswer, NULL },
     [Prog_CommandKind_DeleteCancel] = { Prog_OnDeleteAnswer, NULL },
-    [Prog_CommandKind_Duplicate] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_CompressZip] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_CompressVideo] = { Prog_OnFileCommand, NULL },
+    [Prog_CommandKind_Duplicate] = { Prog_OnFileCommand, Prog_CanDuplicate },
+    [Prog_CommandKind_CompressZip] = { Prog_OnFileCommand, Prog_HasLocalItems },
+    [Prog_CommandKind_CompressVideo] = { Prog_OnFileCommand, Prog_HasLocalItems },
     [Prog_CommandKind_InspectorPlay] = { Prog_OnInspectorPlay, NULL },
     [Prog_CommandKind_InspectorMute] = { Prog_OnInspectorVolume, NULL },
-    [Prog_CommandKind_ConvertAudio] = { Prog_OnFileCommand, NULL },
+    [Prog_CommandKind_ConvertAudio] = { Prog_OnFileCommand, Prog_CanConvertAudio },
     [Prog_CommandKind_InspectorAudioFormat] = { Prog_OnInspectorAudioFormat, NULL },
     [Prog_CommandKind_InspectorLayoutMenu] = { Prog_OnProgramMenu, NULL },
     [Prog_CommandKind_InspectorMenu] = { Prog_OnProgramMenu, NULL },
@@ -450,18 +491,18 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_TorrentDrop] = { Prog_OnTorrentDrop, NULL },
     [Prog_CommandKind_TorrentReveal] = { Prog_OnTorrentReveal, NULL },
     [Prog_CommandKind_InspectorTorrentToggle] = { Prog_OnInspectorTorrentToggle, NULL },
-    [Prog_CommandKind_DownloadTorrent] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_Compress7z] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_ExtractHere] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_ExtractToFolder] = { Prog_OnFileCommand, NULL },
+    [Prog_CommandKind_DownloadTorrent] = { Prog_OnFileCommand, Prog_HasLocalItems },
+    [Prog_CommandKind_Compress7z] = { Prog_OnFileCommand, Prog_HasLocalItems },
+    [Prog_CommandKind_ExtractHere] = { Prog_OnFileCommand, Prog_CanExtract },
+    [Prog_CommandKind_ExtractToFolder] = { Prog_OnFileCommand, Prog_CanExtract },
     [Prog_CommandKind_CopyAsPath] = { Prog_OnFileCommand, NULL },
     [Prog_CommandKind_CopyVersion] = { Prog_OnCopyVersion, NULL },
     [Prog_CommandKind_CopyAsPathSmart] = { Prog_OnFileCommand, NULL },
     [Prog_CommandKind_PasteLink] = { Prog_OnFileCommand, NULL },
     [Prog_CommandKind_CreateFolder] = { Prog_OnFileCommand, NULL },
     [Prog_CommandKind_CreateFile] = { Prog_OnFileCommand, NULL },
-    [Prog_CommandKind_OpenInTab] = { Prog_OnOpenInTab, NULL },
-    [Prog_CommandKind_OpenInWindow] = { Prog_OnOpenInWindow, NULL },
+    [Prog_CommandKind_OpenInTab] = { Prog_OnOpenInTab, Prog_HasItems },
+    [Prog_CommandKind_OpenInWindow] = { Prog_OnOpenInWindow, Prog_HasItems },
     [Prog_CommandKind_PanelHeaderDirInTab] = { Prog_OnNavigatePrefix, NULL },
     [Prog_CommandKind_OpenRowInTab] = { Prog_OnOpenRowInTab, NULL },
     [Prog_CommandKind_SelectTab] = { Prog_OnSelectTab, NULL },
@@ -469,12 +510,12 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_MoveTab] = { Prog_OnMoveTab, NULL },
     [Prog_CommandKind_TabNew] = { Prog_OnTabNew, NULL },
     [Prog_CommandKind_TabDuplicate] = { Prog_OnTabNew, NULL },
-    [Prog_CommandKind_TabShiftLeft] = { Prog_OnTabShiftLeft, NULL },
-    [Prog_CommandKind_TabShiftRight] = { Prog_OnTabShiftRight, NULL },
+    [Prog_CommandKind_TabShiftLeft] = { Prog_OnTabShiftLeft, Prog_HasTabsLeft },
+    [Prog_CommandKind_TabShiftRight] = { Prog_OnTabShiftRight, Prog_HasTabsRight },
     [Prog_CommandKind_TabClose] = { Prog_OnTabClose, NULL },
-    [Prog_CommandKind_TabCloseOthers] = { Prog_OnTabCloseOthers, NULL },
-    [Prog_CommandKind_TabCloseLeftTabs] = { Prog_OnTabCloseOthers, NULL },
-    [Prog_CommandKind_TabCloseRightTabs] = { Prog_OnTabCloseOthers, NULL },
+    [Prog_CommandKind_TabCloseOthers] = { Prog_OnTabCloseOthers, Prog_HasTabs },
+    [Prog_CommandKind_TabCloseLeftTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsLeft },
+    [Prog_CommandKind_TabCloseRightTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsRight },
     [Prog_CommandKind_TabCloseAll] = { Prog_OnTabCloseAll, NULL },
     [Prog_CommandKind_PathMenu] = { Prog_OnProgramMenu, NULL },
     [Prog_CommandKind_PathOpenInWindow] = { Prog_OnPathOpen, NULL },
@@ -484,18 +525,18 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_ToggleCompactPath] = { Prog_OnToggleCompactPath, NULL },
     [Prog_CommandKind_ToggleBreadcrumbs] = { Prog_OnToggleBreadcrumbs, NULL },
     [Prog_CommandKind_TabMenu] = { Prog_OnProgramMenu, NULL },
-    [Prog_CommandKind_TabReopen] = { Prog_OnTabReopen, NULL },
-    [Prog_CommandKind_TabSelectNext] = { Prog_OnTabStep, NULL },
-    [Prog_CommandKind_TabSelectPrev] = { Prog_OnTabStep, NULL },
-    [Prog_CommandKind_TabSelect1] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect2] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect3] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect4] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect5] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect6] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect7] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelect8] = { Prog_OnTabSelect, NULL },
-    [Prog_CommandKind_TabSelectLast] = { Prog_OnTabSelectLast, NULL },
+    [Prog_CommandKind_TabReopen] = { Prog_OnTabReopen, Prog_CanReopenTab },
+    [Prog_CommandKind_TabSelectNext] = { Prog_OnTabStep, Prog_HasTabs },
+    [Prog_CommandKind_TabSelectPrev] = { Prog_OnTabStep, Prog_HasTabs },
+    [Prog_CommandKind_TabSelect1] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect2] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect3] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect4] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect5] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect6] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect7] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelect8] = { Prog_OnTabSelect, Prog_HasTab },
+    [Prog_CommandKind_TabSelectLast] = { Prog_OnTabSelectLast, Prog_HasTabs },
     [Prog_CommandKind_ToggleQuickAccess] = { Prog_OnToggleQuickAccess, NULL },
     [Prog_CommandKind_FocusSidebar] = { Prog_OnFocusSidebar, NULL },
     [Prog_CommandKind_BookmarkMove] = { Prog_OnBookmarkMove, NULL },
@@ -528,9 +569,9 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_DecreaseSpacing] = { Prog_OnDecreaseSpacing, NULL },
     [Prog_CommandKind_ToggleFileExtension] = { Prog_OnToggleFileExtension, NULL },
     [Prog_CommandKind_ToggleSystemFiles] = { Prog_OnToggleSystemFiles, NULL },
-    [Prog_CommandKind_FolderViewsClear] = { Prog_OnFolderViewsClear, NULL },
-    [Prog_CommandKind_BookmarksClear] = { Prog_OnBookmarksClear, NULL },
-    [Prog_CommandKind_RecentsClear] = { Prog_OnRecentsClear, NULL },
+    [Prog_CommandKind_FolderViewsClear] = { Prog_OnFolderViewsClear, Prog_HasFolderViews },
+    [Prog_CommandKind_BookmarksClear] = { Prog_OnBookmarksClear, Prog_HasBookmarks },
+    [Prog_CommandKind_RecentsClear] = { Prog_OnRecentsClear, Prog_HasRecents },
     [Prog_CommandKind_SidebarOpen] = { Prog_OnSidebarOpen, NULL },
     [Prog_CommandKind_SidebarOpenInTab] = { Prog_OnSidebarOpen, NULL },
     [Prog_CommandKind_SidebarMenu] = { Prog_OnPlaceMenu, NULL },
@@ -550,11 +591,11 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_TransferReveal] = { Prog_OnTransferReveal, NULL },
     [Prog_CommandKind_PanelHover] = { Prog_OnPanelHover, NULL },
     [Prog_CommandKind_TogglePreview] = { Prog_OnTogglePreview, NULL },
-    [Prog_CommandKind_SelectionRestore] = { Prog_OnSelectionRestore, NULL },
+    [Prog_CommandKind_SelectionRestore] = { Prog_OnSelectionRestore, Prog_CanRestore },
     [Prog_CommandKind_TrashRestoreAll] = { Prog_OnTrashRestoreAll, NULL },
     [Prog_CommandKind_EmptyTrash] = { Prog_OnEmptyTrash, NULL },
-    [Prog_CommandKind_Undo] = { Prog_OnUndo, NULL },
-    [Prog_CommandKind_Redo] = { Prog_OnRedo, NULL },
+    [Prog_CommandKind_Undo] = { Prog_OnUndo, Prog_CanUndo },
+    [Prog_CommandKind_Redo] = { Prog_OnRedo, Prog_CanRedo },
     [Prog_CommandKind_OpenOptions] = { Prog_OnOpenOptions, NULL },
     [Prog_CommandKind_LanguageCreate] = { Prog_OnLanguageCreate, NULL },
     [Prog_CommandKind_OpenSettings] = { Prog_OnOpenSettings, NULL },
@@ -603,24 +644,24 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_NewWindow] = { Prog_OnNewWindow, NULL },
     [Prog_CommandKind_SplitRight] = { Prog_OnSplit, NULL },
     [Prog_CommandKind_SplitBottom] = { Prog_OnSplit, NULL },
-    [Prog_CommandKind_TogglePanelZoom] = { Prog_OnTogglePanelZoom, NULL },
-    [Prog_CommandKind_PanelEvenSiblings] = { Prog_OnPanelEvenSiblings, NULL },
-    [Prog_CommandKind_PanelEvenAll] = { Prog_OnPanelEvenAll, NULL },
-    [Prog_CommandKind_QuickAccessIncreaseViewport] = { Prog_OnQuickAccessViewport, NULL },
-    [Prog_CommandKind_QuickAccessDecreaseViewport] = { Prog_OnQuickAccessViewport, NULL },
-    [Prog_CommandKind_PanelIncreaseViewport] = { Prog_OnPanelViewport, NULL },
-    [Prog_CommandKind_PanelDecreaseViewport] = { Prog_OnPanelViewport, NULL },
-    [Prog_CommandKind_PanelInspectorIncreaseViewport] = { Prog_OnInspectorViewport, NULL },
-    [Prog_CommandKind_PanelInspectorDecreaseViewport] = { Prog_OnInspectorViewport, NULL },
-    [Prog_CommandKind_PanelSwap] = { Prog_OnPanelSwap, NULL },
-    [Prog_CommandKind_PanelResetLayout] = { Prog_OnPanelResetLayout, NULL },
+    [Prog_CommandKind_TogglePanelZoom] = { Prog_OnTogglePanelZoom, Prog_CanZoomPanel },
+    [Prog_CommandKind_PanelEvenSiblings] = { Prog_OnPanelEvenSiblings, Prog_HasPanels },
+    [Prog_CommandKind_PanelEvenAll] = { Prog_OnPanelEvenAll, Prog_HasPanels },
+    [Prog_CommandKind_QuickAccessIncreaseViewport] = { Prog_OnQuickAccessViewport, Prog_HasSidebar },
+    [Prog_CommandKind_QuickAccessDecreaseViewport] = { Prog_OnQuickAccessViewport, Prog_HasSidebar },
+    [Prog_CommandKind_PanelIncreaseViewport] = { Prog_OnPanelViewport, Prog_HasPanels },
+    [Prog_CommandKind_PanelDecreaseViewport] = { Prog_OnPanelViewport, Prog_HasPanels },
+    [Prog_CommandKind_PanelInspectorIncreaseViewport] = { Prog_OnInspectorViewport, Prog_HasInspector },
+    [Prog_CommandKind_PanelInspectorDecreaseViewport] = { Prog_OnInspectorViewport, Prog_HasInspector },
+    [Prog_CommandKind_PanelSwap] = { Prog_OnPanelSwap, Prog_HasPanels },
+    [Prog_CommandKind_PanelResetLayout] = { Prog_OnPanelResetLayout, Prog_CanResetPanels },
     [Prog_CommandKind_ToggleHideUI] = { Prog_OnToggleHideUI, NULL },
-    [Prog_CommandKind_PanelSelectNext] = { Prog_OnPanelStep, NULL },
-    [Prog_CommandKind_PanelSelectPrev] = { Prog_OnPanelStep, NULL },
-    [Prog_CommandKind_PanelLeft] = { Prog_OnPanelLeft, NULL },
-    [Prog_CommandKind_PanelRight] = { Prog_OnPanelRight, NULL },
-    [Prog_CommandKind_PanelUp] = { Prog_OnPanelUp, NULL },
-    [Prog_CommandKind_PanelDown] = { Prog_OnPanelDown, NULL },
+    [Prog_CommandKind_PanelSelectNext] = { Prog_OnPanelStep, Prog_HasPanels },
+    [Prog_CommandKind_PanelSelectPrev] = { Prog_OnPanelStep, Prog_HasPanels },
+    [Prog_CommandKind_PanelLeft] = { Prog_OnPanelLeft, Prog_HasPanels },
+    [Prog_CommandKind_PanelRight] = { Prog_OnPanelRight, Prog_HasPanels },
+    [Prog_CommandKind_PanelUp] = { Prog_OnPanelUp, Prog_HasPanels },
+    [Prog_CommandKind_PanelDown] = { Prog_OnPanelDown, Prog_HasPanels },
     [Prog_CommandKind_TabDrop] = { Prog_OnTabDrop, NULL },
     [Prog_CommandKind_ResizeSplit] = { Prog_OnResizeSplit, NULL },
     [Prog_CommandKind_ResizeSidebar] = { Prog_OnResizeSidebar, NULL },
@@ -647,11 +688,11 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_GroupByDateCreated] = { Prog_OnGroupBy, NULL },
     [Prog_CommandKind_GroupByDateAccessed] = { Prog_OnGroupBy, NULL },
     [Prog_CommandKind_GroupByItemCount] = { Prog_OnGroupBy, NULL },
-    [Prog_CommandKind_GroupByDateDeleted] = { Prog_OnGroupBy, NULL },
-    [Prog_CommandKind_GroupByOriginalLocation] = { Prog_OnGroupBy, NULL },
-    [Prog_CommandKind_GroupByFreeSpace] = { Prog_OnGroupBy, NULL },
-    [Prog_CommandKind_GroupByFileSystem] = { Prog_OnGroupBy, NULL },
-    [Prog_CommandKind_GroupByPercentFull] = { Prog_OnGroupBy, NULL },
+    [Prog_CommandKind_GroupByDateDeleted] = { Prog_OnGroupBy, Prog_CanGroupBy },
+    [Prog_CommandKind_GroupByOriginalLocation] = { Prog_OnGroupBy, Prog_CanGroupBy },
+    [Prog_CommandKind_GroupByFreeSpace] = { Prog_OnGroupBy, Prog_CanGroupBy },
+    [Prog_CommandKind_GroupByFileSystem] = { Prog_OnGroupBy, Prog_CanGroupBy },
+    [Prog_CommandKind_GroupByPercentFull] = { Prog_OnGroupBy, Prog_CanGroupBy },
     [Prog_CommandKind_GroupByVolumeUsage] = { Prog_OnGroupBy, NULL },
     [Prog_CommandKind_GroupByFolderUsage] = { Prog_OnGroupBy, NULL },
     [Prog_CommandKind_GroupCollapseAll] = { Prog_OnGroupFoldAll, NULL },
@@ -697,14 +738,14 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_GroupMove] = { Prog_OnGroupMove, NULL },
     [Prog_CommandKind_GroupsRestore] = { Prog_OnGroupsRestore, NULL },
     [Prog_CommandKind_CheckForUpdates] = { Prog_OnCheckForUpdates, NULL },
-    [Prog_CommandKind_UpdateInstall] = { Prog_OnUpdateInstall, NULL },
+    [Prog_CommandKind_UpdateInstall] = { Prog_OnUpdateInstall, Prog_CanUpdate },
     [Prog_CommandKind_CrashReport] = { Prog_OnCrashReport, NULL },
     [Prog_CommandKind_NoticeClose] = { Prog_OnNoticeCopy, NULL },
     [Prog_CommandKind_NoticeMute] = { Prog_OnNoticeMute, NULL },
     [Prog_CommandKind_MutedNoticesOpen] = { Prog_OnMutedNoticesOpen, NULL },
     [Prog_CommandKind_NoticeUnmute] = { Prog_OnNoticeUnmute, NULL },
-    [Prog_CommandKind_NoticesUnmuteAll] = { Prog_OnNoticesUnmuteAll, NULL },
-    [Prog_CommandKind_GitPull] = { Prog_OnGitPull, NULL },
+    [Prog_CommandKind_NoticesUnmuteAll] = { Prog_OnNoticesUnmuteAll, Prog_HasMutedNotices },
+    [Prog_CommandKind_GitPull] = { Prog_OnGitPull, Prog_CanPull },
     [Prog_CommandKind_GitBranchesOpen] = { Prog_OnGitBranchesOpen, NULL },
     [Prog_CommandKind_GitBranchSwitch] = { Prog_OnGitBranchSwitch, NULL },
     [Prog_CommandKind_ColorPickerClose] = { Prog_OnColorPickerClose, NULL },
@@ -724,31 +765,31 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_SortByFreeSpace] = { Prog_OnSortBy, NULL },
     [Prog_CommandKind_SortByPercentFull] = { Prog_OnSortBy, NULL },
     [Prog_CommandKind_SortByFileSystem] = { Prog_OnSortBy, NULL },
-    [Prog_CommandKind_InspectorToggleDetails] = { Prog_OnInspectorToggleDetails, NULL },
-    [Prog_CommandKind_InspectorChangeLayout] = { Prog_OnInspectorChangeLayout, NULL },
+    [Prog_CommandKind_InspectorToggleDetails] = { Prog_OnInspectorToggleDetails, Prog_HasInspector },
+    [Prog_CommandKind_InspectorChangeLayout] = { Prog_OnInspectorChangeLayout, Prog_HasInspector },
     [Prog_CommandKind_InspectorSetLayout] = { Prog_OnInspectorSetLayout, NULL },
-    [Prog_CommandKind_InspectorStartFilter] = { Prog_OnInspectorStartFilter, NULL },
-    [Prog_CommandKind_InspectorStartFind] = { Prog_OnInspectorStartFilter, NULL },
+    [Prog_CommandKind_InspectorStartFilter] = { Prog_OnInspectorStartFilter, Prog_HasInspectorText },
+    [Prog_CommandKind_InspectorStartFind] = { Prog_OnInspectorStartFilter, Prog_CanFindText },
     [Prog_CommandKind_InspectorApplyFilter] = { Prog_OnInspectorApplyFilter, NULL },
     [Prog_CommandKind_InspectorFindPrev] = { Prog_OnInspectorFindPrev, NULL },
     [Prog_CommandKind_InspectorToggleFind] = { Prog_OnInspectorToggleFind, NULL },
     [Prog_CommandKind_InspectorRemoveFilter] = { Prog_OnInspectorRemoveFilter, NULL },
-    [Prog_CommandKind_InspectorToggleImageGrid] = { Prog_OnInspectorToggleImageGrid, NULL },
-    [Prog_CommandKind_InspectorToggleImageMinimap] = { Prog_OnInspectorToggleImageMinimap, NULL },
-    [Prog_CommandKind_InspectorToggleImageScale] = { Prog_OnInspectorToggleImageScale, NULL },
-    [Prog_CommandKind_InspectorScaleImageUp] = { Prog_OnInspectorScaleImage, NULL },
-    [Prog_CommandKind_InspectorScaleImageDown] = { Prog_OnInspectorScaleImage, NULL },
+    [Prog_CommandKind_InspectorToggleImageGrid] = { Prog_OnInspectorToggleImageGrid, Prog_HasInspectorImage },
+    [Prog_CommandKind_InspectorToggleImageMinimap] = { Prog_OnInspectorToggleImageMinimap, Prog_HasInspectorImage },
+    [Prog_CommandKind_InspectorToggleImageScale] = { Prog_OnInspectorToggleImageScale, Prog_HasInspectorImage },
+    [Prog_CommandKind_InspectorScaleImageUp] = { Prog_OnInspectorScaleImage, Prog_HasInspectorImage },
+    [Prog_CommandKind_InspectorScaleImageDown] = { Prog_OnInspectorScaleImage, Prog_HasInspectorImage },
     [Prog_CommandKind_InspectorSetImageScale] = { Prog_OnInspectorSetImageScale, NULL },
-    [Prog_CommandKind_InspectorIncreaseContentsSize] = { Prog_OnInspectorContentsSize, NULL },
-    [Prog_CommandKind_InspectorDecreaseContentsSize] = { Prog_OnInspectorContentsSize, NULL },
-    [Prog_CommandKind_InspectorToggleWordWrap] = { Prog_OnInspectorToggleWordWrap, NULL },
-    [Prog_CommandKind_InspectorToggleLineNumbers] = { Prog_OnInspectorToggleLineNumbers, NULL },
-    [Prog_CommandKind_InspectorToggleHex] = { Prog_OnInspectorToggleHex, NULL },
-    [Prog_CommandKind_InspectorToggleUsage] = { Prog_OnInspectorToggleUsage, NULL },
-    [Prog_CommandKind_InspectorUsageRescan] = { Prog_OnInspectorUsageRescan, NULL },
+    [Prog_CommandKind_InspectorIncreaseContentsSize] = { Prog_OnInspectorContentsSize, Prog_HasInspector },
+    [Prog_CommandKind_InspectorDecreaseContentsSize] = { Prog_OnInspectorContentsSize, Prog_HasInspector },
+    [Prog_CommandKind_InspectorToggleWordWrap] = { Prog_OnInspectorToggleWordWrap, Prog_HasInspectorText },
+    [Prog_CommandKind_InspectorToggleLineNumbers] = { Prog_OnInspectorToggleLineNumbers, Prog_HasInspectorText },
+    [Prog_CommandKind_InspectorToggleHex] = { Prog_OnInspectorToggleHex, Prog_HasInspector },
+    [Prog_CommandKind_InspectorToggleUsage] = { Prog_OnInspectorToggleUsage, Prog_HasInspector },
+    [Prog_CommandKind_InspectorUsageRescan] = { Prog_OnInspectorUsageRescan, Prog_HasUsage },
     [Prog_CommandKind_InspectorUsageMenu] = { Prog_OnProgramMenu, NULL },
     [Prog_CommandKind_InspectorUsageTrash] = { Prog_OnInspectorUsageTrash, NULL },
     [Prog_CommandKind_InspectorUsageDelete] = { Prog_OnInspectorUsageTrash, NULL },
-    [Prog_CommandKind_InspectorUsageShowInFolder] = { Prog_OnInspectorUsageShowInFolder, NULL },
-    [Prog_CommandKind_InspectorToggleWhitespace] = { Prog_OnInspectorToggleWhitespace, NULL },
+    [Prog_CommandKind_InspectorUsageShowInFolder] = { Prog_OnInspectorUsageShowInFolder, Prog_HasUsageChoice },
+    [Prog_CommandKind_InspectorToggleWhitespace] = { Prog_OnInspectorToggleWhitespace, Prog_HasInspectorText },
 };

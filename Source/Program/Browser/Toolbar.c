@@ -232,9 +232,9 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
     // Commits to pull are pulled by the button beside it, shown only where git can bring them in without merging or touching a change not committed.
     if (state->git.pullable) {
         UI_Interaction pull = Prog_TextButton(StrFormat(frame, "GitPull/%" PRIu64, Prog_PanelId(state)), Icon_Download, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)),
-                                              Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, Prog_CanPull(state), m);
+                                              Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_CommandKind_GitPull), m);
         Prog_NoteTooltip(state, Prog_CommandKind_GitPull, (String){0});
-        if (pull.clicked && Prog_CanPull(state)) Prog_QueueCommand(state, Prog_CommandKind_GitPull, 0, 0, pull.clickOrder);
+        if (pull.clicked && Prog_CommandAvailable(state, Prog_CommandKind_GitPull)) Prog_QueueCommand(state, Prog_CommandKind_GitPull, 0, 0, pull.clickOrder);
     }
     Prog_Spacer(UI_Pixels(m->gap - pad), UI_Pixels(bar));
 }

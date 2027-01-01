@@ -56,3 +56,5 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     state->pickNames = (ArrayStr){0};
     ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, attached.length ? attached : name));
 }
+
+function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind) { return state->update.version.length && !state->updateJob && !state->updateReady; }

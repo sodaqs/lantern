@@ -205,3 +205,14 @@ function void Prog_OnSelectTyped(Prog_State *state, const Prog_Command *command)
         break;
     }
 }
+
+// There is an item to work on, selected or focused.
+function b32 Prog_HasItems(const Prog_State *state, Prog_CommandKind kind)
+{
+    return !state->loading && (state->selectedCount || (state->hasFocus && state->focusedRow < state->directory.count));
+}
+
+function b32 Prog_HasFocusedItem(const Prog_State *state, Prog_CommandKind kind)
+{
+    return !state->loading && state->hasFocus && state->focusedRow < state->directory.count;
+}

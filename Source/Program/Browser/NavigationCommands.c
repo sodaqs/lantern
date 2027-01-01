@@ -174,3 +174,11 @@ function void Prog_OnFilesPopupActivate(Prog_State *state, const Prog_Command *c
 }
 
 function void Prog_OnFilesPopupClose(Prog_State *state, const Prog_Command *command) { Prog_CloseFilesPopup(state); }
+
+// An expanded listing has items of the folders below it.
+function b32 Prog_CanOpenRelative(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasFocusedItem(state, kind) && state->directory.expanded; }
+function b32 Prog_CanGoBack(const Prog_State *state, Prog_CommandKind kind) { return Prog_BackPath(state).length != 0; }
+function b32 Prog_CanGoForward(const Prog_State *state, Prog_CommandKind kind) { return state->historyAt + 1 < state->history.header.count; }
+function b32 Prog_CanGoUp(const Prog_State *state, Prog_CommandKind kind) { return Prog_UpPath(state->directory.path).length != 0; }
+function b32 Prog_HasRecents(const Prog_State *state, Prog_CommandKind kind) { return state->recents.header.count != 0; }
+function b32 Prog_HasFilesPopup(const Prog_State *state, Prog_CommandKind kind) { return state->filesOpen; }

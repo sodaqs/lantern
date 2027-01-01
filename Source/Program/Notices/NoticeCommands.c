@@ -62,3 +62,5 @@ function void Prog_OnNoticeCopy(Prog_State *state, const Prog_Command *command)
         break;
     }
 }
+
+function b32 Prog_HasMutedNotices(const Prog_State *state, Prog_CommandKind kind) { return state->mutedNotices.header.count != 0; }

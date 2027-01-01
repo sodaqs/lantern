@@ -10,13 +10,9 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their commands until step 6.
-up Core Browser 19
-up Core Files 1
-up Core Git 1
-up Core Inspector 1
-up Core Menus 2
+up Core Browser 15
+up Core Menus 1
 up Core Notices 2
-up Core Servers 5
 up Core Settings 4
 
 // Systems told apart above the platform layer: step 9.
@@ -53,10 +49,10 @@ long Prog_BuildUI
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
 call Browser Files 32
-call Browser Git 7
+call Browser Git 5
 call Browser GoTo 5
 call Browser Inspector 12
-call Browser Menus 16
+call Browser Menus 17
 call Browser Notices 7
 call Browser Servers 12
 call Browser Settings 3
@@ -65,7 +61,7 @@ call Files GoTo 1
 call Files Inspector 7
 call Files Menus 3
 call Files Notices 8
-call Files Servers 9
+call Files Servers 11
 call Files Sidebar 7
 call Files Torrents 15
 call Git Notices 2

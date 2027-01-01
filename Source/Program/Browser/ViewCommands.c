@@ -242,3 +242,8 @@ function void Prog_OnToggleKinds(Prog_State *state, const Prog_Command *command)
     else state->hideFiles = !state->hideFiles;
     Prog_ApplyFilter(state, false);
 }
+
+// The bin and This PC have groups of their own.
+function b32 Prog_CanGroupBy(const Prog_State *state, Prog_CommandKind kind) { return Prog_GroupingApplies(state->directory.path, Prog_GroupingOf(kind)); }
+function b32 Prog_HasFilter(const Prog_State *state, Prog_CommandKind kind) { return state->filter.length || state->filtering; }
+function b32 Prog_HasFolderViews(const Prog_State *state, Prog_CommandKind kind) { return state->folderViews.header.count != 0; }

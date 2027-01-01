@@ -393,3 +393,22 @@ function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command
 }
 
 function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->dragging && !state->loading) state->dragRequested = true; }
+
+// What is in the bin is put back or deleted, not copied beside itself or renamed there.
+function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && !P_IsTrashFolder(state->directory.path); }
+
+// Files on a server are worked on once they are copied here.
+function b32 Prog_HasLocalItems(const Prog_State *state, Prog_CommandKind kind) { return Prog_CanDuplicate(state, kind) && !Prog_Distant(state); }
+function b32 Prog_CanConvertAudio(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasLocalItems(state, kind) && state->hasFfmpeg; }
+
+function b32 Prog_CanExtract(const Prog_State *state, Prog_CommandKind kind)
+{
+    return Prog_HasFocusedItem(state, kind) && !Prog_Distant(state) && Prog_IsArchiveName(state->directory.entries[state->focusedRow].file.name);
+}
+
+function b32 Prog_CanRename(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasFocusedItem(state, kind) && !P_IsTrashFolder(state->directory.path); }
+function b32 Prog_IsRenaming(const Prog_State *state, Prog_CommandKind kind) { return state->renaming; }
+function b32 Prog_CanRestore(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && P_IsTrashFolder(state->directory.path); }
+function b32 Prog_CanSendToPanel(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && Prog_HasPanels(state, kind); }
+function b32 Prog_CanUndo(const Prog_State *state, Prog_CommandKind kind) { return state->undo.header.count != 0; }
+function b32 Prog_CanRedo(const Prog_State *state, Prog_CommandKind kind) { return state->redo.header.count != 0; }
