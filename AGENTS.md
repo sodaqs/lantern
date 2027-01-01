@@ -1,6 +1,6 @@
 # Lantern
 
-A fast, keyboard-first file manager for Windows and Linux, written in C23. It grew out of Filey, an MIT-licensed file manager, so every copyright line in `LICENSE` stays, and the README, the changelog and the code name no earlier authors. The first start of Lantern moves the settings folder Filey left (`%APPDATA%\Filey`, `~/.config/filey`) to Lantern's when Lantern has none yet. The code and this file are the design documentation; there is no separate specification and no reference application to compare with.
+A fast, keyboard-first file manager for Windows and Linux, written in C23. It grew out of Filey, an MIT-licensed file manager, so every copyright line in `LICENSE` stays, and the README, the changelog and the code name no earlier authors. The first start of Lantern moves the settings folder Filey left (`%APPDATA%\Filey`, `~/.config/filey`) to Lantern's when Lantern has none yet. The code, this file and `ARCHITECTURE.md` are the design documentation; there is no separate specification and no reference application to compare with.
 
 ## Goals
 
@@ -15,6 +15,8 @@ The RAD Debugger, whose source is at https://github.com/EpicGamesExt/raddebugger
 The project's repository is https://github.com/sodaqs/lantern. `Prog_Repository` in `Source/Program/Program.h` names it (`sodaqs/lantern`) for update checks and downloads, the Setup page's link and crash reports. Emptied, update checks are off by default and do nothing, and a crash notice only says where the report was saved. `REPO` in `install.sh` and the links in `README.md` name the same repository; change all of them together.
 
 ## Architecture rules
+
+`ARCHITECTURE.md` says how `Program/` is being divided into features on shared layers, why, which step that is at, and where new code goes. Read it before adding a feature or moving code.
 
 - Layers are Base, Platform, Renderer, UI, and Program. Dependencies only point downward.
 - OS APIs (Win32, COM, POSIX, X11/Wayland) live only in the platform layer. The renderer's graphics API lives only in its backend files.
@@ -92,8 +94,8 @@ Source/
 ├─ Meta/       generated tables (Commands.meta.h), icon codepoints (Icons.meta.h) and the translatable strings (Strings.meta.h)
 ├─ Lib/        third-party code and assets: Lucide icon font subset, Inter (Regular, under the SIL Open Font License), the interface's default font, carried in memory and falling back to the system's sans-serif font for what it lacks, stb_image (PNG, JPEG, GIF, BMP, TGA, PSD, HDR, PNM on Linux; on Windows TGA and PSD, which WIC has no codec for, and its zlib decoder, for FBX arrays and zip files), stb_image_write (PNG, for the Linux thumbnail cache), PlutoSVG with the parts of PlutoVG it draws with (SVG, Linux icons), zstd's own decoder as one file (compressed .blend files)
 ├─ Resources/  app icon (Lantern.svg master, generated Lantern.ico and Icons/ sizes), Lantern.rc for the Windows executable, lantern.desktop, lantern.FileManager1.service, lantern-matugen.conf (the Matugen template)
-├─ Tools/      Codegen.c: build-time table generator; LucideSubset.py: icon font subsetter; IconBake.py: app icon sizes; Licenses.py: the licenses a release carries
-├─ Tests/      assert-based base, UI, filesystem, jobs, browser and codegen tests (native platform backends, no window code); Sftp.c: servers, against the fake ones it plays itself
+├─ Tools/      Codegen.c: build-time table generator; LucideSubset.py: icon font subsetter; IconBake.py: app icon sizes; Licenses.py: the licenses a release carries; CompareFunctions.py: whether moving code has changed any of it
+├─ Tests/      assert-based base, UI, filesystem, jobs, browser and codegen tests (native platform backends, no window code); Sftp.c: servers, against the fake ones it plays itself; World.c: a made-up computer (its files, drives, clock, pictures and programs' answers), which the program code sees instead of this one while the screens are drawn; Screens.c: the main screens drawn in it, and Screens.windows.txt: the hashes of what they came to
 └─ Unity.c     application unity root
 ```
 
@@ -105,6 +107,9 @@ Source/
 
 - After logic changes, build with the cheapest useful configuration (`Build.bat` or `./Build.sh`).
 - Base-layer changes (arenas, strings, arrays, maps, lists) need their tests in `Source/Tests/Tests.c` updated or extended, then a `test` run on both Windows and Linux (`./Build.sh asan test` in WSL).
+- The tests draw the main screens without a window and compare all that is drawn with `Source/Tests/Screens.windows.txt`. A screen that differs is named with its first line that does; the lines of them all are in `Screens.log` (the last good run) and `Screens.new.log` beside the tests' executable. When the change is meant, run the tests' executable with `LANTERN_SCREENS=accept`, look at which screens' lines changed in the diff of `Screens.windows.txt`, and commit it with the change. `LANTERN_SCREENS=check` runs the screens alone. A new screen, dialog or state of one SHOULD get a `TestScreenShot` in `Source/Tests/Screens.c`; a platform function the program newly calls that answers by the computer or the time gets its stand-in in `World.c`.
+- Linux's screens have no hashes in the repository: CI draws them from the commit before and from the new one, and compares those, unless `Screens.windows.txt` changed too. A change meant to alter Linux's alone says so with a line `Screens: changed on Linux` in its commit message.
+- After moving code without changing it, run `python Source/Tools/CompareFunctions.py <revision>`: it finds every function, type, variable and macro of that revision wherever it is now, and fails when one is different, gone or new.
 
 ## Workflow
 
