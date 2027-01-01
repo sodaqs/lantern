@@ -122,13 +122,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_UpdateInstall,
     Prog_JobKind_Save,
     Prog_JobKind_Undo,
-    Prog_JobKind_Git,
-    Prog_JobKind_Repos,
     Prog_JobKind_RecentsCheck,
-    Prog_JobKind_GitBranches,  // the local branches of the repository at `path`
-    Prog_JobKind_GitSwitch,    // `git switch name` in `path`
-    Prog_JobKind_GitPull,      // `git pull --ff-only` in `path`
-    Prog_JobKind_GitFetch,     // `git fetch` in the repository `path`
     Prog_JobKind_FilesList,
     Prog_JobKind_Reveal,
     Prog_JobKind_Fonts,

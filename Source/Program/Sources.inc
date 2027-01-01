@@ -130,6 +130,7 @@
 #include "Program/Servers/ServerFiles.c"
 #include "Program/Servers/ServerViews.c"
 #include "Program/Git/Git.c"
+#include "Program/Git/GitJobs.c"
 #include "Program/Git/GitViews.c"
 #include "Program/Torrents/TorrentFile.c"
 #include "Program/Torrents/Download.c"

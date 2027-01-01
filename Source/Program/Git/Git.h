@@ -51,9 +51,6 @@ typedef struct Prog_GitStatus {
 #define Prog_GitStatusMost (Prog_GitDistrustMost + 8)
 
 // Git.c
-function void Prog_GitPull(Prog_State *state);
-function void Prog_ToggleBranches(Prog_State *state);
-function void Prog_SwitchBranch(Prog_State *state, String branch);
 function String Prog_GitBranch(String head);
 function void Prog_ReadGitChanges(Arena *arena, String root, String folder, String text, Prog_GitStatus *status);
 function b32 Prog_ReadGitHead(Arena *arena, String at, String *head);
@@ -61,6 +58,11 @@ function u32 Prog_GitQuiet(Arena *arena, String folder, b32 remote, String *envi
 function u32 Prog_GitDistrust(Arena *arena, String folder, b32 fetching, String *arguments);
 function u32 Prog_GitStatusCommand(Arena *arena, String folder, String untracked, String *arguments);
 function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder);
+
+// GitJobs.c
+function void Prog_GitPull(Prog_State *state);
+function void Prog_ToggleBranches(Prog_State *state);
+function void Prog_SwitchBranch(Prog_State *state, String branch);
 function void Prog_RequestGitStatus(Prog_State *state, String folder);
 function b32 Prog_FetchGit(Prog_State *state, String root);
 function b32 Prog_ShowsGit(const Prog_State *state);
@@ -68,6 +70,7 @@ function void Prog_RequestRepos(Prog_State *state);
 function void Prog_NextRepoStatus(Prog_State *state);
 function void Prog_NextRepoFetch(Prog_State *state);
 function b32 Prog_CanPull(const Prog_State *state);
+function void Prog_GitTick(Prog_State *state, u64 now);
 
 // GitViews.c
 function u32 Prog_BranchMatches(const Prog_State *state, u32 *found);

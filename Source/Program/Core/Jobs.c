@@ -414,56 +414,6 @@ function void Prog_DirectoryJob(P_Job *job)
         job->result = error;
         return;
     }
-    if (input->kind == Prog_JobKind_Git) {
-        Prog_GitStatus *result = ArenaPushStruct(&job->arena, Prog_GitStatus);
-        *result = Prog_FindGitStatus(&job->arena, input->path);
-        job->result = result;
-        return;
-    }
-    // Fetched or not, as one that failed would only fail again soon; nothing comes of it but the status asked again.
-    // Quitting stops it, unlike a pull or a switch, as the closed program would otherwise go on while the network stalls and save its lists over a later run's.
-    // A fetch holds the repository's locks only in the moment it writes the refs it got.
-    // The upkeep git may run after a fetch, which takes locks of its own, is left to the user's own git commands.
-    if (input->kind == Prog_JobKind_GitFetch) {
-        String quiet[Prog_GitQuietCount], fetching[Prog_GitDistrustMost + 6], said = {0};
-        u32 count = 0;
-        fetching[count++] = S("git");
-        count += Prog_GitDistrust(&job->arena, input->path, true, fetching + count);
-        fetching[count++] = S("fetch");
-        fetching[count++] = S("--quiet");
-        fetching[count++] = S("--no-auto-gc");
-        fetching[count++] = S("--upload-pack=git-upload-pack");
-        u32 quietCount = Prog_GitQuiet(&job->arena, input->path, true, quiet);
-        P_RunCommandWith(&job->arena, input->path, fetching, count, quiet, quietCount, 120000, &said, true, &job->cancelToken);
-        return;
-    }
-    // The repositories among `names`, with their branches, or with `offset` set how many tracked files each has changed: untracked ones
-    // are left out, which keeps a status of a big repository quick.
-    if (input->kind == Prog_JobKind_Repos) {
-        Prog_Repos *result = ArenaPushStruct(&job->arena, Prog_Repos);
-        for (u64 i = 0; i < input->rowCount && !P_IsCancelled(&job->cancelToken); ++i) {
-            String folder = Prog_JoinPath(&job->arena, input->path, input->names[i]), head = {0};
-            if (!Prog_ReadGitHead(&job->arena, folder, &head)) continue;
-            Prog_Repo repo = { .branch = Prog_GitBranch(head), .changes = -1, .ahead = -1, .behind = -1 };
-            String status[Prog_GitStatusMost], changes = {0};
-            u32 statusCount = input->offset ? Prog_GitStatusCommand(&job->arena, folder, S("--untracked-files=no"), status) : 0;
-            if (input->offset && P_RunCommand(&job->arena, folder, status, statusCount, 4000, &changes, false)) {
-                Prog_GitStatus counted = {0};
-                Prog_ReadGitChanges(&job->arena, folder, folder, changes, &counted);
-                repo.changes = (i32)counted.changes;
-            }
-            String commits[] = { S("git"), S("rev-list"), S("--left-right"), S("--count"), S("HEAD...@{upstream}") }, counts = {0};
-            u64 ahead = 0, behind = 0;
-            if (input->offset && P_RunCommand(&job->arena, folder, commits, CArrayCount(commits), 3000, &counts, false) && Prog_TakeNumber(&counts, &ahead) &&
-                Prog_TakeNumber(&counts, &behind)) {
-                repo.ahead = (i32)Min(ahead, (u64)INT32_MAX);
-                repo.behind = (i32)Min(behind, (u64)INT32_MAX);
-            }
-            MapsPut(&job->arena, *result, input->names[i], repo);
-        }
-        job->result = result;
-        return;
-    }
     if (input->kind == Prog_JobKind_SidebarTree) {
         P_DirectoryResult listed = P_EnumerateDirectory(&job->arena, input->path, &job->cancelToken);
         u64 total = listed.files.header.count, count = 0;
@@ -489,55 +439,6 @@ function void Prog_DirectoryJob(P_Job *job)
         }
         input->rowCount = gone;
         job->result = input;
-        return;
-    }
-    // The local branches of the repository `path` is in, a line each, sorted by git.
-    if (input->kind == Prog_JobKind_GitBranches) {
-        ArrayStr *result = ArenaPushStruct(&job->arena, ArrayStr);
-        String arguments[] = { S("git"), S("for-each-ref"), S("--format=%(refname:short)"), S("refs/heads/") }, listed = {0};
-        if (P_RunCommand(&job->arena, input->path, arguments, CArrayCount(arguments), 5000, &listed, false)) {
-            ArrayStr lines = StrSplit(&job->arena, listed, '\n');
-            for (u64 i = 0; i < lines.header.count; ++i) {
-                String line = lines.v[i];
-                while (line.length && (line.value[line.length - 1] == '\r' || line.value[line.length - 1] == ' ')) --line.length;
-                if (line.length) ArrayPush(&job->arena, *result, line);
-            }
-        }
-        job->result = result;
-        return;
-    }
-    // Switching branch never forces it: git carries changes not committed along, and refuses, changing nothing, where they would be
-    // overwritten, which its message then says.
-    // A pull only ever moves the branch forward, never merging or rebasing; git refuses, changing nothing, where it cannot.
-    // Quitting waits for either rather than stopping it halfway, which could leave the repository locked or its files half changed.
-    if (input->kind == Prog_JobKind_GitSwitch || input->kind == Prog_JobKind_GitPull) {
-        P_FileError *error = ArenaPushStruct(&job->arena, P_FileError);
-        b32 pull = input->kind == Prog_JobKind_GitPull;
-        String switching[] = { S("git"), S("switch"), input->name }, pulling[] = { S("git"), S("pull"), S("--ff-only"), S("--quiet") }, said = {0};
-        String quiet[Prog_GitQuietCount];
-        u32 quietCount = Prog_GitQuiet(&job->arena, input->path, pull, quiet);
-        if (!P_RunCommandWith(&job->arena, input->path, pull ? pulling : switching, pull ? CArrayCount(pulling) : CArrayCount(switching), quiet, quietCount,
-                              pull ? 120000 : 15000, &said, true, NULL)) {
-            // Its lines and their tabs as one line for the status bar, without git's hints on what to do instead.
-            StrBuilder kept = {0};
-            for (u64 at = 0; at < said.length;) {
-                Index end = StrIndexChar(StrFrom(said, at), '\n', SSF_CountOnFail);
-                String line = StrFromTo(said, at, (i64)Min(at + end.value + 1, said.length));
-                at += end.value + 1;
-                if (!(line.length >= 5 && StrIsEqual(StrFromTo(line, 0, 5), S("hint:")))) StrBuildStr(&job->arena, &kept, line);
-            }
-            said = kept.buffer;
-            StrBuilder message = {0};
-            for (u64 i = 0; i < said.length; ++i) {
-                char c = said.value[i] == '\n' || said.value[i] == '\r' || said.value[i] == '\t' ? ' ' : said.value[i];
-                if (c == ' ' && (!message.buffer.length || message.buffer.value[message.buffer.length - 1] == ' ')) continue;
-                StrBuildChar(&job->arena, &message, c);
-            }
-            String text = message.buffer;
-            while (text.length && text.value[text.length - 1] == ' ') --text.length;
-            *error = (P_FileError){ 1, text.length ? text : pull ? TrMark("git could not pull") : S("git could not switch") };
-        }
-        job->result = error;
         return;
     }
     if (input->kind == Prog_JobKind_Create) {
@@ -688,16 +589,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 changed = true;
             }
         }
-        // A change in the repository asks for its status again, at most every second and a half, as a build writes into it for a while.
-        if (P_DirectoryWatchTakeChanged(&state->gitWatch) | P_DirectoryWatchTakeChanged(&state->gitDirWatch)) state->gitDirty = true;
-        if (state->gitDirty && !state->gitJob && state->git.root.length) {
-            if (now - state->gitTime >= 1500000) {
-                state->gitDirty = false;
-                Prog_RequestGitStatus(state, state->directory.path);
-            } else {
-                Prog_WakeAt(state, state->gitTime + 1500000);
-            }
-        }
         // A change while the folder is being listed reloads it once that is done, which wakes the window. A folder that keeps changing is
         // left alone for four times as long as its last listing took, two seconds at most unless that took longer, so that a big one is not
         // listed over and over.
@@ -842,8 +733,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
     Prog_RestIndex(state, now);
     changed |= Prog_ServersTick(state, now);
     changed |= Prog_OpenedTick(state, now);
-    u64 fetched = 0, pulled = 0;
-    String fetchedRoot = {0}, pulledRoot = {0};
     for (P_Job *job; (job = Prog__NextDone(state)) != NULL;) {
         if (job->type) {
             changed |= Prog__TakeJob(state, job);
@@ -872,74 +761,13 @@ function b32 Prog_TakeCompletions(Prog_State *state)
             state->undoJob = NULL, moreUndo = state->undoMore, state->undoMore = 0;
             overtaken = state->undoOvertaken, overtakenAt = state->undoOvertakenAt, state->undoOvertaken = false;
         }
-        if (state->gitPullJob == job) pulled = state->gitPullHash, pulledRoot = StrCopy(&state->frameArena, input->name), state->gitPullJob = NULL;
-        if (state->gitFetchJob == job) fetched = state->gitFetchHash, fetchedRoot = StrCopy(&state->frameArena, input->path), state->gitFetchJob = NULL;
         if (owner == UINT32_MAX) {
-            if (state->branchesJob == job) state->branchesJob = NULL;
             P_JobRelease(job);
             continue;
         }
         Prog_UsePanel(state, owner);
         if (input->kind == Prog_JobKind_Icons) {
             Prog__TakeIcons(state, job);
-            changed = true;
-        } else if (input->kind == Prog_JobKind_Git) {
-            if (state->gitJob == job) state->gitJob = NULL;
-            const Prog_GitStatus *status = job->result;
-            if (status && StrIsEqual(input->path, state->directory.path)) {
-                ArenaClear(&state->gitArena);
-                state->git = (Prog_GitStatus){ .branch = StrCopy(&state->gitArena, status->branch), .root = StrCopy(&state->gitArena, status->root),
-                                               .folder = StrCopy(&state->gitArena, input->path), .ahead = status->ahead, .behind = status->behind, .pullable = status->pullable,
-                                               .changes = status->changes };
-                MemCopy(state->git.counts, status->counts, sizeof(state->git.counts));
-                for (u64 i = 0; i < status->marks.header.count; ++i) {
-                    MapsPut(&state->gitArena, state->git.marks, StrCopy(&state->gitArena, status->marks.v[i].key), status->marks.v[i].value);
-                }
-                // A branch without an upstream has no commits to pull to count.
-                if (status->behind >= 0) Prog_FetchGit(state, status->root);
-                // The repository is watched, its whole tree where the system can and its .git folder, so that a change anywhere in it, a
-                // commit or a checkout asks for its status again.
-                u64 watched = status->root.length ? MapHashBytes(status->root.value, status->root.length) : 0;
-                if (watched != state->gitWatched) {
-                    P_DirectoryWatchStop(&state->gitWatch);
-                    P_DirectoryWatchStop(&state->gitDirWatch);
-                    state->gitWatched = watched;
-                    if (watched) {
-                        P_DirectoryWatchStartTree(&state->gitWatch, status->root, state->wake, state->wakeUser);
-                        P_DirectoryWatchStart(&state->gitDirWatch, Prog_JoinPath(&state->frameArena, status->root, S(".git")), state->wake, state->wakeUser);
-                    }
-                }
-                changed = true;
-            }
-            if (state->gitAgain) Prog_RequestGitStatus(state, state->directory.path);
-        } else if (input->kind == Prog_JobKind_GitFetch) {
-            // Seen to after the loop, as a pull is; named here so that it is not taken for a listing below.
-        } else if (input->kind == Prog_JobKind_GitBranches) {
-            if (state->branchesJob == job) {
-                state->branchesJob = NULL;
-                const ArrayStr *found = job->result;
-                ArenaClear(&state->branchesArena);
-                state->branches = (ArrayStr){0};
-                for (u64 i = 0; found && i < found->header.count; ++i) ArrayPush(&state->branchesArena, state->branches, StrCopy(&state->branchesArena, found->v[i]));
-                // The highlight starts on the branch checked out.
-                for (u64 i = 0; i < state->branches.header.count; ++i) if (StrIsEqual(state->branches.v[i], state->git.branch)) state->branchesHighlight = (u32)i;
-                changed = true;
-            }
-        } else if (input->kind == Prog_JobKind_GitPull) {
-            const P_FileError *error = job->result;
-            if (error && error->code) Prog_Notify(state, Prog_NoticeKind_Error, S("pull.failed"), Tr("Couldn't pull"), error->message);
-            if (!error || !error->code) Prog_Reload(state);
-            changed = true;
-        } else if (input->kind == Prog_JobKind_GitSwitch) {
-            const P_FileError *error = job->result;
-            // Refused, nothing changed, and its message stays in the status bar, which a listing would clear; else the files change with
-            // the branch, and the branch and its changes are asked again.
-            if (error && error->code) {
-                Prog_Notify(state, Prog_NoticeKind_Error, S("switch.failed"), StrFormat(&state->frameArena, TrF("Couldn't switch to \"%S\""), input->name), error->message);
-            } else {
-                Prog_RequestGitStatus(state, state->directory.path);
-                Prog_Reload(state);
-            }
             changed = true;
         } else if (input->kind == Prog_JobKind_SidebarTree) {
             // A listing that failed leaves the subfolders found before.
@@ -977,30 +805,6 @@ function b32 Prog_TakeCompletions(Prog_State *state)
                 ReleaseScratch(scratch);
             }
             if (state->recentsCheckAgain) Prog_CheckRecents(state);
-        } else if (input->kind == Prog_JobKind_Repos) {
-            const Prog_Repos *found = job->result;
-            if (state->reposJob == job) {
-                state->reposJob = NULL;
-                for (u64 i = 0; found && StrIsEqual(input->path, state->directory.path) && i < found->header.count; ++i) {
-                    Prog_Repo repo = found->v[i].value, *known = MapsGetPtrNull(state->repos, found->v[i].key);
-                    if (known) {
-                        // A status asked again that failed or timed out keeps the counts it had.
-                        b32 kept = input->offset && repo.behind < 0 && known->behind >= 0;
-                        known->changes = input->offset && repo.changes < 0 ? Max(known->changes, 0) : repo.changes;
-                        known->ahead = kept ? known->ahead : repo.ahead;
-                        known->behind = kept ? known->behind : repo.behind;
-                    } else {
-                        MapsPut(&state->repoArena, state->repos, StrCopy(&state->repoArena, found->v[i].key), ((Prog_Repo){ .branch = StrCopy(&state->repoArena, repo.branch), .changes = -1, .ahead = -1, .behind = -1 }));
-                    }
-                    changed = true;
-                }
-                // A status that failed or timed out counts as nothing to show, and the next one goes on.
-                // The repository it asked about by name, as a fetch done meanwhile can have sent reposNext back to another.
-                Prog_Repo *asked = input->offset && input->rowCount && StrIsEqual(input->path, state->directory.path) ? MapsGetPtrNull(state->repos, input->names[0]) : NULL;
-                if (asked && asked->changes < 0) asked->changes = 0;
-                Prog_NextRepoStatus(state);
-                Prog_NextRepoFetch(state);
-            }
         } else if (input->kind == Prog_JobKind_Open) {
             P_FileError *error = job->result;
             if (error && error->code) {
@@ -1572,41 +1376,7 @@ function b32 Prog_TakeCompletions(Prog_State *state)
         }
         P_JobRelease(job);
     }
-    // Once a fetch or a pull is done, whether the panel it was for is still open or not, the panels in its repository ask their status again,
-    // to show what came, and another panel's repository is fetched in turn, as none was while it went on.
-    for (u32 panel = 0; (fetched || pulled) && panel < state->panelCount; ++panel) {
-        Prog_UsePanel(state, panel);
-        // A Git column's repository that was fetched or pulled has its status asked again.
-        String done[] = { fetchedRoot, pulledRoot };
-        b32 shows = Prog_ShowsGit(state);
-        for (u32 d = 0; shows && d < CArrayCount(done); ++d) {
-            String leaf = done[d].length ? Prog_EntryLeaf(done[d]) : (String){0};
-            if (!leaf.length || !StrIsEqual(Prog_JoinPath(&state->frameArena, state->reposPath, leaf), done[d])) continue;
-            for (u64 i = 0; i < state->repos.header.count; ++i) {
-                if (!StrIsEqual(state->repos.v[i].key, leaf)) continue;
-                state->repos.v[i].value.again = true;
-                state->reposNext = Min(state->reposNext, i);
-            }
-        }
-        if (shows) Prog_NextRepoStatus(state);
-        if (!state->git.branch.length) continue;
-        u64 root = MapHashBytes(state->git.root.value, state->git.root.length);
-        if (root == fetched || root == pulled) Prog_RequestGitStatus(state, state->directory.path);
-        else if (state->git.behind >= 0) Prog_FetchGit(state, state->git.root);
-    }
-    // The shown folders' own repositories go first; the Git columns' after, and as git.fetch is turned on.
-    b32 turnedOn = state->gitFetch && !state->gitFetchWas;
-    state->gitFetchWas = state->gitFetch;
-    for (u32 panel = 0; turnedOn && panel < state->panelCount; ++panel) {
-        Prog_UsePanel(state, panel);
-        if (state->git.branch.length && state->git.behind >= 0) Prog_FetchGit(state, state->git.root);
-        state->reposFetchNext = 0;
-    }
-    for (u32 panel = 0; (fetched || pulled || turnedOn) && panel < state->panelCount; ++panel) {
-        Prog_UsePanel(state, panel);
-        Prog_NextRepoFetch(state);
-    }
-    Prog_UsePanel(state, state->activePanel);
+    Prog_GitTick(state, now);
     Prog_PollTorrentProgress(state);
     // A video shown in the inspector plays by itself once its still and its details are in, and ffmpeg is known to be there.
     Prog_LookUpPrograms(state);

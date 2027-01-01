@@ -75,6 +75,7 @@ call Files Notices 3
 call Files Servers 9
 call Files Sidebar 3
 call Files Torrents 13
+call Git Notices 2
 call Git Servers 1
 call GoTo Files 2
 call GoTo Menus 2
