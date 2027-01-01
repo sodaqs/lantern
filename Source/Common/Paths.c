@@ -1,0 +1,103 @@
+// Paths as strings: joined, taken apart and compared, and the names the systems do not take.
+
+function String Prog_JoinPath(Arena *arena, String path, String name)
+{
+    // This PC's and the Recycle Bin's items are named by their whole paths, and the Network's computers by their servers'.
+    if (StrIsEqual(path, Prog_ThisPC) || P_IsTrashFolder(path)) return StrCopy(arena, name);
+    if (path.length && StrIsEqual(path, P_NetworkFolder())) return StrFormat(arena, "//%S", name);
+    return StrFormat(arena, "%S%s%S", path, path.length && path.value[path.length - 1] == '/' ? "" : "/", name);
+}
+
+// Why `name` cannot be an item's new name on any system, or nothing: a separator, a name of dots alone, or one of spaces alone, which
+// is all but invisible in a list; what else the system refuses, P_NameError says.
+function String Prog_NameProblem(String name)
+{
+    b32 spaces = name.length > 0;
+    for (u64 i = 0; i < name.length && spaces; ++i) spaces = name.value[i] == ' ';
+    if (spaces) return TrMark("A name can't be only spaces");
+    if (StrIndexChar(name, '/', SSF_None).exists) return TrMark("A name can't contain /");
+    if (StrIsEqual(name, S(".")) || StrIsEqual(name, S(".."))) return TrMark("A name can't be . or ..");
+    return (String){0};
+}
+
+// The last component of an entry's name, which in an expanded listing is a path.
+function String Prog_EntryLeaf(String name)
+{
+    Index slash = StrIndexChar(name, '/', SSF_SearchBackwards);
+    return slash.exists ? StrFromTo(name, slash.value + 1, (i64)name.length) : name;
+}
+
+// The folder an entry is in, relative to the shown folder; empty for its own items.
+function String Prog_EntryParent(String name)
+{
+    Index slash = StrIndexChar(name, '/', SSF_SearchBackwards);
+    return slash.exists ? StrFromTo(name, 0, (i64)slash.value) : (String){0};
+}
+
+function String Prog_ParentPath(String path)
+{
+    u64 root = 1;
+    if (path.length >= 3 && path.value[1] == ':' && path.value[2] == '/') {
+        root = 3;
+    } else if (path.length >= 2 && path.value[0] == '/' && path.value[1] == '/') {
+        u64 start = 2;
+        u32 components = 2;
+        if (path.length >= 4 && path.value[2] == '?' && path.value[3] == '/') {
+            start = 4;
+            components = 1;
+            if (path.length >= 8 && Prog__FoldAscii((u8)path.value[4]) == 'u' && Prog__FoldAscii((u8)path.value[5]) == 'n' && Prog__FoldAscii((u8)path.value[6]) == 'c' && path.value[7] == '/') {
+                start = 8;
+                components = 2;
+            }
+        }
+        root = path.length;
+        for (u64 i = start; i < path.length; ++i) {
+            if (path.value[i] == '/' && --components == 0) {
+                root = i + 1;
+                break;
+            }
+        }
+    } else if (P_IsServerPath(path)) {
+        root = Min(Prog_ServerRoot(path).length + 1, path.length);
+    }
+    u64 end = path.length;
+    while (end > root && path.value[end - 1] == '/') --end;
+    while (end > root && path.value[end - 1] != '/') --end;
+    if (end > root) --end;
+    return StrMake(path.value, end);
+}
+
+// Whether `path` is `root` or inside it.
+function b32 Prog__IsUnder(String path, String root)
+{
+    if (!root.length || path.length < root.length || !StrIsEqual(StrFromTo(path, 0, (i64)root.length), root)) return false;
+    return path.length == root.length || root.value[root.length - 1] == '/' || path.value[root.length] == '/';
+}
+
+// The user's home folder; empty when there is none.
+function String Prog_HomePath(Arena *arena)
+{
+    Scratch scratch = GetScratchEx(arena);
+    P_ArrayPlace places = P_UserPlaces(scratch.arena);
+    String result = {0};
+    for (u64 i = 0; i < places.header.count && !result.length; ++i) if (places.v[i].home) result = StrCopy(arena, places.v[i].path);
+    ReleaseScratch(scratch);
+    return result;
+}
+
+// Whether `path` is `folder` or inside it.
+function b32 Prog__PathInside(String path, String folder)
+{
+    if (!folder.length || path.length < folder.length || !StrIsEqual(StrFromTo(path, 0, (i64)folder.length), folder)) return false;
+    return path.length == folder.length || folder.value[folder.length - 1] == '/' || path.value[folder.length] == '/';
+}
+
+// `name` without its extension, and an archive's both of .tar.gz and the like.
+function String Prog__NameStem(String name)
+{
+    Index dot = StrIndexChar(name, '.', SSF_SearchBackwards);
+    if (!dot.exists || !dot.value) return name;
+    String stem = StrFromTo(name, 0, (i64)dot.value);
+    if (stem.length > 4 && Prog__EqualFolded(StrFrom(stem, stem.length - 4), S(".tar"))) stem.length -= 4;
+    return stem;
+}

@@ -471,15 +471,6 @@ global const char *Prog_KeyShortNames[Key_Count] = {
     [Key_Keypad5] = "Keypad5", [Key_Keypad6] = "Keypad6", [Key_Keypad7] = "Keypad7", [Key_Keypad8] = "Keypad8", [Key_Keypad9] = "Keypad9",
 };
 
-function b32 Prog__EqualFolded(String a, String b)
-{
-    if (a.length != b.length) return false;
-    for (u64 i = 0; i < a.length; ++i) {
-        if (Prog__FoldAscii((u8)a.value[i]) != Prog__FoldAscii((u8)b.value[i])) return false;
-    }
-    return true;
-}
-
 // The hotkey in `scope` that `key` with `mods` runs after `lead`, or Key_None for a key on its own: the settings' own first, then the defaults of the
 // commands they leave alone.
 function const Prog_Hotkey *Prog_FindHotkey(const Prog_State *state, Prog_HotkeyScope scope, Key lead, Key key, KeyMods mods)
@@ -731,38 +722,6 @@ function String Prog_HotkeyText(Arena *arena, const Prog_State *state, Prog_Comm
     String result = {0};
     Prog_HotkeyTexts(arena, state, kind, &result, NULL, 1);
     return result;
-}
-
-// Whether `needle` appears in `text` as one run, ignoring case: byte by byte for an ASCII needle, else letter by letter as the filter folds them.
-function b32 Prog__ContainsFolded(String text, String needle)
-{
-    b32 ascii = true, wide = false;
-    for (u64 i = 0; i < needle.length && ascii; ++i) ascii = (u8)needle.value[i] < 0x80;
-    // A letter beyond ASCII folds to none in it, so a text all of ASCII holds no such needle.
-    for (u64 i = 0; !ascii && i < text.length && !wide; ++i) wide = (u8)text.value[i] >= 0x80;
-    if (!ascii && !wide) return false;
-    for (u64 start = 0; !ascii && start < text.length; StrDecodeUtf8(text, &start)) {
-        u64 t = start, n = 0;
-        b32 same = true;
-        while (same && n < needle.length) same = t < text.length && Prog__FoldRune(StrDecodeUtf8(text, &t)) == Prog__FoldRune(StrDecodeUtf8(needle, &n));
-        if (same) return true;
-    }
-    if (!ascii) return false;
-    // Its first letter rules out most places at a glance.
-    u8 lead = needle.length ? Prog__FoldAscii((u8)needle.value[0]) : 0;
-    for (u64 start = 0; start + needle.length <= text.length; ++start) {
-        if (needle.length && Prog__FoldAscii((u8)text.value[start]) != lead) continue;
-        u64 i = 0;
-        while (i < needle.length && Prog__FoldAscii((u8)text.value[start + i]) == Prog__FoldAscii((u8)needle.value[i])) ++i;
-        if (i == needle.length) return true;
-    }
-    return false;
-}
-
-// Whether `text` starts with `needle`, apart from case.
-function b32 Prog__StartsFolded(String text, String needle)
-{
-    return text.length >= needle.length && Prog__ContainsFolded(StrFromTo(text, 0, (i64)needle.length), needle);
 }
 
 // Where each match of `needle` in `text` starts, apart from case, one after another without overlapping, into `out` when given; returns how many.
@@ -3561,16 +3520,6 @@ function void Prog__FileJob(Prog_State *state, Prog_JobKind kind, const String *
     Prog__FileJobOp(state, kind, paths, count, directory, flag, name, Prog_TransferOp_None);
 }
 
-// `name` without its extension, and an archive's both of .tar.gz and the like.
-function String Prog__NameStem(String name)
-{
-    Index dot = StrIndexChar(name, '.', SSF_SearchBackwards);
-    if (!dot.exists || !dot.value) return name;
-    String stem = StrFromTo(name, 0, (i64)dot.value);
-    if (stem.length > 4 && Prog__EqualFolded(StrFrom(stem, stem.length - 4), S(".tar"))) stem.length -= 4;
-    return stem;
-}
-
 // `stem` and `extension` as a name nothing in `directory` has yet: as it is, then with " (2)", " (3)" and so on.
 function String Prog__FreeName(Arena *arena, String directory, String stem, String extension)
 {
@@ -3598,14 +3547,6 @@ function void Prog__MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
     } else if (Prog_SelectNext(state, name)) {
         Prog_RequestDirectory(state, folder, true, 0);
     }
-}
-
-// `text` without the spaces around it.
-function String Prog__TrimSpaces(String text)
-{
-    while (text.length && text.value[0] == ' ') text = StrFrom(text, 1);
-    while (text.length && text.value[text.length - 1] == ' ') --text.length;
-    return text;
 }
 
 // The font dropdown for `option`, over the Settings screen, on the family it has; the families are listed in a job the first time.

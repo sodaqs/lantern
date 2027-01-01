@@ -1,5 +1,9 @@
 // The program's source files, for Unity.c, the tests and Codegen, from the bottom layer up. Functions, types and macros that several files use are
 // in their folder's header; a table of one file that others read has to come before them here.
+#include "Common/Tr.c"
+#include "Common/Paths.c"
+#include "Common/Format.c"
+#include "Common/Fuzzy.c"
 #include "Program/Icons.c"
 #include "Program/Directory.c"
 #include "Program/Blp.c"

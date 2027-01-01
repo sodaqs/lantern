@@ -2,6 +2,9 @@
 // The English text of every translatable string, which a new language file lists, and the counted ones by their other form.
 
 global const char *const Prog_Strings[] = {
+    "A name can't be only spaces",
+    "A name can't contain /",
+    "A name can't be . or ..",
     "B",
     "kB",
     "MB",
@@ -10,9 +13,6 @@ global const char *const Prog_Strings[] = {
     "K",
     "M",
     "1.5",
-    "A name can't be only spaces",
-    "A name can't contain /",
-    "A name can't be . or ..",
     "Today",
     "Yesterday",
     "Earlier this week",

@@ -61,52 +61,8 @@ function String Prog_SystemLanguage(void)
 
 // The chosen language's translations by their English text, each ending in a zero for TrF.
 global Arena Prog_LanguageArena;
-global struct { MapHeader header; struct { String key; String value; } *v; } Prog_LanguageMap;
-// The English text of each translation, for what is saved by the text shown, as the menus' items are.
-// ponytail: two English texts translated alike come back as the one put last; files of names, not texts, if that ever matters.
-global struct { MapHeader header; struct { String key; String value; } *v; } Prog_LanguageEnglish;
 
-function String Prog_Tr(String english)
-{
-    if (!Prog_LanguageMap.header.count) return english;
-    String *found = MapsGetPtrNull(Prog_LanguageMap, english);
-    return found ? *found : english;
-}
-
-function String Prog_Untr(String shown)
-{
-    if (!Prog_LanguageEnglish.header.count) return shown;
-    String *found = MapsGetPtrNull(Prog_LanguageEnglish, shown);
-    return found ? *found : shown;
-}
-
-function const char *Prog_TrFormat(const char *english)
-{
-    String found = Prog_Tr(StrFromCStr(english));
-    return found.value;
-}
-
-global Prog_Plural Prog_LanguagePlural;
 global const char *const Prog_PluralNames[Prog_Plural_Count] = { "", "french", "polish" };
-
-// The format of a counted text for `count`: a translation lists its forms apart by zeros, as its file separates them by " | ", and the
-// language's rule picks one.
-function const char *Prog_TrPlural(u64 count, const char *one, const char *other)
-{
-    String found = Prog_Tr(StrFromCStr(other));
-    if (found.value == other) return count == 1 ? one : other;
-    u32 forms = 1;
-    for (u64 i = 0; i < found.length; ++i) forms += found.value[i] == 0;
-    u64 last = count % 10, tens = count % 100;
-    b32 few = last >= 2 && last <= 4 && (tens < 12 || tens > 14);
-    u32 form = forms == 1 ? 0
-             : forms == 2 ? (Prog_LanguagePlural == Prog_Plural_French ? count > 1 : count != 1)
-             : Prog_LanguagePlural == Prog_Plural_Polish ? (count == 1 ? 0 : few ? 1 : 2)
-             : (last == 1 && tens != 11 ? 0 : few ? 1 : 2);
-    const char *result = found.value;
-    while (form--) result += strlen(result) + 1;
-    return result;
-}
 
 // The next conversion of a format from `*at`, as "%u" or "%.2f", past any "%%"; false at the end.
 function b32 Prog__NextConversion(String s, u64 *at, String *conversion)
@@ -2124,95 +2080,6 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
     given[count] = StrCopy(scratch.arena, picture);
     Prog__FileJobOp(state, Prog_JobKind_Transfer, given, count + 1, Prog_ParentPath(given[0]), false, (String){0}, Prog_TransferOp_AudioTags);
     ReleaseScratch(scratch);
-}
-
-// Arithmetic typed into a number's box, as in Unreal's: numbers, + - * / and parentheses, with the usual precedence and signs in front.
-typedef struct Prog__Expression {
-    String text;
-    u64 at;
-    u32 depth;
-} Prog__Expression;
-
-function void Prog__ExpressionSkip(Prog__Expression *e)
-{
-    while (e->at < e->text.length && (e->text.value[e->at] == ' ' || e->text.value[e->at] == '\t')) ++e->at;
-}
-
-function b32 Prog__ExpressionSum(Prog__Expression *e, f64 *value);
-
-function b32 Prog__ExpressionAtom(Prog__Expression *e, f64 *value)
-{
-    Prog__ExpressionSkip(e);
-    b32 negative = false;
-    while (e->at < e->text.length && (e->text.value[e->at] == '+' || e->text.value[e->at] == '-')) {
-        negative ^= e->text.value[e->at++] == '-';
-        Prog__ExpressionSkip(e);
-    }
-    if (e->at < e->text.length && e->text.value[e->at] == '(') {
-        if (++e->depth > 32) return false;
-        ++e->at;
-        if (!Prog__ExpressionSum(e, value)) return false;
-        Prog__ExpressionSkip(e);
-        --e->depth;
-        if (e->at >= e->text.length || e->text.value[e->at] != ')') return false;
-        ++e->at;
-    } else {
-        // Digits with a point or a comma between them, as the decimal separator is typed either way.
-        f64 number = 0, scale = 0;
-        u64 start = e->at;
-        for (; e->at < e->text.length; ++e->at) {
-            char c = e->text.value[e->at];
-            if (c >= '0' && c <= '9') {
-                if (scale > 0) number += (f64)(c - '0') * scale, scale *= 0.1;
-                else number = number * 10 + (f64)(c - '0');
-            } else if ((c == '.' || c == ',') && scale == 0) {
-                scale = 0.1;
-            } else {
-                break;
-            }
-        }
-        if (e->at == start || (e->at == start + 1 && scale > 0)) return false;
-        *value = number;
-    }
-    if (negative) *value = -*value;
-    return true;
-}
-
-function b32 Prog__ExpressionTerm(Prog__Expression *e, f64 *value)
-{
-    if (!Prog__ExpressionAtom(e, value)) return false;
-    for (;;) {
-        Prog__ExpressionSkip(e);
-        if (e->at >= e->text.length || (e->text.value[e->at] != '*' && e->text.value[e->at] != '/')) return true;
-        b32 divide = e->text.value[e->at++] == '/';
-        f64 right = 0;
-        if (!Prog__ExpressionAtom(e, &right) || (divide && right == 0)) return false;
-        *value = divide ? *value / right : *value * right;
-    }
-}
-
-function b32 Prog__ExpressionSum(Prog__Expression *e, f64 *value)
-{
-    if (!Prog__ExpressionTerm(e, value)) return false;
-    for (;;) {
-        Prog__ExpressionSkip(e);
-        if (e->at >= e->text.length || (e->text.value[e->at] != '+' && e->text.value[e->at] != '-')) return true;
-        b32 subtract = e->text.value[e->at++] == '-';
-        f64 right = 0;
-        if (!Prog__ExpressionTerm(e, &right)) return false;
-        *value = subtract ? *value - right : *value + right;
-    }
-}
-
-function b32 Prog_EvaluateExpression(String text, f64 *value)
-{
-    Prog__Expression e = { .text = text };
-    f64 result = 0;
-    if (text.length > 256 || !Prog__ExpressionSum(&e, &result)) return false;
-    Prog__ExpressionSkip(&e);
-    if (e.at != text.length || !isfinite(result)) return false;
-    *value = result;
-    return true;
 }
 
 // Starts typing in `option`'s slider, its value there selected to be typed over.
@@ -8013,17 +7880,6 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     // Over this panel, where the two borders lie on one another.
     if (joinRight || joinLeft) Prog__MenuBorderDraw(parentBorder, m);
     return result;
-}
-
-// After the pointer rests on a button for a moment, a tip under it with the command the button runs and its hotkeys, fading in.
-// "1.5K" for 1599, cut off rather than rounded as sizes are.
-function String Prog__FormatCount(Arena *arena, u64 count)
-{
-    if (count < 1000) return StrFormat(arena, "%" PRIu64, count);
-    u64 unit = count < 1000000 ? 1000 : 1000000, tenths = count * 10 / unit;
-    String suffix = Prog_UnitText(unit == 1000 ? Prog_Unit_Thousands : Prog_Unit_Millions);
-    // A whole number goes without its ".0", as "1M".
-    return tenths < 1000 && tenths % 10 ? StrFormat(arena, "%" PRIu64 "%c%" PRIu64 "%S", tenths / 10, Prog_DecimalMark, tenths % 10, suffix) : StrFormat(arena, "%" PRIu64 "%S", tenths / 10, suffix);
 }
 
 // The tip of a sidebar folder, beside its row: its name over its path, when it was made, what it holds once that is counted, and the click that opens it in a tab.
