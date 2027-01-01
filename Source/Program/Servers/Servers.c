@@ -263,7 +263,7 @@ function void Prog_ReadSshHosts(Arena *arena, String folder, Prog_SshHosts *host
 function void Prog_RefreshSshHosts(Prog_State *state)
 {
     if (state->sshJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_SshHosts;
     input->path = StrCopy(&job->arena, state->sshFolder);
@@ -455,7 +455,7 @@ function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 ask
     server->asks |= (b8)asks;
     server->parted = false;
     if (server->job) return;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     P_ServerLogin *login = ArenaPushStruct(&job->arena, P_ServerLogin);
     P_ServerAnswer *answers = ArenaPushArray(&job->arena, Prog_MaxServerAnswers, P_ServerAnswer);

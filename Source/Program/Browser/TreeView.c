@@ -68,7 +68,7 @@ function void Prog_StartTreeWatches(Prog_State *state)
     u64 count = Prog__TreeShownFolders(scratch.arena, state, shown);
     for (u64 i = 0; i < count && state->treeWatches.count < Prog_TreeWatchMax; ++i) {
         String path = Prog_JoinPath(scratch.arena, state->directory.path, shown[i]);
-        if (P_DirectoryWatchStart(&state->treeWatches.v[state->treeWatches.count], path, state->jobs.wake, state->jobs.wakeUser)) ++state->treeWatches.count;
+        if (P_DirectoryWatchStart(&state->treeWatches.v[state->treeWatches.count], path, state->wake, state->wakeUser)) ++state->treeWatches.count;
     }
     ReleaseScratch(scratch);
 }

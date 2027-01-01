@@ -207,7 +207,7 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
         ArrayPush(&state->indexTouchedArena, state->indexTouched, StrCopy(&state->indexTouchedArena, path));
     }
     if (!state->indexDone || !state->index.firstChild) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_IndexRefresh;
     input->path = StrCopy(&job->arena, path);

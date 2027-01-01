@@ -380,7 +380,7 @@ function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String direct
 function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 skip, u64 count)
 {
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog__IconJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog__IconJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Icons;
     input->iconSize = state->iconSize;
@@ -428,7 +428,7 @@ function void Prog__MakeThumbnails(Prog_State *state)
                 --waiting->header.count;
                 continue;
             }
-            b32 room = state->thumbnailsMaking < state->thumbnailJobs.threadCount && (!request->slowDisk || !state->thumbnailsMakingSlow);
+            b32 room = state->thumbnailsMaking < state->queues[Prog_Queue_Thumbnails].threadCount && (!request->slowDisk || !state->thumbnailsMakingSlow);
             if (room && (best == UINT64_MAX || icon->wanted > bestWanted)) best = i, bestWanted = icon->wanted;
             ++i;
         }
@@ -436,7 +436,7 @@ function void Prog__MakeThumbnails(Prog_State *state)
         Prog_IconRequest request = waiting->v[best];
         MemMove(&waiting->v[best], &waiting->v[best + 1], (waiting->header.count - best - 1) * sizeof(request));
         --waiting->header.count;
-        P_Job *job = P_JobCreate(&state->thumbnailJobs, Prog__IconJob);
+        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Thumbnails], Prog__IconJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_Icons;
         input->iconSize = state->iconSize;
@@ -454,7 +454,7 @@ function void Prog__MakeThumbnails(Prog_State *state)
     // Only with nothing else to make, one at a time, the last one shown first.
     if (!waiting->header.count && !state->thumbnailsMaking && !state->opening && state->thumbnailWarming.header.count) {
         Prog_IconRequest request = state->thumbnailWarming.v[--state->thumbnailWarming.header.count];
-        P_Job *job = P_JobCreate(&state->thumbnailJobs, Prog__IconJob);
+        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Thumbnails], Prog__IconJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_Icons;
         input->iconSize = state->iconSize;
@@ -664,7 +664,7 @@ function void Prog__TakeIcons(Prog_State *state, P_Job *job)
 {
     Prog_JobInput *input = job->input;
     u32 **pixels = job->result;
-    if (job->queue == &state->thumbnailJobs && input->iconCount) {
+    if (job->queue == &state->queues[Prog_Queue_Thumbnails] && input->iconCount) {
         --state->thumbnailsMaking;
         state->thumbnailsMakingSlow -= input->icons[0].slowDisk ? 1u : 0u;
     }

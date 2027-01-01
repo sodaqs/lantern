@@ -102,7 +102,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
     f32 s = m->scale, row = m->row, line = m->separator;
     Prog_Usage *usage = &state->usage;
     b32 shown = usage->folderCount && StrIsEqual(usage->path, state->previewPath);
-    Prog_JobInput *scanning = state->usageJob ? state->usageJob->input : NULL;
+    Prog_UsageInput *scanning = state->usageJob ? state->usageJob->input : NULL;
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Flex());
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
@@ -115,7 +115,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
         UI_Parent(summary) {
             String text;
             if (scanning) {
-                u64 folders = atomic_load(&scanning->usage.folders), files = atomic_load(&scanning->usage.files), bytes = atomic_load(&scanning->usage.bytes);
+                u64 folders = atomic_load(&scanning->found.folders), files = atomic_load(&scanning->found.files), bytes = atomic_load(&scanning->found.bytes);
                 text = StrFormat(frame, TrF("Scanning... %S, %S, %S"), StrFormat(frame, TrN(files, "%S file", "%S files"), Prog_FormatCount(frame, files)),
                                  StrFormat(frame, TrN(folders, "%S folder", "%S folders"), Prog_FormatCount(frame, folders)), Prog_FormatSize(frame, bytes));
                 Prog_WakeAt(state, UI->nowMicroseconds + 100000);

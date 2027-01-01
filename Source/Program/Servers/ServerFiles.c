@@ -175,7 +175,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     Prog_OpenedFile *file = Prog_OpenedOf(state, path);
     if (file && file->job) return;
     String folder = Prog__RunSubfolder(&state->frameArena, NoTr("Opened"));
-    if (folder.length && !state->openedWatch.native) P_DirectoryWatchStartTree(&state->openedWatch, folder, state->jobs.wake, state->jobs.wakeUser);
+    if (folder.length && !state->openedWatch.native) P_DirectoryWatchStartTree(&state->openedWatch, folder, state->wake, state->wakeUser);
     if (!file) {
         // A folder of its own for each, so that two of the same name, or one saved beside another since, keep apart.
         String own = StrFormat(&state->frameArena, "%u", ++state->openedOrdinal), made = {0};
@@ -187,7 +187,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
                   ((Prog_OpenedFile){ .path = StrCopy(&state->openedArena, path), .folder = StrFormat(&state->openedArena, "%S/%S", folder, made) }));
         file = &state->opened.v[state->opened.header.count - 1];
     }
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_ServerOpen;
     input->sort = state->directory.sort;
@@ -239,7 +239,7 @@ function void Prog_ServerFileOpened(Prog_State *state, P_Job *job)
 
 function void Prog__SendOpened(Prog_State *state, Prog_OpenedFile *file, Prog_ServerSave saving)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_ServerSave;
     input->path = StrCopy(&job->arena, file->path);

@@ -1,5 +1,27 @@
 // What the inspector shows of an item: asked for, taken and let go of.
 
+function void Prog__InspectRun(P_Job *job)
+{
+    const String *path = job->input;
+    Prog_Inspected *result = job->result = ArenaPushStruct(&job->arena, Prog_Inspected);
+    result->created = P_FileCreatedTime(*path);
+    Prog_TreeTotals tree = {0};
+    b32 finished = Prog_MeasureTrees(path, 1, &tree, &job->cancelToken);
+    result->totals = Prog_TreeTotalsTaken(&tree, finished);
+}
+
+function b32 Prog__InspectDone(Prog_State *state, P_Job *job)
+{
+    const String *path = job->input;
+    if (state->tipJob == job) state->tipJob = NULL;
+    if (!job->result || !StrIsEqual(*path, state->tipPath) || P_IsCancelled(&job->cancelToken)) return false;
+    state->tip = *(Prog_Inspected *)job->result;
+    state->tipKnown = true;
+    return true;
+}
+
+global const Prog_JobType Prog_InspectJob = { .name = "Inspect", .queue = Prog_Queue_Quick, .run = Prog__InspectRun, .done = Prog__InspectDone };
+
 // Starts finding out what a sidebar tip shows of `path`, unless that is already under way or known.
 function void Prog_InspectFolder(Prog_State *state, String path)
 {
@@ -8,11 +30,9 @@ function void Prog_InspectFolder(Prog_State *state, String path)
     ArenaClear(&state->tipArena);
     state->tipPath = StrCopy(&state->tipArena, path);
     state->tipKnown = false;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Inspect;
-    input->path = StrCopy(&job->arena, path);
-    job->input = input;
+    P_Job *job = Prog_JobCreate(state, &Prog_InspectJob, Prog_JobOwner_Window);
+    String *input = job->input = ArenaPushStruct(&job->arena, String);
+    *input = StrCopy(&job->arena, path);
     state->tipJob = job;
     P_JobSubmit(job);
 }
@@ -32,8 +52,7 @@ function void Prog_DropModel(Prog_ModelView *model)
     ArenaReset(&model->arena, Prog_IdleArenaBytes);
 }
 
-// Lets go of an inspector's preview: its jobs, its textures, its model's mesh and its arena.
-// A big text file's window and line count, and their jobs.
+// Lets go of a big text file's window, its line count and the lines found in it, and of their jobs.
 function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob)
 {
     if (windowJob) P_RequestCancel(&windowJob->cancelToken);
@@ -44,6 +63,7 @@ function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P
     ArenaRelease(find);
 }
 
+// Lets go of an inspector's preview: its jobs, its textures, its model's mesh and its arena.
 function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob)
 {
     R_TextureRelease(cover);
@@ -59,7 +79,7 @@ function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_Textu
 }
 
 // Keeps the drawn `page` of the inspector's PDF in place of the same page at another width, else of the page in sight least recently.
-function void Prog_KeepPdfPage(Prog_State *state, u32 page, P_Image image)
+function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image)
 {
     Prog_PdfPage *slot = &state->pdf.drawn[0];
     for (u32 i = 0; i < Prog_PdfDrawn; ++i) {
@@ -84,7 +104,7 @@ function void Prog__DropPdf(Prog_State *state)
 }
 
 // Puts the picture `preview` brought in the inspector's texture.
-function void Prog_KeepPicture(Prog_State *state, const Prog_Preview *preview)
+function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
 {
     // The texture is made again for a picture of another size.
     if (state->previewTexture.u64[0] && (state->previewTextureWidth != preview->width || state->previewTextureHeight != preview->height)) {
@@ -110,7 +130,7 @@ function void Prog_KeepPicture(Prog_State *state, const Prog_Preview *preview)
 // of it stands until then.
 function b32 Prog_PreviewComing(const Prog_State *state)
 {
-    return state->previewJob && !state->previewDraft && (state->previewDropped || !((const Prog_JobInput *)state->previewJob->input)->again);
+    return state->previewJob && !state->previewDraft && (state->previewDropped || !((const Prog_PreviewInput *)state->previewJob->input)->again);
 }
 
 // Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
@@ -184,32 +204,6 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
     b32 draft = !folder && !archive && !state->inspectorHex && size >= Prog_DraftBytes && (!again || state->previewDropped) && Prog__IsPhoto(path) &&
                 !P_IsServerPath(path) && !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
     Prog_SubmitPreviewJob(state, path, folder, archive, size, again, draft, false);
-}
-
-function void Prog_SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole)
-{
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Preview;
-    input->panel = Prog_PanelId(state);
-    input->path = StrCopy(&job->arena, path);
-    input->folder = folder;
-    input->archive = archive;
-    input->showHidden = state->showHidden;
-    input->hex = state->inspectorHex;
-    input->size = size;
-    input->again = again;
-    input->draft = draft;
-    input->whole = (b8)whole;
-    // A file inside an archive is taken out first, and one on a server brought down, which the inspector shows the progress of.
-    String within = {0}, inside = {0};
-    if (!folder && !archive && (P_IsServerPath(path) || (Prog_ArchiveSplit(path, &within, &inside) && inside.length))) input->progress = ArenaPushStruct(&job->arena, P_Progress);
-    // Of the item shown, its bytes stay as they are until the new ones come.
-    if (!again) state->hexSize = size;
-    state->previewSubmitted = PlatformNowMicroseconds();
-    job->input = input;
-    state->previewJob = job;
-    P_JobSubmit(job);
 }
 
 // Reads the file the inspector shows again, as it changed: `stamp` and `size` are what the listing says of it now. What it shows stays until

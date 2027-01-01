@@ -196,25 +196,11 @@ typedef struct Prog_Panel {
 
 typedef struct Prog_State {
     Arena frameArena;
-    Arena jobsArena;
     UI_Context ui;
-    P_JobQueue jobs;
-    // Thumbnails, which thumbnailers can take seconds a file to make, have workers of their own, so that listings, file operations and icons
-    // never wait behind them.
-    Arena thumbnailJobsArena;
-    P_JobQueue thumbnailJobs;
-    // File operations, undoing them, and walks of folders and drives can take minutes too, so they have workers of their own, away from the
-    // listings, icons and previews of `jobs`: one for each transfer slot, and four for the rest.
-    Arena longJobsArena;
-    P_JobQueue longJobs;
-    // The programs run for minutes or hours, the audio player, downloads, video compression and git's fetches and pulls, have workers of their own too:
-    // one for each transfer slot, two players, as one stopped may still be ending, and a fetch and a pull of two repositories.
-    Arena toolJobsArena;
-    P_JobQueue toolJobs;
-    // Audio files' tags are written on a worker of their own, one save at a time in the order they were made, so that each reads what the
-    // one before wrote and the last one typed is the one kept.
-    Arena tagJobsArena;
-    P_JobQueue tagJobs;
+    Arena queueArenas[Prog_Queue_Count];
+    P_JobQueue queues[Prog_Queue_Count];
+    P_JobWakeCallback *wake;  // wakes the window from another thread, as the workers and the watches of folders do
+    void *wakeUser;
     Prog_Command *commandFirst;
     Prog_Command *commandLast;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.

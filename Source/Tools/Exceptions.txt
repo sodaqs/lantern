@@ -10,18 +10,17 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their jobs until step 5, and their commands until step 6.
-up Core App 1
-up Core Browser 362
-up Core Files 158
-up Core Git 43
-up Core GoTo 97
-up Core Inspector 124
-up Core Menus 43
-up Core Notices 62
-up Core Servers 45
+up Core Browser 330
+up Core Files 146
+up Core Git 40
+up Core GoTo 96
+up Core Inspector 40
+up Core Menus 42
+up Core Notices 59
+up Core Servers 42
 up Core Settings 113
-up Core Sidebar 80
-up Core Torrents 18
+up Core Sidebar 78
+up Core Torrents 11
 up Core Updates 13
 
 // Systems told apart above the platform layer: step 9.
@@ -61,15 +60,15 @@ long Prog_HandleInput
 long Prog_BuildUI
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
-call Browser Files 15
-call Browser Git 5
-call Browser GoTo 3
-call Browser Inspector 9
-call Browser Menus 7
+call Browser Files 20
+call Browser Git 7
+call Browser GoTo 4
+call Browser Inspector 10
+call Browser Menus 9
 call Browser Notices 4
-call Browser Servers 10
+call Browser Servers 12
 call Browser Settings 3
-call Browser Sidebar 15
+call Browser Sidebar 17
 call Files Inspector 5
 call Files Menus 3
 call Files Notices 3
@@ -82,13 +81,13 @@ call GoTo Menus 2
 call GoTo Servers 9
 call GoTo Settings 5
 call GoTo Sidebar 4
-call Inspector Files 16
+call Inspector Files 23
 call Inspector GoTo 1
-call Inspector Notices 3
-call Inspector Servers 9
+call Inspector Notices 4
+call Inspector Servers 11
 call Inspector Settings 3
 call Inspector Sidebar 3
-call Inspector Torrents 4
+call Inspector Torrents 7
 call Mcp GoTo 7
 call Mcp Servers 1
 call Mcp Settings 2

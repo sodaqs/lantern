@@ -195,7 +195,7 @@ function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_
                         if (download.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorDownload, 0, 0, download.clickOrder);
                     }
                     // A file inside an archive is taken out before it shows, which a large one takes a while for.
-                    P_Progress *taking = state->previewJob ? ((Prog_JobInput *)state->previewJob->input)->progress : NULL;
+                    P_Progress *taking = state->previewJob ? ((const Prog_PreviewInput *)state->previewJob->input)->progress : NULL;
                     u64 total = taking ? atomic_load(&taking->totalBytes) : 0, done = total ? Min(atomic_load(&taking->doneBytes), total) : 0;
                     if (total && UI->nowMicroseconds - Min(state->previewSubmitted, UI->nowMicroseconds) >= 400000) {
                         f32 part = (f32)((f64)done / (f64)total), barWidth = floorf(MinF32(room, m->line * 16)), barHeight = MaxF32(3, floorf(4 * m->scale));

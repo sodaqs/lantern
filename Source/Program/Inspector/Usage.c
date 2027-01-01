@@ -413,3 +413,51 @@ function u32 Prog_UsageRemove(Prog_Usage *usage, String path)
         return at;
     }
 }
+
+function void Prog__UsageRun(P_Job *job)
+{
+    Prog_UsageInput *input = job->input;
+    Prog_Usage *result = ArenaPushStruct(&job->arena, Prog_Usage);
+    if (Prog_ScanUsage(&job->arena, input->path, &input->found, &job->cancelToken, result)) job->result = result;
+}
+
+// The scan finished takes the place of the one shown, its root open and chosen.
+function b32 Prog__UsageDone(Prog_State *state, P_Job *job)
+{
+    const Prog_Usage *result = job->result;
+    if (state->usageJob != job) return true;
+    state->usageJob = NULL;
+    if (!result) return true;
+    ArenaRelease(&state->usage.arena);
+    state->usage = *result;
+    state->usage.arena = job->arena;
+    job->arena = (Arena){0};
+    state->usageOpen = ArenaPushArray(&state->usage.arena, state->usage.folderCount + 1, b8);
+    state->usageOpen[0] = true;
+    state->usageSelected = 0;
+    state->usageType = state->usageHover = state->usageFile = UINT32_MAX;
+    state->usagePress = 0;
+    state->usageCellsFor = (R_Rect){0};
+    return true;
+}
+
+global const Prog_JobType Prog_UsageJob = { .name = "Usage", .queue = Prog_Queue_Tools, .run = Prog__UsageRun, .done = Prog__UsageDone };
+
+// Scans the disk usage of `path` for the inspector, unless it shows it already or a scan of it runs; a scan of another folder stops.
+// `again` scans it even so.
+function void Prog_RequestUsage(Prog_State *state, String path, b32 again)
+{
+    if (!path.length) return;
+    if (state->usageJob) {
+        if (!again && StrIsEqual(((const Prog_UsageInput *)state->usageJob->input)->path, path)) return;
+        P_RequestCancel(&state->usageJob->cancelToken);
+        state->usageJob = NULL;
+    } else if (!again && StrIsEqual(state->usage.path, path)) {
+        return;
+    }
+    P_Job *job = Prog_JobCreate(state, &Prog_UsageJob, Prog_JobOwner_Window);
+    Prog_UsageInput *input = job->input = ArenaPushStruct(&job->arena, Prog_UsageInput);
+    input->path = StrCopy(&job->arena, path);
+    state->usageJob = job;
+    P_JobSubmit(job);
+}

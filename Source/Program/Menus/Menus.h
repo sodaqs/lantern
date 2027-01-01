@@ -62,6 +62,7 @@ function void Prog__MenuAddViews(Prog_State *state);
 function b32 Prog_PathMenuArgs(String path, String *folder, String *name);
 
 // ContextMenu.c
+function void Prog_WarmMenu(Prog_State *state);
 function void Prog_OpenMenu(Prog_State *state, Prog_Command *command);
 function void Prog_InvokeMenu(Prog_State *state, u32 index);
 

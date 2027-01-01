@@ -69,6 +69,10 @@ typedef struct Prog_Usage {
 typedef struct Prog_UsageProgress {
     atomic_uint_fast64_t folders, files, bytes;
 } Prog_UsageProgress;
+typedef struct Prog_UsageInput {
+    String path;
+    Prog_UsageProgress found;
+} Prog_UsageInput;
 // A treemap's cell: a folder's frame, which its contents are drawn over, a file, or a folder's files too small to show or a folder too small to go into, which have no file (UINT32_MAX). `type` colors a file, UINT32_MAX for none.
 typedef struct Prog_UsageCell {
     R_Rect rect;
@@ -232,6 +236,18 @@ typedef struct Prog_Preview {
     String readPath;
 } Prog_Preview;
 
+// What an item is read with for the inspector.
+typedef struct Prog_PreviewInput {
+    String path;
+    u64 size;              // the file's
+    b32 folder;
+    b32 archive;           // an archive the inspector's panel lists, which the job counts
+    b32 hex;               // the file's bytes, whatever it holds
+    b32 again;             // the item shown already, which changed; the view stays where it is
+    b32 whole;             // a server's file is brought down whatever its size
+    P_Progress *progress;  // of a file inside an archive as it is taken out, or of one on a server as it comes down, which the inspector shows
+} Prog_PreviewInput;
+
 // Pages of a PDF read at most, and drawn ones kept at once, each in a texture of its own.
 #define Prog_MaxPdfPages 5000
 #define Prog_PdfDrawn 6
@@ -360,15 +376,21 @@ function void Prog_InspectFolder(Prog_State *state, String path);
 function void Prog_DropModel(Prog_ModelView *model);
 function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
 function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob);
-function void Prog_KeepPdfPage(Prog_State *state, u32 page, P_Image image);
-function void Prog_KeepPicture(Prog_State *state, const Prog_Preview *preview);
+function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image);
+function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview);
 function b32 Prog_PreviewComing(const Prog_State *state);
 function void Prog_ClearPreview(Prog_State *state, String path);
-function void Prog_SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
 function void Prog_UpdatePreview(Prog_State *state);
 function void Prog_DropUnseen(Prog_State *state);
 function f32 Prog__FittedScale(const Prog_State *state, f32 fit);
 function void Prog_ScaleImage(Prog_State *state, b32 up);
+
+// ReadPreview.c
+function void Prog__DraftRun(P_Job *job);
+function void Prog__PreviewRun(P_Job *job);
+
+// TakePreview.c
+function void Prog_SubmitPreviewJob(Prog_State *state, String path, b32 folder, b32 archive, u64 size, b32 again, b32 draft, b32 whole);
 
 // TextFile.c
 function b32 Prog_LooksLikeText(String start);
@@ -391,6 +413,7 @@ function b32 Prog_NoteHash(u64 *seen, u64 *count, u64 hash);
 
 // Usage.c
 function b32 Prog_ScanUsage(Arena *arena, String path, Prog_UsageProgress *progress, const P_CancelToken *cancel, Prog_Usage *usage);
+function void Prog_RequestUsage(Prog_State *state, String path, b32 again);
 function u32 Prog_UsageLayout(Arena *arena, const Prog_Usage *usage, u32 root, R_Rect rect, Prog_UsageCell **cells);
 function u32 Prog_UsageRemove(Prog_Usage *usage, String path);
 function String Prog_UsageFolderPath(Arena *arena, const Prog_Usage *usage, u32 index);
@@ -411,7 +434,7 @@ function void Prog__InspectorFacts(Prog_State *state, const Prog_Entry *entry, c
 function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m);
 
 // HexView.c
-function void Prog_KeepHexPage(Prog_State *state, u64 page, String bytes);
+function void Prog__KeepHexPage(Prog_State *state, u64 page, String bytes);
 function void Prog_FindHex(Prog_State *state);
 function b32 Prog__WholeScrollBar(UI_Block *view, f32 share, f32 visible, String name, f32 *target, const Prog_Metrics *m);
 function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m);
@@ -430,14 +453,12 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
 
 // VideoView.c
 function u64 Prog_VideoClock(Prog_State *state, u64 now);
-function void Prog_VideoWallClock(Prog_State *state);
 function void Prog_AutoplayVideo(Prog_State *state);
 function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash);
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock);
 function u64 Prog_VideoNext(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock, u64 now);
 function void Prog_StopPlayer(Prog_State *state);
 function void Prog_DropStrip(Prog_State *state);
-function void Prog_TakeVideoTiles(Prog_State *state, const P_Job *job);
 function void Prog_StartPlayer(Prog_State *state, String path, u64 start);
 function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 y, f32 shownWidth, f32 shownHeight, f32 roomWidth, f32 roomHeight,
                                   const Prog_Metrics *m);
@@ -447,6 +468,7 @@ function void Prog_VideoAdvance(Prog_State *state);
 function void Prog__InspectorModel(Prog_State *state, f32 height, const Prog_Metrics *m);
 
 // PdfView.c
+function void Prog_WarmPdf(Prog_State *state);
 function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m);
 
 // FolderList.c

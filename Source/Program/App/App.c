@@ -6,53 +6,44 @@ function b32 Prog_ReadyToShow(const Prog_State *state)
     return !state->loading && !state->directoryJob && (state->places.header.count || !state->placesWanted) && !state->iconsPending;
 }
 
-// Starts what of the system is slow the first time, for the current panel's folder, off this thread, before it is asked for.
-function void Prog_WarmUp(Prog_State *state)
+typedef struct Prog__TidyInput {
+    String cache;
+    String *torrents;  // those still downloading or waiting, whose downloads stay
+    u64 torrentCount;
+} Prog__TidyInput;
+
+function void Prog__TidyRun(P_Job *job)
 {
-    if (state->opening) return;
-    // The first PDF listed in the run has a page of it drawn and dropped: the system's renderer takes seconds to start, which the first PDF
-    // shown in the inspector would otherwise wait for.
-    for (u64 i = 0; state->warmPdf && !Prog_Distant(state) && i < state->directory.count; ++i) {
-        String name = state->directory.entries[i].file.name;
-        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
-        state->warmPdf = false;
-        P_Job *warm = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
-        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
-        warmInput->kind = Prog_JobKind_WarmPdf;
-        warmInput->path = Prog_JoinPath(&warm->arena, state->directory.path, name);
-        warm->input = warmInput;
-        P_JobSubmit(warm);
-    }
-    if (state->warmMenus && state->directory.count) {
-        state->warmMenus = false;
-        u64 file = 0;
-        while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
-        P_Job *warm = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
-        Prog_JobInput *warmInput = ArenaPushStruct(&warm->arena, Prog_JobInput);
-        warmInput->kind = Prog_JobKind_WarmMenu;
-        warmInput->path = StrCopy(&warm->arena, state->directory.path);
-        warmInput->name = StrCopy(&warm->arena, state->directory.entries[file].file.name);
-        warm->input = warmInput;
-        P_JobSubmit(warm);
-    }
+    const Prog__TidyInput *input = job->input;
+    P_RemoveStaleRunFolders();
+    Prog_TidyTorrents(&job->arena, input->cache, input->torrents, input->torrentCount);
+    b32 *waits = job->result = ArenaPushStruct(&job->arena, b32);
+    *waits = P_RefreshInstallEntry();
 }
 
+function b32 Prog__TidyDone(Prog_State *state, P_Job *job)
+{
+    const b32 *waits = job->result;
+    if (waits && *waits) Prog_NotifyWinEKey(state);
+    return false;
+}
+
+global const Prog_JobType Prog_TidyJob = { .name = "Tidy", .queue = Prog_Queue_Long, .run = Prog__TidyRun, .done = Prog__TidyDone };
+
 // Removes, in a job, what the runs that are over left in their run folders: the files taken out of archives to be opened or previewed,
-// which another program may have had open while they ran; and what is kept of torrents' downloads long given up. The app's start does it, not
-// every state, so that the tests leave them be.
+// which another program may have had open while they ran; and what is kept of torrents' downloads long given up; and brings the installed
+// app's entry up to date. The app's start does it, not every state, so that the tests leave them be.
 function void Prog_TidyRunFolders(Prog_State *state)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Tidy;
+    P_Job *job = Prog_JobCreate(state, &Prog_TidyJob, Prog_JobOwner_Window);
+    Prog__TidyInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TidyInput);
     input->cache = StrCopy(&job->arena, state->cacheDirectory);
-    input->pathCount = state->torrents.header.count;
-    input->paths = ArenaPushArray(&job->arena, input->pathCount + 1, String);
-    for (u64 i = 0; i < input->pathCount; ++i) {
+    input->torrentCount = state->torrents.header.count;
+    input->torrents = ArenaPushArray(&job->arena, input->torrentCount + 1, String);
+    for (u64 i = 0; i < input->torrentCount; ++i) {
         String line = state->torrents.v[i];
-        input->paths[i] = StrCopy(&job->arena, StrFromTo(line, 0, (i64)StrIndexChar(line, '\t', SSF_CountOnFail).value));
+        input->torrents[i] = StrCopy(&job->arena, StrFromTo(line, 0, (i64)StrIndexChar(line, '\t', SSF_CountOnFail).value));
     }
-    job->input = input;
     P_JobSubmit(job);
 }
 
@@ -65,7 +56,8 @@ function void Prog_Opened(Prog_State *state)
         Prog_UsePanel(state, panel);
         Prog_MeasureFolders(state);
         if (state->gitAgain && !state->gitJob) Prog_RequestGitStatus(state, state->directory.path);
-        Prog_WarmUp(state);
+        Prog_WarmPdf(state);
+        Prog_WarmMenu(state);
     }
     Prog_UsePanel(state, state->activePanel);
     Prog_TidyRunFolders(state);
@@ -144,7 +136,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     // Recents kept only for a run start empty.
     if (state->storeRecents != Prog_StoreRecents_Persistent) Prog_SetRecents(state, NULL, NULL, 0);
     P_DirectoryWatchStop(&state->configWatch);
-    P_DirectoryWatchStart(&state->configWatch, configDirectory, state->jobs.wake, state->jobs.wakeUser);
+    P_DirectoryWatchStart(&state->configWatch, configDirectory, state->wake, state->wakeUser);
 }
 
 // A start without folders to open: the last run's panels and tabs, or the place the settings name.
@@ -166,45 +158,18 @@ function void Prog_StartUp(Prog_State *state)
 function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, void *user)
 {
     state->longPaths = P_LongPathsEnabled();
-    if (!P_JobsInit(&state->jobs, &state->jobsArena, 0, wake, user)) {
-        ArenaRelease(&state->jobsArena);
-        return false;
-    }
-    // Four for thumbnails, which decode large photos side by side; a spinning disk gets one of them at a time.
-    if (!P_JobsInit(&state->thumbnailJobs, &state->thumbnailJobsArena, 4, wake, user)) {
-        P_JobsShutdown(&state->jobs);
-        ArenaRelease(&state->jobsArena);
-        ArenaRelease(&state->thumbnailJobsArena);
-        return false;
-    }
-    if (!P_JobsInit(&state->toolJobs, &state->toolJobsArena, Prog_TransferSlots + 5, wake, user)) {
-        P_JobsShutdown(&state->thumbnailJobs);
-        P_JobsShutdown(&state->jobs);
-        ArenaRelease(&state->jobsArena);
-        ArenaRelease(&state->thumbnailJobsArena);
-        ArenaRelease(&state->toolJobsArena);
-        return false;
-    }
-    if (!P_JobsInit(&state->tagJobs, &state->tagJobsArena, 1, wake, user)) {
-        P_JobsShutdown(&state->toolJobs);
-        P_JobsShutdown(&state->thumbnailJobs);
-        P_JobsShutdown(&state->jobs);
-        ArenaRelease(&state->jobsArena);
-        ArenaRelease(&state->thumbnailJobsArena);
-        ArenaRelease(&state->toolJobsArena);
-        ArenaRelease(&state->tagJobsArena);
-        return false;
-    }
-    if (!P_JobsInit(&state->longJobs, &state->longJobsArena, Prog_MaxTransfers + 4, wake, user)) {
-        P_JobsShutdown(&state->tagJobs);
-        P_JobsShutdown(&state->toolJobs);
-        P_JobsShutdown(&state->thumbnailJobs);
-        P_JobsShutdown(&state->jobs);
-        ArenaRelease(&state->jobsArena);
-        ArenaRelease(&state->thumbnailJobsArena);
-        ArenaRelease(&state->toolJobsArena);
-        ArenaRelease(&state->tagJobsArena);
-        ArenaRelease(&state->longJobsArena);
+    state->wake = wake;
+    state->wakeUser = user;
+    // The quick ones by the processor. For the tools a worker for each transfer slot, two for the players, as one stopped may still be ending, and
+    // for a fetch and a pull of two repositories; for the long ones a worker for each transfer slot, and four for the rest.
+    const u32 workers[Prog_Queue_Count] = { [Prog_Queue_Thumbnails] = 4, [Prog_Queue_Tools] = Prog_TransferSlots + 5, [Prog_Queue_Tags] = 1, [Prog_Queue_Long] = Prog_MaxTransfers + 4 };
+    b32 ready = true;
+    for (u32 i = 0; i < Prog_Queue_Count && ready; ++i) ready = P_JobsInit(&state->queues[i], &state->queueArenas[i], workers[i], wake, user);
+    if (!ready) {
+        for (u32 i = 0; i < Prog_Queue_Count; ++i) {
+            P_JobsShutdown(&state->queues[i]);
+            ArenaRelease(&state->queueArenas[i]);
+        }
         return false;
     }
     // Settings loaded after replace it with the starred commands.
@@ -242,11 +207,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->openedWatch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
     if (state->usageJob) P_RequestCancel(&state->usageJob->cancelToken);
-    P_JobsShutdown(&state->longJobs);
-    P_JobsShutdown(&state->tagJobs);
-    P_JobsShutdown(&state->toolJobs);
-    P_JobsShutdown(&state->thumbnailJobs);
-    P_JobsShutdown(&state->jobs);
+    for (u32 i = Prog_Queue_Count; i--;) P_JobsShutdown(&state->queues[i]);
     // Shutting down drops saves still waiting in the queue, and the workers are done, so the lists are written once more here.
     if (state->configDirectory.length) {
         Scratch scratch = GetScratch();
@@ -267,11 +228,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->iconArena);
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state->thumbnailSlots[i].arena);
     ArenaRelease(&state->folderPictureArena);
-    ArenaRelease(&state->jobsArena);
-    ArenaRelease(&state->thumbnailJobsArena);
-    ArenaRelease(&state->toolJobsArena);
-    ArenaRelease(&state->tagJobsArena);
-    ArenaRelease(&state->longJobsArena);
+    for (u32 i = 0; i < Prog_Queue_Count; ++i) ArenaRelease(&state->queueArenas[i]);
     ArenaRelease(&state->bulkArena);
     R_TextureRelease(state->bulkCover);
     ArenaRelease(&state->thumbnailWaitArena);

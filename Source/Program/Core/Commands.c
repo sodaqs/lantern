@@ -247,7 +247,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 }
                 // With no room for its tab, that is said now rather than after the job.
                 if (inTab && !Prog_RoomForTab(state)) break;
-                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_Reveal;
                 input->panel = Prog_PanelId(state);
@@ -530,7 +530,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String path = Prog_JoinPath(&state->frameArena, state->configDirectory, S("Settings.conf"));
                 String existing = {0};
                 if (!P_ReadFile(&state->frameArena, path, &existing)) P_WriteFile(&state->frameArena, path, Prog_SettingsTemplate(&state->frameArena, state));
-                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_Open;
                 input->generation = state->generation;
@@ -978,7 +978,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                 String folder = state->directory.path, archive = {0}, inner = {0};
                 if (state->directory.archive && Prog_ArchiveSplit(folder, &archive, &inner)) folder = Prog_ParentPath(archive);
                 if (StrIsEqual(folder, Prog_ThisPC)) folder = (String){0};
-                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->panel = Prog_PanelId(state);
                 input->kind = Prog_JobKind_Open;
@@ -996,7 +996,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
                     break;
                 }
                 if (state->passwordTrying || !state->password.length) break;
-                P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+                P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
                 Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
                 input->kind = Prog_JobKind_ArchivePassword;
                 input->path = StrCopy(&job->arena, state->passwordArchive);

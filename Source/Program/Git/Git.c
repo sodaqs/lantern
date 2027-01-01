@@ -257,7 +257,7 @@ function void Prog_RequestGitStatus(Prog_State *state, String folder)
     }
     state->gitAgain = false;
     state->gitTime = PlatformNowMicroseconds();
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Git;
@@ -293,7 +293,7 @@ function b32 Prog_FetchGit(Prog_State *state, String root)
     u64 hash = MapHashBytes(root.value, root.length);
     if ((state->gitPullJob && state->gitPullHash == hash) || !Prog__MarkFetched(state, hash)) return false;
     state->gitFetchHash = hash;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitFetch;
@@ -315,7 +315,7 @@ function b32 Prog_ShowsGit(const Prog_State *state)
 // Finds out the shown folder's repositories among its subfolders `names`, or with `status` how changed one of them is, one job at a time.
 function void Prog__RepoJob(Prog_State *state, const String *names, u64 count, b32 status)
 {
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Repos;
@@ -394,7 +394,7 @@ function void Prog_ToggleBranches(Prog_State *state)
     ArenaClear(&state->branchesArena);
     state->branches = (ArrayStr){0};
     if (state->branchesJob) P_RequestCancel(&state->branchesJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitBranches;
@@ -417,7 +417,7 @@ function void Prog_GitPull(Prog_State *state)
     if (!Prog_CanPull(state)) return;
     state->gitPullHash = MapHashBytes(state->git.root.value, state->git.root.length);
     Prog__MarkFetched(state, state->gitPullHash);
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitPull;
@@ -431,7 +431,7 @@ function void Prog_GitPull(Prog_State *state)
 // Switches the shown folder's repository to `branch` in a job.
 function void Prog_SwitchBranch(Prog_State *state, String branch)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_GitSwitch;

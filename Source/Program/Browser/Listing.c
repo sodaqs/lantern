@@ -14,7 +14,7 @@ function b32 Prog_EntryBrokenLink(const Prog_Entry *entry)
 
 // Lists the folder `input` names into `result`, whose rows are kept in `arena`; what the listing is made from, several times their size, goes
 // into `drafts`.
-function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel)
+function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_ListInput *input, Prog_Directory *result, const P_CancelToken *cancel)
 {
     P_DirectoryResult listing = {0};
     // A folder inside an archive is listed from the archive, or from the copy taken out of one inside another.
@@ -128,7 +128,7 @@ function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input,
 
 // The rows of `files` in `result`: the shown ones with their type names, an expanded listing's folder totals, sorted.
 // They are made in `drafts` and end in `arena` alone, with only their own names, so that a big folder takes no more than its rows.
-function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel)
+function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_ListInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel)
 {
     Prog_Entry *rows = ArenaPushArray(drafts, Max(files.header.count, (u64)1), Prog_Entry);
     // The walk keeps each folder's items together, so that a folder is a run of them.
@@ -214,6 +214,77 @@ function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput
     }
 }
 
+function void Prog__ListingRun(P_Job *job)
+{
+    Prog_ListInput *input = job->input;
+    Prog_Directory *result = ArenaPushStruct(&job->arena, Prog_Directory);
+    job->result = result;
+    result->path = input->path;
+    result->sort = input->sort;
+    result->descending = input->descending;
+    result->folderSort = input->folderSort;
+    result->showHidden = input->showHidden;
+    result->expanded = input->expanded;
+    result->driveKind = StrIsEqual(input->path, Prog_ThisPC) ? P_DriveKind_SolidState : (u8)P_PathDriveKind(input->path);
+    // This PC lists the drives.
+    if (StrIsEqual(input->path, Prog_ThisPC)) {
+        P_ArrayPlace drives = P_Drives(&job->arena, false);
+        // In the order the sidebar has them, of when each first came.
+        Prog_SortDrives(&job->arena, input->drivesSeen, &drives);
+        result->entries = ArenaPushArray(&job->arena, Max(drives.header.count, (u64)1), Prog_Entry);
+        for (u64 i = 0; i < drives.header.count; ++i) {
+            const P_Place *drive = &drives.v[i];
+            Prog_Entry *entry = &result->entries[result->count++];
+            entry->file = (P_File){ .name = drive->path, .kind = P_FileKind_Directory, .size = drive->totalBytes, .metadataValid = drive->totalBytes != 0 };
+            entry->drive = true;
+            entry->label = drive->name;
+            entry->type = drive->type;
+            entry->fileSystem = drive->fileSystem;
+            entry->freeBytes = drive->freeBytes;
+            entry->measured = true;
+        }
+        result->totalFolders = result->folderCount = result->count;
+        // In that order by name, which their names, as "Local Disk (C:)", do not keep; by size, free space and the like, sorted.
+        if (input->sort != Prog_Sort_Name) {
+            Prog_Entry *buffer = ArenaPushArray(&job->arena, Max(result->count, (u64)1), Prog_Entry);
+            Prog_Entry *sorted = Prog_SortEntries(result->entries, buffer, result->count, input->sort, input->descending, Prog_FolderSort_Mixed, &job->cancelToken);
+            if (sorted) result->entries = sorted;
+        }
+        return;
+    }
+    // The Recycle Bin lists what it holds, each with its own name, where it came from and when it went.
+    if (P_IsTrashFolder(input->path)) {
+        P_ArrayTrashed binned = P_ListTrash(&job->arena, input->path, &job->cancelToken);
+        result->entries = ArenaPushArray(&job->arena, Max(binned.header.count, (u64)1), Prog_Entry);
+        for (u64 i = 0; i < binned.header.count; ++i) {
+            const P_Trashed *item = &binned.v[i];
+            b32 folder = item->file.kind == P_FileKind_Directory;
+            if (folder) ++result->totalFolders;
+            else ++result->totalFiles;
+            if (item->file.hidden && !input->showHidden) continue;
+            Prog_Entry *entry = &result->entries[result->count++];
+            entry->file = item->file;
+            entry->label = item->name;
+            entry->original = item->original;
+            entry->deletedTimeUnix = item->deletedTimeUnix;
+            entry->type = P_FileTypeName(&job->arena, item->name, item->file.kind);
+            entry->measured = folder;
+            entry->bytes = folder ? item->file.size : 0;
+            result->folderCount += folder ? 1 : 0;
+        }
+        Prog_Entry *buffer = ArenaPushArray(&job->arena, Max(result->count, (u64)1), Prog_Entry);
+        Prog_Entry *sorted = Prog_SortEntries(result->entries, buffer, result->count, input->sort, input->descending, input->folderSort, &job->cancelToken);
+        if (sorted) result->entries = sorted;
+        else result->cancelled = true;
+        return;
+    }
+    Arena drafts = {0};
+    Prog_ListFolder(&job->arena, &drafts, input, result, &job->cancelToken);
+    ArenaRelease(&drafts);
+}
+
+global const Prog_JobType Prog_ListingJob = { .name = "Listing", .queue = Prog_Queue_Quick, .run = Prog__ListingRun, .done = Prog__ListingDone, .gone = Prog__ListingGone };
+
 function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHistory, u64 historyAt)
 {
     // A partition not mounted is listed among the drives by its device, and opening it, or its device typed, mounts it, then goes to where it
@@ -251,9 +322,8 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     // Another folder brings its kept view, or the panel's own back; a reload keeps what is shown.
     if (!StrIsEqual(path, state->directory.path)) Prog__ApplyFolderView(state, path);
     if (state->directoryJob) P_RequestCancel(&state->directoryJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->panel = Prog_PanelId(state);
+    P_Job *job = Prog_JobCreate(state, &Prog_ListingJob, Prog_PanelId(state));
+    Prog_ListInput *input = job->input = ArenaPushStruct(&job->arena, Prog_ListInput);
     input->path = StrCopy(&job->arena, path);
     input->generation = ++state->generation;
     input->sort = state->sort;
@@ -310,7 +380,6 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
         }
         input->sortRecents = state->sortRecents;
     }
-    job->input = input;
     state->directoryJob = job;
     state->listStarted = PlatformNowMicroseconds();
     // A walk through the whole tree counts the folders itself, so counting them at the same time would only slow it down.
@@ -323,35 +392,4 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     ArenaClear(&state->errorArena);
     state->error = (String){0};
     P_JobSubmit(job);
-}
-
-// Shows the rows an expanded listing has found so far in place of the shown ones, keeping the focus and the selection by name.
-function void Prog_TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena)
-{
-    if (!StrIsEqual(state->directory.path, listed->path)) {
-        ArenaRelease(&arena);
-        return;
-    }
-    String focus = state->hasFocus && state->focusedRow < state->directory.count ? state->directory.entries[state->focusedRow].file.name : (String){0};
-    String anchor = state->hasAnchor && state->anchorRow < state->directory.count ? state->directory.entries[state->anchorRow].file.name : (String){0};
-    struct { MapHeader header; struct { String key; b32 value; } *v; } selected = {0};
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        if (state->directory.entries[i].selected) MapsPut(&state->frameArena, selected, state->directory.entries[i].file.name, true);
-    }
-    state->hasFocus = state->hasAnchor = false;
-    state->selectedCount = 0;
-    for (u64 i = 0; i < listed->count; ++i) {
-        Prog_Entry *entry = &listed->entries[i];
-        entry->selected = selected.header.count && MapsGet(selected, b32, entry->file.name);
-        state->selectedCount += entry->selected != 0;
-        if (focus.length && StrIsEqual(focus, entry->file.name)) { state->hasFocus = true; state->focusedRow = i; }
-        if (anchor.length && StrIsEqual(anchor, entry->file.name)) { state->hasAnchor = true; state->anchorRow = i; }
-    }
-    // The menu's rows index the listing being replaced; Lantern's own menus have none.
-    if (!state->menuCommands) Prog_CloseMenu(state);
-    ArenaRelease(&state->directoryArena);
-    state->directoryArena = arena;
-    state->directory = *listed;
-    ++state->listing;
-    Prog_ApplyFilter(state, false);
 }

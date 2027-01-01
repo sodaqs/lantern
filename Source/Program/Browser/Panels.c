@@ -254,27 +254,6 @@ function u32 Prog_InspectorPanel(Prog_State *state, u64 owner, b32 make)
     return at;
 }
 
-// Scans the disk usage of `path` for the inspector, unless it shows it already or a scan of it runs; a scan of another folder stops.
-// `again` scans it even so.
-function void Prog_RequestUsage(Prog_State *state, String path, b32 again)
-{
-    if (!path.length) return;
-    if (state->usageJob) {
-        if (!again && StrIsEqual(((Prog_JobInput *)state->usageJob->input)->path, path)) return;
-        P_RequestCancel(&state->usageJob->cancelToken);
-        state->usageJob = NULL;
-    } else if (!again && StrIsEqual(state->usage.path, path)) {
-        return;
-    }
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Usage;
-    input->path = StrCopy(&job->arena, path);
-    job->input = input;
-    state->usageJob = job;
-    P_JobSubmit(job);
-}
-
 // Lists `path`, a folder in the current panel, in its inspector's panel.
 function void Prog_ListInInspector(Prog_State *state, String path)
 {

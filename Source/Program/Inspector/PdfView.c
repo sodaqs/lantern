@@ -1,5 +1,66 @@
 // A PDF's pages in the inspector.
 
+typedef struct Prog__PdfInput {
+    String path;
+    String copy;  // where `path`, a server's file, is on disk
+    u32 page;
+    i32 width;    // to draw it at, in pixels
+} Prog__PdfInput;
+
+function void Prog__PdfPageRun(P_Job *job)
+{
+    const Prog__PdfInput *input = job->input;
+    P_Image *image = job->result = ArenaPushStruct(&job->arena, P_Image);
+    String copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
+    if (!P_LoadPdfPage(&job->arena, copy.length ? copy : input->path, input->page, input->width, image)) *image = (P_Image){0};
+}
+
+function b32 Prog__PdfPageDone(Prog_State *state, P_Job *job)
+{
+    const Prog__PdfInput *input = job->input;
+    if (state->pdf.job == job) state->pdf.job = NULL;
+    const P_Image *image = job->result;
+    if (image && image->pixels && state->pdf.pageCount && StrIsEqual(input->path, state->previewPath)) Prog__KeepPdfPage(state, input->page, *image);
+    return true;
+}
+
+global const Prog_JobType Prog_PdfPageJob = { .name = "PdfPage", .queue = Prog_Queue_Quick, .run = Prog__PdfPageRun, .done = Prog__PdfPageDone };
+
+function void Prog__RequestPdfPage(Prog_State *state, u32 page, i32 width)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_PdfPageJob, Prog_PanelId(state));
+    Prog__PdfInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PdfInput);
+    *input = (Prog__PdfInput){ .path = StrCopy(&job->arena, state->previewPath), .copy = StrCopy(&job->arena, state->previewCopy), .page = page, .width = width };
+    state->pdf.job = job;
+    P_JobSubmit(job);
+}
+
+function void Prog__WarmPdfRun(P_Job *job)
+{
+    const String *path = job->input;
+    P_Image page = {0};
+    i32 width = 0, height = 0;
+    P_LoadImageFile(&job->arena, *path, 64, &page, &width, &height);
+}
+
+global const Prog_JobType Prog_WarmPdfJob = { .name = "WarmPdf", .queue = Prog_Queue_Long, .run = Prog__WarmPdfRun };
+
+// The first PDF listed in the run has a page of it drawn and dropped, off this thread: the system's renderer takes seconds to start, which the first
+// PDF shown in the inspector would otherwise wait for.
+function void Prog_WarmPdf(Prog_State *state)
+{
+    if (state->opening || Prog_Distant(state)) return;
+    for (u64 i = 0; state->warmPdf && i < state->directory.count; ++i) {
+        String name = state->directory.entries[i].file.name;
+        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
+        state->warmPdf = false;
+        P_Job *job = Prog_JobCreate(state, &Prog_WarmPdfJob, Prog_JobOwner_Window);
+        String *path = job->input = ArenaPushStruct(&job->arena, String);
+        *path = Prog_JoinPath(&job->arena, state->directory.path, name);
+        P_JobSubmit(job);
+    }
+}
+
 // A PDF's pages one below another, each as wide as the view, scrolled by the wheel and the scroll bar. The pages in sight are drawn at that
 // width, one at a time, the first from the preview's picture until then, and one not drawn yet shows blank until it comes.
 function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
@@ -54,19 +115,7 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
         }
         if (skipped > 0) Prog_Spacer(UI_Pixels(width), UI_Pixels(skipped));
     }
-    if (wanted != UINT32_MAX && !state->pdf.job && view->rect.y1 > view->rect.y0) {
-        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-        input->kind = Prog_JobKind_PdfPage;
-        input->panel = Prog_PanelId(state);
-        input->path = StrCopy(&job->arena, state->previewPath);
-        input->copy = StrCopy(&job->arena, state->previewCopy);
-        input->offset = wanted;
-        input->size = (u64)width;
-        job->input = input;
-        state->pdf.job = job;
-        P_JobSubmit(job);
-    }
+    if (wanted != UINT32_MAX && !state->pdf.job && view->rect.y1 > view->rect.y0) Prog__RequestPdfPage(state, wanted, (i32)width);
     (void)theme;
     Prog_ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
 }

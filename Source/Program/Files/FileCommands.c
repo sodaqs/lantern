@@ -14,7 +14,7 @@ function Prog_Transfer *Prog_FileJobOp(Prog_State *state, Prog_JobKind kind, con
         Prog_Notify(state, Prog_NoticeKind_Warning, S("transfer.busy"), Tr("Too many transfers at once"), Tr("Wait for one of them to finish, or stop one."));
         return NULL;
     }
-    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->tagJobs : tool ? &state->toolJobs : &state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(op == Prog_TransferOp_AudioTags ? &state->queues[Prog_Queue_Tags] : tool ? &state->queues[Prog_Queue_Tools] : &state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = (u8)kind;

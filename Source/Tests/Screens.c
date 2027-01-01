@@ -30,14 +30,14 @@ function R_Font TestScreenFont(f32 pixels)
 
 function b32 TestScreenIdle(Prog_State *state)
 {
-    P_JobQueue *queues[] = { &state->jobs, &state->thumbnailJobs, &state->longJobs, &state->toolJobs, &state->tagJobs };
     b32 result = true;
     u32 running = 0;
-    for (u32 i = 0; i < CArrayCount(queues); ++i) {
-        P_MutexLock(&queues[i]->mutex);
-        result = result && !queues[i]->pendingFirst && !queues[i]->completedFirst;
-        for (P_Job *job = queues[i]->allFirst; job; job = job->allNext) running += job->state == P_JobState_Running;
-        P_MutexUnlock(&queues[i]->mutex);
+    for (u32 i = 0; i < Prog_Queue_Count; ++i) {
+        P_JobQueue *queue = &state->queues[i];
+        P_MutexLock(&queue->mutex);
+        result = result && !queue->pendingFirst && !queue->completedFirst;
+        for (P_Job *job = queue->allFirst; job; job = job->allNext) running += job->state == P_JobState_Running;
+        P_MutexUnlock(&queue->mutex);
     }
     return result && running == (atomic_load(&TestWorldStalls) ? atomic_load(&TestWorldHeld) : 0);
 }

@@ -1,5 +1,31 @@
 // The system's context menu: built ahead for the item in focus, opened, and its choice carried out.
 
+typedef struct Prog__WarmMenuInput {
+    String folder, name;
+} Prog__WarmMenuInput;
+
+function void Prog__WarmMenuRun(P_Job *job)
+{
+    const Prog__WarmMenuInput *input = job->input;
+    P_ContextMenuWarm(input->folder, input->name);
+}
+
+global const Prog_JobType Prog_WarmMenuJob = { .name = "WarmMenu", .queue = Prog_Queue_Long, .run = Prog__WarmMenuRun };
+
+// The first folder listed in the run has a menu of it built and dropped, off this thread, as what the system loads for its first one takes a while.
+function void Prog_WarmMenu(Prog_State *state)
+{
+    if (state->opening || !state->warmMenus || !state->directory.count) return;
+    state->warmMenus = false;
+    u64 file = 0;
+    while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
+    P_Job *job = Prog_JobCreate(state, &Prog_WarmMenuJob, Prog_JobOwner_Window);
+    Prog__WarmMenuInput *input = job->input = ArenaPushStruct(&job->arena, Prog__WarmMenuInput);
+    input->folder = StrCopy(&job->arena, state->directory.path);
+    input->name = StrCopy(&job->arena, state->directory.entries[file].file.name);
+    P_JobSubmit(job);
+}
+
 // The menu a right-click would open now is built ahead of time, where the platform does that, so that it opens at once: a sidebar place's
 // or a Miller column item's under the pointer; the hovered row's, with the rest of the selection when it is in it; the folder's own over
 // the list's empty space; else what the keyboard's menu acts on, as Prog_OpenMenu picks them. Big selections, a menu open and folders

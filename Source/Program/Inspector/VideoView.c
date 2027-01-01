@@ -11,6 +11,107 @@ function void Prog_StopPlayer(Prog_State *state)
     state->videoWaiting = false;
 }
 
+// An audio file, or a video's sound, as it plays.
+typedef struct Prog__PlayInput {
+    String path;
+    u64 start;                 // milliseconds in
+    const atomic_uint *volume; // 0 to 100, read as it plays
+    const atomic_bool *held;   // set while a video's sound waits for its first frame, decoded meanwhile
+    P_Progress *progress;
+} Prog__PlayInput;
+
+function void Prog__PlayRun(P_Job *job)
+{
+    const Prog__PlayInput *input = job->input;
+    Prog_PlayAudio(&job->arena, input->path, input->start, input->volume, input->held, input->progress, &job->cancelToken);
+}
+
+// The video goes on by the clock from where it is, as once its sound is over, or when it has none.
+function void Prog__VideoWallClock(Prog_State *state)
+{
+    state->videoWall = true;
+    state->videoClockBase = state->videoClock;
+    state->videoClockAt = PlatformNowMicroseconds();
+}
+
+// A video whose sound is over, or that has none, goes on by the clock from where the sound left it; not for the sound of a seek's, which another
+// took the place of.
+function b32 Prog__PlayDone(Prog_State *state, P_Job *job)
+{
+    if (job != state->playerJob) return false;
+    state->playerJob = NULL;
+    if (state->videoJob && !state->videoWall) Prog__VideoWallClock(state);
+    return false;
+}
+
+typedef struct Prog__VideoInput {
+    String path;
+    Prog_VideoFrames *frames;  // what it decodes into, in its own arena
+} Prog__VideoInput;
+
+function void Prog__VideoRun(P_Job *job)
+{
+    const Prog__VideoInput *input = job->input;
+    Prog_PlayVideo(&job->arena, input->path, input->frames, &job->cancelToken);
+}
+
+function b32 Prog__VideoDone(Prog_State *state, P_Job *job)
+{
+    if (job != state->videoJob) return true;
+    state->videoJob = NULL, state->video = NULL;
+    // One that gave no frame lets the sound go on alone.
+    if (state->videoWaiting) state->videoWaiting = false, atomic_store(&state->playerHeld, false);
+    return true;
+}
+
+typedef struct Prog__TilesInput {
+    String path;
+    const Prog_VideoTiles *tiles;  // which to read
+} Prog__TilesInput;
+
+function void Prog__VideoTilesRun(P_Job *job)
+{
+    const Prog__TilesInput *input = job->input;
+    Prog_VideoTiles *result = job->result = ArenaPushStruct(&job->arena, Prog_VideoTiles);
+    *result = *input->tiles;
+    Prog_ReadVideoTiles(&job->arena, input->path, result, &job->cancelToken);
+}
+
+// Puts the small pictures `job` read in their places.
+function b32 Prog__VideoTilesDone(Prog_State *state, P_Job *job)
+{
+    Prog_VideoStrip *strip = &state->strip;
+    const Prog_VideoTiles *asked = ((const Prog__TilesInput *)job->input)->tiles, *read = job->result;
+    // One stopped in favor of another, or of a video no longer shown.
+    if (job != strip->coarse && job != strip->exact) return true;
+    if (job == strip->coarse) strip->coarse = NULL;
+    else strip->exact = NULL;
+    u32 got = read ? read->count : 0;
+    if (got && !strip->texture.u64[0]) {
+        strip->texture = R_TextureCreateRGBA(strip->width * Prog_StripColumns, strip->height * (Prog_StripTiles / Prog_StripColumns), NULL);
+        R_TextureLinear(strip->texture);
+    }
+    for (u32 i = 0; i < asked->count; ++i) {
+        u8 *is = &strip->states[asked->tiles[i]];
+        // A keyframe's does not take the place of one read meanwhile from its very time; and one that does not come is not asked for again.
+        if (!asked->exact && *is) continue;
+        if (i < got) {
+            i32 column = asked->tiles[i] % Prog_StripColumns, row = asked->tiles[i] / Prog_StripColumns;
+            R_TextureUpdateRGBA(strip->texture, column * strip->width, row * strip->height, strip->width, strip->height, read->pixels + (u64)i * (u64)strip->width * (u64)strip->height);
+            *is = asked->exact ? Prog_StripTile_Exact : Prog_StripTile_Near;
+        } else {
+            *is = !asked->exact ? Prog_StripTile_Unkeyed : *is == Prog_StripTile_Near ? Prog_StripTile_Exact : Prog_StripTile_Missing;
+        }
+    }
+    // One in which no keyframe is found is not gone through.
+    if (!got && !asked->exact) for (u32 i = 0; i < Prog_StripTiles; ++i) if (!strip->states[i]) strip->states[i] = Prog_StripTile_Unkeyed;
+    return true;
+}
+
+global const Prog_JobType Prog_PlayJob = { .name = "Play", .queue = Prog_Queue_Tools, .run = Prog__PlayRun, .done = Prog__PlayDone };
+global const Prog_JobType Prog_VideoJob = { .name = "Video", .queue = Prog_Queue_Tools, .run = Prog__VideoRun, .done = Prog__VideoDone };
+global const Prog_JobType Prog_VideoTilesJob = { .name = "VideoTiles", .queue = Prog_Queue_Tools, .run = Prog__VideoTilesRun, .done = Prog__VideoTilesDone };
+
 // The size a video is decoded at for the inspector: its picture's proportions, at most 960 wide, in even numbers; false before its
 // picture is read.
 function b32 Prog__VideoSize(const Prog_State *state, i32 *width, i32 *height)
@@ -49,15 +150,13 @@ function void Prog_DropStrip(Prog_State *state)
 
 function P_Job *Prog__ReadStrip(Prog_State *state, const u8 *tiles, u32 count, b32 exact)
 {
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
+    P_Job *job = Prog_JobCreate(state, &Prog_VideoTilesJob, Prog_JobOwner_Window);
+    Prog__TilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TilesInput);
     Prog_VideoTiles *asked = ArenaPushStruct(&job->arena, Prog_VideoTiles);
     *asked = (Prog_VideoTiles){ .width = state->strip.width, .height = state->strip.height, .start = state->previewStart, .seconds = state->previewSeconds, .exact = exact, .count = count };
     MemCopy(asked->tiles, tiles, count);
-    input->kind = Prog_JobKind_VideoTiles;
     input->path = StrCopy(&job->arena, state->previewPath);
     input->tiles = asked;
-    job->input = input;
     P_JobSubmit(job);
     return job;
 }
@@ -105,36 +204,6 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
     strip->exactFrom = tiles[0], strip->exactCount = count;
 }
 
-// Puts the small pictures `job` read in their places.
-function void Prog_TakeVideoTiles(Prog_State *state, const P_Job *job)
-{
-    Prog_VideoStrip *strip = &state->strip;
-    const Prog_VideoTiles *asked = ((const Prog_JobInput *)job->input)->tiles, *read = job->result;
-    // One stopped in favor of another, or of a video no longer shown.
-    if (job != strip->coarse && job != strip->exact) return;
-    if (job == strip->coarse) strip->coarse = NULL;
-    else strip->exact = NULL;
-    u32 got = read ? read->count : 0;
-    if (got && !strip->texture.u64[0]) {
-        strip->texture = R_TextureCreateRGBA(strip->width * Prog_StripColumns, strip->height * (Prog_StripTiles / Prog_StripColumns), NULL);
-        R_TextureLinear(strip->texture);
-    }
-    for (u32 i = 0; i < asked->count; ++i) {
-        u8 *is = &strip->states[asked->tiles[i]];
-        // A keyframe's does not take the place of one read meanwhile from its very time; and one that does not come is not asked for again.
-        if (!asked->exact && *is) continue;
-        if (i < got) {
-            i32 column = asked->tiles[i] % Prog_StripColumns, row = asked->tiles[i] / Prog_StripColumns;
-            R_TextureUpdateRGBA(strip->texture, column * strip->width, row * strip->height, strip->width, strip->height, read->pixels + (u64)i * (u64)strip->width * (u64)strip->height);
-            *is = asked->exact ? Prog_StripTile_Exact : Prog_StripTile_Near;
-        } else {
-            *is = !asked->exact ? Prog_StripTile_Unkeyed : *is == Prog_StripTile_Near ? Prog_StripTile_Exact : Prog_StripTile_Missing;
-        }
-    }
-    // One in which no keyframe is found is not gone through.
-    if (!got && !asked->exact) for (u32 i = 0; i < Prog_StripTiles; ++i) if (!strip->states[i]) strip->states[i] = Prog_StripTile_Unkeyed;
-}
-
 // A video the inspector shows plays at once while video.autoplay is on, its sound as video.muted says; once each time it is shown, not
 // again as its preview is read again, as a refresh of its folder does, nor while it plays or is paused. The active panel's alone, which the
 // keyboard is in.
@@ -167,14 +236,6 @@ function u64 Prog_VideoClock(Prog_State *state, u64 now)
     return state->videoClock;
 }
 
-// The video goes on by the clock from where it is, as once its sound is over, or when it has none.
-function void Prog_VideoWallClock(Prog_State *state)
-{
-    state->videoWall = true;
-    state->videoClockBase = state->videoClock;
-    state->videoClockAt = PlatformNowMicroseconds();
-}
-
 // Of the frames in the ring, from `taken` to `written`, the last whose time has come by `clock` milliseconds in, which is the one to show,
 // those before it being late; UINT64_MAX while none has.
 function u64 Prog_VideoDue(const Prog_VideoFrames *video, u64 taken, u64 written, u64 clock)
@@ -203,9 +264,8 @@ function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
 {
     i32 width, height;
     if (!Prog__VideoSize(state, &width, &height)) return false;
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Video;
+    P_Job *job = Prog_JobCreate(state, &Prog_VideoJob, Prog_JobOwner_Window);
+    Prog__VideoInput *input = job->input = ArenaPushStruct(&job->arena, Prog__VideoInput);
     input->path = StrCopy(&job->arena, path);
     Prog_VideoFrames *video = ArenaPushStruct(&job->arena, Prog_VideoFrames);
     video->width = width;
@@ -213,8 +273,7 @@ function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
     video->fps = state->previewFps > 0 ? MinF64(state->previewFps, 60) : 30;
     video->start = start;
     video->pixels = ArenaPushArrayNoZero(&job->arena, (u64)width * (u64)height * 4 * Prog_VideoRing, u8);
-    input->video = video;
-    job->input = input;
+    input->frames = video;
     P_JobSubmit(job);
     u64 now = PlatformNowMicroseconds();
     state->videoJob = job;
@@ -240,11 +299,10 @@ function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
     P_Progress *progress = &state->playerProgress[state->playerSlot];
     *progress = (P_Progress){0};
     atomic_store(&progress->doneBytes, start);
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Play;
+    P_Job *job = Prog_JobCreate(state, &Prog_PlayJob, Prog_JobOwner_Window);
+    Prog__PlayInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PlayInput);
     input->path = StrCopy(&job->arena, path);
-    input->offset = start;
+    input->start = start;
     atomic_store(&state->playerVolume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
     input->volume = &state->playerVolume;
     input->progress = progress;
@@ -252,7 +310,6 @@ function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
     b32 video = Prog_IsVideo(path);
     atomic_store(&state->playerHeld, video);
     input->held = &state->playerHeld;
-    job->input = input;
     P_JobSubmit(job);
     state->playerJob = job;
     state->playerHash = MapHashBytes(path.value, path.length);

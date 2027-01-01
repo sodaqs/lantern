@@ -1,19 +1,77 @@
 // An audio file in the inspector: its cover and its tags, for one file or several.
 
+// The audio files whose cover or tags a job is about.
+typedef struct Prog__AudioInput {
+    String folder;          // those of it, when they are most of its files; empty for `paths`
+    String *paths;
+    u64 count;
+    String title, pictures; // the dialog's that asks for a cover, and what it calls pictures
+} Prog__AudioInput;
+
+function void Prog__PickCoverRun(P_Job *job)
+{
+    const Prog__AudioInput *input = job->input;
+    String *picked = job->result = ArenaPushStruct(&job->arena, String);
+    *picked = P_PickFile(&job->arena, input->title, input->pictures, S("*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff"));
+}
+
+function b32 Prog__PickCoverDone(Prog_State *state, P_Job *job)
+{
+    const Prog__AudioInput *input = job->input;
+    const String *picked = job->result;
+    state->pickingCover = false;
+    if (picked && picked->length) Prog_SetCover(state, input->paths, input->count, *picked);
+    return false;
+}
+
+function void Prog__BulkTagsRun(P_Job *job)
+{
+    const Prog__AudioInput *input = job->input;
+    Prog_BulkTags *bulk = job->result = ArenaPushStruct(&job->arena, Prog_BulkTags);
+    String *paths = input->paths;
+    u64 count = input->folder.length ? Prog_FolderAudio(&job->arena, input->folder, &job->cancelToken, &paths) : input->count;
+    if (count) Prog_ReadBulkTags(&job->arena, paths, count, &job->cancelToken, Prog_CoverSide, bulk);
+}
+
+// Only the latest one is shown, its arena kept for what it read.
+function b32 Prog__BulkTagsDone(Prog_State *state, P_Job *job)
+{
+    const Prog_BulkTags *bulk = job->result;
+    if (job != state->bulkJob || !bulk || P_IsCancelled(&job->cancelToken)) return false;
+    state->bulkJob = NULL;
+    ArenaRelease(&state->bulkArena);
+    state->bulkArena = job->arena;
+    job->arena = (Arena){0};
+    state->bulk = *bulk;
+    R_TextureRelease(state->bulkCover);
+    state->bulkCover = bulk->coverPixels ? R_TextureCreateRGBA(bulk->coverWidth, bulk->coverHeight, bulk->coverPixels) : (R_TextureHandle){0};
+    if (state->bulkCover.u64[0]) R_TextureSmooth(state->bulkCover);
+    return true;
+}
+
+global const Prog_JobType Prog_PickCoverJob = { .name = "PickCover", .queue = Prog_Queue_Quick, .run = Prog__PickCoverRun, .done = Prog__PickCoverDone };
+global const Prog_JobType Prog_BulkTagsJob = { .name = "BulkTags", .queue = Prog_Queue_Long, .run = Prog__BulkTagsRun, .done = Prog__BulkTagsDone };
+
+// A job of `type` for the audio files `paths`.
+function P_Job *Prog__AudioJob(Prog_State *state, const Prog_JobType *type, const String *paths, u64 count)
+{
+    P_Job *result = Prog_JobCreate(state, type, Prog_JobOwner_Window);
+    Prog__AudioInput *input = result->input = ArenaPushStruct(&result->arena, Prog__AudioInput);
+    input->paths = ArenaPushArray(&result->arena, Max(count, (u64)1), String);
+    input->count = count;
+    for (u64 i = 0; i < count; ++i) input->paths[i] = StrCopy(&result->arena, paths[i]);
+    return result;
+}
+
 // Asks for a picture with the system's dialog, in a job as it waits for the answer, to be the cover of the audio files `paths`.
 function void Prog_PickCover(Prog_State *state, const String *paths, u64 count)
 {
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_PickCover;
+    P_Job *job = Prog__AudioJob(state, &Prog_PickCoverJob, paths, count);
+    Prog__AudioInput *input = job->input;
+    input->title = StrCopy(&job->arena, Tr("Choose the album cover"));
+    input->pictures = StrCopy(&job->arena, Tr("Pictures"));
     state->pickingCover = true;
-    input->paths = ArenaPushArray(&job->arena, count, String);
-    input->pathCount = count;
-    for (u64 i = 0; i < count; ++i) input->paths[i] = StrCopy(&job->arena, paths[i]);
-    input->name = StrCopy(&job->arena, Tr("Choose the album cover"));
-    input->path = StrCopy(&job->arena, Tr("Pictures"));
-    job->input = input;
     P_JobSubmit(job);
 }
 
@@ -90,15 +148,8 @@ function void Prog_UpdateBulk(Prog_State *state)
             state->bulkCover = (R_TextureHandle){0};
         }
         if (key) {
-            P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
-            Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-            input->kind = Prog_JobKind_BulkTags;
-            input->folder = folder.length != 0;
-            input->path = StrCopy(&job->arena, folder);
-            input->paths = ArenaPushArray(&job->arena, Max(paths.header.count, (u64)1), String);
-            for (u64 i = 0; i < paths.header.count; ++i) input->paths[i] = StrCopy(&job->arena, paths.v[i]);
-            input->pathCount = paths.header.count;
-            job->input = input;
+            P_Job *job = Prog__AudioJob(state, &Prog_BulkTagsJob, paths.v, paths.header.count);
+            ((Prog__AudioInput *)job->input)->folder = StrCopy(&job->arena, folder);
             state->bulkJob = job;
             P_JobSubmit(job);
         }

@@ -338,6 +338,35 @@ struct Prog_Partial {
     Prog_Directory directory;
 };
 
+// What a folder is listed with.
+typedef struct Prog_ListInput {
+    String path;
+    u64 generation;         // the listing's number in its panel, which shows only the latest
+    enum8(Prog_Sort) sort;
+    b32 descending;
+    enum8(Prog_FolderSort) folderSort;
+    b32 showHidden;
+    b32 showSystem;
+    b32 expanded;
+    b32 tree;               // a tree: the folders `treeOpen` names, by their paths from `path`, are listed too
+    String *treeOpen;
+    u64 treeOpenCount;
+    String *treeAll;        // and of those, the ones whose subfolders are all unfolded too
+    u64 treeAllCount;
+    Prog_Partial *partial;  // an expanded listing's rows found so far, handed over while its walk goes on
+    b32 addHistory;
+    u64 historyAt;
+    b32 passing;            // gone to by Up or a crumb, passing through the folder rather than opening it, which the recents do not count
+    ArrayStr drivesSeen;    // This PC's: the drives' paths in the order they first came, which it lists them in
+    String driveRoot;       // the root of the drive `path` is on, which a gone folder is not left for; empty for the system's root
+    // The names of the recents inside `path`, which are marked, and sorted first with sortRecents.
+    String *recentNames;
+    u32 recentCount;
+    b32 sortRecents;
+    // What it has found so far, which the status bar shows while it walks a big tree; the totals count hidden items too.
+    atomic_uint_fast64_t foundFolders, foundFiles, shownFolders, shownFiles;
+} Prog_ListInput;
+
 // The panel layout: a tree of splits whose leaves are panels, kept in Prog_State.splits with the root first.
 typedef enum Prog_SplitKind {
     Prog_SplitKind_None,        // a free node
@@ -380,7 +409,7 @@ typedef struct Prog_TabDropTarget {
 
 // A walk through a whole tree: the folders still to list, by their path below the listed one, and what each lane has found.
 typedef struct Prog__Walk {
-    Prog_JobInput *input;
+    Prog_ListInput *input;
     const P_CancelToken *cancel;
     P_Mutex mutex;
     P_Condition condition;
@@ -433,9 +462,13 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
 function b32 Prog_EntryBrokenLink(const Prog_Entry *entry);
 // When the entry was last changed as the list shows it, in `arena`; made only for the rows shown, since a big tree has millions.
 function String Prog_EntryModified(Arena *arena, const Prog_Entry *entry);
-function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_JobInput *input, Prog_Directory *result, const P_CancelToken *cancel);
-function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_JobInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
+function void Prog_ListFolder(Arena *arena, Arena *drafts, Prog_ListInput *input, Prog_Directory *result, const P_CancelToken *cancel);
+function void Prog__FillListing(Arena *arena, Arena *drafts, const Prog_ListInput *input, P_FileArray files, Prog_Directory *result, const P_CancelToken *cancel);
+
+// TakeListing.c
 function void Prog_TakePartial(Prog_State *state, Prog_Directory *listed, Arena arena);
+function b32 Prog__ListingDone(Prog_State *state, P_Job *job);
+function void Prog__ListingGone(Prog_State *state, P_Job *job);
 
 // Sort.c
 function Prog_Entry *Prog_SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u64 count, Prog_Sort sort, b32 descending, Prog_FolderSort folders,
@@ -472,7 +505,7 @@ function void Prog__WalkLane(void *user, u32 index);
 function u64 Prog_SeenBytes(Arena *arena, Prog_SeenFiles *seen, P_FileId id, u64 bytes);
 function b32 Prog_MeasureTrees(const String *paths, u64 count, Prog_TreeTotals *trees, const P_CancelToken *cancel);
 function P_DirectoryTotals Prog_TreeTotalsTaken(Prog_TreeTotals *tree, b32 finished);
-function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 count);
+function void Prog__CountFound(Prog_ListInput *input, const P_File *files, u64 count);
 function void Prog_MeasureFolders(Prog_State *state);
 function b32 Prog_AnyMeasuring(const Prog_State *state);
 
@@ -562,7 +595,6 @@ function u32 Prog_PanelIndex(const Prog_State *state, u64 id);
 function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, b32 before, String path);
 function u32 Prog_InspectorPanel(Prog_State *state, u64 owner, b32 make);
 function void Prog_ListInInspector(Prog_State *state, String path);
-function void Prog_RequestUsage(Prog_State *state, String path, b32 again);
 function void Prog_DropInspectorPanel(Prog_State *state, u64 owner);
 function void Prog_ClosePanel(Prog_State *state, u32 index);
 function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop);

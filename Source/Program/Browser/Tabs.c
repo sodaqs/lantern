@@ -28,7 +28,7 @@ function String Prog_TabPath(const Prog_State *state, u32 index)
     const ArrayStr *history = shown ? &state->history : &state->tabs[index].history;
     u64 at = shown ? state->historyAt : state->tabs[index].historyAt;
     if (directory->path.length) return directory->path;
-    if (shown && state->directoryJob) return ((Prog_JobInput *)state->directoryJob->input)->path;
+    if (shown && state->directoryJob) return ((Prog_ListInput *)state->directoryJob->input)->path;
     return at < history->header.count ? history->v[at] : (String){0};
 }
 
@@ -268,7 +268,7 @@ function void Prog_SelectTab(Prog_State *state, u32 index)
     state->restoreScroll = true;
     if (state->directory.path.length) {
         // The tab's folder may have changed while it was hidden.
-        P_DirectoryWatchStart(&state->watch, Prog_WatchedFolder(state), state->jobs.wake, state->jobs.wakeUser);
+        P_DirectoryWatchStart(&state->watch, Prog_WatchedFolder(state), state->wake, state->wakeUser);
         Prog_StartTreeWatches(state);
         Prog_Reload(state);
     } else if (state->historyAt < state->history.header.count) {

@@ -129,7 +129,7 @@ function void Prog_Reload(Prog_State *state)
     b32 addHistory = false, passing = false;
     u64 historyAt = state->historyAt;
     if (state->directoryJob) {
-        Prog_JobInput *input = state->directoryJob->input;
+        Prog_ListInput *input = state->directoryJob->input;
         path = input->path;
         addHistory = input->addHistory;
         historyAt = input->historyAt;

@@ -81,7 +81,7 @@ function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m)
         // a second, as the clock shows, so that quick refreshes, as while a copy writes into the folder, leave the counts of the rows shown still.
         u64 now = UI->nowMicroseconds;
         b32 counting = state->directoryJob && (state->loading || now - Min(state->listStarted, now) >= 1000000);
-        Prog_JobInput *walking = counting ? state->directoryJob->input : NULL;
+        Prog_ListInput *walking = counting ? state->directoryJob->input : NULL;
         u64 found = walking ? atomic_load(&walking->foundFolders) + atomic_load(&walking->foundFiles) : 0;
         if (!status.length && state->loading && !found) {
             status = StrFormat(&state->frameArena, TrF("Loading %S..."), walking->path);

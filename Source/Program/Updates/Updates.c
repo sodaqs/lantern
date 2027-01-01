@@ -161,7 +161,7 @@ function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
     if (state->updateJob || !state->cacheDirectory.length) return;
     // Not again for a day, whatever the answer.
     state->updateChecked = P_NowUnix();
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_UpdateCheck;
     input->path = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
@@ -186,7 +186,7 @@ function void Prog_InstallUpdate(Prog_State *state)
         P_OpenUrl(&state->frameArena, state->update.page);
         return;
     }
-    P_Job *job = P_JobCreate(&state->toolJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_UpdateInstall;
     input->path = P_ExecutablePath(&job->arena);

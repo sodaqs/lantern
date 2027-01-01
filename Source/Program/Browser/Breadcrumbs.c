@@ -51,7 +51,7 @@ function void Prog_OpenFilesFolder(Prog_State *state, String folder, String chil
     ++state->filesSearch.version;
     state->filesHighlight = 0;
     state->filesLit = state->filesReveal = false;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_FilesList;
     input->path = StrCopy(&job->arena, state->filesFolder);

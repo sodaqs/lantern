@@ -36,7 +36,10 @@ function u64  P_ProfileWriteTrace(FILE *file);
     for (u64 P__profileBegin = PlatformNowMicroseconds(), P__profileOnce = 1; P__profileOnce; \
          P_ProfileRecord("" name, P__profileBegin, PlatformNowMicroseconds()), P__profileOnce = 0)
 #define ProfileRecordSince(name, begin) P_ProfileRecord("" name, (begin), PlatformNowMicroseconds())
+// A call timed under a name that is a literal elsewhere, such as in a table.
+#define ProfileCall(name, call) do { u64 P__callBegin = PlatformNowMicroseconds(); call; P_ProfileRecord((name), P__callBegin, PlatformNowMicroseconds()); } while (0)
 #else
 #define ProfileScope(name)
 #define ProfileRecordSince(name, begin) ((void)(begin))
+#define ProfileCall(name, call) do { call; } while (0)
 #endif

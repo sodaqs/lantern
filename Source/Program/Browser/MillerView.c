@@ -27,7 +27,7 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
     if (back) column->revealed = false;
     if (!column->job && (!column->listed || column->stale || (back && now - Min(column->listedAt, now) > UINT64_C(2000000)))) {
         column->stale = false;
-        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_FilesList;
         input->panel = Prog_PanelId(state);

@@ -4,7 +4,7 @@
 function void Prog_SetLongPaths(Prog_State *state, b32 on)
 {
     if (state->longPathsSetting || on == state->longPaths) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_LongPaths;
     input->confirm = on;

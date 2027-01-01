@@ -90,7 +90,7 @@ function void Prog_ReverseLast(Prog_State *state, b32 redo)
         return;
     }
     Prog_Undo undo = stack->v[--stack->header.count];
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Undo;
     input->panel = Prog_PanelId(state);

@@ -197,7 +197,7 @@ function void TestServerList(String folder)
     P_WriteFile(&arena, file, S("Shop\tsftp://deploy@web:2222/srv\tC:/keys/web\nnas\nnonsense here\nTwice\tsftp://deploy@web:2222\nPi\tsftp://pi@10.0.0.7\t\n"));
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     state.configDirectory = folder;
     Prog_LoadServers(&state);
     Check(state.serverCount == 3);
@@ -602,7 +602,7 @@ function void TestSftpProgram(String local, String remote, String known)
     Arena arena = {0};
     Prog_State state = {0};
     Check(Prog_Init(&state, local, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     state.configDirectory = local;
     Check(TestWaitDirectory(&state));
     P_DeleteItems(&arena, &known, 1, false, NULL);
@@ -669,7 +669,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     Arena arena = {0};
     Prog_State state = {0};
     Check(Prog_Init(&state, remote, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     TestSftpUntil(&state, !state.directoryJob && state.directory.count);
     wchar opener[MAX_PATH] = {0};
     u32 length = GetSystemDirectoryW(opener, CArrayCount(opener) - 12);
@@ -774,7 +774,7 @@ function void TestSftpLists(String remote, String folder)
     String mine = StrFormat(&arena, "%S/mine.txt", remote);
     P_WriteFile(&arena, StrFormat(&arena, "%S/mine.txt", folder), S("mine"));
     Check(Prog_Init(&state, remote, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     TestSftpUntil(&state, !state.directoryJob && state.directory.count);
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
     Check(state.panelCount == 2 && state.activePanel == 1);

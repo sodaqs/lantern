@@ -38,7 +38,7 @@ function void Prog_EndRename(Prog_State *state, b32 commit)
     String from = Prog_EntryLeaf(listed), prefix = Prog_EntryParent(listed);
     String to = Prog_EditText(&state->rename);
     if (!commit || !to.length || StrIsEqual(from, to) || state->loading) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Rename;
@@ -55,7 +55,7 @@ function void Prog_RenamePath(Prog_State *state, String path, String name)
 {
     String from = Prog_FolderName(path);
     if (!name.length || StrIsEqual(from, name)) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Rename;

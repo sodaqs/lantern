@@ -136,7 +136,7 @@ function void TestJobsListing(TestStage *t)
     TestJobsStall("list ~/Documents/Travel");
     TestScreenDo(t, ToggleExpandFolder, 0);
     Check(state->directoryJob && !state->directory.expanded);
-    Prog_Partial *partial = state->directoryJob ? ((Prog_JobInput *)state->directoryJob->input)->partial : NULL;
+    Prog_Partial *partial = state->directoryJob ? ((Prog_ListInput *)state->directoryJob->input)->partial : NULL;
     Check(partial);
     for (u32 pass = 0; partial && pass < 2; ++pass) {
         Arena arena = {0};

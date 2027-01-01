@@ -8,7 +8,6 @@ function void Prog_Release(Prog_State *state);
 function void Prog_LoadSettings(Prog_State *state, String configDirectory, String cacheDirectory);
 function b32 Prog_ReadyToShow(const Prog_State *state);
 function void Prog_StartUp(Prog_State *state);
-function void Prog_WarmUp(Prog_State *state);
 
 // Input.c
 function void Prog_HandleInput(Prog_State *state, PlatformEventList events);

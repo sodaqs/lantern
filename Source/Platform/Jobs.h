@@ -39,6 +39,8 @@ struct P_Job {
     Arena arena;
     void *input;
     void *result;
+    const void *type;  // the creator's own: what kind of job it is, and whom its result is for
+    u64 owner;
     P_JobCallback *callback;
     P_CancelToken cancelToken;
     enum8(P_JobState) state;

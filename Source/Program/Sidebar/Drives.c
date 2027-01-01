@@ -58,7 +58,7 @@ function void Prog_RequestShares(Prog_State *state)
     } else if (!state->sharesJob && (key != state->sharesKey || now - state->sharesTime >= Millions(30))) {
         state->sharesKey = key;
         state->sharesTime = now;
-        P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+        P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
         Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
         input->kind = Prog_JobKind_Shares;
         input->pathCount = servers.header.count;

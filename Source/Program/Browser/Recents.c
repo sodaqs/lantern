@@ -9,7 +9,7 @@ function void Prog_CheckRecents(Prog_State *state)
     state->recentsCheckTime = PlatformNowMicroseconds();
     state->recentsCheckAgain = state->recentsCheckJob != NULL;
     if (state->recentsCheckJob || !state->recents.header.count) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_RecentsCheck;
     u64 count = state->recents.header.count;

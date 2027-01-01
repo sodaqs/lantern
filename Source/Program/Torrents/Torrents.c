@@ -50,7 +50,7 @@ function void Prog_PollTorrentProgress(Prog_State *state)
         return;
     }
     const Prog_TorrentInfo *torrent = &state->torrent;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_TorrentProgress;
     input->name = StrCopy(&job->arena, state->previewPath);

@@ -14,41 +14,6 @@ function b32 Prog_LooksLikeText(String start)
     return invalid * 50 <= runes;
 }
 
-// Counts the lines of the big text file the inspector shows a window of, in a job, for the numbers and the scroll bar of the whole file.
-function void Prog_RequestTextIndex(Prog_State *state)
-{
-    if (state->textIndexJob) P_RequestCancel(&state->textIndexJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_TextIndex;
-    input->panel = Prog_PanelId(state);
-    input->path = StrCopy(&job->arena, state->textReadPath);
-    input->name = StrCopy(&job->arena, state->previewPath);
-    input->size = state->previewSize;
-    job->input = input;
-    state->textIndexJob = job;
-    P_JobSubmit(job);
-}
-
-// Looks through the whole of the big text file the inspector shows a window of, in a job, for the lines its filter keeps.
-function void Prog_RequestTextFind(Prog_State *state)
-{
-    if (state->textFindJob) P_RequestCancel(&state->textFindJob->cancelToken);
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_TextFind;
-    input->panel = Prog_PanelId(state);
-    input->path = StrCopy(&job->arena, state->textReadPath);
-    input->name = StrCopy(&job->arena, state->previewPath);
-    input->newName = StrCopy(&job->arena, Prog_EditText(&state->inspectorFilter));
-    input->size = state->previewSize;
-    input->line = state->inspectorFilter.version;
-    job->input = input;
-    state->textFindJob = job;
-    state->textFindAsked = state->inspectorFilter.version;
-    P_JobSubmit(job);
-}
-
 // Puts a big file's window back in place of the lines its filter found, which stay to be shown again for the same filter.
 function void Prog_ShowTextWindow(Prog_State *state)
 {
@@ -67,20 +32,290 @@ function void Prog_ShowTextWindow(Prog_State *state)
     state->textFound = false;
 }
 
+// What is read of the big text file the inspector shows a window of: its next window, its lines counted, or those its filter keeps.
+typedef struct Prog__TextInput {
+    String path;     // where it is read from
+    String name;     // and the file shown, whose name says what it is written in
+    u64 size;
+    u64 offset;      // a window: where it starts
+    u64 line;        // the number of the line at `offset`
+    u8 open;         // and what the highlighter is inside of there
+    String filter;   // a find
+    u32 version;     // and which the filter's text is
+} Prog__TextInput;
+
+// A window of a text file too big to hold: from the line starting at `offset`, as many whole lines as Prog_TextWindow holds.
+function void Prog__TextWindowRun(P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    Prog_Preview *result = job->result = ArenaPushStruct(&job->arena, Prog_Preview);
+    String read = {0};
+    if (P_ReadFileAt(&job->arena, input->path, input->offset, Prog_TextWindow, &read)) {
+        result->text = Prog_WholeLines(read, input->offset + read.length >= input->size);
+        result->syntax = (u8)Prog_SyntaxForPath(input->name);
+        result->lineCount = Prog_TextLines(&job->arena, result->text, (Prog_Syntax)result->syntax, input->open, &result->lines, &result->lineStates);
+    }
+}
+
+// A big text file's lines, counted in steps of Prog_TextStep: the first line starting in each, its number and the highlighter's state
+// there, read through once. A code file's lines are put together across the reads to be highlighted, up to a window's length.
+function void Prog__TextIndexRun(P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    Prog_TextIndex *index = job->result = ArenaPushStruct(&job->arena, Prog_TextIndex);
+    Prog_Syntax syntax = Prog_SyntaxForPath(input->name);
+    u64 steps = input->size / Prog_TextStep + 1;
+    index->offsets = ArenaPushArray(&job->arena, steps, u64);
+    index->numbers = ArenaPushArray(&job->arena, steps, u64);
+    index->states = ArenaPushArray(&job->arena, steps, u8);
+    Scratch scratch = GetScratchEx(&job->arena);
+    Arena carryArena = {0};
+    StrBuilder carry = {0};
+    u64 at = 0, lineStart = 0, lines = 0, step = 0;
+    u8 open = 0;
+    b32 failed = false;
+    while (at < input->size && !P_IsCancelled(&job->cancelToken)) {
+        ArenaMark mark = ArenaGetMark(scratch.arena);
+        String chunk = {0};
+        if (!P_ReadFileAt(scratch.arena, input->path, at, Prog_TextStep, &chunk) || !chunk.length) {
+            failed = true;
+            break;
+        }
+        u64 from = 0;
+        for (u64 i = 0; i <= chunk.length; ++i) {
+            b32 end = i == chunk.length;
+            if (!end && chunk.value[i] != '\n') continue;
+            String piece = StrFromTo(chunk, from, (i64)i);
+            // A line that goes on in the next read is kept to be put together.
+            if (end) {
+                if (syntax && carry.buffer.length + piece.length < Prog_TextWindow) StrBuildStr(&carryArena, &carry, piece);
+                break;
+            }
+            // A line ends here: the highlighter goes past it, and the next one starts.
+            for (; step < steps && step * Prog_TextStep <= lineStart; ++step) {
+                index->offsets[step] = lineStart, index->numbers[step] = lines, index->states[step] = open;
+            }
+            if (syntax) {
+                if (carry.buffer.length && carry.buffer.length + piece.length < Prog_TextWindow) StrBuildStr(&carryArena, &carry, piece);
+                open = Prog_SyntaxLine(syntax, carry.buffer.length ? carry.buffer : piece, open, NULL);
+                carry = (StrBuilder){0};
+                ArenaClear(&carryArena);
+            }
+            ++lines;
+            lineStart = at + i + 1;
+            from = i + 1;
+        }
+        at += chunk.length;
+        ArenaRestore(mark);
+    }
+    if (lineStart < input->size) {
+        for (; step < steps && step * Prog_TextStep <= lineStart; ++step) index->offsets[step] = lineStart, index->numbers[step] = lines, index->states[step] = open;
+        ++lines;
+    }
+    index->count = step;
+    index->lines = lines;
+    index->done = !failed && !P_IsCancelled(&job->cancelToken);
+    ArenaRelease(&carryArena);
+    ReleaseScratch(scratch);
+}
+
+// A big text file's lines the filter keeps, read through once with the highlighter's state at each, up to as much as a window holds.
+function void Prog__TextFindRun(P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    Prog_FoundLines *found = job->result = ArenaPushStruct(&job->arena, Prog_FoundLines);
+    found->version = input->version;
+    Prog_Syntax syntax = Prog_SyntaxForPath(input->name);
+    String filter = input->filter;
+    struct { ArrayHeader header; u32 *v; } starts = {0};
+    struct { ArrayHeader header; u64 *v; } numbers = {0};
+    struct { ArrayHeader header; u8 *v; } states = {0};
+    StrBuilder text = {0};
+    Scratch scratch = GetScratchEx(&job->arena);
+    Arena carryArena = {0};
+    StrBuilder carry = {0};
+    u64 at = 0, lines = 0;
+    u8 open = 0;
+    b32 failed = false;
+    while (at < input->size && !found->cut && !P_IsCancelled(&job->cancelToken)) {
+        ArenaMark mark = ArenaGetMark(scratch.arena);
+        String chunk = {0};
+        if (!P_ReadFileAt(scratch.arena, input->path, at, Prog_TextStep, &chunk) || !chunk.length) {
+            failed = true;
+            break;
+        }
+        b32 last = at + chunk.length >= input->size;
+        u64 from = 0;
+        for (u64 i = 0; i <= chunk.length && !found->cut; ++i) {
+            b32 end = i == chunk.length;
+            if (!end && chunk.value[i] != '\n') continue;
+            String piece = StrFromTo(chunk, from, (i64)(end ? i : i + 1));
+            // A line that goes on in the next read is put together with it, up to a window's length.
+            if (end && !last) {
+                if (carry.buffer.length + piece.length < Prog_TextWindow) StrBuildStr(&carryArena, &carry, piece);
+                break;
+            }
+            if (carry.buffer.length && carry.buffer.length + piece.length < Prog_TextWindow) StrBuildStr(&carryArena, &carry, piece);
+            String line = carry.buffer.length ? carry.buffer : piece;
+            from = i + 1;
+            if (!line.length) break;
+            String bare = line;
+            if (bare.length && bare.value[bare.length - 1] == '\n') --bare.length;
+            if (bare.length && bare.value[bare.length - 1] == '\r') --bare.length;
+            if (Prog_FilterMatch(bare, filter, NULL)) {
+                if (text.buffer.length + line.length + 1 >= Prog_TextWindow) {
+                    found->cut = true;
+                    break;
+                }
+                ArrayPush(&job->arena, starts, (u32)text.buffer.length);
+                ArrayPush(&job->arena, numbers, lines);
+                ArrayPush(&job->arena, states, open);
+                StrBuildStr(&job->arena, &text, line);
+                if (line.value[line.length - 1] != '\n') StrBuildChar(&job->arena, &text, '\n');
+            }
+            if (syntax) open = Prog_SyntaxLine(syntax, bare, open, NULL);
+            carry = (StrBuilder){0};
+            ArenaClear(&carryArena);
+            ++lines;
+            if (end) break;
+        }
+        at += chunk.length;
+        ArenaRestore(mark);
+    }
+    ArrayPush(&job->arena, starts, (u32)text.buffer.length);
+    found->text = text.buffer;
+    found->lines = starts.v;
+    found->numbers = numbers.v;
+    found->states = syntax ? states.v : NULL;
+    found->count = (u32)numbers.header.count;
+    found->done = !failed && !P_IsCancelled(&job->cancelToken);
+    ArenaRelease(&carryArena);
+    ReleaseScratch(scratch);
+}
+
+// A big file's next window takes the place of the last, in the job's arena; the same line stays at the top, or the window's first does when it
+// was gone to, and the selection, of the window before, goes.
+function b32 Prog__TextWindowDone(Prog_State *state, P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    if (state->textWindowJob == job) state->textWindowJob = NULL;
+    const Prog_Preview *window = job->result;
+    if (window && window->text.length && state->previewWindowed && StrIsEqual(input->path, state->textReadPath) && !P_IsCancelled(&job->cancelToken)) {
+        // The lines the filter found are worked out again over the window when shown.
+        Prog_ShowTextWindow(state);
+        ArenaRelease(&state->textWindowArena);
+        state->textWindowArena = job->arena;
+        job->arena = (Arena){0};
+        if (state->textJump) state->inspectorResetScroll = true;
+        else state->textKeepTop = true;
+        state->textJump = false;
+        ++state->textVersion;
+        state->previewText = window->text;
+        state->previewLines = window->lines;
+        state->previewLineStates = window->lineStates;
+        state->previewLineCount = window->lineCount;
+        state->previewOffset = input->offset;
+        state->previewFirstLine = input->line;
+        state->previewKept = state->previewRows = NULL;
+        state->findMatches = NULL;
+        state->findCount = 0;
+        state->previewRowColumns = 0;
+        state->previewAnchor = state->previewCaret = 0;
+        return true;
+    }
+    return false;
+}
+
+function b32 Prog__TextIndexDone(Prog_State *state, P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    b32 result = false;
+    // The count goes on while its tab is hidden, which then keeps it.
+    Prog_Tab *hidden = NULL;
+    if (state->textIndexJob == job) state->textIndexJob = NULL;
+    for (u32 t = 0; t < state->tabCount && state->tabs && !hidden; ++t) {
+        if (t != state->activeTab && state->tabs[t].textIndexJob == job) hidden = &state->tabs[t], hidden->textIndexJob = NULL;
+    }
+    const Prog_TextIndex *index = job->result;
+    if (hidden && index && index->done && hidden->previewWindowed && StrIsEqual(input->path, hidden->textReadPath)) {
+        ArenaRelease(&hidden->textIndexArena);
+        hidden->textIndexArena = job->arena;
+        job->arena = (Arena){0};
+        hidden->textIndex = *index;
+    } else if (!hidden && index && index->done && state->previewWindowed && StrIsEqual(input->path, state->textReadPath)) {
+        ArenaRelease(&state->textIndexArena);
+        state->textIndexArena = job->arena;
+        job->arena = (Arena){0};
+        state->textIndex = *index;
+        u64 now = PlatformNowMicroseconds();
+        state->previewTook = now - Min(state->previewSubmitted, now);
+        result = true;
+    }
+    return result;
+}
+
+// Only the latest, which the view shows in place of the window while its filter stays as it was.
+function b32 Prog__TextFindDone(Prog_State *state, P_Job *job)
+{
+    const Prog__TextInput *input = job->input;
+    b32 result = false;
+    const Prog_FoundLines *found = job->result;
+    if (state->textFindJob == job && found && found->done && state->previewWindowed && StrIsEqual(input->path, state->textReadPath)) {
+        Prog_ShowTextWindow(state);
+        ArenaRelease(&state->textFindArena);
+        state->textFindArena = job->arena;
+        job->arena = (Arena){0};
+        state->textFind = *found;
+        result = true;
+    }
+    if (state->textFindJob == job) state->textFindJob = NULL;
+    return result;
+}
+
+global const Prog_JobType Prog_TextWindowJob = { .name = "TextWindow", .queue = Prog_Queue_Quick, .run = Prog__TextWindowRun, .done = Prog__TextWindowDone };
+global const Prog_JobType Prog_TextIndexJob = { .name = "TextIndex", .queue = Prog_Queue_Quick, .run = Prog__TextIndexRun, .done = Prog__TextIndexDone };
+global const Prog_JobType Prog_TextFindJob = { .name = "TextFind", .queue = Prog_Queue_Quick, .run = Prog__TextFindRun, .done = Prog__TextFindDone };
+
+// A job of `type` for the big text file the inspector shows a window of.
+function P_Job *Prog__TextJob(Prog_State *state, const Prog_JobType *type)
+{
+    P_Job *result = Prog_JobCreate(state, type, Prog_PanelId(state));
+    Prog__TextInput *input = result->input = ArenaPushStruct(&result->arena, Prog__TextInput);
+    input->path = StrCopy(&result->arena, state->textReadPath);
+    input->name = StrCopy(&result->arena, state->previewPath);
+    input->size = state->previewSize;
+    return result;
+}
+
+// Counts the lines of the big text file the inspector shows a window of, in a job, for the numbers and the scroll bar of the whole file.
+function void Prog_RequestTextIndex(Prog_State *state)
+{
+    if (state->textIndexJob) P_RequestCancel(&state->textIndexJob->cancelToken);
+    state->textIndexJob = Prog__TextJob(state, &Prog_TextIndexJob);
+    P_JobSubmit(state->textIndexJob);
+}
+
+// Looks through the whole of the big text file the inspector shows a window of, in a job, for the lines its filter keeps.
+function void Prog_RequestTextFind(Prog_State *state)
+{
+    if (state->textFindJob) P_RequestCancel(&state->textFindJob->cancelToken);
+    P_Job *job = Prog__TextJob(state, &Prog_TextFindJob);
+    Prog__TextInput *input = job->input;
+    input->filter = StrCopy(&job->arena, Prog_EditText(&state->inspectorFilter));
+    input->version = state->inspectorFilter.version;
+    state->textFindJob = job;
+    state->textFindAsked = state->inspectorFilter.version;
+    P_JobSubmit(job);
+}
+
 // Reads the big text file's window from `offset`, the line numbered `line`, which starts inside `open`; `jump` starts the view at its top.
 function void Prog__ReadTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
 {
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_TextWindow;
-    input->panel = Prog_PanelId(state);
-    input->path = StrCopy(&job->arena, state->textReadPath);
-    input->name = StrCopy(&job->arena, state->previewPath);
-    input->size = state->previewSize;
+    P_Job *job = Prog__TextJob(state, &Prog_TextWindowJob);
+    Prog__TextInput *input = job->input;
     input->offset = offset;
     input->line = line;
     input->open = open;
-    job->input = input;
     state->textWindowJob = job;
     state->textWindowFrom = offset;
     state->textWindowLine = line;

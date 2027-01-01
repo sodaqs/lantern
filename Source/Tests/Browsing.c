@@ -323,7 +323,7 @@ function void TestMarquee(Prog_State *state, KeyMods mods, u64 from, u64 to, u32
 }
 
 typedef struct TestStaleJobInput {
-    Prog_JobInput program;
+    Prog_ListInput listing;
     _Atomic u32 *started;
     atomic_bool *gate;
 } TestStaleJobInput;
@@ -343,9 +343,10 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
 {
     _Atomic u32 started = 0;
     atomic_bool gate = false;
-    P_Job *stale = P_JobCreate(&state->jobs, TestStaleJobCallback);
+    const Prog_JobType type = { .name = "Stale", .queue = Prog_Queue_Quick, .run = TestStaleJobCallback, .done = Prog__ListingDone };
+    P_Job *stale = Prog_JobCreate(state, &type, Prog_JobOwner_Window);
     TestStaleJobInput *input = ArenaPushStruct(&stale->arena, TestStaleJobInput);
-    input->program.generation = state->generation;
+    input->listing.generation = state->generation;
     input->started = &started;
     input->gate = &gate;
     stale->input = input;
@@ -359,15 +360,15 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
     u64 start = PlatformNowMicroseconds();
     b32 ready = false;
     while (!ready && PlatformNowMicroseconds() - start < Millions(5)) {
-        P__MutexLock(&state->jobs.mutex);
-        ready = state->jobs.completedFirst != NULL;
-        P__MutexUnlock(&state->jobs.mutex);
+        P__MutexLock(&state->queues[Prog_Queue_Quick].mutex);
+        ready = state->queues[Prog_Queue_Quick].completedFirst != NULL;
+        P__MutexUnlock(&state->queues[Prog_Queue_Quick].mutex);
         if (!ready) P__TestPause();
     }
     Check(ready);
     Prog_TakeCompletions(state);
     Check(StrIsEqual(state->directory.path, empty) && !state->directory.count && !state->error.length);
-    if (!ready) P_JobsShutdown(&state->jobs);
+    if (!ready) P_JobsShutdown(&state->queues[Prog_Queue_Quick]);
 }
 
 // The keyed sort orders random names, with digits, case, punctuation, labels and ties, as the entries' comparison does, and keeps ties in place;
@@ -758,7 +759,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     }
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     Check(StrIsEqual(state.directory.path, fixture->path) && !state.error.length);
     Check(state.history.header.count == 1 && state.historyAt == 0);
@@ -1187,7 +1188,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     TestStaleCompletion(&state, fixture);
 finish:
     Prog_Release(&state);
-    Check(!state.jobs.initialized && !state.directory.path.length && ArenaPos(&state.directoryArena) == 0);
+    Check(!state.queues[Prog_Queue_Quick].initialized && !state.directory.path.length && ArenaPos(&state.directoryArena) == 0);
 }
 
 function void TestFileIcons(TestFileFixture *fixture)
@@ -1622,7 +1623,7 @@ function void TestFileIcons(TestFileFixture *fixture)
         Check(docs.files.header.count == 2 && P_EnumerateArchive(&arena, archive, (String){0}, NULL).files.header.count == 1);
         // The program lists the folder from the archive, and a transfer out of it takes the file out.
         Prog_State listed = {0};
-        Check(Prog_Init(&listed, folder, NULL, NULL) && listed.jobs.initialized);
+        Check(Prog_Init(&listed, folder, NULL, NULL) && listed.queues[Prog_Queue_Quick].initialized);
         Check(TestWaitDirectory(&listed) && listed.directory.archive && listed.directory.count == 2 && !listed.directory.error.code);
         Prog_Release(&listed);
         // A name the system's code page has no letters for goes in as it is.
@@ -1934,7 +1935,7 @@ function void TestRename(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) goto finish;
+    if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state));
     u64 plain = TestEntryIndex(&state, S("plain.txt"));
     Check(plain != UINT64_MAX);
@@ -2057,7 +2058,7 @@ function void TestFilter(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     Check(state.viewCount == state.directory.count && state.directory.count >= 7);
 
@@ -2180,7 +2181,7 @@ function void TestFilesPopup(TestFileFixture *fixture)
     Arena arena = {0};
     String drop = Prog_JoinPath(&arena, fixture->path, S("Drop")), inner = Prog_JoinPath(&arena, drop, S("Inner"));
     Prog_State state = {0};
-    Check(Prog_Init(&state, inner, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, inner, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestRenameKey(&state, Key_Down, KeyMod_Alt);
     Check(TestWaitFilesPopup(&state) && StrIsEqual(state.filesFolder, inner) && state.filesCount == 1 && !state.filesLit && !state.filesChild.length);
@@ -2287,7 +2288,7 @@ function void TestStartupWindowColor(TestFileFixture *fixture)
 function void TestGitFetchLimit(TestFileFixture *fixture)
 {
     Prog_State state = {0};
-    Check(Prog_Init(&state, Prog_ThisPC, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, Prog_ThisPC, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Arena arena = {0};
     String first = Prog_JoinPath(&arena, fixture->path, S("No repository")), second = Prog_JoinPath(&arena, fixture->path, S("No other repository"));
     Prog_FetchGit(&state, first);
@@ -2397,7 +2398,7 @@ function void TestTextIndex(TestFileFixture *fixture)
     String path = Prog_JoinPath(&arena, fixture->path, S("big.c"));
     Check(text.buffer.length == 100000 * 40 && !P_WriteFile(&arena, path, text.buffer).code);
     Prog_State state = {0};
-    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.jobs.initialized && TestWaitDirectory(&state));
+    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
     state.previewWindowed = true;
     state.previewPath = state.textReadPath = path;
     state.previewSize = text.buffer.length;
@@ -2446,7 +2447,7 @@ function void TestRepoCommits(TestFileFixture *fixture)
     Check(ready);
     if (ready) {
         Prog_State state = {0};
-        Check(Prog_Init(&state, repos, NULL, NULL) && state.jobs.initialized && TestWaitDirectory(&state));
+        Check(Prog_Init(&state, repos, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
         String name = S("clone");
         for (u32 pass = 0; pass < 2; ++pass) {
             Prog__RepoJob(&state, &name, 1, pass == 1);
@@ -2520,7 +2521,7 @@ function void TestRepoFetch(TestFileFixture *fixture)
     Check(ready);
     if (ready) {
         Prog_State state = {0};
-        Check(Prog_Init(&state, repos, NULL, NULL) && state.jobs.initialized && TestWaitDirectory(&state));
+        Check(Prog_Init(&state, repos, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Git);
         Check(Prog_ShowsGit(&state));
         Prog_RequestRepos(&state);
@@ -2580,7 +2581,7 @@ function void TestGitDistrust(TestFileFixture *fixture)
         Prog_GitStatus git = Prog_FindGitStatus(&arena, mine);
         Check(git.branch.length && !P_PathExists(mark));
         Prog_State state = {0};
-        Check(Prog_Init(&state, mine, NULL, NULL) && state.jobs.initialized && TestWaitDirectory(&state));
+        Check(Prog_Init(&state, mine, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
         state.gitFetch = true;
         Prog_RequestGitStatus(&state, mine);
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.git.behind != 1; P__TestPause()) Prog_TakeCompletions(&state);
@@ -2597,7 +2598,7 @@ function void TestGitDistrust(TestFileFixture *fixture)
 function void TestQuickAccessFilter(TestFileFixture *fixture)
 {
     Prog_State state = {0};
-    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     state.sidebarHidden = true;
     TestRenameKey(&state, Key_F, KeyMod_Alt);
@@ -2714,7 +2715,7 @@ function void TestPasteLinkAndQuick(TestFileFixture *fixture)
 function void TestEvenPanels(TestFileFixture *fixture)
 {
     Prog_State state = {0};
-    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
@@ -2814,7 +2815,7 @@ function void TestContainingPath(TestFileFixture *fixture)
 #endif
     // The command shows the focused item of an expanded listing selected in the folder it really is in.
     Prog_State state = {0};
-    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_StartExpandedSearch, 0);
     TestRenameType(&state, S("inside"));
@@ -2840,7 +2841,7 @@ function void TestExpand(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     Check(TestEntryIndex(&state, S("Folder2/inside.txt")) == UINT64_MAX);
 
@@ -2904,7 +2905,7 @@ function void TestWatch(TestFileFixture *fixture)
     // The shown folder follows changes by itself and stays usable while it refreshes.
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (state.jobs.initialized) {
+    if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state) && state.watch.native);
         Check(TestEntryIndex(&state, S("watched.txt")) != UINT64_MAX);
         Check(P__TestRemovePath(fixture, S("watched.txt"), false));
@@ -3161,7 +3162,7 @@ function void TestMeasure(TestFileFixture *fixture)
         Check(Prog_Init(&grouped, fixture->path, NULL, NULL));
         grouped.folderSizesSpinning = true;
         grouped.groupBy = Prog_GroupBy_Items;
-        if (grouped.jobs.initialized) {
+        if (grouped.queues[Prog_Queue_Quick].initialized) {
             Check(TestWaitDirectory(&grouped));
             for (u64 start = PlatformNowMicroseconds(); grouped.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
                 Prog_TakeCompletions(&grouped);
@@ -3177,7 +3178,7 @@ function void TestMeasure(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     // A build machine's disk can report as spinning, where folders go unmeasured by default.
     state.folderSizesSpinning = true;
-    if (state.jobs.initialized) {
+    if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
         for (u64 start = PlatformNowMicroseconds(); state.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
             Prog_TakeCompletions(&state);
@@ -3443,7 +3444,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(!P_CreateItem(&arena, root, S("a.txt"), false, &created).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, root, NULL, NULL));
-    if (!state.jobs.initialized) goto finish;
+    if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state) && state.directory.count == 1);
 
     // A new folder is selected and renamed once it shows up.
@@ -3702,7 +3703,7 @@ function void TestSidebarTree(TestFileFixture *fixture)
     Check(!P_CreateItem(&arena, outer, S("deep"), true, &created).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, shown, NULL, NULL));
-    if (!state.jobs.initialized) goto finish;
+    if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state));
     state.sidebarTree = true;
     state.drives = (P_ArrayPlace){0};
@@ -3986,7 +3987,7 @@ function void TestSidebarNames(TestFileFixture *fixture)
 {
     Arena arena = {0};
     Prog_State state = {0};
-    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.jobs.initialized);
+    Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
     Check(state.userGroupCount == 1 && StrIsEqual(state.userGroups[0].name, S("New group")) && state.layoutSaving && state.nameFor == 1 && state.nameGroup == 0);
@@ -4210,7 +4211,7 @@ function void TestOpenFlags(TestFileFixture *fixture)
 {
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (state.jobs.initialized) {
+    if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
         Prog_OpenPaths(&state, StrFormat(&state.frameArena, "--replace\n%S/Empty\n%S/Folder2", fixture->path, fixture->path));
         Check(TestWaitDirectory(&state) && state.tabCount == 2 && state.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 0), S("/Empty")) && TestEndsWith(Prog_TabPath(&state, 1), S("/Folder2")));
@@ -4232,7 +4233,7 @@ function void TestTreeFileCommands(TestFileFixture *fixture)
     Check(!P_CreateItem(&arena, root, S("Sub"), true, &created).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, root, NULL, NULL));
-    if (!state.jobs.initialized) goto finish;
+    if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
     Check(TestWaitDirectory(&state));
@@ -4296,7 +4297,7 @@ function void TestMcp(TestFileFixture *fixture)
     // The window's tools, as the control channel would ask them.
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state)) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state)) {
         answer = Prog_ControlAnswer(&state, &arena, S("{\"name\":\"select\",\"arguments\":{\"names\":[\"plain.txt\",\"Folder2\",\"missing\"]}}"));
         Check(StrIsEqual(answer, S("{\"selected\":2}")) && state.selectedCount == 2);
         answer = Prog_ControlAnswer(&state, &arena, S("{\"name\":\"get_state\",\"arguments\":{}}"));
@@ -4340,7 +4341,7 @@ function void TestTabs(TestFileFixture *fixture)
 {
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     u64 plain = TestEntryIndex(&state, S("plain.txt")), empty = TestEntryIndex(&state, S("Empty"));
     Check(plain != UINT64_MAX && empty != UINT64_MAX && state.tabCount == 1);
@@ -4992,7 +4993,7 @@ function void TestNoticeCopy(TestFileFixture *fixture)
 {
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized || !TestWaitDirectory(&state)) return;
+    if (!state.queues[Prog_Queue_Quick].initialized || !TestWaitDirectory(&state)) return;
     u64 now = 1;
     for (u32 withAction = 0; withAction < 2; ++withAction) {
         state.noticeCount = 0;
@@ -5030,7 +5031,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
 {
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized || !TestWaitDirectory(&state)) return;
+    if (!state.queues[Prog_Queue_Quick].initialized || !TestWaitDirectory(&state)) return;
     u64 now = 1;
     // The edges sit where the last layout put the titles, a few frames on.
     for (u32 i = 0; i < 6; ++i) TestWindowFrame(&state, NULL, 0, now++);
@@ -5127,7 +5128,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, S("note.txt")), note.buffer).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.previewShown = true;
         state.inspectorHideNumbers = true;
@@ -5200,7 +5201,7 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, path, S("first line\n")).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.previewShown = true;
         String contents[] = { S("first line\n"), S("first line\nsecond line\n"), S("another\nthird line\nand more\n") };
@@ -5240,7 +5241,7 @@ function void TestLongLine(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, path, script.buffer).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.previewShown = true;
         u64 now = 1;
@@ -5296,7 +5297,7 @@ function void TestAudioRows(TestFileFixture *fixture)
     for (u32 i = 0; i < 3; ++i) Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[i]), S("x")).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
         Prog__AudioRows(&state);
         const u32 *rows = state.directory.audioRows;
         Check(state.directory.audioCount == 2 && rows[0] == 0 && rows[1] == 2);
@@ -5350,7 +5351,7 @@ function void TestVideoStrip(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 2) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 2) {
         u64 now = 1000000;
         state.previewShown = true;
         Prog_SelectRow(&state, 0, 0);
@@ -5475,7 +5476,7 @@ function void TestDraft(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
         u64 now = 1;
         state.previewShown = true;
         // The first, the second with the first gone through on the way, and that one again after it was let go of out of sight.
@@ -5552,7 +5553,7 @@ function void TestUnseen(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, S("large.bmp")), StrMake((const char *)bitmap, size)).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.jobs.initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.previewShown = true;
         u64 now = 1;
@@ -5615,7 +5616,7 @@ function void TestPanels(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     // A build machine's disk can report as spinning, where folders go unmeasured by default.
     state.folderSizesSpinning = true;
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     // A split opens where a new tab would: This PC by default, and here the folder shown.
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
@@ -6191,7 +6192,7 @@ function void TestUndo(TestFileFixture *fixture)
     Arena arena = {0};
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     String created = {0};
     Check(!P_CreateItem(&arena, fixture->path, S("UndoTarget"), true, &created).code);
@@ -6246,7 +6247,7 @@ function void TestSaveAgain(TestFileFixture *fixture)
     Arena arena = {0};
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (!state.jobs.initialized) return;
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     state.configDirectory = fixture->path;
     const String files[] = { Prog_BookmarksFile, Prog_FolderViewsFile, Prog_QuickCommandsFile, Prog_MutedNoticesFile, Prog_TorrentsFile, Prog_PlacesHiddenFile, Prog_PlacesOrderFile, Prog_UserGroupsFile };
@@ -6348,7 +6349,7 @@ function void TestSidebar(TestFileFixture *fixture)
     String config = Prog_JoinPath(&arena, fixture->path, S("Config"));
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
-    if (state.jobs.initialized) {
+    if (state.queues[Prog_Queue_Quick].initialized) {
         Prog_LoadSettings(&state, config, config);
         // No asking GitHub for releases from a test.
         state.checkUpdates = false;

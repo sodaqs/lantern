@@ -46,7 +46,7 @@ function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
         if (Prog_EqualFolded(state->fontNames[i], current)) state->paletteHighlight = (u32)i;
     }
     if (state->fontNames || state->fontsJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_Fonts;
     job->input = input;

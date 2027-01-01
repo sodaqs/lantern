@@ -121,6 +121,8 @@ function P_Job *P_JobCreate(P_JobQueue *queue, P_JobCallback *callback)
     job->queue = queue;
     job->input = NULL;
     job->result = NULL;
+    job->type = NULL;
+    job->owner = 0;
     job->callback = callback;
     job->state = P_JobState_Owned;
     atomic_init(&job->cancelToken.cancelled, false);

@@ -295,7 +295,7 @@ function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server)
 function void Prog_PickServerKey(Prog_State *state)
 {
     if (state->serverKeyJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->kind = Prog_JobKind_PickKey;
     input->name = StrCopy(&job->arena, Tr("Choose the private key"));

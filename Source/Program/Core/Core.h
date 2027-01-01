@@ -73,19 +73,35 @@ struct Prog_Command {
     f32 atRight;  // menus: when nonzero, the right edge they line up with instead of at.x
 };
 
+// The workers that run the jobs: each queue has its own, so that what takes long never holds up what is quick.
+typedef enum Prog_Queue {
+    Prog_Queue_Quick,       // listings, icons and previews
+    Prog_Queue_Thumbnails,  // thumbnailers can take seconds a file; four, which decode large photos side by side, a spinning disk getting one of them at a time
+    Prog_Queue_Tools,       // the programs run for minutes or hours: the audio player, downloads, video compression and git's fetches and pulls
+    Prog_Queue_Tags,        // one worker, so that saves of audio tags come in the order they were made, each reading what the one before wrote
+    Prog_Queue_Long,        // file operations, undoing them, and walks of folders and drives, which can take minutes
+    Prog_Queue_Count,
+} Prog_Queue;
+
+// A kind of job, described where it is asked for: Core runs it without knowing what it is.
+typedef struct Prog_JobType {
+    const char *name;                               // in a profile
+    enum8(Prog_Queue) queue;
+    P_JobCallback *run;                             // on a worker: makes the job's `result` of its `input`, without the state
+    b32 (*done)(Prog_State *state, P_Job *job);     // on the main thread, its panel the current one: takes the result, and says whether what is shown changed; NULL when nothing comes of it
+    void (*gone)(Prog_State *state, P_Job *job);    // in place of `done` once that panel is closed: lets go of what the state keeps of the job; NULL when it keeps nothing
+} Prog_JobType;
+
+// The owner of a job for the whole window, whose `done` has the active panel current, in place of a panel's id.
+#define Prog_JobOwner_Window UINT64_C(0)
+
 typedef enum Prog_JobKind {
-    Prog_JobKind_Directory,
     Prog_JobKind_Open,
     Prog_JobKind_Icons,
     Prog_JobKind_Rename,
-    Prog_JobKind_WarmMenu,
-    Prog_JobKind_Tidy,             // removes the run folders of the runs that are over and what is kept of torrents long given up, but those `paths`, and brings the installed apps' entry up to date
     Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
-    Prog_JobKind_WarmPdf,          // draws a page of the PDF `path` and drops it, so that the system's PDF renderer is loaded before one is shown
-    Prog_JobKind_PickCover,        // asks for a picture with the system's dialog, titled `name` for files it calls `path`, to be the cover of `paths`
     Prog_JobKind_ArchivePassword,  // whether the password `name` opens the archive `path`
     Prog_JobKind_Measure,
-    Prog_JobKind_Inspect,
     Prog_JobKind_GoTo,
     Prog_JobKind_Index,
     Prog_JobKind_IndexLoad,
@@ -105,15 +121,7 @@ typedef enum Prog_JobKind {
     Prog_JobKind_UpdateCheck,
     Prog_JobKind_UpdateInstall,
     Prog_JobKind_Save,
-    Prog_JobKind_Preview,
-    Prog_JobKind_BulkTags,    // the tags the audio files `paths` share, or those of the folder `path`'s when `folder` is set and they are most of it
     Prog_JobKind_Undo,
-    Prog_JobKind_HexPage,
-    Prog_JobKind_HexFind,     // the first place from `offset` on, round to it again, where the bytes `name` are in the file `path`
-    Prog_JobKind_TextWindow,  // a big text file's window: from `offset`, the line numbered `line`, which starts inside highlighter state `open`
-    Prog_JobKind_TextIndex,   // a big text file's lines, counted in steps
-    Prog_JobKind_TextFind,    // a big text file's lines the filter `name` keeps, for its version `line`
-    Prog_JobKind_PdfPage,
     Prog_JobKind_Git,
     Prog_JobKind_Repos,
     Prog_JobKind_RecentsCheck,
@@ -124,15 +132,11 @@ typedef enum Prog_JobKind {
     Prog_JobKind_FilesList,
     Prog_JobKind_Reveal,
     Prog_JobKind_Fonts,
-    Prog_JobKind_Play,         // plays the audio file `path` from `offset` milliseconds in
-    Prog_JobKind_Video,        // decodes the video `path` into the frames `video` for the inspector
-    Prog_JobKind_VideoTiles,   // the small pictures `tiles` along the bar of the video `path`
     Prog_JobKind_Mount,        // connects to the server `name` as `login` says
     Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty
     Prog_JobKind_PickKey,      // asks for a key's file with the system's dialog, titled `name` for files it calls `path`
     Prog_JobKind_ServerOpen,   // opens the file `path` of a server from its copy `name`, brought down into the folder `newName` when it is not as at `stamp`
     Prog_JobKind_ServerSave,   // sends the copy `name` back to the server's file `path`, as `saving` says where that is not as at `stamp`
-    Prog_JobKind_Usage,        // the disk usage of the folder `path`, for the inspector
     Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by what Aria2 Next keeps of its download, the file `path`, for the inspector showing `name`
     Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
     Prog_JobKind_Count,
@@ -317,6 +321,7 @@ function void Prog_ResetIcons(Prog_State *state, i32 size);
 function void Prog__TakeIcons(Prog_State *state, P_Job *job);
 
 // Jobs.c
+function P_Job *Prog_JobCreate(Prog_State *state, const Prog_JobType *type, u64 owner);
 function b32 Prog_TakeCompletions(Prog_State *state);
 function void Prog_DirectoryJob(P_Job *job);
 function void Prog_WakeAt(Prog_State *state, u64 at);

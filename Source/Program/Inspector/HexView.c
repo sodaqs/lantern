@@ -76,7 +76,7 @@ function String Prog_HexRowText(Arena *arena, const u8 *bytes, u64 count, u64 of
 }
 
 // Takes in page `page` of the hex view's file: into a free slot, else the one whose page is farthest from it, whose page goes.
-function void Prog_KeepHexPage(Prog_State *state, u64 page, String bytes)
+function void Prog__KeepHexPage(Prog_State *state, u64 page, String bytes)
 {
     if (page >= state->hexPageCount || state->hexPages[page]) return;
     if (!state->hexSlots) {
@@ -102,23 +102,104 @@ function void Prog_KeepHexPage(Prog_State *state, u64 page, String bytes)
     state->hexPages[page] = state->hexSlots[slot];
 }
 
+// A page of a file's bytes, or a find in them.
+typedef struct Prog__HexInput {
+    String path;
+    String copy;    // where `path`, a server's file, is on disk
+    u64 offset;     // where the page starts, or the find
+    u64 size;       // a find: the file's
+    String typed;   // what is looked for, as it was typed
+    String bytes;   // and as the bytes it stands for
+} Prog__HexInput;
+
+function void Prog__HexPageRun(P_Job *job)
+{
+    const Prog__HexInput *input = job->input;
+    String *bytes = job->result = ArenaPushStruct(&job->arena, String), copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken);
+    if (!P_ReadFileAt(&job->arena, copy.length ? copy : input->path, input->offset, Prog_HexPageBytes, bytes)) *bytes = (String){0};
+}
+
+// A hex view's find: the first place from `offset` to the end, and from the start back to it, that holds the bytes, read a page and
+// as much more as they are long at a time, so that one across two pages is found.
+function void Prog__HexFindRun(P_Job *job)
+{
+    const Prog__HexInput *input = job->input;
+    u64 *found = job->result = ArenaPushStruct(&job->arena, u64);
+    *found = UINT64_MAX;
+    String copy = input->copy.length ? input->copy : Prog_ArchiveCopy(&job->arena, input->path, NULL, &job->cancelToken), path = copy.length ? copy : input->path, pattern = input->bytes;
+    Scratch scratch = GetScratchEx(&job->arena);
+    for (u32 pass = 0; pattern.length && pass < 2 && *found == UINT64_MAX && !P_IsCancelled(&job->cancelToken); ++pass) {
+        u64 at = pass ? 0 : input->offset, end = pass ? Min(input->offset + pattern.length - 1, input->size) : input->size;
+        while (at + pattern.length <= end && *found == UINT64_MAX && !P_IsCancelled(&job->cancelToken)) {
+            ArenaMark mark = ArenaGetMark(scratch.arena);
+            String chunk = {0};
+            if (!P_ReadFileAt(scratch.arena, path, at, Prog_HexPageBytes + pattern.length - 1, &chunk) || chunk.length < pattern.length) break;
+            Index hit = StrIndexStr(chunk, pattern, SSF_None);
+            if (hit.exists && at + hit.value + pattern.length <= end) *found = at + hit.value;
+            ArenaRestore(mark);
+            at += Prog_HexPageBytes;
+        }
+    }
+    ReleaseScratch(scratch);
+}
+
+function b32 Prog__HexPageDone(Prog_State *state, P_Job *job)
+{
+    const Prog__HexInput *input = job->input;
+    if (state->hexPageJob == job) state->hexPageJob = NULL;
+    const String *bytes = job->result;
+    u64 page = input->offset / Prog_HexPageBytes;
+    if (bytes && state->previewHex && StrIsEqual(input->path, state->previewPath)) Prog__KeepHexPage(state, page, *bytes);
+    return true;
+}
+
+// What it found is selected and gone to; nothing found says so. One a tab switch stopped says nothing, as a stopped look finds nothing.
+function b32 Prog__HexFindDone(Prog_State *state, P_Job *job)
+{
+    const Prog__HexInput *input = job->input;
+    b32 latest = state->hexFindJob == job;
+    if (latest) state->hexFindJob = NULL;
+    const u64 *found = job->result;
+    if (!latest || !found || !state->previewHex || !StrIsEqual(input->path, state->previewPath)) return false;
+    if (*found != UINT64_MAX) {
+        state->previewAnchor = *found;
+        state->previewCaret = *found + input->bytes.length;
+        state->hexJumpTo = *found;
+        state->previewTextFocus = true;
+    } else {
+        Prog_Notify(state, Prog_NoticeKind_Info, S("hex.notfound"), Tr("Not found"), StrFormat(&state->frameArena, TrF("Nothing in it matches \"%S\"."), input->typed));
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_HexPageJob = { .name = "HexPage", .queue = Prog_Queue_Quick, .run = Prog__HexPageRun, .done = Prog__HexPageDone };
+global const Prog_JobType Prog_HexFindJob = { .name = "HexFind", .queue = Prog_Queue_Quick, .run = Prog__HexFindRun, .done = Prog__HexFindDone };
+
 // Finds what the hex view's find box holds, as hex bytes or as text, from the byte after the selection's start, round to it again.
 function void Prog_FindHex(Prog_State *state)
 {
     String query = Prog_EditText(&state->inspectorFilter);
     if (!state->previewHex || !query.length || state->hexFindJob) return;
-    P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_HexFind;
-    input->panel = Prog_PanelId(state);
+    P_Job *job = Prog_JobCreate(state, &Prog_HexFindJob, Prog_PanelId(state));
+    Prog__HexInput *input = job->input = ArenaPushStruct(&job->arena, Prog__HexInput);
     input->path = StrCopy(&job->arena, state->previewPath);
     input->copy = StrCopy(&job->arena, state->previewCopy);
-    input->newName = StrCopy(&job->arena, query);
-    input->name = StrCopy(&job->arena, Prog_HexQuery(&job->arena, query));
+    input->typed = StrCopy(&job->arena, query);
+    input->bytes = StrCopy(&job->arena, Prog_HexQuery(&job->arena, query));
     input->size = state->hexSize;
     input->offset = state->previewAnchor < state->previewCaret ? Min(state->previewAnchor + 1, state->hexSize) : 0;
-    job->input = input;
     state->hexFindJob = job;
+    P_JobSubmit(job);
+}
+
+function void Prog__RequestHexPage(Prog_State *state, u64 offset)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_HexPageJob, Prog_PanelId(state));
+    Prog__HexInput *input = job->input = ArenaPushStruct(&job->arena, Prog__HexInput);
+    input->path = StrCopy(&job->arena, state->previewPath);
+    input->copy = StrCopy(&job->arena, state->previewCopy);
+    input->offset = offset;
+    state->hexPageJob = job;
     P_JobSubmit(job);
 }
 
@@ -262,18 +343,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
                 const u8 *page = state->hexPages[offset / Prog_HexPageBytes];
                 // A page not read yet is asked for, one at a time, and its rows stay empty until it comes.
                 if (!page) {
-                    if (!state->hexPageJob) {
-                        P_Job *job = P_JobCreate(&state->jobs, Prog_DirectoryJob);
-                        Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-                        input->kind = Prog_JobKind_HexPage;
-                        input->panel = Prog_PanelId(state);
-                        input->path = StrCopy(&job->arena, state->previewPath);
-                        input->copy = StrCopy(&job->arena, state->previewCopy);
-                        input->offset = offset / Prog_HexPageBytes * Prog_HexPageBytes;
-                        job->input = input;
-                        state->hexPageJob = job;
-                        P_JobSubmit(job);
-                    }
+                    if (!state->hexPageJob) Prog__RequestHexPage(state, offset / Prog_HexPageBytes * Prog_HexPageBytes);
                     continue;
                 }
                 const u8 *bytes = page + offset % Prog_HexPageBytes;

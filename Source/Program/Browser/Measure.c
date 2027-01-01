@@ -216,7 +216,7 @@ function P_DirectoryTotals Prog_TreeTotalsTaken(Prog_TreeTotals *tree, b32 finis
 }
 
 // Adds `count` more found items to what the listing shows while it works.
-function void Prog__CountFound(Prog_JobInput *input, const P_File *files, u64 count)
+function void Prog__CountFound(Prog_ListInput *input, const P_File *files, u64 count)
 {
     u64 folders = 0, shownFolders = 0, shownFiles = 0;
     for (u64 i = 0; i < count; ++i) {
@@ -250,14 +250,14 @@ function void Prog_MeasureFolders(Prog_State *state)
     // Drives are not walked to be measured, the bin knows its folders' sizes, and an archive's folders are not on disk.
     if (StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || state->directory.archive) return;
     // Not while a walk through the whole tree is on its way, which counts them itself.
-    if (state->measureJob || (state->directoryJob && ((Prog_JobInput *)state->directoryJob->input)->expanded)) return;
+    if (state->measureJob || (state->directoryJob && ((Prog_ListInput *)state->directoryJob->input)->expanded)) return;
     u64 count = 0;
     for (u64 i = 0; i < state->directory.count; ++i) {
         const Prog_Entry *entry = &state->directory.entries[i];
         count += entry->file.kind == P_FileKind_Directory && (all ? !entry->measured || entry->remeasure : entry->remeasure);
     }
     if (!count) return;
-    P_Job *job = P_JobCreate(&state->longJobs, Prog_DirectoryJob);
+    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
     Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
     input->panel = Prog_PanelId(state);
     input->kind = Prog_JobKind_Measure;
