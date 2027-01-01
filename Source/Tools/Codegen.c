@@ -1,11 +1,12 @@
 // Build-time generator: Program/Commands.txt -> Meta/Commands.meta.h, and the translatable strings of the files in
-// Program/Sources.inc -> Meta/Strings.meta.h.
+// Program/Sources.inc -> Meta/Strings.meta.h. It also checks the rules of ARCHITECTURE.md (Tools/Rules.c).
 //
 // The grammar is deliberately tiny: `command Name {`, `key = "value"` lines, `}`, blank lines and `//` comment lines.
 // Anything else fails the build with file:line.
 // The output is only rewritten when its content changes.
 //
-// Usage: codegen <Source directory>
+// Usage: codegen <Source directory> [tests|lower]
+// With `tests` it also fails when Tools/Exceptions.txt allows more than there is; with `lower` it brings its lines down to what there is.
 
 #if !defined(CodegenNoMain)
 #include "Base/Base.h"
@@ -450,6 +451,8 @@ function String Codegen_EmitStrings(Arena *arena, ArrayStr strings, ArrayStr plu
     return out.buffer;
 }
 
+#include "Tools/Rules.c"
+
 #if !defined(CodegenNoMain)
 #include <stdio.h>
 
@@ -482,10 +485,51 @@ function b32 Codegen__WriteIfChanged(Arena *arena, const char *path, String outp
     return written;
 }
 
+// Adds the file at `path` below `source`, and all that it includes of the project's own, to `files`, each once: both platforms' files too, as
+// what #if leaves out is read as well. Third-party code and the generated protocols are passed over.
+function b32 Codegen__AddFiles(Arena *arena, String source, String path, Rules_ArrayFile *files)
+{
+    for (u64 i = 0; i < files->header.count; ++i) if (StrIsEqual(files->v[i].path, path)) return true;
+    String text = Codegen__ReadFile(arena, StrFormat(arena, "%S/%S%c", source, path, 0).value);
+    if (!text.value) {
+        fprintf(stderr, "%.*s/%.*s: cannot read\n", (int)source.length, source.value, (int)path.length, path.value);
+        return false;
+    }
+    ArrayPush(arena, *files, ((Rules_File){ .path = path, .text = text }));
+    ArrayStr included = Codegen_IncludedFiles(arena, text);
+    for (u64 i = 0; i < included.header.count; ++i) {
+        String name = included.v[i];
+        if (StrIndexStr(name, S("Lib/"), SSF_None).exists || StrIndexStr(name, S(".generated."), SSF_None).exists) continue;
+        // A name without a folder is beside the file.
+        u64 folder = StrIndexChar(name, '/', SSF_None).exists ? 0 : path.length;
+        while (folder && path.value[folder - 1] != '/') --folder;
+        if (!Codegen__AddFiles(arena, source, StrFormat(arena, "%S%S", StrFromTo(path, 0, (i64)folder), name), files)) return false;
+    }
+    return true;
+}
+
+function b32 Codegen__CheckRules(Arena *arena, String source, b32 tests, b32 lower)
+{
+    Rules_ArrayFile files = {0};
+    if (!Codegen__AddFiles(arena, source, S("Unity.c"), &files)) return false;
+    // The root itself is no part of a layer.
+    ArrayRemove(files, 0, 1);
+    String path = StrFormat(arena, "%S/Tools/Exceptions.txt%c", source, 0);
+    String exceptions = Codegen__ReadFile(arena, path.value), lowered = {0};
+    ArrayStr broken = Rules_Broken(arena, files, exceptions, &lowered);
+    for (u64 i = 0; i < broken.header.count; ++i) fprintf(stderr, "error: %.*s", (int)broken.v[i].length, broken.v[i].value);
+    if (broken.header.count) return false;
+    if (StrIsEqual(lowered, exceptions)) return true;
+    if (lower) return Codegen__WriteIfChanged(arena, path.value, lowered);
+    if (tests) fprintf(stderr, "error: %s allows more than there is. Run `codegen <Source directory> lower` and commit what it changes\n", path.value);
+    return !tests;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2) {
-        fprintf(stderr, "usage: codegen <Source directory>\n");
+    b32 tests = argc == 3 && StrIsEqual(StrFromCStr(argv[2]), S("tests")), lower = argc == 3 && StrIsEqual(StrFromCStr(argv[2]), S("lower"));
+    if (argc != 2 && !tests && !lower) {
+        fprintf(stderr, "usage: codegen <Source directory> [tests|lower]\n");
         return 1;
     }
     Arena arena = {0};
@@ -564,6 +608,7 @@ int main(int argc, char **argv)
     }
     String stringsPath = StrFormat(&arena, "%S/Meta/Strings.meta.h%c", source, 0);
     if (!Codegen__WriteIfChanged(&arena, stringsPath.value, Codegen_EmitStrings(&arena, strings, plurals))) return 1;
-    return 0;
+    // Last, as it reads the generated tables too.
+    return Codegen__CheckRules(&arena, source, tests, lower) ? 0 : 1;
 }
 #endif

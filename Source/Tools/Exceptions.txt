@@ -1,0 +1,120 @@
+// Where the code breaks a rule of ARCHITECTURE.md that Codegen checks in every build (Tools/Rules.c): a rule's words, how often, and after //
+// why. What is not here fails the build.
+//
+// A count only comes down. A build with the tests fails when one allows more than there is, and the built `codegen Source lower` brings them
+// all down. Raise one by hand only when code that is divided or moved takes its calls along, or for a new job or command, which Core has to
+// hold until steps 5 and 6.
+
+// These two stay.
+up Base Platform 5  // the memory of an arena comes from the system
+system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
+
+// Widgets that know the state: step 4.
+up Widgets App 31
+up Widgets Browser 3
+up Widgets Core 91
+up Widgets Sidebar 1
+
+// Core that knows the features: their jobs until step 5, and their commands until step 6.
+up Core App 1
+up Core Browser 362
+up Core Files 158
+up Core Git 43
+up Core GoTo 97
+up Core Inspector 124
+up Core Menus 43
+up Core Notices 62
+up Core Servers 46
+up Core Settings 113
+up Core Sidebar 81
+up Core Torrents 18
+up Core Updates 13
+
+// Systems told apart above the platform layer: step 9.
+system Program/Core/Commands.c 1
+system Program/Core/Core.h 1
+system Program/Core/Jobs.c 1
+system Program/Files/FileCommands.c 1
+system Program/Settings/Settings.h 1
+system Program/Torrents/TorrentFile.c 2
+system Program/Updates/Updates.c 2
+
+// Functions of more than 200 lines: what is left of them after steps 5 and 6 is divided in step 8.
+long WinWindowProc
+long P_ContextMenuOpen
+long Prog_SyntaxLine
+long Prog_ProcessCommands
+long Prog_DirectoryJob
+long Prog_TakeCompletions
+long Prog_Header
+long Prog_List
+long Prog_TabStrip
+long Prog__SidebarRow
+long Prog__Sidebar
+long Prog__InspectorText
+long Prog__InspectorImage
+long Prog__VideoControls
+long Prog__InspectorUsage
+long Prog_Inspector
+long Prog_GoToMatches
+long Prog__PaletteBody
+long Prog__GoTo
+long Prog_Transfers
+long Prog_OpenProgramMenu
+long Prog__MenuPanel
+long Prog_ApplySettings
+long Prog_ColorPicker
+long Prog_HandleInput
+long Prog_BuildUI
+
+// Calls from one feature to another. Those to Browser, which the features build on, are not counted.
+call Browser Files 15
+call Browser Git 5
+call Browser GoTo 3
+call Browser Inspector 9
+call Browser Menus 7
+call Browser Notices 4
+call Browser Servers 10
+call Browser Settings 3
+call Browser Sidebar 15
+call Files Inspector 5
+call Files Menus 3
+call Files Notices 3
+call Files Servers 9
+call Files Sidebar 3
+call Files Torrents 13
+call Git Servers 1
+call GoTo Files 2
+call GoTo Menus 2
+call GoTo Servers 9
+call GoTo Settings 5
+call GoTo Sidebar 4
+call Inspector Files 16
+call Inspector GoTo 1
+call Inspector Notices 3
+call Inspector Servers 9
+call Inspector Settings 3
+call Inspector Sidebar 3
+call Inspector Torrents 4
+call Mcp GoTo 7
+call Mcp Servers 1
+call Mcp Settings 2
+call Mcp Sidebar 1
+call Menus Files 7
+call Menus Inspector 1
+call Menus Notices 1
+call Menus Servers 7
+call Menus Settings 2
+call Menus Sidebar 5
+call Menus Torrents 1
+call Servers Files 2
+call Servers Menus 3
+call Servers Notices 10
+call Servers Sidebar 6
+call Settings Menus 3
+call Settings Notices 1
+call Sidebar Files 2
+call Sidebar Menus 1
+call Sidebar Servers 12
+call Torrents Files 2
+call Updates Notices 3

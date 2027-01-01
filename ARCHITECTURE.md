@@ -38,12 +38,14 @@ Base        arenas, strings, arrays, maps
 
 Everything is still one compilation unit (`Source/Unity.c`), so these files cost nothing at run time or at start: there are no interfaces, no dynamic loading and no calls through pointers in a frame's drawing. It also means that the compiler does not enforce the rules. `Tools/Codegen.c` does, in every build, as far as reading the text can tell. It fails on:
 
-- a call upward, and `_WIN32` above the platform;
+- what a layer names of one above it: a function, type, value or macro. `App/State.h` is open from Core up;
+- `_WIN32` and `__linux__` above the platform;
+- a name with two underscores, as `Prog__PullDone`, outside its folder. What other folders use has one, and its prototype in the folder's header;
 - a new function of more than 200 lines;
-- more calls from one feature to another than `Tools/Exceptions.txt` counts for that pair;
-- a direct write to another feature's part, as `state->git.status = …` outside `Git/`.
+- more calls from one feature to another, Browser excepted, than `Tools/Exceptions.txt` counts for that pair;
+- from step 7 on, a direct write to another feature's part, as `state->git.status = …` outside `Git/`.
 
-What broke a rule before the check existed is in `Tools/Exceptions.txt`, which may only get shorter. A write through a pointer or a macro is not seen: that one is for the review.
+What broke a rule before the check existed is in `Tools/Exceptions.txt`, a line for each kind with its count, which may only come down: a build with the tests fails when a line allows more than there is, and `Bin/debug/codegen Source lower` brings them all down. The check itself is `Tools/Rules.c`. A write through a pointer or a macro is not seen: that one is for the review.
 
 ## One way round
 
@@ -245,12 +247,12 @@ Each step leaves a program that works and passes its tests on Windows and Linux,
 |---|---|---|
 | 1, done | **A safety net.** A test draws 227 screens without a window and keeps a fingerprint of everything drawn (`Tests/Screens.c`); the clock, the drives, the home folder and the version come from the test (`Tests/World.c`). A script compares the bodies of all functions before and after a move (`Tools/CompareFunctions.py`) | Runs side by side, on two processor cores and in CI give the same fingerprints. On Linux, CI compares with the commit before. Both catch a change made on purpose |
 | 2, done | **Files by topic.** The 45,932 lines of `Program/*.c` went to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changed, so names stayed too: 367 functions named `Prog__` are called from another folder and have prototypes in its header. `Sources.inc` gives Codegen its files | The script finds the same 1,460 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
-| 3 | **The rules in the build.** Codegen checks them, with the exceptions of today listed. Then, in a commit of its own, the functions called from another folder get public names, by a list that the script accepts | A call upward made on purpose fails the build |
+| 3, done | **The rules in the build.** The 381 names that other folders use lost their second underscore, in a commit of its own, by a list that the script accepted. Codegen checks the rules, and today's exceptions are listed: Widgets name the state and the features 126 times and Core the features 1,161 times, 26 functions are too long | Each rule broken on purpose fails the build |
 | 4 | **Widgets without `Prog_State`.** They take values and return what happened; the 13 copies of a popup's opening become one | `Widgets/` has no exceptions |
 | 5 | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Each kind has a test before it moves. What `Prog_TakeCompletions` does beside results, 190 lines of it, becomes ticks. It goes, and with it `Prog_DirectoryJob`, the 61 kinds and the 89 fields of `Prog_JobInput` | Core has no branch on a kind of job |
 | 6 | **Commands name their handlers.** First the cases of `Prog_ProcessCommands` go to a `switch` in each feature, which can be a stop; then each gets its function, and `Prog_CommandAvailable` its `available` lines. Every command is tried by a test first, or is on a list of those that only hand over to the system. What the function does after the commands becomes ticks | Core calls no feature by name |
 | 7 | **State by feature,** one feature at a time, each a stop. The 789 fields of `Prog_State` and the 224 that panels and tabs have their own of go into the features' parts. The fingerprints include two panels and two tabs | No feature writes another's fields |
-| 8 | **The large functions.** 24 have more than 200 lines. Steps 5 and 6 remove three; the other 21, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
-| 9 | **Tidying.** The eight `_WIN32` of `Program/` go to the platform, the tests get a file for each folder | `Exceptions.txt` holds only counts of calls between features and the reasons of step 8 |
+| 8 | **The large functions.** 26 have more than 200 lines, two of them the platforms'. Steps 5 and 6 remove three; the other 23, from `Prog_HandleInput` with 692 to `Prog_BuildUI` with 202, are divided here, or before, where the new look rewrites them | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
+| 9 | **Tidying.** The nine `_WIN32` of `Program/` go to the platform, the tests get a file for each folder | `Exceptions.txt` holds only counts of calls between features and the reasons of step 8 |
 
 The start is measured after steps 2, 4 and 9: the first frame stays at its 117 ms.

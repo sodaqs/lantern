@@ -92,6 +92,74 @@ function void TestCodegenParse(void)
     ArenaRelease(&arena);
 }
 
+// What the rules' check says of `files`, a path and its text in turn, with `exceptions` allowed: its messages one after another.
+function String TestRulesBroken(Arena *arena, const String *files, u32 count, String exceptions, String *lowered)
+{
+    Rules_ArrayFile list = {0};
+    for (u32 i = 0; i + 1 < count; i += 2) ArrayPush(arena, list, ((Rules_File){ .path = files[i], .text = files[i + 1] }));
+    ArrayStr broken = Rules_Broken(arena, list, exceptions, lowered);
+    StrBuilder result = {0};
+    for (u64 i = 0; i < broken.header.count; ++i) StrBuildStr(arena, &result, broken.v[i]);
+    return result.buffer;
+}
+
+function void TestRules(void)
+{
+    Arena arena = {0};
+    String lowered = {0};
+
+    // What a layer names of one above it, and what a feature calls of another's. Comments, literals, fields and a macro of the file's own
+    // are no uses, nor is the types' place in App/State.h to Core and the features.
+    const String tree[] = {
+        S("Program/Git/Git.h"), S("typedef struct Prog_Repo {\n    u32 count;\n} Prog_Repo;\nfunction void Prog_GitPull(void);\n"),
+        S("Program/Git/Git.c"), S("#define Prog_Piece(x) \\\n    (x)\nenum { Prog_Git_A, Prog_Git_B = 2 };\nfunction void Prog_GitPull(void)\n{\n}\n"),
+        S("Program/Browser/Browser.c"), S("function void Prog_Reload(void) {}\n"),
+        S("Program/App/State.h"), S("typedef struct Prog_State { u32 Prog_GitPull; } Prog_State;\n"),
+        S("Program/Core/Jobs.c"), S("function void Prog_Take(Prog_State *state)\n{\n    Prog_GitPull(); // Prog_GitPull\n    u32 b = Prog_Git_B;\n}\n"),
+        S("Program/Sidebar/Sidebar.c"), S("#define Prog_Piece(x) x\nfunction void Prog_Side(Prog_Repo *repo) { Prog_Piece(1); Prog_Reload(); Prog_GitPull(); }\n"),
+        S("Widgets/Button.c"), S("/* Prog_GitPull\n*/ function void Prog_Button(void)\n{\n    x.Prog_GitPull = S(\"Prog_GitPull\");\n    y->Prog_GitPull = (Prog_State *)0;\n}\n"),
+    };
+    String said = TestRulesBroken(&arena, tree, CArrayCount(tree), (String){0}, &lowered);
+    Check(TestCodegenContains(said, S("up Core Git: 2, where Tools/Exceptions.txt allows 0")));
+    Check(TestCodegenContains(said, S("    Program/Core/Jobs.c:3 Prog_GitPull\n    Program/Core/Jobs.c:4 Prog_Git_B\n")));
+    Check(TestCodegenContains(said, S("call Sidebar Git: 1,")));
+    Check(TestCodegenContains(said, S("up Widgets App: 1,")) && TestCodegenContains(said, S("    Widgets/Button.c:5 Prog_State\n")));
+    Check(!TestCodegenContains(said, S("Browser")) && !TestCodegenContains(said, S("Prog_Piece")) && !TestCodegenContains(said, S("up Widgets Git")));
+
+    // What the exceptions allow passes, and they come down to what there is, with their reasons.
+    String exact = S("// Why.\n\nup Core Git 2\ncall Sidebar Git 1  // soon\nup Widgets App 1\n");
+    Check(!TestRulesBroken(&arena, tree, CArrayCount(tree), exact, &lowered).length && StrIsEqual(lowered, exact));
+    String wide = S("// Why.\r\n\r\nup Core Git 7  // until then\r\ncall Sidebar Git 1\r\ncall Git Sidebar 4\r\nup Widgets App 1\r\n");
+    Check(!TestRulesBroken(&arena, tree, CArrayCount(tree), wide, &lowered).length);
+    Check(StrIsEqual(lowered, S("// Why.\r\n\r\nup Core Git 2  // until then\r\ncall Sidebar Git 1\r\nup Widgets App 1\r\n")));
+    Check(TestCodegenContains(TestRulesBroken(&arena, tree, CArrayCount(tree), S("up Core Git 1\ncall Sidebar Git 1\nup Widgets App 1\n"), &lowered),
+                              S("up Core Git: 2, where Tools/Exceptions.txt allows 1")));
+    Check(TestCodegenContains(TestRulesBroken(&arena, tree, CArrayCount(tree), S("\nupward Core Git 1\n"), &lowered), S("Tools/Exceptions.txt:2: expected")));
+
+    // Another folder's internal names, a system named above the platform layer, and a function of more than 200 lines.
+    StrBuilder text = {0};
+    StrBuildCStr(&arena, &text, "#if defined(_WIN32)\n#endif\nfunction void Prog_Long(void)\n{\n");
+    for (u32 i = 0; i < 197; ++i) StrBuildCStr(&arena, &text, "    Prog_Short();\n");
+    u64 head = text.buffer.length;
+    StrBuildCStr(&arena, &text, "    Prog__Own();\n}\n");
+    const String more[] = {
+        S("Win/WinFiles.c"), S("#if defined(_WIN32)\n#endif\nfunction void P__Own(void) {}\n"),
+        S("Common/Paths.c"), S("function void Prog__Own(void) { P__Own(); }\n"),
+        S("Formats/Zip.c"), text.buffer,
+    };
+    said = TestRulesBroken(&arena, more, CArrayCount(more), (String){0}, &lowered);
+    Check(TestCodegenContains(said, S("internal Common Platform: 1,")) && TestCodegenContains(said, S("internal Formats Common: 1,")));
+    Check(TestCodegenContains(said, S("system Formats/Zip.c: 1,")) && !TestCodegenContains(said, S("system Win")));
+    Check(TestCodegenContains(said, S("long Prog_Long: 1,")) && TestCodegenContains(said, S("    Formats/Zip.c:3, 201 lines\n")));
+    const String shorter[] = { S("Formats/Zip.c"), StrFormat(&arena, "%S}\n", StrFromTo(text.buffer, 0, (i64)head)) };
+    Check(!TestCodegenContains(TestRulesBroken(&arena, shorter, CArrayCount(shorter), (String){0}, &lowered), S("long ")));
+
+    // A file whose braces do not match is not checked half.
+    const String open[] = { S("Base/Base.c"), S("#if A\nfunction void F(void) {\n#else\nfunction void F(u32 a) {\n#endif\n}\n") };
+    Check(TestCodegenContains(TestRulesBroken(&arena, open, CArrayCount(open), (String){0}, &lowered), S("Base/Base.c: its braces do not match")));
+    ArenaRelease(&arena);
+}
+
 function void TestHotkeyDispatch(void)
 {
     Prog_State state = {0};

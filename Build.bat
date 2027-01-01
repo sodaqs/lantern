@@ -67,7 +67,10 @@ if defined LANTERN_VERSION set RCFLAGS=%RCFLAGS% /D "LANTERN_VERSION_TEXT=\"%LAN
 
 :: Generators run on every build and rewrite their outputs only when the content changes.
 "%CLANG%" %CFLAGS% -fuse-ld=lld "%ROOT%Source\Tools\Codegen.c" -o "%OUT%\Codegen.exe" || exit /b 1
-"%OUT%\Codegen.exe" "%ROOT%Source" || exit /b 1
+:: With the tests it also fails when Source\Tools\Exceptions.txt allows more than there is.
+set CODEGEN_MODE=
+if "%TEST%"=="1" set CODEGEN_MODE=tests
+"%OUT%\Codegen.exe" "%ROOT%Source" %CODEGEN_MODE% || exit /b 1
 
 if "%ANALYZE%"=="1" (
     "%CLANG%" %CFLAGS% --analyze -Xclang -analyzer-output=text "%ROOT%Source\Unity.c" -o nul || exit /b 1

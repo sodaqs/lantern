@@ -59,7 +59,10 @@ app_libs=$(pkg-config --libs $app_packages)
 
 # Generators run on every build and rewrite their outputs only when the content changes.
 $cc $cflags "$root/Source/Tools/Codegen.c" -o "$out/codegen"
-"$out/codegen" "$root/Source"
+# With the tests it also fails when Source/Tools/Exceptions.txt allows more than there is.
+codegen_mode=
+if [ "$test" = 1 ]; then codegen_mode=tests; fi
+"$out/codegen" "$root/Source" $codegen_mode
 
 if [ "$analyze" = 1 ]; then
     $cc $cflags $app_cflags --analyze -Xclang -analyzer-output=text "$root/Source/Unity.c" -o /dev/null

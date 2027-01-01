@@ -834,6 +834,7 @@ int main(void)
     TestInspectorWrap();
     TestIconNameWrap();
     TestCodegenParse();
+    TestRules();
     TestHotkeyDispatch();
     TestProgramVirtualRows();
     TestThumbnailSlots();
