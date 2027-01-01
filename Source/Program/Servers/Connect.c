@@ -291,22 +291,8 @@ function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server)
     return true;
 }
 
-// Asks for a key's file with the system's dialog, for the dialog about a server.
-function void Prog_PickServerKey(Prog_State *state)
-{
-    if (state->serverKeyJob) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_PickKey;
-    input->name = StrCopy(&job->arena, Tr("Choose the private key"));
-    input->path = StrCopy(&job->arena, Tr("Keys"));
-    job->input = input;
-    state->serverKeyJob = job;
-    P_JobSubmit(job);
-}
-
 // A key's file was chosen: it goes into the box for it, or the server that wants one is connected to with it.
-function void Prog_ServerKeyPicked(Prog_State *state, String path)
+function void Prog__KeyPicked(Prog_State *state, String path)
 {
     if (state->serverAsk == Prog_ServerAsk_Edit || state->serverAsk == Prog_ServerAsk_Connect) {
         Prog__SetEdit(&state->serverFields[Prog_ServerField_Key], P_NativePath(&state->frameArena, path));
@@ -319,6 +305,39 @@ function void Prog_ServerKeyPicked(Prog_State *state, String path)
     Prog__ServerCloseAsk(state);
     server->waiting = false;
     Prog_ServerConnect(state, server, true);
+}
+
+typedef struct Prog__PickKeyInput {
+    String title, files;  // the system's dialog's, and what it calls the files to choose from
+} Prog__PickKeyInput;
+
+function void Prog__PickKeyRun(P_Job *job)
+{
+    const Prog__PickKeyInput *input = job->input;
+    String *picked = job->result = ArenaPushStruct(&job->arena, String);
+    *picked = P_PickFile(&job->arena, input->title, input->files, S("*"));
+}
+
+function b32 Prog__PickKeyDone(Prog_State *state, P_Job *job)
+{
+    if (state->serverKeyJob == job) state->serverKeyJob = NULL;
+    const String *picked = job->result;
+    if (picked && picked->length) Prog__KeyPicked(state, *picked);
+    return true;
+}
+
+global const Prog_JobType Prog_PickKeyJob = { .name = "PickKey", .queue = Prog_Queue_Quick, .run = Prog__PickKeyRun, .done = Prog__PickKeyDone };
+
+// Asks for a key's file with the system's dialog, for the dialog about a server.
+function void Prog_PickServerKey(Prog_State *state)
+{
+    if (state->serverKeyJob) return;
+    P_Job *job = Prog_JobCreate(state, &Prog_PickKeyJob, Prog_JobOwner_Window);
+    Prog__PickKeyInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PickKeyInput);
+    input->title = StrCopy(&job->arena, Tr("Choose the private key"));
+    input->files = StrCopy(&job->arena, Tr("Keys"));
+    state->serverKeyJob = job;
+    P_JobSubmit(job);
 }
 
 // Ends the connection to `server`; its folders shown say so, and connect again only when asked to.
@@ -367,13 +386,26 @@ function b32 Prog_AsksPassword(String question, String *who)
     return Prog_EqualFolded(text, S("password:")) || Prog_StartsFolded(text, S("password for "));
 }
 
-// Takes the end of an attempt to connect in.
-function void Prog_ServerReplied(Prog_State *state, P_Job *job)
+// What a server is connected to with: its root, and how.
+typedef struct Prog__ConnectInput {
+    String root;
+    P_ServerLogin login;
+} Prog__ConnectInput;
+
+function void Prog__ConnectRun(P_Job *job)
 {
-    const Prog_JobInput *input = job->input;
-    Prog_Server *server = Prog_ServerOf(state, input->name);
+    const Prog__ConnectInput *input = job->input;
+    P_ServerReply *result = job->result = ArenaPushStruct(&job->arena, P_ServerReply);
+    *result = P_ServerConnect(&job->arena, &input->login, &job->cancelToken);
+}
+
+// Takes the end of an attempt to connect in.
+function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
+{
+    const Prog__ConnectInput *input = job->input;
+    Prog_Server *server = Prog_ServerOf(state, input->root);
     // One given up, as its server was removed or changed meanwhile.
-    if (!server || server->job != job) return;
+    if (!server || server->job != job) return true;
     server->job = NULL;
     Arena *frame = &state->frameArena;
     const P_ServerReply *reply = job->result;
@@ -383,7 +415,7 @@ function void Prog_ServerReplied(Prog_State *state, P_Job *job)
         Prog__ServerSettle(server);
         server->opens = server->asks = false;
         server->parted = !server->lost;
-        return;
+        return true;
     }
     if (!reply->error.code && reply->need == P_ServerNeed_None) {
         b32 again = server->lost, opens = server->opens, inTab = server->openInTab;
@@ -416,7 +448,7 @@ function void Prog_ServerReplied(Prog_State *state, P_Job *job)
             else if (!StrIsEqual(state->directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
             Prog_UsePanel(state, current);
         }
-        return;
+        return true;
     }
     ArenaClear(&server->replyArena);
     server->reply = (P_ServerReply){
@@ -437,7 +469,7 @@ function void Prog_ServerReplied(Prog_State *state, P_Job *job)
         } else if (server->asks) {
             Prog_ServerAskUser(state, server);
         }
-        return;
+        return true;
     }
     if (asked) Prog__ServerCloseAsk(state);
     // Asked for, its failure is told of, in the dialog that asked for it, where what was typed can be put right; else it is told where the
@@ -456,6 +488,33 @@ function void Prog_ServerReplied(Prog_State *state, P_Job *job)
     }
     server->opens = server->asks = false;
     if (Prog__ServerShows(state, server)) server->retryAt = PlatformNowMicroseconds() + Prog__ServerRetrySeconds(++server->tries) * 1000000;
+    return true;
+}
+
+// The program that connects can wait for an answer for long, so it has the tools' threads.
+global const Prog_JobType Prog_ConnectJob = { .name = "Connect", .queue = Prog_Queue_Tools, .run = Prog__ConnectRun, .done = Prog__ConnectDone };
+
+// Starts connecting to `server`. An attempt the user did not ask for opens no dialog: what it wants is told where the folder would show.
+function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 asks)
+{
+    server->asks |= (b8)asks;
+    server->parted = false;
+    if (server->job) return;
+    P_Job *job = Prog_JobCreate(state, &Prog_ConnectJob, Prog_JobOwner_Window);
+    Prog__ConnectInput *input = job->input = ArenaPushStruct(&job->arena, Prog__ConnectInput);
+    P_ServerAnswer *answers = ArenaPushArray(&job->arena, Prog_MaxServerAnswers, P_ServerAnswer);
+    for (u32 i = 0; i < server->answerCount; ++i) {
+        answers[i] = (P_ServerAnswer){ StrCopy(&job->arena, server->answers[i].question), StrCopy(&job->arena, server->answers[i].answer) };
+    }
+    String folder = server->opens ? StrFrom(server->openFolder, Prog_ServerRoot(server->openFolder).length) : server->folder;
+    input->login = (P_ServerLogin){
+        .address = StrFormat(&job->arena, "%S%S", server->root, folder), .keyFile = StrCopy(&job->arena, server->keyFile), .answers = answers,
+        .answerCount = server->answerCount, .trusted = StrCopy(&job->arena, server->trusted), .remember = server->remember, .again = server->lost,
+    };
+    input->root = StrCopy(&job->arena, server->root);
+    server->job = job;
+    server->startedAt = PlatformNowMicroseconds();
+    P_JobSubmit(job);
 }
 
 // Each frame: sees connections go, and makes them again while a panel shows one of their folders, a while apart that grows.

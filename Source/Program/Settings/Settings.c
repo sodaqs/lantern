@@ -591,3 +591,18 @@ function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
     }
     return true;
 }
+
+// Each frame: saved settings apply at once.
+function b32 Prog_SettingsTick(Prog_State *state)
+{
+    // The index is written into the same folder while a walk goes on, so only a change to the settings or the schemes applies them again.
+    if (!P_DirectoryWatchTakeChanged(&state->configWatch)) return false;
+    // A language file made or taken away there changes the Language choices.
+    Prog_ListLanguages(state);
+    Scratch scratch = GetScratch();
+    String text = {0};
+    b32 result = Prog_SettingsHash(state, &text, scratch.arena) != state->settingsHash;
+    if (result) Prog_ReloadSettingsFile(state);
+    ReleaseScratch(scratch);
+    return result;
+}

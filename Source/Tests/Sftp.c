@@ -155,7 +155,7 @@ function void TestServerForm(Prog_State *state)
     Check(state->serverField == Prog_ServerField_Address);
     Prog_ServerFieldStep(state, -1);
     Check(state->serverField == Prog_ServerField_Password);
-    Prog_ServerKeyPicked(state, S("C:/keys/web"));
+    Prog__KeyPicked(state, S("C:/keys/web"));
     Check(Prog_ServerFields(state, fields) == without + (P_ServerTakesKeys() ? 1u : 0u));
     // The hosts offered: all but those in the list, narrowed by the address.
     u32 found[Prog_ShownSshHosts];

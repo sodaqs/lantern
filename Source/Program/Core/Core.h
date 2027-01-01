@@ -98,17 +98,7 @@ typedef struct Prog_JobType {
 
 typedef enum Prog_JobKind {
     Prog_JobKind_Icons,
-    Prog_JobKind_LongPaths,        // sets the system's long path support, `confirm` saying on or off
-    Prog_JobKind_UpdateCheck,
-    Prog_JobKind_UpdateInstall,
     Prog_JobKind_Save,
-    Prog_JobKind_Fonts,
-    Prog_JobKind_Mount,        // connects to the server `name` as `login` says
-    Prog_JobKind_SshHosts,     // reads the hosts of the ssh settings in the folder `path`, or in the user's own when it is empty
-    Prog_JobKind_PickKey,      // asks for a key's file with the system's dialog, titled `name` for files it calls `path`
-    Prog_JobKind_ServerOpen,   // opens the file `path` of a server from its copy `name`, brought down into the folder `newName` when it is not as at `stamp`
-    Prog_JobKind_ServerSave,   // sends the copy `name` back to the server's file `path`, as `saving` says where that is not as at `stamp`
-    Prog_JobKind_TorrentProgress,  // how far the torrent's files `paths`, `sizes` long, are, by what Aria2 Next keeps of its download, the file `path`, for the inspector showing `name`
     Prog_JobKind_Programs,     // whether ffmpeg and Aria2 Next are on the PATH, a b8 each
     Prog_JobKind_Count,
 } Prog_JobKind;

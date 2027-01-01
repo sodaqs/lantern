@@ -259,31 +259,41 @@ function void Prog_ReadSshHosts(Arena *arena, String folder, Prog_SshHosts *host
     }
 }
 
-// Reads the hosts of ~/.ssh/config in a job, for the dialog that connects to a server and Go To to offer.
-function void Prog_RefreshSshHosts(Prog_State *state)
+// From the folder given or LANTERN_SSH_DIR names, as in tests, or from .ssh in the user's home.
+function void Prog__SshHostsRun(P_Job *job)
 {
-    if (state->sshJob) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_SshHosts;
-    input->path = StrCopy(&job->arena, state->sshFolder);
-    job->input = input;
-    state->sshJob = job;
-    P_JobSubmit(job);
-}
-
-// The job's part: from the folder given or LANTERN_SSH_DIR names, as in tests, or from .ssh in the user's home.
-function void Prog_SshHostsJob(P_Job *job)
-{
-    const Prog_JobInput *input = job->input;
-    Prog_SshHosts *result = ArenaPushStruct(&job->arena, Prog_SshHosts);
-    String folder = input->path.length ? input->path : Prog__Slashes(&job->arena, P_EnvironmentValue(&job->arena, S("LANTERN_SSH_DIR")));
+    String folder = *(const String *)job->input;
+    Prog_SshHosts *result = job->result = ArenaPushStruct(&job->arena, Prog_SshHosts);
+    if (!folder.length) folder = Prog__Slashes(&job->arena, P_EnvironmentValue(&job->arena, S("LANTERN_SSH_DIR")));
     if (!folder.length) {
         String home = Prog_HomePath(&job->arena);
         if (home.length) folder = Prog_JoinPath(&job->arena, home, S(".ssh"));
     }
     if (folder.length) Prog_ReadSshHosts(&job->arena, folder, result);
-    job->result = result;
+}
+
+function b32 Prog__SshHostsDone(Prog_State *state, P_Job *job)
+{
+    if (state->sshJob == job) state->sshJob = NULL;
+    if (!job->result) return false;
+    ArenaRelease(&state->sshArena);
+    state->sshArena = job->arena;
+    job->arena = (Arena){0};
+    state->sshHosts = *(Prog_SshHosts *)job->result;
+    return true;
+}
+
+global const Prog_JobType Prog_SshHostsJob = { .name = "SshHosts", .queue = Prog_Queue_Quick, .run = Prog__SshHostsRun, .done = Prog__SshHostsDone };
+
+// Reads the hosts of ~/.ssh/config in a job, for the dialog that connects to a server and Go To to offer.
+function void Prog_RefreshSshHosts(Prog_State *state)
+{
+    if (state->sshJob) return;
+    P_Job *job = Prog_JobCreate(state, &Prog_SshHostsJob, Prog_JobOwner_Window);
+    String *folder = job->input = ArenaPushStruct(&job->arena, String);
+    *folder = StrCopy(&job->arena, state->sshFolder);
+    state->sshJob = job;
+    P_JobSubmit(job);
 }
 
 // The list of servers.
@@ -448,33 +458,6 @@ function void Prog_ReleaseServers(Prog_State *state)
 }
 
 // Connecting.
-
-// Starts connecting to `server`. An attempt the user did not ask for opens no dialog: what it wants is told where the folder would show.
-function void Prog_ServerConnect(Prog_State *state, Prog_Server *server, b32 asks)
-{
-    server->asks |= (b8)asks;
-    server->parted = false;
-    if (server->job) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    P_ServerLogin *login = ArenaPushStruct(&job->arena, P_ServerLogin);
-    P_ServerAnswer *answers = ArenaPushArray(&job->arena, Prog_MaxServerAnswers, P_ServerAnswer);
-    for (u32 i = 0; i < server->answerCount; ++i) {
-        answers[i] = (P_ServerAnswer){ StrCopy(&job->arena, server->answers[i].question), StrCopy(&job->arena, server->answers[i].answer) };
-    }
-    String folder = server->opens ? StrFrom(server->openFolder, Prog_ServerRoot(server->openFolder).length) : server->folder;
-    *login = (P_ServerLogin){
-        .address = StrFormat(&job->arena, "%S%S", server->root, folder), .keyFile = StrCopy(&job->arena, server->keyFile), .answers = answers,
-        .answerCount = server->answerCount, .trusted = StrCopy(&job->arena, server->trusted), .remember = server->remember, .again = server->lost,
-    };
-    input->kind = Prog_JobKind_Mount;
-    input->login = login;
-    input->name = StrCopy(&job->arena, server->root);
-    job->input = input;
-    server->job = job;
-    server->startedAt = PlatformNowMicroseconds();
-    P_JobSubmit(job);
-}
 
 // Connects to the server of `address`, asking what it wants to know, and then shows its folder in the current panel, or in a tab of its own.
 function void Prog_OpenServer(Prog_State *state, String address, String keyFile, b32 inTab)

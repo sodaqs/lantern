@@ -154,6 +154,56 @@ function String Prog__ReleasesUrl(Arena *arena)
     return StrFormat(arena, "https://api.github.com/repos/%s/releases/latest", Prog_Repository);
 }
 
+typedef struct Prog__UpdateCheckInput {
+    String file;   // Update.conf, which keeps what was found for the next runs
+    String url;
+    String shown;  // the version offered last
+} Prog__UpdateCheckInput;
+
+// With curl, which comes with Windows 10 and later and with Linux desktops.
+function void Prog__UpdateCheckRun(P_Job *job)
+{
+    const Prog__UpdateCheckInput *input = job->input;
+    Prog_LatestRelease *result = job->result = ArenaPushStruct(&job->arena, Prog_LatestRelease);
+    String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("20"), S("-H"), S("Accept: application/vnd.github+json"), S("-H"), S("User-Agent: Lantern"), input->url };
+    String answer = {0};
+    if (P_RunCommand(&job->arena, Prog_ParentPath(input->file), arguments, CArrayCount(arguments), 30000, &answer, false)) *result = Prog_ParseRelease(&job->arena, answer);
+    if (result->fetched) {
+        result->notify = Prog_VersionNewer(result->version, S(LANTERN_VERSION)) && !StrIsEqual(result->version, input->shown);
+        P_WriteFile(&job->arena, input->file, Prog_UpdateText(&job->arena, P_NowUnix(), result, result->notify ? result->version : input->shown));
+    }
+}
+
+function b32 Prog__UpdateCheckDone(Prog_State *state, P_Job *job)
+{
+    if (state->updateJob == job) state->updateJob = NULL;
+    Prog_LatestRelease *release = job->result;
+    b32 manual = state->updateManual;
+    state->updateManual = false;
+    if (release && release->fetched) {
+        // What the job kept, now here: the release while it is newer, and the version offered last.
+        b32 newer = Prog_VersionNewer(release->version, S(LANTERN_VERSION));
+        String shown = StrCopy(&state->frameArena, release->notify ? release->version : state->updateShown);
+        ArenaClear(&state->updateArena);
+        state->updateShown = StrCopy(&state->updateArena, shown);
+        state->update = !newer ? (Prog_LatestRelease){0} : (Prog_LatestRelease){ StrCopy(&state->updateArena, release->version), StrCopy(&state->updateArena, release->page),
+                                                                      StrCopy(&state->updateArena, release->asset), true, false };
+        if (newer && (release->notify || manual)) {
+            b32 own = release->asset.length != 0;
+            Prog_NotifyAction(state, Prog_NoticeKind_Info, S("update.available"), StrFormat(&state->frameArena, TrF("Lantern %S is out"), release->version),
+                              own ? Tr("Update downloads it and starts Lantern again in it, with the panels and tabs as they are.") : Tr("Its page has the downloads."),
+                              Prog_CommandKind_UpdateInstall, own ? Tr("Update") : Tr("Open Page"));
+        } else if (manual && !newer) {
+            Prog_Notify(state, Prog_NoticeKind_Info, S("update.none"), Tr("Lantern is up to date"), StrFormat(&state->frameArena, TrF("%S is the latest version."), S(LANTERN_VERSION)));
+        }
+    } else if (manual) {
+        Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't check for updates"), Tr("GitHub did not answer, or curl is missing."));
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_UpdateCheckJob = { .name = "UpdateCheck", .queue = Prog_Queue_Tools, .run = Prog__UpdateCheckRun, .done = Prog__UpdateCheckDone };
+
 // Asks GitHub for the latest release in a job; `manual`, from Check For Updates, says so when there is nothing newer.
 function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
 {
@@ -161,21 +211,62 @@ function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
     if (state->updateJob || !state->cacheDirectory.length) return;
     // Not again for a day, whatever the answer.
     state->updateChecked = P_NowUnix();
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_UpdateCheck;
-    input->path = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
-    input->name = Prog__ReleasesUrl(&job->arena);
-    if (!input->name.length) {
+    P_Job *job = Prog_JobCreate(state, &Prog_UpdateCheckJob, Prog_JobOwner_Window);
+    Prog__UpdateCheckInput *input = job->input = ArenaPushStruct(&job->arena, Prog__UpdateCheckInput);
+    input->file = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
+    input->url = Prog__ReleasesUrl(&job->arena);
+    if (!input->url.length) {
         P_JobRelease(job);
         return;
     }
-    input->newName = StrCopy(&job->arena, state->updateShown);
-    job->input = input;
+    input->shown = StrCopy(&job->arena, state->updateShown);
     state->updateJob = job;
     state->updateInstalling = false;
     P_JobSubmit(job);
 }
+
+typedef struct Prog__UpdateInstallInput {
+    String executable;      // the one running
+    String asset, version;  // the release's archive, by its address
+} Prog__UpdateInstallInput;
+
+// The archive comes down into a folder in this run's own, and the executable in it takes the running one's place.
+function void Prog__UpdateInstallRun(P_Job *job)
+{
+    const Prog__UpdateInstallInput *input = job->input;
+    P_FileError *error = job->result = ArenaPushStruct(&job->arena, P_FileError);
+    String run = P_RunFolder(&job->arena), created = {0};
+    *error = run.length ? P_CreateItem(&job->arena, run, NoTr("Update"), true, &created) : (P_FileError){ 1, TrMark("There is no folder to download into.") };
+    String folder = Prog_JoinPath(&job->arena, run, created), archive = Prog_JoinPath(&job->arena, folder, Prog_FolderName(input->asset)), output = {0};
+    String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("600"), S("-o"), archive, input->asset };
+    if (!error->code && !P_RunCommand(&job->arena, folder, arguments, CArrayCount(arguments), 660000, &output, true)) *error = (P_FileError){ 1, TrMark("The download failed.") };
+#if defined(_WIN32)
+    String inner = {0}, name = S("Lantern.exe");
+#else
+    String inner = StrFormat(&job->arena, "lantern-%S", input->version), name = S("lantern");
+#endif
+    if (!error->code) *error = P_ExtractArchive(&job->arena, archive, inner, &name, 1, folder, NULL, &job->cancelToken);
+    String executable = Prog_JoinPath(&job->arena, folder, name);
+    if (!error->code && !P_PathExists(executable)) *error = (P_FileError){ 1, TrMark("The download holds no Lantern for this system.") };
+    if (!error->code) *error = P_ReplaceExecutable(&job->arena, input->executable, executable);
+}
+
+function b32 Prog__UpdateInstallDone(Prog_State *state, P_Job *job)
+{
+    const Prog__UpdateInstallInput *input = job->input;
+    if (state->updateJob == job) state->updateJob = NULL;
+    state->updateInstalling = false;
+    const P_FileError *error = job->result;
+    if (error && !error->code) {
+        state->updateExecutable = StrCopy(&state->updateArena, input->executable);
+        state->updateReady = true;
+    } else {
+        Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't update Lantern"), error ? Prog_Tr(error->message) : (String){0});
+    }
+    return true;
+}
+
+global const Prog_JobType Prog_UpdateInstallJob = { .name = "UpdateInstall", .queue = Prog_Queue_Tools, .run = Prog__UpdateInstallRun, .done = Prog__UpdateInstallDone };
 
 // Downloads the newer release in a job and puts it in place of the running executable, which then starts again; without an archive for this
 // system, the release's page opens instead.
@@ -186,15 +277,34 @@ function void Prog_InstallUpdate(Prog_State *state)
         P_OpenUrl(&state->frameArena, state->update.page);
         return;
     }
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Tools], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_UpdateInstall;
-    input->path = P_ExecutablePath(&job->arena);
-    input->name = StrCopy(&job->arena, state->update.asset);
-    input->newName = StrCopy(&job->arena, state->update.version);
-    job->input = input;
+    P_Job *job = Prog_JobCreate(state, &Prog_UpdateInstallJob, Prog_JobOwner_Window);
+    Prog__UpdateInstallInput *input = job->input = ArenaPushStruct(&job->arena, Prog__UpdateInstallInput);
+    input->executable = P_ExecutablePath(&job->arena);
+    input->asset = StrCopy(&job->arena, state->update.asset);
+    input->version = StrCopy(&job->arena, state->update.version);
     state->updateJob = job;
     state->updateInstalling = true;
     P_JobSubmit(job);
     Prog_Notify(state, Prog_NoticeKind_Info, S("update.downloading"), StrFormat(&state->frameArena, TrF("Downloading Lantern %S..."), state->update.version), (String){0});
+}
+
+// Each frame: looks for a newer release, and starts one that was put in place.
+function void Prog_UpdateTick(Prog_State *state)
+{
+    // GitHub is asked for a newer release at most once a day, by the main window.
+    if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {
+        Prog_CheckForUpdates(state, false);
+    }
+    // A new version in place starts, as this one quits, once the copies and downloads under way are done.
+    if (state->updateReady) {
+        b32 busy = false;
+        for (u32 i = 0; i < Prog_TransferSlots; ++i) busy |= state->transfers[i].job != NULL;
+        busy |= Prog_OpenedUnsent(state, NULL) != 0;
+        if (!busy) {
+            state->updateReady = false;
+            P_FileError error = P_Restart(&state->frameArena, state->updateExecutable);
+            if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't start the new Lantern"), error.message);
+            else PlatformWindowClose();
+        }
+    }
 }

@@ -62,40 +62,54 @@ function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress
     return !Prog__TakeDown(arena, path, folder, progress, cancel, &copy).code ? copy : (String){0};
 }
 
+typedef struct Prog__ServerOpenInput {
+    String path;
+    String copy, folder;   // the copy there is, empty for none, and where one is brought down to
+    P_FileStamp stamp;     // the server's file as it was when the copy was last the same
+    b8 unsent;             // the copy holds what is not on the server yet
+    P_FileOrder order;     // the list's, for a program that goes through the folder
+    P_Progress *progress;  // its card's, or NULL without one
+} Prog__ServerOpenInput;
+
 // Brings a server's file down and opens the copy, with the program set for files like it. One opened before opens as it is while the
 // server's is the same, while something saved in it is not there yet, and when the server's cannot be had.
-function void Prog_ServerOpenJob(P_Job *job)
+function void Prog__ServerOpenRun(P_Job *job)
 {
-    const Prog_JobInput *input = job->input;
-    Prog_ServerFile *result = ArenaPushStruct(&job->arena, Prog_ServerFile);
-    job->result = result;
-    result->copy = input->name;
+    const Prog__ServerOpenInput *input = job->input;
+    Prog_ServerFile *result = job->result = ArenaPushStruct(&job->arena, Prog_ServerFile);
+    result->copy = input->copy;
     result->base = input->stamp;
-    b32 there = input->name.length && P_PathExists(input->name);
+    b32 there = input->copy.length && P_PathExists(input->copy);
     if (!there || !input->unsent) {
         P_FileStamp now = {0};
         P_FileError error = P_FileStampOf(&job->arena, input->path, &now);
         if (!error.code && !(there && Prog__SameOnServer(now, input->stamp))) {
             String copy = {0};
-            error = Prog__TakeDown(&job->arena, input->path, input->newName, input->progress, &job->cancelToken, &copy);
+            error = Prog__TakeDown(&job->arena, input->path, input->folder, input->progress, &job->cancelToken, &copy);
             if (!error.code) result->copy = copy, result->base = now, result->fetched = true;
         }
         if (error.code && !there) result->error = error;
     }
     if (result->error.code || P_IsCancelled(&job->cancelToken)) return;
     if (result->fetched) P_FileStampOf(&job->arena, result->copy, &result->local);
-    result->error = P_OpenPath(&job->arena, result->copy, (P_FileOrder){ input->sort, (b8)input->descending });
+    result->error = P_OpenPath(&job->arena, result->copy, input->order);
 }
 
-// Sends the copy `name` back to `path`, unless the server's file is not as it was at `stamp`, which the user is asked about first.
-function void Prog_ServerSaveJob(P_Job *job)
+typedef struct Prog__ServerSaveInput {
+    String path, copy;
+    P_FileStamp stamp;  // the server's file as it was when the copy was last the same
+    enum8(Prog_ServerSave) saving;
+    b8 begun;           // an upload that failed may have left half a file there
+} Prog__ServerSaveInput;
+
+// Sends the copy `copy` back to `path`, unless the server's file is not as it was at `stamp`, which the user is asked about first.
+function void Prog__ServerSaveRun(P_Job *job)
 {
-    const Prog_JobInput *input = job->input;
-    Prog_ServerFile *result = ArenaPushStruct(&job->arena, Prog_ServerFile);
-    job->result = result;
+    const Prog__ServerSaveInput *input = job->input;
+    Prog_ServerFile *result = job->result = ArenaPushStruct(&job->arena, Prog_ServerFile);
     result->path = input->path;
     // As it is before it is read, so that what is saved meanwhile shows as another change.
-    result->error = P_FileStampOf(&job->arena, input->name, &result->local);
+    result->error = P_FileStampOf(&job->arena, input->copy, &result->local);
     if (result->error.code) return;
     P_FileStamp now = {0};
     P_FileError error = P_FileStampOf(&job->arena, input->path, &now);
@@ -111,7 +125,7 @@ function void Prog_ServerSaveJob(P_Job *job)
         return;
     }
     b32 begun = false;
-    result->error = P_ServerSend(&job->arena, input->name, &result->path, input->saving == Prog_ServerSave_Beside, &begun);
+    result->error = P_ServerSend(&job->arena, input->copy, &result->path, input->saving == Prog_ServerSave_Beside, &begun);
     result->begun = (b8)begun;
     if (!result->error.code && P_FileStampOf(&job->arena, result->path, &result->base).code) result->base = (P_FileStamp){ .size = result->local.size };
 }
@@ -169,52 +183,11 @@ function u32 Prog_OpenedMark(Prog_State *state, const Prog_Entry *entry)
     return !file || !file->copy.length ? 0 : file->unsent ? 2 : 1;
 }
 
-// Opens the server's file at `path` with the program set for files like it, from a copy that is watched from then on.
-function void Prog_OpenServerFile(Prog_State *state, String path)
+function b32 Prog__ServerOpenDone(Prog_State *state, P_Job *job)
 {
-    Prog_OpenedFile *file = Prog_OpenedOf(state, path);
-    if (file && file->job) return;
-    String folder = Prog__RunSubfolder(&state->frameArena, NoTr("Opened"));
-    if (folder.length && !state->openedWatch.native) P_DirectoryWatchStartTree(&state->openedWatch, folder, state->wake, state->wakeUser);
-    if (!file) {
-        // A folder of its own for each, so that two of the same name, or one saved beside another since, keep apart.
-        String own = StrFormat(&state->frameArena, "%u", ++state->openedOrdinal), made = {0};
-        if (!folder.length || P_CreateItem(&state->frameArena, folder, own, true, &made).code) {
-            Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(path)), Tr("There is no place for a copy of it."));
-            return;
-        }
-        ArrayPush(&state->openedArena, state->opened,
-                  ((Prog_OpenedFile){ .path = StrCopy(&state->openedArena, path), .folder = StrFormat(&state->openedArena, "%S/%S", folder, made) }));
-        file = &state->opened.v[state->opened.header.count - 1];
-    }
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_ServerOpen;
-    input->sort = state->directory.sort;
-    input->descending = state->directory.descending;
-    input->path = StrCopy(&job->arena, path);
-    input->name = StrCopy(&job->arena, file->copy);
-    input->newName = StrCopy(&job->arena, file->folder);
-    input->stamp = file->base;
-    input->unsent = file->unsent;
-    for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
-        Prog_Transfer *transfer = &state->transfers[i];
-        if (transfer->job) continue;
-        String name = Prog_FolderName(path);
-        *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
-        MemCopy(transfer->target, name.value, transfer->targetLength);
-        input->progress = &transfer->progress;
-        break;
-    }
-    job->input = input;
-    file->job = job;
-    P_JobSubmit(job);
-}
-
-function void Prog_ServerFileOpened(Prog_State *state, P_Job *job)
-{
+    Prog_FreeTransfer(state, job);
     Prog_OpenedFile *file = Prog__OpenedJob(state, job);
-    if (!file) return;
+    if (!file) return true;
     Arena *frame = &state->frameArena;
     const Prog_ServerFile *result = job->result;
     file->job = NULL;
@@ -235,41 +208,67 @@ function void Prog_ServerFileOpened(Prog_State *state, P_Job *job)
         Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(frame, TrF("Couldn't open \"%S\""), name), Prog_Tr(result->error.message));
     }
     if (!file->copy.length) *file = state->opened.v[--state->opened.header.count];
+    return true;
 }
 
-function void Prog__SendOpened(Prog_State *state, Prog_OpenedFile *file, Prog_ServerSave saving)
+global const Prog_JobType Prog_ServerOpenJob = { .name = "ServerOpen", .queue = Prog_Queue_Long, .run = Prog__ServerOpenRun, .done = Prog__ServerOpenDone };
+
+// Opens the server's file at `path` with the program set for files like it, from a copy that is watched from then on.
+function void Prog_OpenServerFile(Prog_State *state, String path)
 {
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Long], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_ServerSave;
-    input->path = StrCopy(&job->arena, file->path);
-    input->name = StrCopy(&job->arena, file->copy);
+    Prog_OpenedFile *file = Prog_OpenedOf(state, path);
+    if (file && file->job) return;
+    String folder = Prog__RunSubfolder(&state->frameArena, NoTr("Opened"));
+    if (folder.length && !state->openedWatch.native) P_DirectoryWatchStartTree(&state->openedWatch, folder, state->wake, state->wakeUser);
+    if (!file) {
+        // A folder of its own for each, so that two of the same name, or one saved beside another since, keep apart.
+        String own = StrFormat(&state->frameArena, "%u", ++state->openedOrdinal), made = {0};
+        if (!folder.length || P_CreateItem(&state->frameArena, folder, own, true, &made).code) {
+            Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(path)), Tr("There is no place for a copy of it."));
+            return;
+        }
+        ArrayPush(&state->openedArena, state->opened,
+                  ((Prog_OpenedFile){ .path = StrCopy(&state->openedArena, path), .folder = StrFormat(&state->openedArena, "%S/%S", folder, made) }));
+        file = &state->opened.v[state->opened.header.count - 1];
+    }
+    P_Job *job = Prog_JobCreate(state, &Prog_ServerOpenJob, Prog_JobOwner_Window);
+    Prog__ServerOpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__ServerOpenInput);
+    input->order = (P_FileOrder){ state->directory.sort, (b8)state->directory.descending };
+    input->path = StrCopy(&job->arena, path);
+    input->copy = StrCopy(&job->arena, file->copy);
+    input->folder = StrCopy(&job->arena, file->folder);
     input->stamp = file->base;
-    input->begun = file->begun;
-    input->saving = (u8)saving;
-    job->input = input;
+    input->unsent = file->unsent;
+    for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
+        Prog_Transfer *transfer = &state->transfers[i];
+        if (transfer->job) continue;
+        String name = Prog_FolderName(path);
+        *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
+        MemCopy(transfer->target, name.value, transfer->targetLength);
+        input->progress = &transfer->progress;
+        break;
+    }
     file->job = job;
-    file->asks = file->waits = false;
     P_JobSubmit(job);
 }
 
-function void Prog_ServerFileSaved(Prog_State *state, P_Job *job)
+function b32 Prog__ServerSaveDone(Prog_State *state, P_Job *job)
 {
     Prog_OpenedFile *file = Prog__OpenedJob(state, job);
-    if (!file) return;
+    if (!file) return true;
     Arena *frame = &state->frameArena;
-    const Prog_JobInput *input = job->input;
+    const Prog__ServerSaveInput *input = job->input;
     const Prog_ServerFile *result = job->result;
     file->job = NULL;
     state->openedLook = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
-    if (!result) return;
+    if (!result) return true;
     String name = Prog_FolderName(file->path), server = Prog_ServerName(state, file->path);
     if (result->changed) {
         file->theirs = result->base;
         file->seen = result->local;
         file->asks = true;
         PlatformWindowFlash();
-        return;
+        return true;
     }
     if (!result->error.code) {
         if (input->saving == Prog_ServerSave_Beside) {
@@ -281,7 +280,7 @@ function void Prog_ServerFileSaved(Prog_State *state, P_Job *job)
         file->unsent = file->declined = file->begun = file->told = false;
         Prog_Notify(state, Prog_NoticeKind_Info, S("server.saved"), StrFormat(frame, TrF("Uploaded \"%S\""), name), StrFormat(frame, TrF("It is on %S now."), server));
         Prog_ServerListsChanged(state, Prog_ParentPath(file->path), true);
-        return;
+        return true;
     }
     file->begun = file->begun || result->begun;
     if (P_ServerStateOf(file->path) != P_ServerState_On) {
@@ -292,12 +291,29 @@ function void Prog_ServerFileSaved(Prog_State *state, P_Job *job)
                         StrFormat(frame, TrF("It goes to %S once the connection is back."), server));
         }
         file->told = true;
-        return;
+        return true;
     }
     // The server would not have it, and would not a moment later: the next save tries again.
     file->declined = true;
     file->tried = result->local;
     Prog_Notify(state, Prog_NoticeKind_Error, S("server.save"), StrFormat(frame, TrF("Couldn't upload \"%S\""), name), Prog_Tr(result->error.message));
+    return true;
+}
+
+global const Prog_JobType Prog_ServerSaveJob = { .name = "ServerSave", .queue = Prog_Queue_Long, .run = Prog__ServerSaveRun, .done = Prog__ServerSaveDone };
+
+function void Prog__SendOpened(Prog_State *state, Prog_OpenedFile *file, Prog_ServerSave saving)
+{
+    P_Job *job = Prog_JobCreate(state, &Prog_ServerSaveJob, Prog_JobOwner_Window);
+    Prog__ServerSaveInput *input = job->input = ArenaPushStruct(&job->arena, Prog__ServerSaveInput);
+    input->path = StrCopy(&job->arena, file->path);
+    input->copy = StrCopy(&job->arena, file->copy);
+    input->stamp = file->base;
+    input->begun = file->begun;
+    input->saving = (u8)saving;
+    file->job = job;
+    file->asks = file->waits = false;
+    P_JobSubmit(job);
 }
 
 // What the user wants of the file the question is about: its own version over the server's, both, or neither until it is saved again.

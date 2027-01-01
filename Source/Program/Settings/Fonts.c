@@ -29,6 +29,49 @@ function u32 Prog_FontMatches(const Prog_State *state, u32 *out)
     return count;
 }
 
+// Every font family by name, each once, though a system lists some more than once.
+typedef struct Prog__FontsListed {
+    String *names;
+    u64 count;
+} Prog__FontsListed;
+
+function void Prog__FontsRun(P_Job *job)
+{
+    Prog__FontsListed *result = job->result = ArenaPushStruct(&job->arena, Prog__FontsListed);
+    // Inter, which Lantern carries, whether the system has it or not.
+    ArrayStr found = PlatformFontFamilies(&job->arena);
+    String *names = ArenaPushArray(&job->arena, found.header.count + 1, String);
+    u64 count = 0;
+    for (u64 i = 0; i <= found.header.count; ++i) {
+        String name = i < found.header.count ? found.v[i] : Prog_DefaultFont;
+        u64 at = count;
+        while (at && Prog_CompareNames(names[at - 1], name) > 0) --at;
+        if ((at && Prog_EqualFolded(names[at - 1], name)) || !name.length || name.value[0] == '@') continue;
+        MemMove(&names[at + 1], &names[at], (count - at) * sizeof(String));
+        names[at] = name;
+        ++count;
+    }
+    result->names = names;
+    result->count = count;
+}
+
+function b32 Prog__FontsDone(Prog_State *state, P_Job *job)
+{
+    if (state->fontsJob == job) state->fontsJob = NULL;
+    if (!job->result || P_IsCancelled(&job->cancelToken)) return false;
+    ArenaRelease(&state->fontsArena);
+    state->fontsArena = job->arena;
+    job->arena = (Arena){0};
+    const Prog__FontsListed *listed = job->result;
+    state->fontNames = listed->names;
+    state->fontCount = listed->count;
+    // The picker, open meanwhile, goes to the family the option has.
+    if (state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && !state->palette.length) Prog_OpenFontPicker(state, (Prog_Option)state->fontOption);
+    return true;
+}
+
+global const Prog_JobType Prog_FontsJob = { .name = "Fonts", .queue = Prog_Queue_Quick, .run = Prog__FontsRun, .done = Prog__FontsDone };
+
 // The font dropdown for `option`, over the Settings screen, on the family it has; the families are listed in a job the first time.
 function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
 {
@@ -46,12 +89,8 @@ function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
         if (Prog_EqualFolded(state->fontNames[i], current)) state->paletteHighlight = (u32)i;
     }
     if (state->fontNames || state->fontsJob) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_Fonts;
-    job->input = input;
-    state->fontsJob = job;
-    P_JobSubmit(job);
+    state->fontsJob = Prog_JobCreate(state, &Prog_FontsJob, Prog_JobOwner_Window);
+    P_JobSubmit(state->fontsJob);
 }
 
 // Back to the Settings screen from the font dropdown.

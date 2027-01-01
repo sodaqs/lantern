@@ -272,12 +272,6 @@ typedef enum Prog_InspectorLayout {
 // The colors a scheme is made of, its groups, as the Settings screen lists them from Prog_Option_ColorClear on.
 #define Prog_ColorGroupCount 37
 
-// The installed font families, sorted by name and each once.
-typedef struct Prog_FontsListed {
-    String *names;
-    u64 count;
-} Prog_FontsListed;
-
 // A font family's name from the settings, empty for the default.
 typedef struct Prog_FontName {
     u32 length;
@@ -317,6 +311,7 @@ function String Prog_SchemeText(Arena *arena, const u32 *groups);
 function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m);
 
 // Settings.c
+function b32 Prog_SettingsTick(Prog_State *state);
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function void Prog_ApplySettings(Prog_State *state, String text);
 function void Prog_ReloadSettingsFile(Prog_State *state);

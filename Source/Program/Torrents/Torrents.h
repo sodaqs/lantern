@@ -20,14 +20,6 @@ typedef struct Prog_TorrentInfo {
     b32 single;
 } Prog_TorrentInfo;
 
-// How far a torrent's files are, read off the disk: while its download is under way, their bytes done by the pieces Aria2 Next keeps as there,
-// else which of them are there at all, as once the download is done.
-typedef struct Prog_TorrentProgress {
-    u64 *done;
-    b8 *exists;
-    b32 under;
-} Prog_TorrentProgress;
-
 // The file in a download's state that says the files it writes are its own: none of them was there before it began.
 #define Prog__TorrentMark "Own"
 

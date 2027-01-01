@@ -1,14 +1,29 @@
 // The options of the Settings screen: what each is called, the values it takes, and setting one.
 
+function void Prog__LongPathsRun(P_Job *job)
+{
+    const b32 *on = job->input;
+    P_SetLongPaths(*on);
+}
+
+// As the system has it now, whatever became of the question.
+function b32 Prog__LongPathsDone(Prog_State *state, P_Job *job)
+{
+    (void)job;
+    state->longPaths = P_LongPathsEnabled();
+    state->longPathsSetting = false;
+    return true;
+}
+
+global const Prog_JobType Prog_LongPathsJob = { .name = "LongPaths", .queue = Prog_Queue_Quick, .run = Prog__LongPathsRun, .done = Prog__LongPathsDone };
+
 // Asks the system, in a job as it waits for the administrator's consent, to let programs use long paths or not.
 function void Prog_SetLongPaths(Prog_State *state, b32 on)
 {
     if (state->longPathsSetting || on == state->longPaths) return;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_LongPaths;
-    input->confirm = on;
-    job->input = input;
+    P_Job *job = Prog_JobCreate(state, &Prog_LongPathsJob, Prog_JobOwner_Window);
+    b32 *input = job->input = ArenaPushStruct(&job->arena, b32);
+    *input = on;
     state->longPathsSetting = true;
     P_JobSubmit(job);
 }

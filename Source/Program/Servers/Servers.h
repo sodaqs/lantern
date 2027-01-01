@@ -129,7 +129,6 @@ function void Prog_LoadServers(Prog_State *state);
 function void Prog_ReleaseServers(Prog_State *state);
 function void Prog_RefreshSshHosts(Prog_State *state);
 function void Prog_ServerWanted(Prog_State *state, String path);
-function void Prog_SshHostsJob(P_Job *job);
 function Prog_Server *Prog__ServerMake(Prog_State *state, String address);
 function b32 Prog_Distant(const Prog_State *state);
 function b32 Prog__ServerNameValid(String name, b32 host);
@@ -145,7 +144,6 @@ function void Prog__ServerReload(Prog_State *state, const Prog_Server *server);
 
 // Connect.c
 function b32 Prog_AsksPassword(String question, String *who);
-function void Prog_ServerKeyPicked(Prog_State *state, String path);
 function u32 Prog_SshMatches(Prog_State *state, u32 *found, u32 most);
 function u32 Prog_ServerFields(const Prog_State *state, u32 *fields);
 function void Prog_ServerFieldStep(Prog_State *state, i32 step);
@@ -159,15 +157,10 @@ function void Prog_PickServerKey(Prog_State *state);
 function void Prog_ServerAskUser(Prog_State *state, Prog_Server *server);
 function void Prog_ServerAnswer(Prog_State *state, u32 answer);
 function b32 Prog_ServersTick(Prog_State *state, u64 now);
-function void Prog_ServerReplied(Prog_State *state, P_Job *job);
 function b32 Prog__ServerEdited(Prog_State *state, Prog_Server *server);
 
 // ServerFiles.c
 function String Prog_ServerCopy(Arena *arena, String path, b32 fetch, P_Progress *progress, const P_CancelToken *cancel);
-function void Prog_ServerOpenJob(P_Job *job);
-function void Prog_ServerSaveJob(P_Job *job);
-function void Prog_ServerFileOpened(Prog_State *state, P_Job *job);
-function void Prog_ServerFileSaved(Prog_State *state, P_Job *job);
 function void Prog_OpenServerFile(Prog_State *state, String path);
 function void Prog_AnswerOpened(Prog_State *state, u32 answer);
 function void Prog_AnswerQuit(Prog_State *state, b32 quits);

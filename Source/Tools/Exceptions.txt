@@ -10,27 +10,26 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their jobs until step 5, and their commands until step 6.
-up Core Browser 262
-up Core Files 61
+up Core Browser 261
+up Core Files 59
 up Core Git 5
-up Core GoTo 38
+up Core GoTo 37
 up Core Inspector 39
 up Core Menus 42
-up Core Notices 43
-up Core Servers 42
-up Core Settings 110
+up Core Notices 33
+up Core Servers 33
+up Core Settings 104
 up Core Sidebar 56
-up Core Torrents 8
-up Core Updates 13
+up Core Torrents 4
+up Core Updates 4
 
 // Systems told apart above the platform layer: step 9.
 system Program/Core/Commands.c 1
 system Program/Core/Core.h 1
-system Program/Core/Jobs.c 1
 system Program/Files/FileCommands.c 1
 system Program/Settings/Settings.h 1
 system Program/Torrents/TorrentFile.c 2
-system Program/Updates/Updates.c 2
+system Program/Updates/Updates.c 3
 
 // Functions of more than 200 lines: what is left of them after steps 5 and 6 is divided in step 8.
 long WinWindowProc
@@ -99,7 +98,7 @@ call Menus Servers 7
 call Menus Settings 2
 call Menus Sidebar 5
 call Menus Torrents 1
-call Servers Files 2
+call Servers Files 3
 call Servers Menus 3
 call Servers Notices 10
 call Servers Sidebar 6
@@ -109,4 +108,5 @@ call Sidebar Files 2
 call Sidebar Menus 1
 call Sidebar Servers 12
 call Torrents Files 3
-call Updates Notices 3
+call Updates Notices 8
+call Updates Servers 1

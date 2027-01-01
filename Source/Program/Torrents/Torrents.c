@@ -38,6 +38,56 @@ function b32 Prog_TorrentWhole(String path, String selection)
     return result;
 }
 
+// How far the files of the .torrent `torrent` are, `sizes` long, by what the file `resume` keeps of its download.
+typedef struct Prog__TorrentProgressInput {
+    String torrent;
+    String resume;
+    String *files;
+    u64 *sizes;
+    u64 count;
+} Prog__TorrentProgressInput;
+
+// How far a torrent's files are, read off the disk: while its download is under way, their bytes done by the pieces Aria2 Next keeps as there,
+// else which of them are there at all, as once the download is done.
+typedef struct Prog__TorrentProgress {
+    u64 *done;
+    b8 *exists;
+    b32 under;
+} Prog__TorrentProgress;
+
+function void Prog__TorrentProgressRun(P_Job *job)
+{
+    const Prog__TorrentProgressInput *input = job->input;
+    Prog__TorrentProgress *result = job->result = ArenaPushStruct(&job->arena, Prog__TorrentProgress);
+    result->done = ArenaPushArray(&job->arena, input->count + 1, u64);
+    result->exists = ArenaPushArray(&job->arena, input->count + 1, b8);
+    String resume = {0};
+    result->under = input->resume.length && P_ReadFile(&job->arena, input->resume, &resume) && Prog_TorrentResumeDone(resume, input->sizes, input->count, result->done);
+    for (u64 i = 0; !result->under && i < input->count; ++i) result->exists[i] = (b8)P_PathExists(input->files[i]);
+}
+
+function b32 Prog__TorrentProgressDone(Prog_State *state, P_Job *job)
+{
+    const Prog__TorrentProgressInput *input = job->input;
+    if (state->torrentProgressJob == job) state->torrentProgressJob = NULL;
+    // For the torrent the inspector still shows: by its download under way, else whole where its files are there, of those ticked, as
+    // an earlier choice may have left pieces of the others; unknown while none of them is.
+    const Prog__TorrentProgress *result = job->result;
+    u32 count = state->torrent.fileCount;
+    if (result && StrIsEqual(input->torrent, state->previewPath) && count == input->count && state->torrentSkip) {
+        b32 any = result->under;
+        for (u32 i = 0; !any && i < count; ++i) any = result->exists[i] && !state->torrent.files[i].pad;
+        if (any && !state->torrentDone) state->torrentDone = ArenaPushArray(&state->previewArena, count, u64);
+        for (u32 i = 0; any && i < count; ++i) {
+            state->torrentDone[i] = result->under ? result->done[i] : result->exists[i] && !state->torrentSkip[i] ? state->torrent.files[i].size : 0;
+        }
+        return true;
+    }
+    return false;
+}
+
+global const Prog_JobType Prog_TorrentProgressJob = { .name = "TorrentProgress", .queue = Prog_Queue_Quick, .run = Prog__TorrentProgressRun, .done = Prog__TorrentProgressDone };
+
 // Asks how far the files of the torrent the active inspector shows are: once it shows them, every two seconds while its download runs, and
 // once more after.
 function void Prog_PollTorrentProgress(Prog_State *state)
@@ -50,21 +100,19 @@ function void Prog_PollTorrentProgress(Prog_State *state)
         return;
     }
     const Prog_TorrentInfo *torrent = &state->torrent;
-    P_Job *job = P_JobCreate(&state->queues[Prog_Queue_Quick], Prog_DirectoryJob);
-    Prog_JobInput *input = ArenaPushStruct(&job->arena, Prog_JobInput);
-    input->kind = Prog_JobKind_TorrentProgress;
-    input->name = StrCopy(&job->arena, state->previewPath);
+    P_Job *job = Prog_JobCreate(state, &Prog_TorrentProgressJob, Prog_JobOwner_Window);
+    Prog__TorrentProgressInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TorrentProgressInput);
+    input->torrent = StrCopy(&job->arena, state->previewPath);
     // What it downloads to is beside it: a folder of its name, or the one file of a single file's torrent.
     String folder = Prog_ParentPath(state->previewPath);
-    input->path = Prog_TorrentResume(&job->arena, state->cacheDirectory, state->previewPath);
-    input->paths = ArenaPushArray(&job->arena, torrent->fileCount, String);
+    input->resume = Prog_TorrentResume(&job->arena, state->cacheDirectory, state->previewPath);
+    input->files = ArenaPushArray(&job->arena, torrent->fileCount, String);
     input->sizes = ArenaPushArray(&job->arena, torrent->fileCount, u64);
-    input->pathCount = torrent->fileCount;
+    input->count = torrent->fileCount;
     for (u32 i = 0; i < torrent->fileCount; ++i) {
-        input->paths[i] = Prog_TorrentFilePath(&job->arena, torrent, folder, i);
+        input->files[i] = Prog_TorrentFilePath(&job->arena, torrent, folder, i);
         input->sizes[i] = torrent->files[i].size;
     }
-    job->input = input;
     state->torrentProgressJob = job;
     state->torrentProgressAt = now;
     state->torrentRead = true;
