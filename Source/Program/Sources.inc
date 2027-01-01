@@ -141,7 +141,7 @@
 #include "Program/Settings/SettingsRows.c"
 #include "Program/Settings/SettingsScreen.c"
 #include "Program/Settings/Setup.c"
+#include "Program/Mcp/Mcp.c"
 #include "Program/Directory.c"
 #include "Program/Commands.c"
 #include "Program/Program.c"
-#include "Program/Mcp.c"
