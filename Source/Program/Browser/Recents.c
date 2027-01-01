@@ -33,7 +33,7 @@ function b32 Prog__RecentsCheckDone(Prog_State *state, P_Job *job)
         }
         if (kept < count) {
             Prog_SetRecents(state, paths, ranks, kept);
-            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
+            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
             result = true;
         }
         ReleaseScratch(scratch);
@@ -76,6 +76,14 @@ function String Prog_RecentsText(Arena *arena, const Prog_State *state)
         StrBuildF(arena, &text, "%S\t%u %u %u %u %u\n", state->recents.v[i], (u32)rank.score, (u32)rank.decay, rank.ordinal, (u32)rank.file, (u32)rank.hidden);
     }
     return text.buffer;
+}
+
+// Saves the recents as they are now, in the background.
+function void Prog_SaveRecents(Prog_State *state)
+{
+    Scratch scratch = GetScratch();
+    Prog_SaveText(state, Prog_RecentsFile, Prog_RecentsText(scratch.arena, state));
+    ReleaseScratch(scratch);
 }
 
 // Replaces the recents with copies of the `count` at `paths` and `ranks`, ordered best first and cut to the most kept.
@@ -221,7 +229,7 @@ function void Prog_AddRecent(Prog_State *state, String path, b32 file, b32 hidde
     }
     Prog_SetRecents(state, paths, ranks, count);
     ReleaseScratch(scratch);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
+    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
 }
 
 // The recents right inside `folder` were shown there without being opened, but for `from`, the one just left.
@@ -238,5 +246,5 @@ function void Prog_DecayRecents(Prog_State *state, String folder, String from)
     }
     if (!changed) return;
     Prog_SetRecents(state, state->recents.v, state->recentRanks, state->recents.header.count);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
+    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
 }

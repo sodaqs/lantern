@@ -184,6 +184,40 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
     return true;
 }
 
+// The next job that is done, of the quick ones first.
+function P_Job *Prog__NextDone(Prog_State *state)
+{
+    P_Job *result = NULL;
+    for (u32 i = 0; i < Prog_Queue_Count && !result; ++i) result = P_JobTakeCompleted(&state->queues[i]);
+    return result;
+}
+
+// Gives a finished job back to who asked for it: to its panel, or once that is closed, only for the state to let go of it. True when what is
+// shown changed.
+function b32 Prog__TakeJob(Prog_State *state, P_Job *job)
+{
+    const Prog_JobType *type = job->type;
+    b32 result = false;
+    u32 panel = job->owner == Prog_JobOwner_Window ? state->activePanel : Prog_PanelIndex(state, job->owner);
+    if (panel != UINT32_MAX) {
+        Prog_UsePanel(state, panel);
+        result = type->done && type->done(state, job);
+    } else if (type->gone) {
+        type->gone(state, job);
+    }
+    P_JobRelease(job);
+    return result;
+}
+
+// Gives what the jobs that are done came to back to who asked for it. True when what is shown changed.
+function b32 Prog__TakeJobs(Prog_State *state)
+{
+    b32 result = false;
+    for (P_Job *job; (job = Prog__NextDone(state)) != NULL;) result |= Prog__TakeJob(state, job);
+    Prog_UsePanel(state, state->activePanel);
+    return result;
+}
+
 // Before each frame: what happens by itself, and what the jobs that are done came to. True when what is shown changed. The order matters: the
 // settings come first, as the rest goes by them, and git, the torrents and the inspector after the jobs are taken, as they go on from what those
 // brought. Every tick leaves the active panel the current one.
@@ -197,7 +231,7 @@ function b32 Prog_Tick(Prog_State *state)
     Prog_SidebarTick(state, now);
     Prog_GoToTick(state, now);
     result |= Prog_ServersTick(state, now);
-    result |= Prog_TakeJobs(state);
+    result |= Prog__TakeJobs(state);
     Prog_GitTick(state, now);
     Prog_TorrentsTick(state);
     Prog_LookUpPrograms(state);

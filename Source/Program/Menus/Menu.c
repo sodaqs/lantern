@@ -322,6 +322,8 @@ function String Prog_RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 
     return parent.length ? Prog_JoinPath(arena, state->directory.path, parent) : state->directory.path;
 }
 
+// The quick actions' names in menus.quick.order, and their commands, which label them.
+global const String Prog_QuickActionNames[Prog_QuickAction_Count] = { SInit("cut"), SInit("copy"), SInit("rename"), SInit("delete") };
 global const Prog_CommandKind Prog_QuickActionCommands[Prog_QuickAction_Count] = { Prog_CommandKind_CutSelection, Prog_CommandKind_CopySelection, Prog_CommandKind_Rename,
                                                                                    Prog_CommandKind_Trash };
 

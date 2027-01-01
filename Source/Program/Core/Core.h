@@ -6,7 +6,6 @@
 #include "Meta/Commands.meta.h"
 
 typedef struct Prog_Command Prog_Command;
-typedef struct Prog_Entry Prog_Entry;
 typedef struct Prog_State Prog_State;
 
 // Where a command's hotkeys work: the browser, any text box, the rename box (before the text box's), Go To, the folder dropdown, or every program.
@@ -192,6 +191,69 @@ typedef struct Prog_ThumbnailSlot {
 #define Prog_ServersFile S("Servers.conf")
 #define Prog_TorrentsFile S("Torrents.conf")
 
+// A notice in the window's corner: an error stays until closed, a warning and an info fade after a while, and the same one again counts up.
+typedef enum Prog_NoticeKind {
+    Prog_NoticeKind_Info,
+    Prog_NoticeKind_Warning,
+    Prog_NoticeKind_Error,
+    Prog_NoticeKind_Count,
+} Prog_NoticeKind;
+
+typedef struct Prog_Notice {
+    u64 id;       // keys its card and its buttons' commands
+    u64 since;    // when it came, or came again, or was last under the pointer, which its fading counts from
+    enum8(Prog_NoticeKind) kind;
+    b8 stays;     // stays until closed whatever its kind, for what holds until the user acts
+    u32 count;
+    u32 titleLength, messageLength, keyLength;
+    u8 key[48];   // what kind of notice it is, as "rename.failed", which muting it keeps out from then on
+    u8 title[160];
+    u8 message[640];
+    // A button under the message that runs `action` with the notice as its row; a notice with one stays until it is used or closed.
+    u16 action;
+    u32 actionLength;
+    u8 actionLabel[32];
+} Prog_Notice;
+
+enum { Prog_MaxNotices = 5 };
+
+// An item of a listing.
+typedef struct Prog_Entry {
+    P_File file;
+    String type;
+    b32 selected;
+    b32 marqueeBase;  // selected when the current box selection began
+    // Recursive totals of a folder, filled in by measure jobs.
+    b32 measured;
+    b32 remeasure;    // the totals are a past visit's, shown until a measure job brings fresh ones
+    u64 folders;
+    u64 files;
+    u64 bytes;
+    u32 parent;       // in a listing of the subfolders, the folder it is in, by its place in `parents`
+    // A drive in This PC, whose name is its root's path, or an item in the Recycle Bin, whose name is where the bin keeps it;
+    // `label` is the name it shows.
+    b32 drive;
+    String label;
+    String fileSystem;
+    u64 freeBytes;
+    String original;     // a binned item's folder before it was deleted
+    i64 deletedTimeUnix;
+    // Among the recents, and sorted before the rest for it.
+    b8 recent;
+    b8 recentFirst;
+    // Where a grid view last drew it, in the list's content, and in which UI frame, so that it can glide to where a new layout puts it.
+    f32 shownX, shownY;
+    u64 shownFrame;
+} Prog_Entry;
+
+// Which folders' icon views show their files' thumbnails; those that do not show the files' type icons.
+typedef enum Prog_Thumbnails {
+    Prog_Thumbnails_LocalDisk,
+    Prog_Thumbnails_Never,
+    Prog_Thumbnails_Always,
+    Prog_Thumbnails_Count,
+} Prog_Thumbnails;
+
 // Commands.c
 function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kind, u64 row, u32 pressCount, u64 inputOrder);
 function u64 Prog_PanelId(const Prog_State *state);
@@ -240,11 +302,11 @@ function Prog_Metrics Prog_FrameMetrics(const Prog_State *state, const R_Font *f
 // Storage.c
 function void Prog_SetList(Arena *arena, ArrayStr *list, const String *items, u64 count);
 function String Prog_ListText(Arena *arena, ArrayStr list);
+function void Prog_SaveText(Prog_State *state, String file, String text);
 function void Prog_SaveList(Prog_State *state, String file, ArrayStr list);
 function String Prog_SavedSelection(const Prog_State *state, String path);
 function void Prog_LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found);
 function void Prog_DefaultQuick(Prog_State *state);
-function u64 Prog_SettingsHash(Prog_State *state, String *settings, Arena *arena);
 
 // Language.c
 function void Prog_UseLanguage(Prog_State *state, String name);
@@ -280,5 +342,8 @@ function void Prog_ResetIcons(Prog_State *state, i32 size);
 
 // Jobs.c
 function P_Job *Prog_JobCreate(Prog_State *state, const Prog_JobType *type, u64 owner);
-function b32 Prog_TakeJobs(Prog_State *state);
 function void Prog_WakeAt(Prog_State *state, u64 at);
+
+// Notify.c
+function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
+function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label);

@@ -130,7 +130,6 @@ function void Prog_ReleaseServers(Prog_State *state);
 function void Prog_RefreshSshHosts(Prog_State *state);
 function void Prog_ServerWanted(Prog_State *state, String path);
 function Prog_Server *Prog__ServerMake(Prog_State *state, String address);
-function b32 Prog_Distant(const Prog_State *state);
 function b32 Prog__ServerNameValid(String name, b32 host);
 function b32 Prog__ServerPort(String text, u32 *port);
 function void Prog__ServerNameRoot(Arena *arena, Prog_ServerAddress *address);

@@ -57,7 +57,8 @@ function b32 Prog__SaveDone(Prog_State *state, P_Job *job)
 
 global const Prog_JobType Prog_SaveJob = { .name = "Save", .queue = Prog_Queue_Quick, .run = Prog__SaveRun, .done = Prog__SaveDone };
 
-function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
+// Saves `text` as `file` of the settings folder, in the background.
+function void Prog_SaveText(Prog_State *state, String file, String text)
 {
     if (!state->configDirectory.length) return;
     u32 which = Prog__SaveSlot(file);
@@ -65,13 +66,7 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
     Prog__SaveInput *input = job->input = ArenaPushStruct(&job->arena, Prog__SaveInput);
     input->slot = which;
     input->path = Prog_JoinPath(&job->arena, state->configDirectory, file);
-    // The menu items are saved by their English text, which any language finds.
-    if (which == 3 || which == 6 || which == 7) {
-        String *english = ArenaPushArray(&job->arena, list.header.count + 1, String);
-        for (u64 i = 0; i < list.header.count; ++i) english[i] = Prog_Untr(list.v[i]);
-        list.v = english;
-    }
-    input->text = which == 1 ? Prog_RecentsText(&job->arena, state) : Prog_ListText(&job->arena, list);
+    input->text = StrCopy(&job->arena, text);
     // One that changes while it is being saved waits as it is now, in place of an earlier one that waits.
     if (state->saving[which]) {
         P_JobRelease(state->saveNext[which]);
@@ -80,6 +75,20 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
     }
     state->saving[which] = true;
     P_JobSubmit(job);
+}
+
+function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
+{
+    Scratch scratch = GetScratch();
+    u32 which = Prog__SaveSlot(file);
+    // The menu items are saved by their English text, which any language finds.
+    if (which == 3 || which == 6 || which == 7) {
+        String *english = ArenaPushArray(scratch.arena, list.header.count + 1, String);
+        for (u64 i = 0; i < list.header.count; ++i) english[i] = Prog_Untr(list.v[i]);
+        list.v = english;
+    }
+    Prog_SaveText(state, file, Prog_ListText(scratch.arena, list));
+    ReleaseScratch(scratch);
 }
 
 // The files chosen for the download of the .torrent at `path` when it last started, empty for all of them or for one not noted.
@@ -116,35 +125,4 @@ function void Prog_DefaultQuick(Prog_State *state)
         SInit("ToggleExpandFolder"), SInit("TogglePreview"), SInit("SplitRight"), SInit("SplitBottom"), SInit("TabNew"), SInit("TabClose"), SInit("OpenOptions"), SInit("ToggleHidden"),
     };
     Prog_SetList(&state->quickArena, &state->quickCommands, quick, CArrayCount(quick));
-}
-
-function u64 Prog__HashText(u64 hash, String text)
-{
-    for (u64 i = 0; i < text.length; ++i) hash = (hash ^ (u8)text.value[i]) * UINT64_C(1099511628211);
-    return (hash ^ 0xFF) * UINT64_C(1099511628211);
-}
-
-// What Settings.conf, the custom schemes' files and the chosen language's file hold, as a hash, which tells whether any has changed since they
-// were applied, as when Matugen renders a scheme again for a new wallpaper.
-function u64 Prog_SettingsHash(Prog_State *state, String *settings, Arena *arena)
-{
-    *settings = (String){0};
-    u64 hash = UINT64_C(14695981039346656037);
-    if (!state->configDirectory.length) return hash;
-    P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, S("Settings.conf")), settings);
-    hash = Prog__HashText(hash, *settings);
-    P_DirectoryResult listing = P_EnumerateDirectory(arena, state->configDirectory, NULL);
-    u64 extension = Prog_SchemeExtension.length;
-    for (u64 i = 0; i < listing.files.header.count; ++i) {
-        String file = listing.files.v[i].name, text = {0};
-        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog_EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
-        P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, file), &text);
-        hash = Prog__HashText(Prog__HashText(hash, file), text);
-    }
-    // The chosen language's own file, which applies again once saved.
-    String language = {0};
-    if (state->language.length) {
-        P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, StrFormat(arena, "%S.lang", StrMake(state->language.text, state->language.length))), &language);
-    }
-    return Prog__HashText(hash, language);
 }

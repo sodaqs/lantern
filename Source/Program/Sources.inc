@@ -44,6 +44,7 @@
 #include "Program/Core/EditKeys.c"
 #include "Program/Core/CommandWidgets.c"
 #include "Program/Core/Look.c"
+#include "Program/Core/Notify.c"
 #include "Program/Core/Storage.c"
 #include "Program/Core/Language.c"
 #include "Program/Core/Programs.c"

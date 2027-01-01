@@ -184,3 +184,11 @@ function String Prog_FormatCount(Arena *arena, u64 count)
     // A whole number goes without its ".0", as "1M".
     return tenths < 1000 && tenths % 10 ? StrFormat(arena, "%" PRIu64 "%c%" PRIu64 "%S", tenths / 10, Prog_DecimalMark, tenths % 10, suffix) : StrFormat(arena, "%" PRIu64 "%S", tenths / 10, suffix);
 }
+
+// At most `most` bytes of `text`, cut where a character starts rather than inside one.
+function String Prog_CutUtf8(String text, u64 most)
+{
+    u64 kept = Min(text.length, most);
+    while (kept < text.length && kept && ((u8)text.value[kept] & 0xC0) == 0x80) --kept;
+    return StrFromTo(text, 0, (i64)kept);
+}

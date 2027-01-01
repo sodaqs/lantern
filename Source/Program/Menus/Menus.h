@@ -49,7 +49,6 @@ function String Prog_RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 
 function b32 Prog_QuickActionsDefault(const Prog_State *state);
 
 // MenuItems.c
-function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
 function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind);
 function String Prog_CrumbTarget(Prog_State *state, u64 row);
 function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *command);

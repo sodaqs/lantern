@@ -10,10 +10,6 @@ up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
 // Core that knows the features: their commands until step 6.
-up Core Browser 15
-up Core Menus 1
-up Core Notices 2
-up Core Settings 4
 
 // Systems told apart above the platform layer: step 9.
 system Program/Core/Core.h 1
@@ -52,20 +48,17 @@ call Browser Files 32
 call Browser Git 5
 call Browser GoTo 5
 call Browser Inspector 12
-call Browser Menus 17
-call Browser Notices 7
-call Browser Servers 12
+call Browser Menus 15
+call Browser Servers 11
 call Browser Settings 3
 call Browser Sidebar 17
 call Files GoTo 1
 call Files Inspector 7
 call Files Menus 3
-call Files Notices 8
-call Files Servers 11
+call Files Notices 1
+call Files Servers 2
 call Files Sidebar 7
 call Files Torrents 15
-call Git Notices 2
-call Git Servers 1
 call GoTo Files 2
 call GoTo Menus 5
 call GoTo Servers 10
@@ -73,8 +66,7 @@ call GoTo Settings 9
 call GoTo Sidebar 4
 call Inspector Files 26
 call Inspector GoTo 1
-call Inspector Notices 7
-call Inspector Servers 14
+call Inspector Servers 1
 call Inspector Settings 7
 call Inspector Sidebar 3
 call Inspector Torrents 7
@@ -84,21 +76,18 @@ call Mcp Settings 2
 call Mcp Sidebar 1
 call Menus Files 7
 call Menus Inspector 1
-call Menus Notices 1
-call Menus Servers 7
+call Menus Servers 2
 call Menus Settings 4
 call Menus Sidebar 9
 call Menus Torrents 1
 call Servers Files 3
 call Servers Menus 3
-call Servers Notices 10
 call Servers Sidebar 6
 call Settings Files 1
 call Settings Menus 3
-call Settings Notices 6
+call Settings Notices 1
 call Sidebar Files 2
 call Sidebar Menus 3
 call Sidebar Servers 12
 call Torrents Files 4
-call Updates Notices 9
 call Updates Servers 1

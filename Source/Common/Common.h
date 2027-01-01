@@ -54,6 +54,7 @@ function u64 Prog_SchemeLength(String text);
 function String Prog_ServerRoot(String address);
 function String Prog_ParentPath(String path);
 function String Prog_JoinPath(Arena *arena, String path, String name);
+function String Prog_FolderName(String path);
 function String Prog_NameStem(String name);
 function String Prog_EntryLeaf(String name);
 function String Prog_NameProblem(String name);
@@ -63,6 +64,7 @@ function String Prog_HomePath(Arena *arena);
 function b32 Prog_PathInside(String path, String folder);
 
 // Format.c
+function String Prog_CutUtf8(String text, u64 most);
 function String Prog_FormatSize(Arena *arena, u64 bytes);
 function String Prog_FormatSizeTenths(Arena *arena, u64 bytes, b32 keepTenths);
 function b32 Prog_EvaluateExpression(String text, f64 *value);

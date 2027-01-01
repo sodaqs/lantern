@@ -157,34 +157,6 @@ typedef struct Prog_ListGroup {
     f32 top;
 } Prog_ListGroup;
 
-typedef struct Prog_Entry {
-    P_File file;
-    String type;
-    b32 selected;
-    b32 marqueeBase;  // selected when the current box selection began
-    // Recursive totals of a folder, filled in by measure jobs.
-    b32 measured;
-    b32 remeasure;    // the totals are a past visit's, shown until a measure job brings fresh ones
-    u64 folders;
-    u64 files;
-    u64 bytes;
-    u32 parent;       // in a listing of the subfolders, the folder it is in, by its place in `parents`
-    // A drive in This PC, whose name is its root's path, or an item in the Recycle Bin, whose name is where the bin keeps it;
-    // `label` is the name it shows.
-    b32 drive;
-    String label;
-    String fileSystem;
-    u64 freeBytes;
-    String original;     // a binned item's folder before it was deleted
-    i64 deletedTimeUnix;
-    // Among the recents, and sorted before the rest for it.
-    b8 recent;
-    b8 recentFirst;
-    // Where a grid view last drew it, in the list's content, and in which UI frame, so that it can glide to where a new layout puts it.
-    f32 shownX, shownY;
-    u64 shownFrame;
-} Prog_Entry;
-
 // Zoom levels, smallest first: Details, List, Columns, then icon grids that grow a step at a time.
 // Zoom in tenths of a percent: Details at 0, List at 100 and Columns at 200, then the icon views from M Icons at 300 through L Icons from 650 to
 // XL Icons at 1000, and on past it to 2000 for the pictures of a high-resolution display, which a zoom step moves through 55 at a time.
@@ -503,6 +475,7 @@ function b32 Prog_TypesInBox(Key key, KeyMods mods);
 // Grouping.c
 function u32 Prog_GroupAt(const Prog_State *state, u64 position);
 function void Prog_GroupToggle(Prog_State *state, u32 index);
+function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
 function b32 Prog_GroupingApplies(String path, Prog_GroupBy by);
 function b32 Prog__GroupFolded(const Prog_State *state, String label);
 function b32 Prog_PathsEqual(String a, String b);
@@ -528,6 +501,7 @@ function u64 Prog_SelectedPaths(Prog_State *state, Arena *arena, String **paths)
 function void Prog_TypeToSelect(Prog_State *state, rune codepoint, u64 order);
 
 // Navigation.c
+function b32 Prog_Distant(const Prog_State *state);
 function void Prog_Reload(Prog_State *state);
 function u64 Prog_ViewPosition(const Prog_State *state, u64 row);
 function String Prog_UpPath(String path);
@@ -536,7 +510,6 @@ function void Prog_GoBack(Prog_State *state);
 function String Prog_TrailText(const Prog_State *state);
 function String Prog_FocusedPath(const Prog_State *state, Arena *arena);
 function b32 Prog_WentOn(const Prog_State *state, Arena *arena, String focusedAtStart);
-function String Prog_FolderName(String path);
 function String Prog_PathServer(String path);
 function void Prog__FollowTrail(Prog_State *state, String path);
 function b32 Prog_SelectNext(Prog_State *state, String name);
@@ -546,6 +519,7 @@ function void Prog_PassToDirectory(Prog_State *state, String path);
 // Recents.c
 function void Prog_CheckRecents(Prog_State *state);
 function String Prog_RecentsText(Arena *arena, const Prog_State *state);
+function void Prog_SaveRecents(Prog_State *state);
 function void Prog_SetRecents(Prog_State *state, const String *paths, const Prog_RecentRank *ranks, u64 count);
 function b32 Prog_RecentFaded(const Prog_State *state, u64 index);
 function b32 Prog_RecentLeftOut(const Prog_State *state, u64 index);

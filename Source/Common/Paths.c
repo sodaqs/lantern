@@ -121,3 +121,12 @@ function String Prog_NameStem(String name)
     if (stem.length > 4 && Prog_EqualFolded(StrFrom(stem, stem.length - 4), S(".tar"))) stem.length -= 4;
     return stem;
 }
+
+// The last component of a folder path, or the whole path for a root such as "C:/" or "/".
+function String Prog_FolderName(String path)
+{
+    String trimmed = path;
+    while (trimmed.length > 1 && trimmed.value[trimmed.length - 1] == '/' && trimmed.value[trimmed.length - 2] != ':') --trimmed.length;
+    Index slash = StrIndexChar(trimmed, '/', SSF_SearchBackwards);
+    return slash.exists && slash.value + 1 < trimmed.length ? StrFrom(trimmed, slash.value + 1) : trimmed;
+}

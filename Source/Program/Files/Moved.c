@@ -43,7 +43,7 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
         if (!changed) continue;
         if (list) {
             Prog_SetRecents(state, followed, state->recentRanks, paths.header.count);
-            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveList(state, Prog_RecentsFile, state->recents);
+            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
         } else {
             Prog_SetList(&state->bookmarkArena, &state->bookmarks, followed, paths.header.count);
             Prog_SaveList(state, Prog_BookmarksFile, state->bookmarks);

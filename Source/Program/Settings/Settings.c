@@ -459,13 +459,44 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     Prog_UseLanguage(state, StrMake(state->language.text, state->language.length));
 }
 
+function u64 Prog__HashText(u64 hash, String text)
+{
+    for (u64 i = 0; i < text.length; ++i) hash = (hash ^ (u8)text.value[i]) * UINT64_C(1099511628211);
+    return (hash ^ 0xFF) * UINT64_C(1099511628211);
+}
+
+// What Settings.conf, the custom schemes' files and the chosen language's file hold, as a hash, which tells whether any has changed since they
+// were applied, as when Matugen renders a scheme again for a new wallpaper.
+function u64 Prog__SettingsHash(Prog_State *state, String *settings, Arena *arena)
+{
+    *settings = (String){0};
+    u64 hash = UINT64_C(14695981039346656037);
+    if (!state->configDirectory.length) return hash;
+    P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, S("Settings.conf")), settings);
+    hash = Prog__HashText(hash, *settings);
+    P_DirectoryResult listing = P_EnumerateDirectory(arena, state->configDirectory, NULL);
+    u64 extension = Prog_SchemeExtension.length;
+    for (u64 i = 0; i < listing.files.header.count; ++i) {
+        String file = listing.files.v[i].name, text = {0};
+        if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog_EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
+        P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, file), &text);
+        hash = Prog__HashText(Prog__HashText(hash, file), text);
+    }
+    // The chosen language's own file, which applies again once saved.
+    String language = {0};
+    if (state->language.length) {
+        P_ReadFile(arena, Prog_JoinPath(arena, state->configDirectory, StrFormat(arena, "%S.lang", StrMake(state->language.text, state->language.length))), &language);
+    }
+    return Prog__HashText(hash, language);
+}
+
 // Settings.conf, or the defaults without it, with the custom schemes it can name read again first.
 // Without a settings folder, the lines set for this run stand in for the file.
 function void Prog_ReloadSettingsFile(Prog_State *state)
 {
     Scratch scratch = GetScratch();
     String text = {0};
-    state->settingsHash = Prog_SettingsHash(state, &text, scratch.arena);
+    state->settingsHash = Prog__SettingsHash(state, &text, scratch.arena);
     if (!state->configDirectory.length) text = state->runSettings;
     Prog_LoadSchemes(state);
     Prog_ApplySettings(state, text);
@@ -601,7 +632,7 @@ function b32 Prog_SettingsTick(Prog_State *state)
     Prog_ListLanguages(state);
     Scratch scratch = GetScratch();
     String text = {0};
-    b32 result = Prog_SettingsHash(state, &text, scratch.arena) != state->settingsHash;
+    b32 result = Prog__SettingsHash(state, &text, scratch.arena) != state->settingsHash;
     if (result) Prog_ReloadSettingsFile(state);
     ReleaseScratch(scratch);
     return result;

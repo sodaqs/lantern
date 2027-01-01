@@ -54,6 +54,29 @@ function void Prog__DateGroupStarts(i64 now, i64 starts[CArrayCount(Prog_DateGro
     for (u32 i = 0; i < CArrayCount(days); ++i) starts[i] = Prog__LocalDayStart(days[i]);
 }
 
+// The grouping a Group By command picks, Prog_GroupBy_Count for other commands.
+function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind)
+{
+    switch (kind) {
+        case Prog_CommandKind_GroupByNone: return Prog_GroupBy_None;
+        case Prog_CommandKind_GroupByType: return Prog_GroupBy_Type;
+        case Prog_CommandKind_GroupByDateModified: return Prog_GroupBy_Modified;
+        case Prog_CommandKind_GroupBySize: return Prog_GroupBy_Size;
+        case Prog_CommandKind_GroupByName: return Prog_GroupBy_Name;
+        case Prog_CommandKind_GroupByDateCreated: return Prog_GroupBy_Created;
+        case Prog_CommandKind_GroupByDateAccessed: return Prog_GroupBy_Accessed;
+        case Prog_CommandKind_GroupByItemCount: return Prog_GroupBy_Items;
+        case Prog_CommandKind_GroupByDateDeleted: return Prog_GroupBy_Deleted;
+        case Prog_CommandKind_GroupByOriginalLocation: return Prog_GroupBy_Original;
+        case Prog_CommandKind_GroupByFreeSpace: return Prog_GroupBy_FreeSpace;
+        case Prog_CommandKind_GroupByFileSystem: return Prog_GroupBy_FileSystem;
+        case Prog_CommandKind_GroupByPercentFull: return Prog_GroupBy_PercentFull;
+        case Prog_CommandKind_GroupByVolumeUsage: return Prog_GroupBy_VolumeUsage;
+        case Prog_CommandKind_GroupByFolderUsage: return Prog_GroupBy_FolderUsage;
+        default: return Prog_GroupBy_Count;
+    }
+}
+
 // Whether grouping by `by` means anything in the folder `path`: those by what only the bin's items or the drives have do only in the bin or This PC.
 function b32 Prog_GroupingApplies(String path, Prog_GroupBy by)
 {

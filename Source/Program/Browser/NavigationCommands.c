@@ -50,7 +50,7 @@ function void Prog_OnOpenRowInTab(Prog_State *state, const Prog_Command *command
 function void Prog_OnRecentsClear(Prog_State *state, const Prog_Command *command)
 {
     Prog_SetRecents(state, NULL, NULL, 0);
-    Prog_SaveList(state, Prog_RecentsFile, state->recents);
+    Prog_SaveRecents(state);
 }
 
 function void Prog_OnOpenFocused(Prog_State *state, const Prog_Command *command) { if (state->hasFocus) Prog_OpenRow(state, state->focusedRow); }

@@ -1,5 +1,8 @@
 // From folder to folder: up, back, the trail to where one was, and where the focus lands.
 
+// Whether the shown folder's items are out of other programs' reach: inside an archive, or on a server.
+function b32 Prog_Distant(const Prog_State *state) { return state->directory.archive || P_IsServerPath(state->directory.path); }
+
 // The focused item by its path, or the folder shown with a slash after it when nothing is focused.
 function String Prog_FocusedPath(const Prog_State *state, Arena *arena)
 {
@@ -23,15 +26,6 @@ function b32 Prog_WentOn(const Prog_State *state, Arena *arena, String focusedAt
 function u64 Prog_ViewPosition(const Prog_State *state, u64 row)
 {
     return state->viewAt && row < state->directory.count ? state->viewAt[row] : UINT64_MAX;
-}
-
-// The last component of a folder path, or the whole path for a root such as "C:/" or "/".
-function String Prog_FolderName(String path)
-{
-    String trimmed = path;
-    while (trimmed.length > 1 && trimmed.value[trimmed.length - 1] == '/' && trimmed.value[trimmed.length - 2] != ':') --trimmed.length;
-    Index slash = StrIndexChar(trimmed, '/', SSF_SearchBackwards);
-    return slash.exists && slash.value + 1 < trimmed.length ? StrFrom(trimmed, slash.value + 1) : trimmed;
 }
 
 // The server a network path is on, as "//nas" for "//nas/media/x"; empty for any other path.

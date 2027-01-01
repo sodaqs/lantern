@@ -59,9 +59,6 @@ function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kin
     return command;
 }
 
-// The quick actions' names in menus.quick.order, and their commands, which label them.
-global const String Prog_QuickActionNames[Prog_QuickAction_Count] = { SInit("cut"), SInit("copy"), SInit("rename"), SInit("delete") };
-
 // Whether `kind` would do anything now, which the palette dims the rows of those that would not; a command without a function that says so always would.
 function b32 Prog_CommandAvailable(const Prog_State *state, Prog_CommandKind kind)
 {

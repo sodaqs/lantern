@@ -246,14 +246,6 @@ typedef enum Prog_StoreRecents {
     Prog_StoreRecents_Count,
 } Prog_StoreRecents;
 
-// Which folders' icon views show their files' thumbnails; those that do not show the files' type icons.
-typedef enum Prog_Thumbnails {
-    Prog_Thumbnails_LocalDisk,
-    Prog_Thumbnails_Never,
-    Prog_Thumbnails_Always,
-    Prog_Thumbnails_Count,
-} Prog_Thumbnails;
-
 // Where the inspector goes: to the right of the list or below it, by the panel's shape for Auto.
 typedef enum Prog_InspectorLayout {
     Prog_InspectorLayout_Auto,
