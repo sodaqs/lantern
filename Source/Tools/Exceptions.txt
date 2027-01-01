@@ -2,14 +2,14 @@
 // why. What is not here fails the build.
 //
 // A count only comes down. A build with the tests fails when one allows more than there is, and the built `codegen Source lower` brings them
-// all down. Raise one by hand only when code that is divided or moved takes its calls along, or for a new job or command, which Core has to
-// hold until steps 5 and 6.
+// all down. Raise one by hand only when code that is divided or moved takes its calls along, or for a new command, which Core has to hold
+// until step 6.
 
 // These two stay.
 up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
-// Core that knows the features: their jobs until step 5, and their commands until step 6.
+// Core that knows the features: their commands until step 6.
 up Core Browser 258
 up Core Files 59
 up Core Git 4
@@ -31,7 +31,7 @@ system Program/Settings/Settings.h 1
 system Program/Torrents/TorrentFile.c 2
 system Program/Updates/Updates.c 3
 
-// Functions of more than 200 lines: what is left of them after steps 5 and 6 is divided in step 8.
+// Functions of more than 200 lines: what is left of them after step 6 is divided in step 8.
 long WinWindowProc
 long P_ContextMenuOpen
 long Prog_SyntaxLine
