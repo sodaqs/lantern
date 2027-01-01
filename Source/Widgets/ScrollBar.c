@@ -3,8 +3,9 @@
 // The scroll bar of the palette's or Go To's list, at `x`, `y` in the block being built: a rail `width` wide and `track` long, the gutter,
 // which takes the pointer, with a thumb `thumb` long `at` down it, `bar` wide in its middle. The thumb is dragged, and a press on the rail
 // elsewhere takes the thumb's middle there. It shows while the list, `total` long and `scrolled` down, scrolls and while the pointer is over
-// the rail. Returns where the thumb's top is wanted along the rail while the pointer holds it, else -1.
-function f32 Prog_ListScrollBar(Prog_State *state, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
+// the rail. `grab` keeps how far down the thumb the pointer holds it. Returns where the thumb's top is wanted along the rail while it does,
+// else -1.
+function f32 Prog_ListScrollBar(f32 *grab, String identity, f32 x, f32 y, f32 width, f32 bar, f32 track, f32 thumb, f32 at, f32 scrolled, f32 total)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, identity);
@@ -17,9 +18,9 @@ function f32 Prog_ListScrollBar(Prog_State *state, String identity, f32 x, f32 y
     f32 visible = UI_ScrollBarShown(key, scrolled, total, held || hot);
     if (drag.pressed) {
         f32 inside = UI->mouse.y - rail->rect.y0 - at;
-        state->scrollGrab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
+        *grab = inside >= 0 && inside <= thumb ? inside : floorf(thumb * 0.5f);
     }
-    f32 result = held ? UI_Clamp(UI->mouse.y - rail->rect.y0 - state->scrollGrab, 0, MaxF32(0, track - thumb)) : -1;
+    f32 result = held ? UI_Clamp(UI->mouse.y - rail->rect.y0 - *grab, 0, MaxF32(0, track - thumb)) : -1;
     UI_Parent(rail) {
         UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - bar) * 0.5f), at });
         UI_SetNextPrefWidth(UI_Pixels(bar));

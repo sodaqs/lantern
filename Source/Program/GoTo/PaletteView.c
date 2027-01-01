@@ -157,7 +157,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = inner + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout.
-    Prog_PopupLook look = Prog_PaletteLook(state, UI_KeyFromStr(0, S("PaletteReveal")));
+    Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
     f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
     UI_SetNextScale(look.scale);
@@ -339,7 +339,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                 // which moves up with the rows while they slide part of a row, so it is moved back down by as much. Dragged, the list scrolls to
                 // the row nearest where it is taken, and stays there rather than following the highlight.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog_ListScrollBar(state, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
+                f32 wanted = Prog_ListScrollBar(&state->scrollGrab, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
                     state->paletteScroll = Min((u32)floorf(to / row + 0.5f), count - visible);

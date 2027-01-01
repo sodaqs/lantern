@@ -101,21 +101,22 @@ function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
 
 // Over a see-through window, what the panels lie on: the scheme's background as a tint of the window that keeps its alpha, as Sonora's page
 // is as see-through as its chrome. Clear over an opaque window, whose panels are opaque, and over one tinted its own color.
-function R_Color Prog_SheetTint(const Prog_State *state)
+function R_Color Prog_SheetTint(b32 transparent)
 {
     R_Color background = Prog_ThemeUser.background;
-    return state->transparent && !Prog_GlassWindowOwn ? (R_Color){ background.r, background.g, background.b, 1 } : (R_Color){0};
+    return transparent && !Prog_GlassWindowOwn ? (R_Color){ background.r, background.g, background.b, 1 } : (R_Color){0};
 }
 
-function void Prog_ApplyTheme(Prog_State *state)
+// Makes Prog_ThemeUser the theme shown, by `ui`, as tints over a `transparent` window or opaque.
+function void Prog_ApplyTheme(UI_Context *ui, b32 transparent)
 {
     Prog_ThemeGlassUser = Prog__GlassTheme(&Prog_ThemeUser);
     // An opaque scheme's floating boxes are tinted over their blur too, at the popups' opacity, while they blur at all; unblurred they stay
     // opaque, as there is no wash behind their text to keep it readable.
     Prog_ThemeFrostUser = Prog_ThemeUser;
     if (Prog_GlassBlur > 0) Prog_ThemeFrostUser.menu.a *= Prog_GlassPopup.a;
-    Prog_Theme_ = state->transparent ? &Prog_ThemeGlassUser : &Prog_ThemeFrostUser;
-    state->ui.defaultColors = (UI_Colors){ .background = Prog_Theme_->background, .border = Prog_Theme_->separator, .text = Prog_Theme_->text };
+    Prog_Theme_ = transparent ? &Prog_ThemeGlassUser : &Prog_ThemeFrostUser;
+    ui->defaultColors = (UI_Colors){ .background = Prog_Theme_->background, .border = Prog_Theme_->separator, .text = Prog_Theme_->text };
 }
 
 // Text over the accent color: white over a dark accent, a near black over a light one, as a scheme's text may be neither.

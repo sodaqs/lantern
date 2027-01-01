@@ -27,12 +27,11 @@ function UI_Interaction Prog_Switch(UI_Key key, b32 on, f32 wide, f32 tall, f32 
     return result;
 }
 
-// A row of buttons in a dashed outline, the chosen one lit, each running `kind` with its place in the row;
-// their tips say what each does over the command `tipKind`. A NULL font is the icon font's. A button is a toolbar button's square, or as
-// wide as its words and a little room beside them where they would not fit in it, as a codec's name.
-function void Prog_ChoiceGroup(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
-                               Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m)
+// A row of buttons in a dashed outline, the chosen one lit. A NULL font is the icon font's. A button is a toolbar button's square, or as wide
+// as its words and a little room beside them where they would not fit in it, as a codec's name.
+function Prog_Choice Prog_ChoiceGroup(const String *keys, const String *labels, const R_Font *const *fonts, u32 count, u32 chosen, const Prog_Metrics *m)
 {
+    Prog_Choice result = {0};
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, bar = Prog_StripHeight(m), pad = floorf(4.0f * s + 0.5f), gap = floorf(6.4f * s + 0.5f), side = floorf(6.0f * s + 0.5f);
     f32 widths[8], width = (f32)(count - 1) * gap + 2 * pad, height = floorf(29.6f * s + 0.5f);
@@ -60,12 +59,13 @@ function void Prog_ChoiceGroup(Prog_State *state, const String *keys, const Stri
             UI_SetNextFont(fonts && fonts[i] ? fonts[i] : m->icons);
             UI_SetNextText(labels[i]);
             UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
-            Prog_DescribeTooltip(state, tipKind, Prog_Tr(tips[i]));
+            if (UI->hotKey == key) result.hot = button, result.hotIndex = i;
             UI_Interaction interaction = UI_InteractionFromBlock(button);
-            if (interaction.clicked) Prog_QueueCommand(state, kind, i, 0, interaction.clickOrder);
+            if (interaction.clicked) result.clicked = true, result.index = i, result.order = interaction.clickOrder;
         }
         // From the group's edge, which floating blocks count from inside its padding.
         Prog__RoundDashedOutline(-pad, floorf((bar - height) * 0.5f), width, height, floorf(8.0f * s + 0.5f), MaxF32(1, floorf(1.2f * s + 0.5f)),
                                  floorf(4.8f * s + 0.5f), floorf(2.4f * s + 0.5f), theme->outline);
     }
+    return result;
 }

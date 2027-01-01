@@ -56,11 +56,10 @@ function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_
                 Prog_Spacer(UI_Pixels(tight), UI_Pixels(bar));
                 Prog_Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
                 Prog_Spacer(UI_Pixels(tight), UI_Pixels(bar));
-                Prog_ChoiceGroup(state, scaleKeys, scaleLabels, scaleFonts, scaleTips, Prog_ImageScale_Count, state->imageScaleMode, Prog_CommandKind_InspectorSetImageScale,
-                                 Prog_CommandKind_InspectorToggleImageScale, m);
+                Prog__InspectorChoice(state, scaleKeys, scaleLabels, scaleFonts, scaleTips, Prog_ImageScale_Count, state->imageScaleMode, Prog_CommandKind_InspectorSetImageScale,
+                                      Prog_CommandKind_InspectorToggleImageScale, m);
                 Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
-                UI_Interaction grid = Prog_TextButton(S("InspectorGrid"), Icon_Hash, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0,
-                                                      state->imageHideGrid ? theme->iconDisabled : theme->icon, theme->text, theme->iconDisabled, true, m);
+                UI_Interaction grid = Prog_IconButton(S("InspectorGrid"), Icon_Hash, state->imageHideGrid ? theme->iconDisabled : theme->icon, true, m);
                 Prog_NoteTooltip(state, Prog_CommandKind_InspectorToggleImageGrid, (String){0});
                 if (grid.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorToggleImageGrid, 0, 0, grid.clickOrder);
                 Prog_ToolbarButton(state, S("InspectorMinimap"), state->imageHideMinimap ? Icon_LocateOff : Icon_Locate, Prog_CommandKind_InspectorToggleImageMinimap, true, m);

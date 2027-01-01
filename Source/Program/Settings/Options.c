@@ -601,7 +601,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;
-    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog_ApplyTheme(state);
+    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog_ApplyTheme(&state->ui, state->transparent);
     if (option == Prog_Option_Spacing) state->spacingShift = value - 4;
     if (option == Prog_Option_InactiveOpacity) state->inactiveShift = value - 60;
 }
@@ -783,7 +783,7 @@ function void Prog_SetHotkeys(Prog_State *state, Prog_CommandKind kind, const Pr
 function void Prog_SetTransparent(Prog_State *state, b32 transparent)
 {
     state->transparent = transparent;
-    Prog_ApplyTheme(state);
+    Prog_ApplyTheme(&state->ui, state->transparent);
 }
 
 // Queues `option` set to `value`, as its controls do; `preview` shows it without saving it yet.

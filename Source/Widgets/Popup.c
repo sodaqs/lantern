@@ -1,4 +1,4 @@
-// What floats over the rest: how a popup comes, its shadow, and the tip of what the pointer rests on.
+// What floats over the rest: how a popup comes, and its shadow.
 
 // The wheel's turn this frame over `block`, in whole notches and at least one, or 0 when it is not under the pointer; Ctrl+wheel zooms instead.
 function i32 Prog_WheelNotches(const UI_Block *block)
@@ -52,9 +52,9 @@ function f32 Prog_Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2)
 }
 
 // The palette's, Go To's and the layouts' look, as Sonora's menus rise: from 2% smaller and clear into place over 250 ms, easing out
-// sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `paletteFade` says, a little smaller.
+// sharply (ease-out-expo), from when `key` was first used; and as they close, fading out as `fade` falls from 1 to 0, a little smaller.
 // Their rows and size stay as they are throughout, so that nothing shifts as they come and go.
-function Prog_PopupLook Prog_PaletteLook(const Prog_State *state, UI_Key key)
+function Prog_PopupLook Prog_PaletteLook(f32 fade, UI_Key key)
 {
     f32 in = 1;
     if (UI->animate) {
@@ -62,38 +62,12 @@ function Prog_PopupLook Prog_PaletteLook(const Prog_State *state, UI_Key key)
         if (t < 1) UI_KeepAnimating();
         in = Prog_Bezier(t, 0.16f, 1, 0.3f, 1);
     }
-    f32 out = 1 - state->paletteFade;
-    return (Prog_PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * state->paletteFade };
+    f32 out = 1 - fade;
+    return (Prog_PopupLook){ (1 - 0.02f * (1 - in)) * (1 - 0.01f * out), in * fade };
 }
 
 // How far from its place a slide starts at most, whatever the distance.
 function f32 Prog_SlideCap(const Prog_Metrics *m) { return floorf(30.0f * m->scale + 0.5f); }
-
-// Gives the tip of the button just added, when it is under the pointer, `words` over its command `kind`, a line each; with kind None only the words.
-function void Prog_DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words)
-{
-    Prog_NoteTooltip(state, kind, (String){0});
-    UI_Block *button = UI->parent->last;
-    if (!button || state->tooltipKey != button->key) return;
-    state->tooltipDetail = words;
-    state->tooltipDescribes = true;
-}
-
-// The same for a button inside a menu or the palette, whose tip shows over them.
-function void Prog_PopupTooltip(Prog_State *state, String words)
-{
-    Prog_DescribeTooltip(state, Prog_CommandKind_None, words);
-    UI_Block *button = UI->parent->last;
-    if (button && state->tooltipKey == button->key) state->tooltipAbove = true;
-}
-
-// The same with `key`, which does what the button does, in a chip after the words.
-function void Prog__PopupTooltipKey(Prog_State *state, String words, String key)
-{
-    Prog_PopupTooltip(state, words);
-    UI_Block *button = UI->parent->last;
-    if (button && state->tooltipKey == button->key) state->tooltipChip = key;
-}
 
 // The shadow of menus, the palette and Go To: only to the right and below, a fifth dark at the box's edge and fading out over 10.4 logical pixels.
 // Offsets are from the root.

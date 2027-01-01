@@ -254,6 +254,24 @@ function void Prog_HoldGlobalKeys(Prog_State *state);
 function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_CommandKind kind, Prog_HotkeyChip *out, u32 max);
 function b32 Prog_SettingsHotkey(Prog_CommandKind kind);
 
+// EditKeys.c
+function b32 Prog_EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind);
+function b32 Prog_EditKeyOver(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event, b32 overList);
+function b32 Prog_EditKey(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event);
+function i32 Prog_ListCursorKey(const Prog_State *state, const PlatformEvent *event);
+
+// CommandWidgets.c
+function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label);
+function void Prog_DescribeTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String words);
+function void Prog_DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words);
+function void Prog_PopupTooltip(Prog_State *state, String words);
+function void Prog_ToolbarButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, const Prog_Metrics *m);
+function void Prog_PillButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 on, const Prog_Metrics *m);
+function Prog_Command *Prog_EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m);
+
+// Look.c
+function Prog_Metrics Prog_FrameMetrics(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
+
 // Storage.c
 function void Prog_SetList(Arena *arena, ArrayStr *list, const String *items, u64 count);
 function u32 Prog__SaveSlot(String file);

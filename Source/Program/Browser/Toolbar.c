@@ -255,6 +255,13 @@ function void Prog_CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offse
     UI_KeepAnimating();
 }
 
+// A button that goes to `to`, which its tip says; `able` while there is somewhere to go.
+function void Prog__GoButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 able, String to, const Prog_Metrics *m)
+{
+    Prog_ToolbarButton(state, identity, icon, kind, able, m);
+    if (to.length && state->tooltipKey == UI->parent->last->key) state->tooltipDetail = P_NativePath(&state->frameArena, to);
+}
+
 function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -262,10 +269,11 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
     UI_Block *toolbar = Prog_Box(UI_Flex(), UI_Pixels(bar), UI_Layout_Horizontal, theme->background, 0);
     UI_Parent(toolbar) {
         Prog_Spacer(UI_Pixels(floorf(4.8f * m->scale + 0.5f)), UI_Pixels(bar));
-        String up = Prog_UpPath(state->directory.path);
-        Prog_ToolbarButton(state, NoTr("Back"), Icon_ArrowLeft, Prog_CommandKind_Back, Prog_BackPath(state).length != 0, m);
-        Prog_ToolbarButton(state, NoTr("Forward"), Icon_ArrowRight, Prog_CommandKind_Forward, state->historyAt + 1 < state->history.header.count, m);
-        Prog_ToolbarButton(state, S("Up"), Icon_ArrowUp, Prog_CommandKind_Up, up.length != 0, m);
+        String back = Prog_BackPath(state), up = Prog_UpPath(state->directory.path);
+        b32 forward = state->historyAt + 1 < state->history.header.count;
+        Prog__GoButton(state, NoTr("Back"), Icon_ArrowLeft, Prog_CommandKind_Back, back.length != 0, back, m);
+        Prog__GoButton(state, NoTr("Forward"), Icon_ArrowRight, Prog_CommandKind_Forward, forward, forward ? state->history.v[state->historyAt + 1] : (String){0}, m);
+        Prog__GoButton(state, S("Up"), Icon_ArrowUp, Prog_CommandKind_Up, up.length != 0, up, m);
         Prog_MenuButton(state, S("HistoryMenu"), Icon_ChevronDown, Prog_CommandKind_HistoryMenu, state->history.header.count > 1, 0, m);
         // The folder's bookmark and its kept view are in the panel menu, not here.
         Prog_Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(bar));

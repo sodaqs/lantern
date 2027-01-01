@@ -3,12 +3,20 @@
 // A toolbar button that runs `kind` on `row`, with `kind`'s tooltip or `tip`.
 function void Prog__ToolbarRowButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, u64 row, String tip, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction interaction = Prog_TextButton(identity, icon, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0,
-                                                 theme->icon, theme->text, theme->iconDisabled, true, m);
+    UI_Interaction interaction = Prog_IconButton(identity, icon, Prog_CurrentTheme()->icon, true, m);
     if (tip.length) Prog_DescribeTooltip(state, kind, tip);
     else Prog_NoteTooltip(state, kind, (String){0});
     if (interaction.clicked) Prog_QueueCommand(state, kind, row, 0, interaction.clickOrder);
+}
+
+// A choice of a few in the toolbar, as Prog_ChoiceGroup draws it, which runs `kind` with the chosen one's place; each one's tip says what it
+// does over the command `tipKind`.
+function void Prog__InspectorChoice(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
+                                    Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m)
+{
+    Prog_Choice choice = Prog_ChoiceGroup(keys, labels, fonts, count, chosen, m);
+    if (choice.hot) Prog_DescribeTooltipOf(state, choice.hot, tipKind, Prog_Tr(tips[choice.hotIndex]));
+    if (choice.clicked) Prog_QueueCommand(state, kind, choice.index, 0, choice.order);
 }
 
 // Audio plays through ffmpeg.
@@ -102,7 +110,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         local_persist const String codecTips[3] = { TrInit("Compress Video encodes to HEVC (H.265): small files that most players play."),
                                                     TrInit("Compress Video encodes to H.264: larger, but plays everywhere."),
                                                     TrInit("Compress Video encodes to AV1: the smallest, for newer players and graphics cards.") };
-        Prog_ChoiceGroup(state, codecKeys, codecLabels, codecFonts, codecTips, 3, state->videoCodec, Prog_CommandKind_InspectorVideoCodec, Prog_CommandKind_CompressVideo, m);
+        Prog__InspectorChoice(state, codecKeys, codecLabels, codecFonts, codecTips, 3, state->videoCodec, Prog_CommandKind_InspectorVideoCodec, Prog_CommandKind_CompressVideo, m);
         Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
         String tip = Tr("Compress Video's quality: lower is better and larger; 18 to 23 looks as the original does.");
         Prog__ToolbarRowButton(state, S("InspectorQualityDown"), Icon_Minus, Prog_CommandKind_InspectorVideoQuality, 0, tip, m);

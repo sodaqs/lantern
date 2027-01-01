@@ -355,7 +355,6 @@ typedef struct Prog_State {
     Prog_Inspected tip;
     String tooltipDetail;     // a line over the command, such as the folder a history button goes to
     b32 tooltipDescribes;     // that line says what the button does, and the command's hotkeys stay
-    String tooltipChip;       // a key that does the same, in a chip after a tip's last line of words
     String tooltipPath;       // a sidebar folder, whose tip shows what it holds instead
     f32 menuRight;            // when nonzero, the right edge the top level lines up with
     // A menu opened at the pointer or at a row turns to open up from it, or left of it, where it has no room below or to the right, as the

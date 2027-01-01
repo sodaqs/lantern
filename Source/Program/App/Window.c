@@ -270,7 +270,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
     // Over a see-through window the sheet is a tint under the panels, which are clear; the shown tab is tinted as it is.
-    R_Color sheet = Prog_SheetTint(state);
+    R_Color sheet = Prog_SheetTint(state->transparent);
     if (sheet.a > 0) {
         f32 top = sheetTop + m->separator;
         UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });

@@ -9,12 +9,6 @@
 up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
-// Widgets that know the state: step 4.
-up Widgets App 31
-up Widgets Browser 3
-up Widgets Core 91
-up Widgets Sidebar 1
-
 // Core that knows the features: their jobs until step 5, and their commands until step 6.
 up Core App 1
 up Core Browser 362
@@ -26,7 +20,7 @@ up Core Menus 43
 up Core Notices 62
 up Core Servers 46
 up Core Settings 113
-up Core Sidebar 81
+up Core Sidebar 80
 up Core Torrents 18
 up Core Updates 13
 

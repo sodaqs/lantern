@@ -119,7 +119,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = (apart ? room : inner) + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout. A window of its own is there at once, whole.
-    Prog_PopupLook look = apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state, UI_KeyFromStr(0, S("GoToReveal")));
+    Prog_PopupLook look = apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("GoToReveal")));
     f32 opacity = look.opacity;
     f32 radius = apart ? 0 : floorf(8.0f * s + 0.5f);
     UI_SetNextScale(look.scale);
@@ -185,8 +185,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 { S("GoToUp"), Icon_ArrowUp, Prog_CommandKind_GoToUp, folder.length != 0 },
             };
             for (u32 i = 0; i < CArrayCount(buttons); ++i) {
-                UI_Interaction button = Prog_TextButton(buttons[i].identity, buttons[i].icon, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0,
-                                                        theme->icon, theme->text, theme->iconDisabled, buttons[i].enabled, m);
+                UI_Interaction button = Prog_IconButton(buttons[i].identity, buttons[i].icon, theme->icon, buttons[i].enabled, m);
                 if (button.clicked) Prog_QueueCommand(state, buttons[i].kind, 0, 0, button.clickOrder);
             }
             Prog_Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(field));
@@ -294,12 +293,12 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                         }
                     } else {
-                        Prog_MarkedLabel(state, name, searching ? typed : (String){0}, m->font, face, faded ? theme->textDim : theme->text, faded, highlighted, m);
+                        Prog_MarkedLabel(&state->frameArena, name, searching ? typed : (String){0}, m->font, face, faded ? theme->textDim : theme->text, faded, highlighted, m);
                     }
                     if (sections || searching) {
                         Prog_Spacer(UI_Pixels(floorf(5.6f * s + 0.5f)), UI_Pixels(face));
                         Prog_IconBlock(Icon_ChevronRight, R_TextWidth(m->icons, Icon_ChevronRight) + floorf(4.0f * s + 0.5f), face, dim, 0, m);
-                        Prog_MarkedLabel(state, where, searching ? typed : (String){0}, m->detail, face, dim, faded, highlighted, m);
+                        Prog_MarkedLabel(&state->frameArena, where, searching ? typed : (String){0}, m->detail, face, dim, faded, highlighted, m);
                     }
                 }
                 if (r + 1 < first + shown) Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
@@ -310,7 +309,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much. Dragged, as
                 // the palette's.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog_ListScrollBar(state, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
+                f32 wanted = Prog_ListScrollBar(&state->scrollGrab, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0 && rowCount > visible) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
                     state->gotoScroll = Min((u32)floorf(to / row + 0.5f), rowCount - visible);

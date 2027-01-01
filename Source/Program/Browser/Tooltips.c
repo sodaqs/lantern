@@ -1,24 +1,5 @@
 // The tips: of a command, with its hotkeys, and of a folder, with what is in it.
 
-// Notes the button just added as the one under the pointer, for Prog_Tooltip.
-function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label)
-{
-    UI_Block *button = UI->parent->last;
-    if (!button || UI->hotKey != button->key || UI->activeKey) return;
-    state->tooltipKey = button->key;
-    state->tooltipRect = button->rect;
-    state->tooltipKind = (u16)kind;
-    state->tooltipLabel = label;
-    // The history buttons say where they go.
-    String to = {0};
-    if (kind == Prog_CommandKind_Back) to = Prog_BackPath(state);
-    if (kind == Prog_CommandKind_Forward && state->historyAt + 1 < state->history.header.count) to = state->history.v[state->historyAt + 1];
-    if (kind == Prog_CommandKind_Up) to = Prog_UpPath(state->directory.path);
-    state->tooltipDetail = to.length ? P_NativePath(&state->frameArena, to) : (String){0};
-    state->tooltipDescribes = false;
-    state->tooltipChip = (String){0};
-}
-
 // The tip of a sidebar folder, beside its row: its name over its path, when it was made, what it holds once that is counted, and the click that opens it in a tab.
 function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics *m)
 {
@@ -143,9 +124,7 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
     String lead = Tr("Cmd:");
     f32 width = plain ? 0 : R_TextWidth(m->font, lead) + gap + R_TextWidth(m->font, label);
     for (u32 i = 0; i < hotkeyCount; ++i) width += chipGap + MaxF32(R_TextWidth(m->detail, hotkeys[i]) + 2 * floorf(4.8f * s + 0.5f), floorf(30.4f * s + 0.5f));
-    String chip = lines.header.count ? state->tooltipChip : (String){0};
-    f32 chipWidth = chip.length ? chipGap + MaxF32(R_TextWidth(m->detail, chip) + 2 * floorf(4.8f * s + 0.5f), floorf(30.4f * s + 0.5f)) : 0;
-    for (u64 i = 0; i < lines.header.count; ++i) width = MaxF32(width, R_TextWidth(m->font, lines.v[i]) + (i + 1 == lines.header.count ? chipWidth : 0));
+    for (u64 i = 0; i < lines.header.count; ++i) width = MaxF32(width, R_TextWidth(m->font, lines.v[i]));
     width += 2 * pad;
     R_Rect view = UI->root->rect, button = state->tooltipRect;
     // Centered under the button and kept a little inside the window.
@@ -168,21 +147,7 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder });
     UI_Block *tip = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
     UI_Parent(tip) {
-        for (u64 i = 0; i < lines.header.count; ++i) {
-            if (i + 1 < lines.header.count || !chip.length) {
-                Prog_Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0.5f);
-                continue;
-            }
-            UI_SetNextPrefWidth(UI_Pixels(R_TextWidth(m->font, lines.v[i]) + chipWidth));
-            UI_SetNextPrefHeight(UI_Pixels(pitch));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_Parent(UI_AddBlock(0)) {
-                Prog_Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0);
-                Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(pitch));
-                Prog_Chip(chip, pitch, false, false, m);
-            }
-        }
+        for (u64 i = 0; i < lines.header.count; ++i) Prog_Label(lines.v[i], UI_TextContent(), pitch, 0, theme->text, 0.5f);
         if (!plain) {
             UI_SetNextPrefWidth(UI_Fill());
             UI_SetNextPrefHeight(UI_Pixels(commandRow));

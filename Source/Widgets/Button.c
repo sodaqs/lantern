@@ -121,38 +121,19 @@ function f32 Prog_StripHeight(const Prog_Metrics *m) { return m->bar - floorf(0.
 // A strip along the window's top: a little shorter while the window is maximized, so that the tabs reach the top edge.
 function f32 Prog_TitleStripHeight(const Prog_Metrics *m) { return Prog_StripHeight(m) - (PlatformWindowIsMaximized() ? floorf(1.6f * m->scale + 0.5f) : 0); }
 
-function void Prog_ToolbarButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, const Prog_Metrics *m)
+// An icon that is a button, as a toolbar's are, in `color` and lit under the pointer.
+function UI_Interaction Prog_IconButton(String identity, String icon, R_Color color, b32 enabled, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction interaction = Prog_TextButton(identity, icon, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0,
-                                                 theme->icon, theme->text, theme->iconDisabled, enabled, m);
-    if (enabled) Prog_NoteTooltip(state, kind, (String){0});
-    if (interaction.hot) state->hotToolbarCommand = (u16)kind;
-    if (interaction.clicked) Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
+    return Prog_TextButton(identity, icon, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0, color, theme->text, theme->iconDisabled, enabled, m);
 }
 
 // The close button of popups, cards and lists, one size and look everywhere: a toolbar button's, with the icon font's cross.
 function UI_Interaction Prog_CloseButton(String identity, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    return Prog_TextButton(identity, Icon_X, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, true, m);
+    return Prog_IconButton(identity, Icon_X, Prog_CurrentTheme()->icon, true, m);
 }
 
-// Icon button inside a bottom pill; `on` shows a toggle that is set.
-function void Prog_PillButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 on, const Prog_Metrics *m)
-{
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    UI_Interaction interaction = Prog_TextButton(identity, icon, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0,
-                                                 on ? theme->text : theme->icon, theme->text, theme->iconDisabled, true, m);
-    Prog_NoteTooltip(state, kind, (String){0});
-    if (interaction.clicked) Prog_QueueCommand(state, kind, 0, 0, interaction.clickOrder);
-}
-
-// A panel's tab strip `width` wide: one tab per slot, the shown one filled like the toolbar it joins, the others parted by faint lines.
-// Tabs share the strip's width up to a fixed size, and dragging one moves it between the others.
-// In the title bar (`caption`) the strip's empty space moves the window; `lead` puts the sidebar button first while the sidebar is hidden, and `controls` the window buttons last.
-// The tab's close cross, centered in the block being built, `width` by `height`: two crisp diagonal strokes drawn a pixel at a time, each row two
-// solid pixels with a faint one on either side, rather than the icon font's softer glyph.
 // The middle of the cross Prog_CloseCross draws in a box `width` by `height`.
 function UI_Vec2 Prog_CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics *m)
 {
@@ -160,6 +141,8 @@ function UI_Vec2 Prog_CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics
     return (UI_Vec2){ floorf((width - size) * 0.5f) + size * 0.5f, floorf((height - rows) * 0.5f) + rows * 0.5f };
 }
 
+// The tab's close cross, centered in the block being built, `width` by `height`: two crisp diagonal strokes drawn a pixel at a time, each row two
+// solid pixels with a faint one on either side, rather than the icon font's softer glyph.
 function void Prog_CloseCross(f32 width, f32 height, R_Color color, const Prog_Metrics *m)
 {
     f32 s = m->scale, size = floorf(8.0f * s + 0.5f), half = 0.628f * s, reach = 5.6f * s;

@@ -140,12 +140,15 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
     }
 }
 
+// A panel's tab strip `width` wide: one tab per slot, the shown one filled like the toolbar it joins, the others parted by faint lines.
+// Tabs share the strip's width up to a fixed size, and dragging one moves it between the others.
+// In the title bar (`caption`) the strip's empty space moves the window, and `controls` puts the window buttons last.
 // `lead` is the room the strip leaves at its left end for the sidebar's toggle over it, and `corner` the radius of the sheet's corner there,
 // which its line starts past.
 function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Color sheet = Prog_SheetTint(state);
+    R_Color sheet = Prog_SheetTint(state->transparent);
     Prog_EnsureTab(state);
     b32 flush = caption && PlatformWindowIsMaximized();
     f32 bar = caption ? Prog_TitleStripHeight(m) : Prog_StripHeight(m);

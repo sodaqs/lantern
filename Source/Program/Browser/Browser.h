@@ -692,7 +692,6 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m);
 function void Prog_LayoutQuestion(Prog_State *state, const Prog_Metrics *m);
 
 // Tooltips.c
-function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label);
 function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m);
 
 // PanelView.c

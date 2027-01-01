@@ -91,12 +91,12 @@ function void Prog_MarkedText(String text, const u8 *marks, const R_Font *font, 
 
 // `text` in `color` with what `search` finds in it in the match color, faded with the text when `faded` is set: the first place it appears
 // whole, else its letters in order. On a highlighted row the match color goes to its full blue, which stands out from the highlight's.
-function void Prog_MarkedLabel(Prog_State *state, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m)
+function void Prog_MarkedLabel(Arena *frame, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m)
 {
     R_Color match = Prog_CurrentTheme()->textMatch;
     if (lit) match.b = 1.0f;
     if (faded) match.a *= 0.5f;
-    u8 *marks = search.length ? ArenaPushArray(&state->frameArena, Max(text.length, (u64)1), u8) : NULL;
+    u8 *marks = search.length ? ArenaPushArray(frame, Max(text.length, (u64)1), u8) : NULL;
     b32 whole = false;
     for (u64 start = 0; marks && !whole && start + search.length <= text.length; ++start) {
         if (!Prog_ContainsFolded(StrFromTo(text, start, (i64)(start + search.length)), search)) continue;

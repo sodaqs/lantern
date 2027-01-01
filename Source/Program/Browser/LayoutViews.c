@@ -21,7 +21,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = (f32)Max(count, 1u) * row - line + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as the palette does.
-    Prog_PopupLook look = Prog_PaletteLook(state, UI_KeyFromStr(0, S("PaletteReveal")));
+    Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
     f32 opacity = look.opacity;
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
     UI_SetNextScale(look.scale);

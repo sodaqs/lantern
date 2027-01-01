@@ -56,8 +56,6 @@ typedef struct Prog_TreeMap { MapHeader header; struct { String key; u32 value; 
 // How narrow and wide dragging its edge makes the sidebar, in logical pixels.
 #define Prog_SidebarMin 120.0f
 #define Prog_SidebarMax 480.0f
-// Its width before its edge is dragged.
-#define Prog_SidebarDefault 195.0f
 
 // A row of the sidebar the keyboard can be on, as the last build laid them out, in their order: a group's title, or an item as Prog__SidebarItem knows it.
 typedef struct Prog_SidebarStop {

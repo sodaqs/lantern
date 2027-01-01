@@ -52,7 +52,7 @@ function void Prog_PickColor(Prog_State *state, u32 channel, f32 value)
     }
     *group = (u32)(color.r * 255 + 0.5f) << 16 | (u32)(color.g * 255 + 0.5f) << 8 | (u32)(color.b * 255 + 0.5f);
     Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(state);
+    Prog_ApplyTheme(&state->ui, state->transparent);
 }
 
 // Closes the color picker, writing the scheme it changed once.
@@ -79,7 +79,7 @@ function void Prog_PickHex(Prog_State *state, u32 rgb)
     Prog_RgbToHsb(Prog_HexColor(rgb), &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness);
     if (state->pickerSaturation == 0) state->pickerHue = hue;
     Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(state);
+    Prog_ApplyTheme(&state->ui, state->transparent);
 }
 
 // What number box `field` of the picker shows: H, S, B, R, G and B as whole numbers, then the hex.
@@ -113,7 +113,7 @@ function void Prog_EndHexEdit(Prog_State *state, b32 keep)
     }
     state->schemeGroups[option - Prog_Option_ColorClear] = rgb;
     Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(state);
+    Prog_ApplyTheme(&state->ui, state->transparent);
     Scratch scratch = GetScratch();
     Prog_SetScheme(state, StrCopy(scratch.arena, name), Prog_SchemeText(scratch.arena, state->schemeGroups), false);
     ReleaseScratch(scratch);

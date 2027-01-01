@@ -455,7 +455,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         state->inspectorLayout = inspectorLayout;
         state->settingInspectorLayout = (u8)(inspectorLayout + 1);
     }
-    Prog_ApplyTheme(state);
+    Prog_ApplyTheme(&state->ui, state->transparent);
     Prog_UseLanguage(state, StrMake(state->language.text, state->language.length));
 }
 

@@ -100,15 +100,18 @@ function u32 Prog__EditOffsetAt(const Prog_TextEdit *edit, const R_Font *font, f
     return result;
 }
 
-// Clicks and drags in `block`, where the text of `edit` starts `x` in, become `kind` commands that move the caret.
-function Prog_Command *Prog_EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m)
+// The press or the drag in `block`, where the text of `edit` starts `x` in.
+function Prog_EditPress Prog_EditPressIn(UI_Block *block, const Prog_TextEdit *edit, f32 x, const Prog_Metrics *m)
 {
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     // A drag once the pointer moves; held still, as between a double click's press and its release, the word it selected stays selected.
     b32 drag = interaction.active && !interaction.pressed && interaction.isDragging;
-    if (interaction.button != MouseButton_Left || (!interaction.pressed && !drag)) return NULL;
-    u32 at = Prog__EditOffsetAt(edit, m->font, UI->mouse.x - block->rect.x0 - x + Prog__EditScroll(edit));
-    Prog_Command *command = Prog_QueueCommand(state, kind, at, interaction.pressCount, interaction.pressed ? interaction.pressOrder : 0);
-    command->mods = interaction.mods | (drag ? KeyMod_Shift : 0);
-    return command;
+    if (interaction.button != MouseButton_Left || (!interaction.pressed && !drag)) return (Prog_EditPress){0};
+    return (Prog_EditPress){
+        .here = true,
+        .at = Prog__EditOffsetAt(edit, m->font, UI->mouse.x - block->rect.x0 - x + Prog__EditScroll(edit)),
+        .count = interaction.pressCount,
+        .mods = interaction.mods | (drag ? KeyMod_Shift : 0),
+        .order = interaction.pressed ? interaction.pressOrder : 0,
+    };
 }

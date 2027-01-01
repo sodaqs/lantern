@@ -2021,7 +2021,7 @@ function void TestRename(TestFileFixture *fixture)
         u8 wide[2000];
         for (u32 i = 0; i < sizeof(wide); i += 2) { wide[i] = 0xC5; wide[i + 1] = 0xBC; }
         PlatformClipboardSetText(StrMake((const char *)wide, sizeof(wide)));
-        Prog__EditPaste(&edit);
+        Prog_EditPaste(&edit);
         Check(edit.length == 1022 && edit.text[edit.length - 2] == 0xC5);
     }
     Check(P__TestRemovePath(fixture, S("created.txt"), false));

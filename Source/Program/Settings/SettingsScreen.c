@@ -138,7 +138,7 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
         Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
         Prog_TabStrip(state, width, true, MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - view.x0)), true, state->sheetCorner, scale, m);
         // The page is the sheet, in the background color; over a see-through window the sheet's tint is under it already.
-        b32 tinted = Prog_SheetTint(state).a > 0;
+        b32 tinted = Prog_SheetTint(state->transparent).a > 0;
         UI_SetNextPrefWidth(UI_Pixels(width));
         UI_SetNextPrefHeight(UI_Pixels(pageHeight));
         UI_SetNextColors((UI_Colors){ .background = theme->background });
