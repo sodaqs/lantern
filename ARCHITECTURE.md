@@ -2,7 +2,7 @@
 
 How Lantern's code is divided, why it is divided that way, and where new code goes. `README.md` is for people who use Lantern; `AGENTS.md` holds the working rules, the toolchain and what each feature does.
 
-> **Status: agreed target, not yet the code.** [Moving there](#moving-there) lists the steps and which of them are done. Until a step is done, the code it is about is still in `Program.c`, `Directory.c`, `Commands.c` and `Program.h`. Delete this note and that section with the last step.
+> **Status: the files are in place, what is in them is on its way.** [Moving there](#moving-there) lists the steps and which of them are done. The folders below are the code's since step 2; jobs that describe themselves, commands that name their handlers, state by feature and widgets without `Prog_State` are still the target. Delete this note and that section with the last step.
 
 ## In short
 
@@ -72,7 +72,7 @@ Program/Git/
 └─ GitViews.c      what is drawn
 ```
 
-A small feature has fewer files, as its handlers are at the end of `Git.c`. A large one has more, each a topic: `Inspector/HexView.c`, `Inspector/VideoView.c`. File names are unique in the whole tree, so that a search by name finds one file.
+A small feature has fewer files, as its handlers are at the end of `Git.c`. A large one has more, each a topic: `Inspector/HexView.c`, `Inspector/VideoView.c`. File names are unique in the whole tree, but for the tests', so that a search by name finds one file. Where the feature's own header would share its name with the platform's, as `Files.h`, it has another: `FileWork.h`.
 
 ### A job describes itself
 
@@ -164,6 +164,7 @@ Every time and spring is a name in `Widgets/Motion.h`, one for each job it does 
 
 | To add | Write | Nothing else |
 |---|---|---|
+| A source file | The file with a line on its topic at its head, its line in `Program/Sources.inc`, and in its folder's header what other files call | A table of its own that files above it read has to be in the header or come before them |
 | A command | Its entry in `Commands.txt` and `Prog_On<Name>` in the feature | Codegen fills the table, the palette and the Shortcuts tab |
 | Background work | A `Prog_JobType` with `run` and `done` in the feature | Core is not touched |
 | An option | Its line in `Prog_Options` and in `Prog_SettingsRows` | A test checks that it is shown once |
@@ -213,21 +214,24 @@ Source/
 ├─ Common/     Paths Format Fuzzy Tr
 ├─ Formats/    Syntax Media AudioTags Convert Office Blp Zip
 │  └─ Model/   Mesh Obj Stl Ply Gltf Fbx Blend BlendModifiers Usd UsdText Collada 3mf 3ds Model Draw
-├─ Widgets/    Theme Metrics Motion Icon Label Button Toggle Field Edit Dropdown Popup Dialog Toast ScrollBar Progress
+├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress, later Motion and Toast
 ├─ Program/
 │  ├─ Commands.txt
 │  ├─ Core/      Jobs Commands Hotkeys Storage Language Programs FileIcons
 │  ├─ App/       State.h App Window Input
 │  ├─ Browser/   the open folder: Listing Sort Filter Grouping Selection Navigation Tabs Panels Columns FolderViews Recents Measure Session Layouts,
-│  │             its views: ListView IconView MillerView TreeView Cells TabStrip Toolbar Breadcrumbs StatusBar Zoom Tooltips
+│  │             its views: ListView IconView MillerView TreeView Cells PanelView TabStrip TabSearch Toolbar Breadcrumbs TypesPopup StatusBar Zoom
+│  │             LayoutViews Tooltips
 │  ├─ Sidebar/   Places Groups Drives FolderTree Keys Sidebar SidebarRow
-│  ├─ Inspector/ Preview Playback TextFile Usage, and a view for each kind: TextView HexView ImageView VideoView ModelView PdfView UsageView
+│  ├─ Inspector/ Preview Playback TextFile Usage, and a view for each kind: TextView HexView ImageView AudioView VideoView ModelView
+│  │             PdfView FolderList UsageView, put together by Tools Details Inspector
 │  ├─ GoTo/      Index Search Palette GoToView PaletteView
-│  ├─ Files/     FileCommands Transfers Archives Undo Rename Open Drag, and TransferCards DropZones Questions
+│  ├─ Files/     FileWork.h; FileCommands Transfers Archives Undo Rename Moved Open Drag, and TransferCards DropZones Questions
 │  ├─ Menus/     Menu MenuItems ContextMenu MenuPanel MenuEditor
 │  ├─ Settings/  Settings Options Themes Fonts Setup, and SettingsScreen SettingsRows ColorPicker HotkeyChips
 │  ├─ Servers/   Servers Connect ServerFiles ServerViews
 │  ├─ Git/  Torrents/  Notices/  Updates/  Mcp/
+│  ├─ Program.h     the program's name, and the list of every folder's header
 │  └─ Sources.inc   the list of files, which Unity.c, the tests and Codegen share
 ├─ Tests/      a file for each folder above
 └─ Tools/
@@ -240,7 +244,7 @@ Each step leaves a program that works and passes its tests on Windows and Linux,
 | | Step | Done when |
 |---|---|---|
 | 1, done | **A safety net.** A test draws 227 screens without a window and keeps a fingerprint of everything drawn (`Tests/Screens.c`); the clock, the drives, the home folder and the version come from the test (`Tests/World.c`). A script compares the bodies of all functions before and after a move (`Tools/CompareFunctions.py`) | Runs side by side, on two processor cores and in CI give the same fingerprints. On Linux, CI compares with the commit before. Both catch a change made on purpose |
-| 2 | **Files by topic.** The 45,932 lines of `Program/*.c` go to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changes, so names stay too: 371 functions named `Prog__` are called from another folder and get prototypes. `Sources.inc` gives Codegen its files | The script finds the same 1,459 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
+| 2, done | **Files by topic.** The 45,932 lines of `Program/*.c` went to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changed, so names stayed too: 367 functions named `Prog__` are called from another folder and have prototypes in its header. `Sources.inc` gives Codegen its files | The script finds the same 1,460 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
 | 3 | **The rules in the build.** Codegen checks them, with the exceptions of today listed. Then, in a commit of its own, the functions called from another folder get public names, by a list that the script accepts | A call upward made on purpose fails the build |
 | 4 | **Widgets without `Prog_State`.** They take values and return what happened; the 13 copies of a popup's opening become one | `Widgets/` has no exceptions |
 | 5 | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Each kind has a test before it moves. What `Prog_TakeCompletions` does beside results, 190 lines of it, becomes ticks. It goes, and with it `Prog__DirectoryJob`, the 61 kinds and the 89 fields of `Prog_JobInput` | Core has no branch on a kind of job |
