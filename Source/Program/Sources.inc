@@ -123,6 +123,8 @@
 #include "Program/Servers/Connect.c"
 #include "Program/Servers/ServerFiles.c"
 #include "Program/Servers/ServerViews.c"
+#include "Program/Git/Git.c"
+#include "Program/Git/GitViews.c"
 #include "Program/Directory.c"
 #include "Program/Media.c"
 #include "Program/Commands.c"
