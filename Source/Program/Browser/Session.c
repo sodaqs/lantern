@@ -191,9 +191,11 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
             state->folderSort = panels[p].view.folders;
             state->columnSet = panels[p].view.columns;
             state->inspectorView = panels[p].inspector;
-            // The first tab drops whatever it was about to list and starts over in its folder.
+            // The first tab drops whatever it was about to list, and the rows it shows, and starts over in its folder.
             ArenaClear(&state->directoryArena);
             state->directory = (Prog_Directory){0};
+            state->hasFocus = state->hasAnchor = false;
+            state->selectedCount = state->viewCount = state->viewFolders = state->groupCount = 0;
             ArenaClear(&state->historyArena);
             state->history = (ArrayStr){0};
             ArrayPush(&state->historyArena, state->history, StrCopy(&state->historyArena, panels[p].tabs[0]));

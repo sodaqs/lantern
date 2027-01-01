@@ -5937,6 +5937,10 @@ function void TestPanels(TestFileFixture *fixture)
         // A layout keeps the same, and puts a window that has other tabs back the way it was; a deleted one no longer applies.
         Prog_SetLayout(&restored, S("Two"), Prog_LayoutText(&sessionArena, &state), false);
         Prog_OpenTab(&restored, fixture->path, restored.tabCount, true);
+        // What is selected in the shown tab goes with its rows.
+        Check(TestWaitDirectory(&restored) && restored.directory.count);
+        Prog_SelectRow(&restored, 0, 0);
+        Check(restored.hasFocus && restored.selectedCount == 1);
         Check(restored.layoutNames.header.count == 1 && Prog_ApplyLayout(&restored, S("two")) && TestWaitDirectory(&restored) && restored.panelCount == state.panelCount);
         Check(StrIsEqual(Prog_SessionText(&sessionArena, &restored), text));
         Prog_SetLayout(&restored, S("TWO"), (String){0}, true);
