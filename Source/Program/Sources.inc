@@ -129,6 +129,8 @@
 #include "Program/Torrents/Download.c"
 #include "Program/Torrents/Torrents.c"
 #include "Program/Torrents/TorrentView.c"
+#include "Program/Notices/Notices.c"
+#include "Program/Notices/NoticeCards.c"
 #include "Program/Directory.c"
 #include "Program/Commands.c"
 #include "Program/Program.c"
