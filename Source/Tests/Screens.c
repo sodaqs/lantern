@@ -229,6 +229,28 @@ function void TestScreenTell(const TestStage *t, String name, String text)
     fprintf(stderr, "\n");
 }
 
+function i32 TestScreenTextOrder(const void *a, const void *b)
+{
+    const String *x = a, *y = b;
+    i32 order = MemCompare(x->value, y->value, Min(x->length, y->length));
+    return order ? order : x->length < y->length ? -1 : x->length > y->length;
+}
+
+// `text` with its parts, a blank line between two, in order, for what lists them as the source files happen to have them.
+function String TestScreenSorted(Arena *arena, String text)
+{
+    ArrayStr parts = {0};
+    for (u64 at = 0, start = 0; at < text.length; ++at) {
+        if (at + 1 < text.length && !(text.value[at] == '\n' && text.value[at + 1] == '\n')) continue;
+        if (at > start) ArrayPush(arena, parts, StrFromTo(text, start, (i64)at));
+        start = at + 2;
+    }
+    qsort(parts.v, parts.header.count, sizeof(String), TestScreenTextOrder);
+    StrBuilder result = {0};
+    for (u64 i = 0; i < parts.header.count; ++i) StrBuildStr(arena, &result, StrFormat(arena, "%S\n\n", parts.v[i]));
+    return result.buffer;
+}
+
 // Compares `text`, what was drawn of the screen `name` or what else Lantern made, with what it was.
 function void TestScreenCompare(TestStage *t, String name, String text)
 {
@@ -443,7 +465,7 @@ function void TestScreensSettings(TestStage *t)
     TestScreenDo(t, FontPickerOpen, Prog_Option_Font);
     TestScreenShot(t, S("settings/fonts"));
     TestScreenCompare(t, S("settings/file"), Prog_SettingsTemplate(&t->arena, t->state));
-    TestScreenCompare(t, S("settings/language-file"), Prog_LanguageTemplate(&t->arena, S("Mine")));
+    TestScreenCompare(t, S("settings/language-file"), TestScreenSorted(&t->arena, Prog_LanguageTemplate(&t->arena, S("Mine"))));
     TestScreenClose(t);
 }
 
