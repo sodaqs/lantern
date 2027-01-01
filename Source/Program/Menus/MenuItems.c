@@ -88,7 +88,7 @@ function String Prog_CrumbTarget(Prog_State *state, u64 row)
 }
 
 // Lantern's menus beside the views and tabs: the view, the folder's history, the tabs and everything else.
-function void Prog_OpenProgramMenu(Prog_State *state, Prog_Command *command)
+function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *command)
 {
     Scratch scratch = GetScratch();
     u32 crumbs = command->kind == Prog_CommandKind_CrumbsMenu ? (u32)Min(command->row, (u64)UINT32_MAX - 64) : 0;

@@ -52,7 +52,7 @@ function b32 Prog_QuickActionsDefault(const Prog_State *state);
 function Prog_GroupBy Prog_GroupingOf(Prog_CommandKind kind);
 function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind);
 function String Prog_CrumbTarget(Prog_State *state, u64 row);
-function void Prog_OpenProgramMenu(Prog_State *state, Prog_Command *command);
+function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *command);
 function void Prog_MenuDropRepeats(Prog_State *state);
 function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon);
 function void Prog__MenuAddArchive(Prog_State *state);
@@ -63,7 +63,7 @@ function b32 Prog_PathMenuArgs(String path, String *folder, String *name);
 
 // ContextMenu.c
 function void Prog_WarmMenu(Prog_State *state);
-function void Prog_OpenMenu(Prog_State *state, Prog_Command *command);
+function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command);
 function void Prog_InvokeMenu(Prog_State *state, u32 index);
 
 // MenuEditor.c

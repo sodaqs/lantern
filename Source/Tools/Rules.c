@@ -60,7 +60,7 @@ function String Rules__Folder(String path)
     Index slash = StrIndexChar(path, '/', SSF_None);
     String folder = slash.exists ? StrFromTo(path, 0, (i64)slash.value) : path;
     if (Rules__Is(folder, "Win") || Rules__Is(folder, "Linux")) return S("Platform");
-    if (Rules__Is(folder, "Meta")) return Rules__Is(path, "Meta/Icons.meta.h") ? S("Widgets") : S("Core");
+    if (Rules__Is(folder, "Meta")) return Rules__Is(path, "Meta/Icons.meta.h") ? S("Widgets") : Rules__Is(path, "Meta/CommandHandlers.meta.h") ? S("App") : S("Core");
     if (!Rules__Is(folder, "Program")) return folder;
     String rest = StrFrom(path, slash.value + 1);
     slash = StrIndexChar(rest, '/', SSF_None);

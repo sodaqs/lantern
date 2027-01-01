@@ -7,7 +7,12 @@
 //     hotkey  = "Ctrl+Shift+Key"               repeatable; Key is a Key_ name without the prefix; "G G" is G pressed twice
 //     repeat  = "false"                        ignore auto-repeat key events
 //     scope   = "Rename"                       where its hotkeys work: "Text" boxes, the rename box, "GoTo" or the folder dropdown, "Files", or "Global", any program at all; the browser when omitted
+//     handler = "MoveCursor"                   the function that does it, Prog_OnMoveCursor, when it is not its own, Prog_OnName
+//     available = "Prog_CanPaste"              the function that says whether it would do anything now; it always would when omitted
 // }
+//
+// What a command does is a function of its feature, `function void Prog_OnName(Prog_State *state, const Prog_Command *command)`, in that feature's
+// *Commands.c. A command without one does not build.
 //
 // Hotkeys match modifiers exactly, so every accepted combination is listed.
 // A character key without modifiers but Shift, such as "J" or "Shift+G", runs its command only while the Character Key Action option says so.
@@ -73,6 +78,7 @@ command SelectAll {
 
 // The box at the start of the header: selects everything shown, or nothing once everything is.
 command ToggleSelectAll {
+    handler = "SelectAll"
 }
 
 // Select Typed Item: selects the next item whose name starts with Prog_State.typed, from the focused one on.
@@ -93,6 +99,7 @@ command ScrollSelectPrev {
     tooltip = "Select the previous item in the list."
     hotkey  = "Up"
     hotkey  = "K"
+    handler = "MoveCursor"
 }
 
 command ScrollSelectNext {
@@ -100,6 +107,7 @@ command ScrollSelectNext {
     tooltip = "Select the next item in the list."
     hotkey  = "Down"
     hotkey  = "J"
+    handler = "MoveCursor"
 }
 
 command ScrollSelectLeft {
@@ -107,6 +115,7 @@ command ScrollSelectLeft {
     tooltip = "Select the item to the left."
     hotkey  = "Left"
     hotkey  = "H"
+    handler = "MoveCursor"
 }
 
 command ScrollSelectRight {
@@ -114,6 +123,7 @@ command ScrollSelectRight {
     tooltip = "Select the item to the right."
     hotkey  = "Right"
     hotkey  = "L"
+    handler = "MoveCursor"
 }
 
 command ScrollSelectFirst {
@@ -121,6 +131,7 @@ command ScrollSelectFirst {
     tooltip = "Select the first item in the list."
     hotkey  = "Home"
     hotkey  = "G G"
+    handler = "MoveCursor"
 }
 
 command ScrollSelectLast {
@@ -128,6 +139,7 @@ command ScrollSelectLast {
     tooltip = "Select the last item in the list."
     hotkey  = "End"
     hotkey  = "Shift+G"
+    handler = "MoveCursor"
 }
 
 command ScrollScrollSelectUp {
@@ -135,6 +147,7 @@ command ScrollScrollSelectUp {
     tooltip = "Scroll up by a page and select an item."
     hotkey  = "PageUp"
     hotkey  = "Ctrl+U"
+    handler = "MoveCursor"
 }
 
 // Ctrl+D is Duplicate's.
@@ -142,6 +155,7 @@ command ScrollScrollSelectDown {
     label   = "Scroll Select Down"
     tooltip = "Scroll down by a page and select an item."
     hotkey  = "PageDown"
+    handler = "MoveCursor"
 }
 
 command ScrollMoveCursorPrev {
@@ -149,6 +163,7 @@ command ScrollMoveCursorPrev {
     tooltip = "Move the file cursor to the previous item."
     hotkey  = "Ctrl+Up"
     hotkey  = "Ctrl+K"
+    handler = "MoveCursor"
 }
 
 command ScrollMoveCursorNext {
@@ -156,18 +171,21 @@ command ScrollMoveCursorNext {
     tooltip = "Move the file cursor to the next item."
     hotkey  = "Ctrl+Down"
     hotkey  = "Ctrl+J"
+    handler = "MoveCursor"
 }
 
 command ScrollMoveCursorLeft {
     label   = "Move File Cursor Left^entry"
     tooltip = "Move the file cursor to the left item."
     hotkey  = "Ctrl+Left"
+    handler = "MoveCursor"
 }
 
 command ScrollMoveCursorRight {
     label   = "Move File Cursor Right^entry"
     tooltip = "Move the file cursor to the right item."
     hotkey  = "Ctrl+Right"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectPrev {
@@ -175,6 +193,7 @@ command ScrollExtendSelectPrev {
     tooltip = "Extend the selection to the previous item."
     hotkey  = "Shift+Up"
     hotkey  = "Shift+K"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectNext {
@@ -182,6 +201,7 @@ command ScrollExtendSelectNext {
     tooltip = "Extend the selection to the next item."
     hotkey  = "Shift+Down"
     hotkey  = "Shift+J"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectLeft {
@@ -189,6 +209,7 @@ command ScrollExtendSelectLeft {
     tooltip = "Extend the selection to the left item."
     hotkey  = "Shift+H"
     hotkey  = "Shift+Left"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectRight {
@@ -196,18 +217,21 @@ command ScrollExtendSelectRight {
     tooltip = "Extend the selection to the right item."
     hotkey  = "Shift+Right"
     hotkey  = "Shift+L"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectFirst {
     label   = "Extend Select First^entry,expand"
     tooltip = "Extend the selection to the first item."
     hotkey  = "Shift+Home"
+    handler = "MoveCursor"
 }
 
 command ScrollExtendSelectLast {
     label   = "Extend Select Last^entry,expand"
     tooltip = "Extend the selection to the last item."
     hotkey  = "Shift+End"
+    handler = "MoveCursor"
 }
 
 command ScrollScrollExtendSelectUp {
@@ -215,6 +239,7 @@ command ScrollScrollExtendSelectUp {
     tooltip = "Scroll up by a page and extend the selection."
     hotkey  = "Ctrl+Shift+U"
     hotkey  = "Shift+PageUp"
+    handler = "MoveCursor"
 }
 
 command ScrollScrollExtendSelectDown {
@@ -222,6 +247,7 @@ command ScrollScrollExtendSelectDown {
     tooltip = "Scroll down by a page and extend the selection."
     hotkey  = "Ctrl+Shift+D"
     hotkey  = "Shift+PageDown"
+    handler = "MoveCursor"
 }
 
 command ScrollCenterCamera {
@@ -240,6 +266,7 @@ command ContextMenu {
 
 // Row or list background right-click; carries the row, or UINT64_MAX for the background.
 command ContextMenuAt {
+    handler = "ContextMenu"
 }
 
 // Menu item click or Enter; carries the P_MenuItem index.
@@ -256,9 +283,11 @@ command HotkeyBind {
 
 // The recording chip's delete button, which asks first in a box at Prog_Command.at, and its answer.
 command HotkeyDeleteAsk {
+    handler = "HotkeyRecord"
 }
 
 command HotkeyDelete {
+    handler = "HotkeyBind"
 }
 
 // Escape, the question's Cancel or a click away from it, or the chip going out of sight.
@@ -267,6 +296,7 @@ command HotkeyCancel {
 
 // The palette's reset button: the command in row gets its default hotkeys back.
 command HotkeyRestore {
+    handler = "HotkeyBind"
 }
 
 // Escape or a click outside the menu.
@@ -289,9 +319,11 @@ command MenuEditMove {
 }
 
 command MenuEditQuickToggle {
+    handler = "MenuEditQuick"
 }
 
 command MenuEditQuickMove {
+    handler = "MenuEditQuick"
 }
 
 command MenuEditReset {
@@ -349,24 +381,28 @@ command RenameInsertIncrementalID {
     label   = "Insert Incremental ID"
     tooltip = "Insert an incremental ID at the text caret."
     scope   = "Rename"
+    handler = "RenameInsert"
 }
 
 command RenameInsertCurrentDate {
     label   = "Insert Current Date^day,month,year"
     tooltip = "Insert the current date at the text caret."
     scope   = "Rename"
+    handler = "RenameInsert"
 }
 
 command RenameInsertCreateDate {
     label   = "Insert File Create Date^day,month,year"
     tooltip = "Insert the file's creation date at the text caret."
     scope   = "Rename"
+    handler = "RenameInsert"
 }
 
 command RenameInsertModifiedDate {
     label   = "Insert File Last Modified Date^day,month,year"
     tooltip = "Insert the file's last modified date at the text caret."
     scope   = "Rename"
+    handler = "RenameInsert"
 }
 
 command RenamePrev {
@@ -374,6 +410,7 @@ command RenamePrev {
     tooltip = "Apply rename to the current selection and jump to the previous file."
     hotkey  = "Shift+Tab"
     scope   = "Rename"
+    handler = "RenameStep"
 }
 
 command RenameNext {
@@ -381,6 +418,7 @@ command RenameNext {
     tooltip = "Apply rename to the current selection and jump to the next file."
     hotkey  = "Tab"
     scope   = "Rename"
+    handler = "RenameStep"
 }
 
 // The keys of the text boxes: the filter, the rename box, the palette and the others. Autocomplete is Go To's, where it puts the highlighted
@@ -393,6 +431,7 @@ command TextMoveLeft {
     tooltip = "Move the text caret left."
     hotkey  = "Left"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendLeft {
@@ -400,6 +439,7 @@ command TextExtendLeft {
     tooltip = "Extend the selection left from the text caret."
     hotkey  = "Shift+Left"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextMoveRight {
@@ -407,6 +447,7 @@ command TextMoveRight {
     tooltip = "Move the text caret right."
     hotkey  = "Right"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendRight {
@@ -414,6 +455,7 @@ command TextExtendRight {
     tooltip = "Extend the selection right from the text caret."
     hotkey  = "Shift+Right"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextMoveLeftWord {
@@ -421,6 +463,7 @@ command TextMoveLeftWord {
     tooltip = "Move the text caret left by a word."
     hotkey  = "Ctrl+Left"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendLeftWord {
@@ -428,6 +471,7 @@ command TextExtendLeftWord {
     tooltip = "Extend the selection left by a word from the text caret."
     hotkey  = "Ctrl+Shift+Left"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextMoveRightWord {
@@ -435,6 +479,7 @@ command TextMoveRightWord {
     tooltip = "Move the text caret right by a word."
     hotkey  = "Ctrl+Right"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendRightWord {
@@ -442,6 +487,7 @@ command TextExtendRightWord {
     tooltip = "Extend the selection right by a word from the text caret."
     hotkey  = "Ctrl+Shift+Right"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextMoveHome {
@@ -449,6 +495,7 @@ command TextMoveHome {
     tooltip = "Move the text caret to the start of the line."
     hotkey  = "Home"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendHome {
@@ -456,6 +503,7 @@ command TextExtendHome {
     tooltip = "Extend the selection to the start of the line from the text caret."
     hotkey  = "Shift+Home"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextMoveEnd {
@@ -463,6 +511,7 @@ command TextMoveEnd {
     tooltip = "Move the text caret to the end of the line."
     hotkey  = "End"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextExtendEnd {
@@ -470,6 +519,7 @@ command TextExtendEnd {
     tooltip = "Extend the selection to the end of the line from the text caret."
     hotkey  = "Shift+End"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteLeft {
@@ -478,6 +528,7 @@ command TextDeleteLeft {
     hotkey  = "Backspace"
     hotkey  = "Shift+Backspace"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteLeftWord {
@@ -486,6 +537,7 @@ command TextDeleteLeftWord {
     hotkey  = "Ctrl+Backspace"
     hotkey  = "Alt+Backspace"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteRight {
@@ -493,6 +545,7 @@ command TextDeleteRight {
     tooltip = "Delete the character to the right of the text caret."
     hotkey  = "Delete"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteRightWord {
@@ -500,6 +553,7 @@ command TextDeleteRightWord {
     tooltip = "Delete the word to the right of the text caret."
     hotkey  = "Ctrl+Delete"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextSelectAll {
@@ -507,6 +561,7 @@ command TextSelectAll {
     tooltip = "Select all text."
     hotkey  = "Ctrl+A"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextCopySelection {
@@ -514,6 +569,7 @@ command TextCopySelection {
     tooltip = "Copy the selected text."
     hotkey  = "Ctrl+C"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextCutSelection {
@@ -521,6 +577,7 @@ command TextCutSelection {
     tooltip = "Cut the selected text."
     hotkey  = "Ctrl+X"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextPaste {
@@ -528,24 +585,28 @@ command TextPaste {
     tooltip = "Paste the clipboard contents."
     hotkey  = "Ctrl+V"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextUppercase {
     label   = "Uppercase"
     tooltip = "Convert the selected text to uppercase."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextLowercase {
     label   = "Lowercase"
     tooltip = "Convert the selected text to lowercase."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextAutocomplete {
     label   = "Autocomplete"
     tooltip = "Autocomplete file names or paths, and toggle groups where possible."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextUndo {
@@ -553,6 +614,7 @@ command TextUndo {
     tooltip = "Undo the last text-based action."
     hotkey  = "Ctrl+Z"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextRedo {
@@ -560,54 +622,63 @@ command TextRedo {
     tooltip = "Redo the last text-based action."
     hotkey  = "Ctrl+Shift+Z"
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteLeftToSpace {
     label   = "Delete Left Part"
     tooltip = "Delete back from the text caret to the previous space, slash or dot."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteToStart {
     label   = "Delete To Start"
     tooltip = "Delete from the text caret to the start of the line."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextDeleteToEnd {
     label   = "Delete To End"
     tooltip = "Delete from the text caret to the end of the line."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextSwapCharacters {
     label   = "Swap Characters"
     tooltip = "Swap the two characters at the text caret."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextSwapWords {
     label   = "Swap Words"
     tooltip = "Swap the words before and after the text caret."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextUppercaseWord {
     label   = "Uppercase Word"
     tooltip = "Uppercase the rest of the word at the text caret."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextLowercaseWord {
     label   = "Lowercase Word"
     tooltip = "Lowercase the rest of the word at the text caret."
     scope   = "Text"
+    handler = "TextEdit"
 }
 
 command TextCapitalizeWord {
     label   = "Capitalize Word"
     tooltip = "Capitalize the rest of the word at the text caret."
     scope   = "Text"
+    handler = "TextEdit"
 }
 command FilterCaret {
 }
@@ -617,6 +688,7 @@ command StartExpandedSearch {
     tooltip = "Start searching through all subfiles and subfolders."
     hotkey  = "Ctrl+Shift+F"
     repeat  = "false"
+    handler = "ToggleExpandFolder"
 }
 
 command ToggleCursorSelection {
@@ -629,54 +701,64 @@ command OpenInRightSplit {
     label   = "Open In Right Split^panel,side,dual,pane"
     tooltip = "Open selected folders in the new panels to the right. For files, opens containing folders."
     hotkey  = "Ctrl+Alt+S"
+    handler = "OpenInSplit"
 }
 
 command OpenInBottomSplit {
     label   = "Open In Bottom Split^panel,below,dual,pane"
     tooltip = "Open selected folders in the new panels to the bottom. For files, opens containing folders."
+    handler = "OpenInSplit"
 }
 
 command SelectionCopyPrevPanel {
     label   = "Copy Files To Previous Panel"
     tooltip = "Copy selected files to the previous neighbor panel."
+    handler = "SelectionToPanel"
 }
 
 command SelectionCopyNextPanel {
     label   = "Copy Files To Next Panel"
     tooltip = "Copy selected files to the next neighbor panel."
     hotkey  = "Ctrl+F6"
+    handler = "SelectionToPanel"
 }
 
 command SelectionMovePrevPanel {
     label   = "Move Files To Previous Panel"
     tooltip = "Move selected files to the previous neighbor panel."
+    handler = "SelectionToPanel"
 }
 
 command SelectionMoveNextPanel {
     label   = "Move Files To Next Panel"
     tooltip = "Move selected files to the next neighbor panel."
     hotkey  = "Shift+F6"
+    handler = "SelectionToPanel"
 }
 
 command OpenContainingPath {
     label   = "Open Containing Path"
     tooltip = "Open the target file or folder's real location in its containing folder."
+    handler = "OpenContaining"
 }
 
 command OpenContainingPathInTab {
     label   = "Open Containing Path In Tab"
     tooltip = "Open the target file or folder's real location in its containing folder in a new tab."
+    handler = "OpenContaining"
 }
 
 command OpenRelativePath {
     label   = "Open Relative Path"
     tooltip = "Open selected file from flattened hierarchy in its parent folder."
     hotkey  = "Ctrl+Shift+E"
+    handler = "OpenContaining"
 }
 
 command OpenRelativePathInTab {
     label   = "Open Relative Path In Tab"
     tooltip = "Open selected file from flattened hierarchy in its parent folder in a new tab."
+    handler = "OpenContaining"
 }
 
 command SelectionInspect {
@@ -725,9 +807,11 @@ command TypesToggle {
 }
 
 command TypesToggleAll {
+    handler = "TypesToggle"
 }
 
 command TypesUntoggleAll {
+    handler = "TypesToggle"
 }
 
 // Escape, its close button or a click away from it.
@@ -751,6 +835,7 @@ command FilesPopupPrev {
     tooltip = "Open the folder dropdown for the parent directory to the left of the current one."
     hotkey  = "Alt+Left"
     scope   = "Files"
+    handler = "FilesPopupOpen"
 }
 
 command FilesPopupNext {
@@ -758,6 +843,7 @@ command FilesPopupNext {
     tooltip = "Open the folder dropdown for the next child directory to the right of the current one."
     hotkey  = "Alt+Right"
     scope   = "Files"
+    handler = "FilesPopupOpen"
 }
 
 // The folder dropdown's row `row`, by its place in the listing, or the highlighted one for UINT64_MAX: a folder is gone to, a file opened.
@@ -771,11 +857,13 @@ command FilesPopupClose {
 command ToggleFolders {
     label   = "Show Folders^hide,directories"
     tooltip = "List or hide the folder's subfolders."
+    handler = "ToggleKinds"
 }
 
 command ToggleFiles {
     label   = "Show Files^hide"
     tooltip = "List or hide the folder's files."
+    handler = "ToggleKinds"
 }
 
 command CopySelection {
@@ -791,6 +879,7 @@ command CutSelection {
     tooltip = "Cut selected files in the folder, placing them in the system clipboard."
     hotkey  = "Ctrl+X"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command Paste {
@@ -799,6 +888,7 @@ command Paste {
     hotkey  = "Ctrl+V"
     hotkey  = "P"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command Trash {
@@ -806,6 +896,7 @@ command Trash {
     tooltip = "Move selected files into the Recycle Bin."
     hotkey  = "Delete"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command SelectionDelete {
@@ -813,13 +904,16 @@ command SelectionDelete {
     tooltip = "Permanently delete selected files!"
     hotkey  = "Shift+Delete"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 // The delete confirmation's buttons, Enter and Escape.
 command DeleteConfirm {
+    handler = "DeleteAnswer"
 }
 
 command DeleteCancel {
+    handler = "DeleteAnswer"
 }
 
 command Duplicate {
@@ -827,18 +921,21 @@ command Duplicate {
     tooltip = "Duplicate selected files into the same folder."
     hotkey  = "Ctrl+D"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CompressZip {
     label   = "Add To ZIP^compress,archive,pack,zip"
     tooltip = "Pack the selected items into a new zip archive beside them."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CompressVideo {
     label   = "Compress Video^ffmpeg,encode,nvenc,shrink,hevc"
     tooltip = "Encode the selected videos again, smaller, on the graphics card when it can, each beside itself."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command InspectorPlay {
@@ -851,12 +948,14 @@ command InspectorMute {
     label   = "Mute Audio^volume,sound,silence,speaker"
     tooltip = "Turn the inspector's sound off, or on again."
     repeat  = "false"
+    handler = "InspectorVolume"
 }
 
 command ConvertAudio {
     label   = "Convert Audio^mp3,flac,aac,opus,encode,ffmpeg"
     tooltip = "Convert the selected audio files, or those in the selected folders, to the format the inspector's details choose, into a folder beside them."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 // The inspector's format for Convert Audio; carries the Prog_AudioFormats index.
@@ -865,10 +964,12 @@ command InspectorAudioFormat {
 
 // The inspector toolbar's menu of where the inspector goes, at `at`.
 command InspectorLayoutMenu {
+    handler = "ProgramMenu"
 }
 
 // The inspector's three-dot menu: its details, a folder's disk usage, where it goes, and the inspected folder's bookmark and kept view.
 command InspectorMenu {
+    handler = "ProgramMenu"
 }
 
 // A click on a value in the inspector's details, which copies it.
@@ -881,6 +982,7 @@ command InspectorPickCover {
 
 // The inspector's dropdown of the formats Convert Audio converts to, at `at`.
 command InspectorAudioFormatMenu {
+    handler = "ProgramMenu"
 }
 
 command InspectorSaveCover {
@@ -905,12 +1007,14 @@ command InspectorSeekBack {
     label   = "Seek Audio Back^rewind,skip,5 seconds"
     tooltip = "Go five seconds back in the audio file playing in the inspector."
     hotkey  = "Alt+Shift+Left"
+    handler = "InspectorSeekStep"
 }
 
 command InspectorSeekForward {
     label   = "Seek Audio Forward^skip,fast forward,5 seconds"
     tooltip = "Go five seconds on in the audio file playing in the inspector."
     hotkey  = "Alt+Shift+Right"
+    handler = "InspectorSeekStep"
 }
 
 // The inspector's codec for Compress Video; carries the Prog_OptionVideoCodecs index.
@@ -937,24 +1041,28 @@ command DownloadTorrent {
     label   = "Download Torrent^aria2,magnet,bittorrent"
     tooltip = "Download the selected .torrent files beside them with Aria2 Next, which opening one does when no program is set to open torrents."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command Compress7z {
     label   = "Add To 7z^compress,archive,pack,7zip"
     tooltip = "Pack the selected items into a new 7z archive beside them."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command ExtractHere {
     label   = "Extract Here^uncompress,unpack,archive,unzip"
     tooltip = "Take everything out of the selected archive into the folder it is in."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command ExtractToFolder {
     label   = "Extract To Folder^uncompress,unpack,archive,unzip"
     tooltip = "Take everything out of the selected archive into a new folder named after it."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CopyAsPath {
@@ -962,6 +1070,7 @@ command CopyAsPath {
     tooltip = "Copy selected file paths to the clipboard, or the folder's path when nothing is selected."
     hotkey  = "Ctrl+Shift+C"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CopyVersion {
@@ -974,12 +1083,14 @@ command CopyAsPathSmart {
     label   = "Copy As Path (Smart)^quotes"
     tooltip = "Copy selected file paths to the clipboard, adding quotes only when needed."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command PasteLink {
     label   = "Paste Shortcut^link,symlink"
     tooltip = "Paste files as shortcuts from the system clipboard into the current folder."
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CreateFolder {
@@ -987,6 +1098,7 @@ command CreateFolder {
     tooltip = "Create an empty folder in the current folder and enter rename mode."
     hotkey  = "Ctrl+Shift+N"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command CreateFile {
@@ -994,6 +1106,7 @@ command CreateFile {
     tooltip = "Create a file in the current folder and enter rename mode."
     hotkey  = "Ctrl+Alt+N"
     repeat  = "false"
+    handler = "FileCommand"
 }
 
 command OpenInTab {
@@ -1011,6 +1124,7 @@ command OpenInWindow {
 
 // A crumb of the path bar pressed with the middle button or Ctrl; carries what NavigatePrefix does.
 command PanelHeaderDirInTab {
+    handler = "NavigatePrefix"
 }
 
 // Middle click on a row; carries the row.
@@ -1039,6 +1153,7 @@ command TabNew {
 command TabDuplicate {
     label   = "Duplicate Tab"
     tooltip = "Duplicate the current tab in the same folder."
+    handler = "TabNew"
 }
 
 command TabShiftLeft {
@@ -1069,11 +1184,13 @@ command TabCloseOthers {
 command TabCloseLeftTabs {
     label   = "Close Left Tabs^exit"
     tooltip = "Close all tabs to the left of the currently selected tab."
+    handler = "TabCloseOthers"
 }
 
 command TabCloseRightTabs {
     label   = "Close Right Tabs^exit"
     tooltip = "Close all tabs to the right of the currently selected tab."
+    handler = "TabCloseOthers"
 }
 
 // Ctrl+Shift+W closes the window instead.
@@ -1086,16 +1203,20 @@ command TabCloseAll {
 command PathMenu {
     label   = "Path Options^address,breadcrumbs,crumbs,path bar,menu"
     tooltip = "Open the path bar's menu: open the folder elsewhere, edit or copy its path, and how the path shows."
+    handler = "ProgramMenu"
 }
 
 // The path menu's items for the crumb it opened on; each carries the crumb, as NavigatePrefix does.
 command PathOpenInWindow {
+    handler = "PathOpen"
 }
 
 command PathOpenInRightSplit {
+    handler = "PathOpen"
 }
 
 command PathOpenInBottomSplit {
+    handler = "PathOpen"
 }
 
 command PathCopy {
@@ -1116,6 +1237,7 @@ command TabMenu {
     tooltip = "Open dropdown menu for the selected tab."
     hotkey  = "Ctrl+Shift+Down"
     repeat  = "false"
+    handler = "ProgramMenu"
 }
 
 command TabReopen {
@@ -1130,6 +1252,7 @@ command TabSelectNext {
     tooltip = "Select the next tab if it exists."
     hotkey  = "Ctrl+Tab"
     hotkey  = "Ctrl+PageDown"
+    handler = "TabStep"
 }
 
 command TabSelectPrev {
@@ -1137,6 +1260,7 @@ command TabSelectPrev {
     tooltip = "Select the previous tab if it exists."
     hotkey  = "Ctrl+Shift+Tab"
     hotkey  = "Ctrl+PageUp"
+    handler = "TabStep"
 }
 
 command TabSelect1 {
@@ -1144,6 +1268,7 @@ command TabSelect1 {
     tooltip = "Select the 1st tab."
     hotkey  = "Ctrl+1"
     hotkey  = "Ctrl+Keypad1"
+    handler = "TabSelect"
 }
 
 command TabSelect2 {
@@ -1151,6 +1276,7 @@ command TabSelect2 {
     tooltip = "Select the 2nd tab if it exists."
     hotkey  = "Ctrl+2"
     hotkey  = "Ctrl+Keypad2"
+    handler = "TabSelect"
 }
 
 command TabSelect3 {
@@ -1158,6 +1284,7 @@ command TabSelect3 {
     tooltip = "Select the 3rd tab if it exists."
     hotkey  = "Ctrl+3"
     hotkey  = "Ctrl+Keypad3"
+    handler = "TabSelect"
 }
 
 command TabSelect4 {
@@ -1165,6 +1292,7 @@ command TabSelect4 {
     tooltip = "Select the 4th tab if it exists."
     hotkey  = "Ctrl+4"
     hotkey  = "Ctrl+Keypad4"
+    handler = "TabSelect"
 }
 
 command TabSelect5 {
@@ -1172,6 +1300,7 @@ command TabSelect5 {
     tooltip = "Select the 5th tab if it exists."
     hotkey  = "Ctrl+5"
     hotkey  = "Ctrl+Keypad5"
+    handler = "TabSelect"
 }
 
 command TabSelect6 {
@@ -1179,6 +1308,7 @@ command TabSelect6 {
     tooltip = "Select the 6th tab if it exists."
     hotkey  = "Ctrl+6"
     hotkey  = "Ctrl+Keypad6"
+    handler = "TabSelect"
 }
 
 command TabSelect7 {
@@ -1186,6 +1316,7 @@ command TabSelect7 {
     tooltip = "Select the 7th tab if it exists."
     hotkey  = "Ctrl+7"
     hotkey  = "Ctrl+Keypad7"
+    handler = "TabSelect"
 }
 
 command TabSelect8 {
@@ -1193,6 +1324,7 @@ command TabSelect8 {
     tooltip = "Select the 8th tab if it exists."
     hotkey  = "Ctrl+8"
     hotkey  = "Ctrl+Keypad8"
+    handler = "TabSelect"
 }
 
 command TabSelectLast {
@@ -1258,6 +1390,7 @@ command FolderViewCycle {
 
 // The lock button's menu of how the shown folder's view is kept, at `at`.
 command FolderViewMenu {
+    handler = "ProgramMenu"
 }
 
 // Keeps the shown folder's view by the scope `row` carries: none, the folder alone, or it with its subfolders.
@@ -1266,33 +1399,41 @@ command FolderViewScope {
 
 // The column header's menu, opened by a right click on a title; carries the column's place among the panel's columns.
 command ColumnMenu {
+    handler = "ProgramMenu"
 }
 
 // The header menu's items; each carries the column's place, ColumnToggle a Prog_ColumnKind.
 command ColumnShiftLeft {
+    handler = "ColumnEdit"
 }
 
 command ColumnShiftRight {
+    handler = "ColumnEdit"
 }
 
 // A column dragged along the header and let go: carries its place, and as its target its place among the others.
 command ColumnMove {
+    handler = "ColumnEdit"
 }
 
 command ColumnFit {
 }
 
 command ColumnClose {
+    handler = "ColumnEdit"
 }
 
 command ColumnsRestore {
+    handler = "ColumnEdit"
 }
 
 command ColumnToggle {
+    handler = "ColumnEdit"
 }
 
 // A title's edge dragged; carries the column's place and, as its target, its share of the row in millionths.
 command ColumnResize {
+    handler = "ColumnEdit"
 }
 
 command ToggleRecents {
@@ -1375,11 +1516,13 @@ command SidebarOpen {
 
 // Sidebar item middle click; carries the Prog_Group and the item's index in it.
 command SidebarOpenInTab {
+    handler = "SidebarOpen"
 }
 
 
 // Sidebar item right click; carries the Prog_Group and the item, whose folder's system menu opens at the pointer.
 command SidebarMenu {
+    handler = "PlaceMenu"
 }
 
 // The arrow of a folder in the sidebar's tree; carries its node.
@@ -1540,24 +1683,31 @@ command ConnectToServer {
 
 // A server of the sidebar's: its menu, and what is in it. Each carries the server's place in the list.
 command ServerMenu {
+    handler = "ProgramMenu"
 }
 
 command ServerOpen {
+    handler = "ServerRow"
 }
 
 command ServerOpenInTab {
+    handler = "ServerRow"
 }
 
 command ServerCopyAddress {
+    handler = "ServerRow"
 }
 
 command ServerEdit {
+    handler = "ServerRow"
 }
 
 command ServerDisconnect {
+    handler = "ServerRow"
 }
 
 command ServerRemove {
+    handler = "ServerRow"
 }
 
 // Connects again to the server the shown folder is on, asking what it wants to know.
@@ -1601,6 +1751,7 @@ command EditPath {
     hotkey  = "Ctrl+L"
     hotkey  = "Alt+D"
     repeat  = "false"
+    handler = "GoTo"
 }
 
 command GoTo {
@@ -1620,6 +1771,7 @@ command GoToAnywhere {
     hotkey  = "Super+Alt+P"
     repeat  = "false"
     scope   = "Global"
+    handler = "GoTo"
 }
 
 // Go To's buttons: the text before the last expansion, the one after it, and the folder above the one typed.
@@ -1628,6 +1780,7 @@ command GoToBack {
     tooltip = "Navigate to the previous path in the undo stack."
     hotkey  = "Alt+Left"
     scope   = "GoTo"
+    handler = "GoToHistory"
 }
 
 command GoToForward {
@@ -1635,6 +1788,7 @@ command GoToForward {
     tooltip = "Navigate to the next path in the undo stack."
     hotkey  = "Alt+Right"
     scope   = "GoTo"
+    handler = "GoToHistory"
 }
 
 command GoToUp {
@@ -1660,6 +1814,7 @@ command QuickCommandsOpen {
     label   = "Quick Commands^starred,favorites,palette"
     tooltip = "Open a popup that hosts all bookmarked commands from the command palette."
     repeat  = "false"
+    handler = "CommandPalette"
 }
 
 command CommandPalette {
@@ -1684,13 +1839,16 @@ command PaletteToggleDetails {
 
 // Lantern's own menus, opened from their buttons at Prog_Command.at.
 command ViewMenu {
+    handler = "ProgramMenu"
 }
 
 command HistoryMenu {
+    handler = "ProgramMenu"
 }
 
 // The folders of the path bar's crumbs left out for room, from its first crumb, "…"; carries how many there are.
 command CrumbsMenu {
+    handler = "ProgramMenu"
 }
 
 // The palette in its tab mode, under the strip's tab list button: typing finds tabs by name or folder, and Enter shows the one picked.
@@ -1703,6 +1861,7 @@ command TabList {
 
 // The panel's own menu, from the button at the toolbar's end.
 command PanelMenu {
+    handler = "ProgramMenu"
 }
 
 // A folder of the history picked from its menu; row is its place in the history.
@@ -1721,6 +1880,7 @@ command SplitRight {
     tooltip = "Split current panel to the right."
     hotkey  = "Ctrl+Shift+S"
     repeat  = "false"
+    handler = "Split"
 }
 
 command SplitBottom {
@@ -1728,6 +1888,7 @@ command SplitBottom {
     tooltip = "Split current panel to the bottom."
     hotkey  = "Ctrl+S"
     repeat  = "false"
+    handler = "Split"
 }
 
 command TogglePanelZoom {
@@ -1750,31 +1911,37 @@ command PanelEvenAll {
 command QuickAccessIncreaseViewport {
     label   = "Increase Quick Access Size^sidebar,wider,grow,viewport"
     tooltip = "Make the sidebar wider."
+    handler = "QuickAccessViewport"
 }
 
 command QuickAccessDecreaseViewport {
     label   = "Decrease Quick Access Size^sidebar,narrower,shrink,viewport"
     tooltip = "Make the sidebar narrower."
+    handler = "QuickAccessViewport"
 }
 
 command PanelIncreaseViewport {
     label   = "Increase Panel Size^grow,bigger,split,pane,viewport"
     tooltip = "Give the current panel more of its split."
+    handler = "PanelViewport"
 }
 
 command PanelDecreaseViewport {
     label   = "Decrease Panel Size^shrink,smaller,split,pane,viewport"
     tooltip = "Give the current panel less of its split."
+    handler = "PanelViewport"
 }
 
 command PanelInspectorIncreaseViewport {
     label   = "Increase Inspector Size^preview,grow,bigger,viewport"
     tooltip = "Give the inspector more of its panel."
+    handler = "InspectorViewport"
 }
 
 command PanelInspectorDecreaseViewport {
     label   = "Decrease Inspector Size^preview,shrink,smaller,viewport"
     tooltip = "Give the inspector less of its panel."
+    handler = "InspectorViewport"
 }
 
 command PanelSwap {
@@ -1797,12 +1964,14 @@ command PanelSelectNext {
     label   = "Next Panel^focus,switch,cycle"
     tooltip = "Move to the next panel."
     hotkey  = "Tab"
+    handler = "PanelStep"
 }
 
 command PanelSelectPrev {
     label   = "Previous Panel^focus,switch,cycle"
     tooltip = "Move to the previous panel."
     hotkey  = "Shift+Tab"
+    handler = "PanelStep"
 }
 
 command PanelLeft {
@@ -1848,11 +2017,13 @@ command ResizeSidebar {
 command ZoomIn {
     label   = "Zoom In^bigger,larger,icons,view"
     tooltip = "Show the files larger, one view step at a time."
+    handler = "Zoom"
 }
 
 command ZoomOut {
     label   = "Zoom Out^smaller,icons,view"
     tooltip = "Show the files smaller, one view step at a time."
+    handler = "Zoom"
 }
 
 command ViewDetails {
@@ -1906,21 +2077,25 @@ command ToggleTreeView {
 command OpenInTree {
     label   = "Open In Tree^unfold,expand,tree,hierarchy"
     tooltip = "Unfold the selected folders in the tree."
+    handler = "Tree"
 }
 
 command CloseInTree {
     label   = "Close In Tree^fold,collapse,tree,hierarchy"
     tooltip = "Fold the selected folders in the tree. For files, folds the folders they are in."
+    handler = "Tree"
 }
 
 command OpenAllInTree {
     label   = "Open All In Tree^unfold,expand,tree,hierarchy,recursive,deep"
     tooltip = "Unfold the selected folders and every folder inside them in the tree."
+    handler = "Tree"
 }
 
 command CloseAllInTree {
     label   = "Close All In Tree^fold,collapse,tree,hierarchy,recursive,deep"
     tooltip = "Fold the selected folders and every folder inside them in the tree. For files, folds the folders they are in."
+    handler = "Tree"
 }
 
 // A press on a tree's arrow, which unfolds row's folder or folds it.
@@ -1930,86 +2105,103 @@ command TreeToggle {
 command GroupByNone {
     label   = "No Grouping^group,ungroup,headings,sections,flat"
     tooltip = "List the items without group headings."
+    handler = "GroupBy"
 }
 
 command GroupByType {
     label   = "Group By Type^headings,sections,kind,extension"
     tooltip = "Group the items under headings by their type."
+    handler = "GroupBy"
 }
 
 command GroupByDateModified {
     label   = "Group By Date Modified^headings,sections,day,week,month,year,today,yesterday"
     tooltip = "Group the items under headings by when they last changed: today, yesterday, earlier this week and so on."
+    handler = "GroupBy"
 }
 
 command GroupBySize {
     label   = "Group By Size^headings,sections,tiny,small,medium,large,huge"
     tooltip = "Group the items under headings by size, from empty to gigantic, the folders apart."
+    handler = "GroupBy"
 }
 
 command GroupByName {
     label   = "Group By Name^headings,sections,letter,alphabet"
     tooltip = "Group the items under headings by the first character of their names."
+    handler = "GroupBy"
 }
 
 command GroupByDateCreated {
     label   = "Group By Date Created^headings,sections,day,week,month,year,today,yesterday"
     tooltip = "Group the items under headings by when they were made."
+    handler = "GroupBy"
 }
 
 command GroupByDateAccessed {
     label   = "Group By Date Accessed^headings,sections,day,week,month,year,today,yesterday"
     tooltip = "Group the items under headings by when they were last opened."
+    handler = "GroupBy"
 }
 
 command GroupByItemCount {
     label   = "Group By Total Items^headings,sections,entries,count"
     tooltip = "Group the folders under headings by how many items they hold, the files apart."
+    handler = "GroupBy"
 }
 
 command GroupByDateDeleted {
     label   = "Group By Date Deleted^headings,sections,day,week,month,year,bin,trash"
     tooltip = "Group the items under headings by when they were deleted. Applies in the Recycle Bin."
+    handler = "GroupBy"
 }
 
 command GroupByOriginalLocation {
     label   = "Group By Original Location^headings,sections,folder,bin,trash"
     tooltip = "Group the items under headings by the folder they were deleted from. Applies in the Recycle Bin."
+    handler = "GroupBy"
 }
 
 command GroupByFreeSpace {
     label   = "Group By Free Space^headings,sections,drive,room"
     tooltip = "Group the drives under headings by how much of them is free. Applies in This PC."
+    handler = "GroupBy"
 }
 
 command GroupByFileSystem {
     label   = "Group By File System^headings,sections,drive,ntfs,format"
     tooltip = "Group the drives under headings by their file system. Applies in This PC."
+    handler = "GroupBy"
 }
 
 command GroupByPercentFull {
     label   = "Group By Percent Full^headings,sections,drive,used"
     tooltip = "Group the drives under headings by how full they are. Applies in This PC."
+    handler = "GroupBy"
 }
 
 command GroupByVolumeUsage {
     label   = "Group By Volume Usage^headings,sections,share,drive,space"
     tooltip = "Group the items under headings by their share of the drive's space."
+    handler = "GroupBy"
 }
 
 command GroupByFolderUsage {
     label   = "Group By Folder Usage^headings,sections,share,space"
     tooltip = "Group the items under headings by their share of the space the folder's items take."
+    handler = "GroupBy"
 }
 
 command GroupCollapseAll {
     label   = "Collapse All Groups^close,hide,fold"
     tooltip = "Fold every group away, leaving their headings."
+    handler = "GroupFoldAll"
 }
 
 command GroupExpandAll {
     label   = "Expand All Groups^open,show,unfold"
     tooltip = "Show every group's items again."
+    handler = "GroupFoldAll"
 }
 
 // A press on a group's heading, which folds its items away or shows them again; carries the group.
@@ -2026,6 +2218,7 @@ command MillerSelect {
 
 // A Miller column's row right-clicked, for its menu; carries the row and the column's slot as its target.
 command MillerMenu {
+    handler = "PlaceMenu"
 }
 
 command LayoutsSave {
@@ -2057,6 +2250,7 @@ command SetupInstall {
 }
 
 command SetupUninstall {
+    handler = "SetupInstall"
 }
 
 command SetupBack {
@@ -2139,10 +2333,12 @@ command PlacesRestore {
 
 // A sidebar group's title right-clicked: its own commands, and moving it among the groups; carries the group.
 command GroupMenu {
+    handler = "ProgramMenu"
 }
 
 // The sidebar's empty space right-clicked: a new group, the hidden places and the groups' order.
 command SidebarBackgroundMenu {
+    handler = "ProgramMenu"
 }
 
 command GroupNew {
@@ -2193,6 +2389,7 @@ command CrashReport {
 }
 
 command NoticeClose {
+    handler = "NoticeCopy"
 }
 
 // A notice's bell: that kind of notice is not shown again; carries the notice's id.
@@ -2247,61 +2444,73 @@ command SchemeDelete {
 command SortByName {
     label   = "Sort By Name^order"
     tooltip = "Sort folder contents by name, treating neighbor digits as numbers."
+    handler = "SortBy"
 }
 
 command SortBySize {
     label   = "Sort By Size^order"
     tooltip = "Sort folder contents by size, using the size of the children contents for folders."
+    handler = "SortBy"
 }
 
 command SortByDateCreated {
     label   = "Sort By Date Created^order,day,month,year"
     tooltip = "Sort folder contents by file creation date."
+    handler = "SortBy"
 }
 
 command SortByDateModified {
     label   = "Sort By Date Modified^order,day,month,year"
     tooltip = "Sort folder contents by file last modified date."
+    handler = "SortBy"
 }
 
 command SortByDateAccessed {
     label   = "Sort By Date Accessed^order,day,month,year"
     tooltip = "Sort folder contents by file last access date."
+    handler = "SortBy"
 }
 
 command SortByItemCount {
     label   = "Sort By Total Items^order,entries"
     tooltip = "Sort folder contents by children item count."
+    handler = "SortBy"
 }
 
 command SortByType {
     label   = "Sort By Type^order"
     tooltip = "Sort folder contents by file type."
+    handler = "SortBy"
 }
 
 command SortByDateDeleted {
     label   = "Sort By Date Deleted^order,recycle bin,trash,day,month,year"
     tooltip = "Sort the Recycle Bin by when its items were deleted."
+    handler = "SortBy"
 }
 
 command SortByOriginalLocation {
     label   = "Sort By Original Location^order,recycle bin,trash,folder"
     tooltip = "Sort the Recycle Bin by the folders its items were deleted from."
+    handler = "SortBy"
 }
 
 command SortByFreeSpace {
     label   = "Sort By Free Space^order,drives,this pc"
     tooltip = "Sort the drives by the space they have left."
+    handler = "SortBy"
 }
 
 command SortByPercentFull {
     label   = "Sort By Percent Full^order,drives,this pc,usage"
     tooltip = "Sort the drives by how full they are."
+    handler = "SortBy"
 }
 
 command SortByFileSystem {
     label   = "Sort By File System^order,drives,this pc,ntfs,ext4"
     tooltip = "Sort the drives by their file system."
+    handler = "SortBy"
 }
 
 command InspectorToggleDetails {
@@ -2332,6 +2541,7 @@ command InspectorStartFind {
     label   = "Find in Inspector Content^search,next,match"
     tooltip = "Find text in the inspector, going from match to match, with every line left in place."
     hotkey  = "Alt+Shift+F"
+    handler = "InspectorStartFilter"
 }
 
 command InspectorApplyFilter {
@@ -2364,10 +2574,12 @@ command InspectorToggleImageScale {
 
 command InspectorScaleImageUp {
     label   = "Scale Up Inspector Image"
+    handler = "InspectorScaleImage"
 }
 
 command InspectorScaleImageDown {
     label   = "Scale Down Inspector Image"
+    handler = "InspectorScaleImage"
 }
 
 // Inspector image scale button; carries the Prog_ImageScale.
@@ -2378,12 +2590,14 @@ command InspectorIncreaseContentsSize {
     label   = "Increase Inspector Contents Size^large,big,scale"
     tooltip = "Increase contents size in the inspector; font size for text, zoom for images, etc."
     hotkey  = "Shift+Equals"
+    handler = "InspectorContentsSize"
 }
 
 command InspectorDecreaseContentsSize {
     label   = "Decrease Inspector Contents Size^small,scale"
     tooltip = "Decrease contents size in the inspector; font size for text, zoom for images, etc."
     hotkey  = "Shift+Minus"
+    handler = "InspectorContentsSize"
 }
 
 command InspectorToggleWordWrap {
@@ -2413,6 +2627,7 @@ command InspectorUsageRescan {
 
 // The disk usage view's menu of the item chosen, at `at`.
 command InspectorUsageMenu {
+    handler = "ProgramMenu"
 }
 
 // The disk usage menu's Trash and Delete, which act on the item chosen whatever was pressed last.
@@ -2420,6 +2635,7 @@ command InspectorUsageTrash {
 }
 
 command InspectorUsageDelete {
+    handler = "InspectorUsageTrash"
 }
 
 command InspectorUsageShowInFolder {

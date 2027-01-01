@@ -30,6 +30,14 @@ typedef struct Prog_CommandDesc {
     enum8(Prog_HotkeyScope) scope;
 } Prog_CommandDesc;
 
+// What a command does, a function of its feature that Commands.txt names, and whether it would do anything now, which is NULL for one that always would.
+// App fills the table in (App/RunCommands.c), as App alone may name every feature.
+typedef struct Prog_CommandHandler {
+    void (*run)(Prog_State *state, const Prog_Command *command);
+    b32 (*available)(const Prog_State *state, Prog_CommandKind kind);
+} Prog_CommandHandler;
+global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count];
+
 typedef struct Prog_Hotkey {
     Key key;
     KeyMods mods;  // matched exactly
@@ -186,7 +194,6 @@ typedef struct Prog_ThumbnailSlot {
 
 // Commands.c
 function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kind, u64 row, u32 pressCount, u64 inputOrder);
-function b32 Prog_ProcessCommands(Prog_State *state);
 function u64 Prog_PanelId(const Prog_State *state);
 function String Prog_CommandLabel(Prog_CommandKind kind);
 function String Prog_CommandTooltip(Prog_CommandKind kind);

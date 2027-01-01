@@ -52,6 +52,16 @@ function void TestCodegenParse(void)
         Check(TestCodegenContains(emitted, S(".scope = Prog_HotkeyScope_Rename }")));
     }
 
+    // Each command names its function, its own unless Commands.txt says another, and what says whether it can be done; each is declared once.
+    {
+        Codegen_ArrayCommand handled = {0};
+        Check(Codegen_ParseCommands(&arena, S("command A {\n    available = \"Prog_CanMove\"\n}\ncommand B {\n    handler = \"A\"\n    available = \"Prog_CanMove\"\n}\ncommand C {\n}"), &handled, &error));
+        String emitted = Codegen_EmitHandlers(&arena, handled);
+        Check(TestCodegenContains(emitted, S("\nfunction void Prog_OnA(Prog_State *state, const Prog_Command *command);\nfunction b32 Prog_CanMove(const Prog_State *state, Prog_CommandKind kind);\n"
+                                             "function void Prog_OnC(Prog_State *state, const Prog_Command *command);\n\n")));
+        Check(TestCodegenContains(emitted, S("    [Prog_CommandKind_A] = { Prog_OnA, Prog_CanMove },\n    [Prog_CommandKind_B] = { Prog_OnA, Prog_CanMove },\n    [Prog_CommandKind_C] = { Prog_OnC, NULL },\n};\n")));
+    }
+
     // The translatable strings are the literals of Tr, TrF and TrInit as written, each once, and TrN's other form; neither a macro's own #define nor a
     // longer name counts.
     {
@@ -76,12 +86,14 @@ function void TestCodegenParse(void)
         { S("command 1Open {\n}"), S("line 1: command names are letters and digits") },
         { S("command A {\n}\ncommand A {\n}"), S("line 3: duplicate command") },
         { S("command A {\n    label = Open\n}"), S("line 2: expected `key = \"value\"` without quotes or backslashes inside the value") },
-        { S("command A {\n    colour = \"red\"\n}"), S("line 2: unknown key; expected label, tooltip, hotkey, repeat or scope") },
+        { S("command A {\n    colour = \"red\"\n}"), S("line 2: unknown key; expected label, tooltip, hotkey, repeat, scope, handler or available") },
         { S("command A {\n    hotkey = \"Ctrl+Ctrl+A\"\n}"), S("line 2: hotkeys look like \"Ctrl+Shift+Key\"") },
         { S("command A {\n    repeat = \"maybe\"\n}"), S("line 2: repeat is \"true\" or \"false\"") },
         { S("command A {\n"), S("line 1: missing `}` for command A") },
         { S("command A {\n    hotkey = \"F5\"\n}\ncommand B {\n    hotkey = \"F5\"\n}"), S("hotkey F5 is bound twice (A, B)") },
         { S("command A {\n    scope = \"Browser\"\n}"), S("line 2: scope is \"Text\", \"Rename\", \"GoTo\", \"Files\" or \"Global\"") },
+        { S("command A {\n    handler = \"Prog_OnA\"\n}"), S("line 2: a handler is letters and digits, the rest of Prog_On<handler>") },
+        { S("command A {\n    available = \"CanPaste\"\n}"), S("line 2: available names a function, as Prog_CanPaste") },
     };
     for (u32 i = 0; i < CArrayCount(failures); ++i) {
         Codegen_ArrayCommand ignored = {0};

@@ -57,7 +57,7 @@ function void Prog_PrepareMenu(Prog_State *state)
     P_ContextMenuPrepare(folder, names, count);
 }
 
-function void Prog_OpenMenu(Prog_State *state, Prog_Command *command)
+function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
     if (state->loading) return;

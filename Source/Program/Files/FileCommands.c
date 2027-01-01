@@ -236,3 +236,160 @@ function b32 Prog_RunsDropped(const Prog_Entry *entry)
     (void)entry;
     return false;
 }
+
+function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *command)
+{
+    if (state->loading || state->renaming) return;
+    u64 order[Prog_MaxPanels];
+    u32 count = Prog_PanelsInOrder(state, 0, order, 0), at = count;
+    for (u32 i = 0; i < count; ++i) if (order[i] == state->panels[state->activePanel].id) at = i;
+    if (count < 2 || at == count) return;
+    b32 next = command->kind == Prog_CommandKind_SelectionCopyNextPanel || command->kind == Prog_CommandKind_SelectionMoveNextPanel;
+    b32 move = command->kind == Prog_CommandKind_SelectionMovePrevPanel || command->kind == Prog_CommandKind_SelectionMoveNextPanel;
+    u32 target = Prog_PanelIndex(state, order[next ? (at + 1) % count : (at + count - 1) % count]);
+    if (target == UINT32_MAX) return;
+    String folder = target == state->currentPanel ? state->directory.path : state->panels[target].directory.path;
+    String *paths = NULL;
+    u64 selected = Prog_SelectedPaths(state, &state->frameArena, &paths);
+    if (folder.length && !StrIsEqual(folder, state->directory.path) && !StrIsEqual(folder, Prog_ThisPC)) {
+        Prog_TransferPaths(state, paths, selected, folder, move);
+    }
+}
+
+function void Prog_OnUndo(Prog_State *state, const Prog_Command *command) { if (!state->renaming) Prog_UndoLast(state); }
+function void Prog_OnRedo(Prog_State *state, const Prog_Command *command) { if (!state->renaming) Prog_RedoLast(state); }
+
+function void Prog_OnArchivePasswordButton(Prog_State *state, const Prog_Command *command)
+{
+    if (!state->passwordArchive.length) return;
+    if (command->row == 1) {
+        state->passwordDismissed = MapHashBytes(state->passwordArchive.value, state->passwordArchive.length);
+        Prog_ClosePassword(state);
+        return;
+    }
+    Prog_TryArchivePassword(state);
+}
+
+function void Prog_OnTransferAnswer(Prog_State *state, const Prog_Command *command)
+{
+    Prog_Transfer *transfer = command->row < Prog_MaxTransfers ? &state->transfers[command->row] : NULL;
+    if (!transfer || !transfer->job || !atomic_load(&transfer->progress.asking) || command->target >= P_Conflict_Count) return;
+    atomic_store(&transfer->progress.answer, (u32)command->target);
+    if (transfer->answerAll) atomic_store(&transfer->progress.policy, (u32)command->target);
+    atomic_store(&transfer->progress.asking, false);
+}
+
+function void Prog_OnTransferAnswerAll(Prog_State *state, const Prog_Command *command)
+{
+    if (command->row < Prog_MaxTransfers) state->transfers[command->row].answerAll = !state->transfers[command->row].answerAll;
+}
+
+function void Prog_OnTransferCancel(Prog_State *state, const Prog_Command *command)
+{
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    if (!transfer || !transfer->job) return;
+    atomic_store(&transfer->progress.discard, true);
+    P_RequestCancel(&transfer->job->cancelToken);
+}
+
+function void Prog_OnTransferReveal(Prog_State *state, const Prog_Command *command)
+{
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    if (!transfer || !transfer->job || transfer->opening) return;
+    // What it writes there: what a copy or move brings, or what it reads beside its target, as a torrent's .torrent file or a video
+    // being compressed; a download's file has no name yet.
+    const Prog_TransferInput *input = transfer->job->input;
+    String first = input->pathCount ? input->paths[0] : (String){0};
+    b32 shown = first.length && (input->op == Prog_TransferOp_None || Prog_SamePath(Prog_ParentPath(first), input->path));
+    Prog_Reveal(state, input->path, shown ? Prog_FolderName(first) : (String){0}, input->op == Prog_TransferOp_Torrent);
+}
+
+function void Prog_OnTransferPause(Prog_State *state, const Prog_Command *command)
+{
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    if (transfer && transfer->job) atomic_store(&transfer->progress.paused, !atomic_load(&transfer->progress.paused));
+}
+
+function void Prog_OnRename(Prog_State *state, const Prog_Command *command) { if (state->hasFocus) Prog_BeginRename(state, state->focusedRow); }
+function void Prog_OnRenameCommit(Prog_State *state, const Prog_Command *command) { Prog_EndRename(state, true); }
+
+function void Prog_OnRenameStep(Prog_State *state, const Prog_Command *command)
+{
+    if (!state->renaming) return;
+    // The row being renamed, by its name, since a reload after the last rename may have moved it.
+    String renamed = StrMake((const char *)state->renameFrom, state->renameFromLength);
+    u64 at = UINT64_MAX;
+    for (u64 i = 0; i < state->viewCount && at == UINT64_MAX; ++i) {
+        if (StrIsEqual(state->directory.entries[state->view[i]].file.name, renamed)) at = i;
+    }
+    Prog_EndRename(state, true);
+    if (at == UINT64_MAX) return;
+    b32 next = command->kind == Prog_CommandKind_RenameNext;
+    if (next ? at + 1 >= state->viewCount : at == 0) return;
+    u64 row = state->view[next ? at + 1 : at - 1];
+    Prog_SelectRow(state, row, 0);
+    Prog_BeginRename(state, row);
+}
+
+function void Prog_OnRenameInsert(Prog_State *state, const Prog_Command *command) { Prog_RenameInsert(state, command->kind); }
+function void Prog_OnRenameCancel(Prog_State *state, const Prog_Command *command) { Prog_EndRename(state, false); }
+
+function void Prog_OnRenameCaret(Prog_State *state, const Prog_Command *command)
+{
+    if (state->renaming) Prog_EditClick(&state->rename, (u32)command->row, command->mods, command->pressCount);
+}
+
+function void Prog_OnCopySelection(Prog_State *state, const Prog_Command *command)
+{
+    // The inspector's selected text, while it has some, rather than the files.
+    String selected;
+    // Not from the quick actions' button, row 1, which stands for the menu's Copy of the items.
+    if (!command->row && Prog_InspectorSelection(state, &state->frameArena, &selected)) PlatformClipboardSetText(selected);
+    else Prog_FileCommand(state, command->kind);
+}
+
+function void Prog_OnFileCommand(Prog_State *state, const Prog_Command *command) { Prog_FileCommand(state, command->kind); }
+
+function void Prog_OnSelectionRestore(Prog_State *state, const Prog_Command *command)
+{
+    // Only the bin's items have somewhere to go back to.
+    if (state->loading || !P_IsTrashFolder(state->directory.path)) return;
+    String *paths = NULL;
+    u64 count = Prog_SelectedPaths(state, &state->frameArena, &paths);
+    if (count) Prog_RestorePaths(state, paths, count, state->directory.path);
+}
+
+function void Prog_OnTrashRestoreAll(Prog_State *state, const Prog_Command *command)
+{
+    // The bin shown, else the system drive's.
+    String bin = P_IsTrashFolder(state->directory.path) ? state->directory.path : P_TrashFolder(&state->frameArena);
+    Prog_RestorePaths(state, NULL, 0, bin);
+}
+
+function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command)
+{
+    // Asked first, as a permanent delete is: by the system where it asks itself, else here.
+    if (P_EmptyTrashAsks() || state->noTrashConfirm) {
+        Prog_EmptyTrash(state, P_TrashFolder(&state->frameArena), !state->noTrashConfirm);
+        return;
+    }
+    ArenaClear(&state->confirmArena);
+    state->confirmPaths = ArenaPushArray(&state->confirmArena, 1, String);
+    state->confirmPaths[0] = P_TrashFolder(&state->confirmArena);
+    state->confirmCount = 1;
+    state->confirmEmptyTrash = state->confirmingDelete = true;
+    state->filtering = false;
+}
+
+function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command)
+{
+    if (state->confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
+        if (state->confirmEmptyTrash) Prog_EmptyTrash(state, state->confirmPaths[0], false);
+        else Prog_DeletePaths(state, state->confirmPaths, state->confirmCount, state->directory.path, false);
+    }
+    state->confirmingDelete = state->confirmEmptyTrash = false;
+    state->confirmCount = 0;
+    ArenaClear(&state->confirmArena);
+}
+
+function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->dragging && !state->loading) state->dragRequested = true; }
