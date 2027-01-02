@@ -275,7 +275,7 @@ typedef struct Prog_Inspected {
 } Prog_Inspected;
 
 // A 3D model a tab's inspector shows, turned by dragging and zoomed by the wheel: its mesh on the GPU, its parts and its pictures' textures,
-// in previewArena, its bounds, whether the file's Z was up, the view's turn about the up axis and tip toward the view in radians and its
+// in the preview's arena, its bounds, whether the file's Z was up, the view's turn about the up axis and tip toward the view in radians and its
 // zoom, the rotation as last drawn, which the axes in its corner follow, and the texture it is drawn into, redrawn as the view or its size
 // changes.
 typedef struct Prog_ModelView {
@@ -301,7 +301,7 @@ typedef struct Prog_ModelView {
     Arena arena;  // the parts, the pictures and the see-through triangles, which stay with the mesh while the next file is read
 } Prog_ModelView;
 
-// A PDF a tab's inspector scrolls through: its pages' sizes in points, in previewArena, the pages in sight drawn the view's width wide, and
+// A PDF a tab's inspector scrolls through: its pages' sizes in points, in its arena, the pages in sight drawn the view's width wide, and
 // the page on its way, one at a time.
 typedef struct Prog_PdfView {
     u32 pageCount;
