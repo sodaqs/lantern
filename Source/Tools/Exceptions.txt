@@ -25,9 +25,6 @@ long Prog__InspectorImage
 long Prog__VideoControls
 long Prog__InspectorUsage
 long Prog_Inspector
-long Prog_GoToMatches
-long Prog__PaletteBody
-long Prog__GoTo
 long Prog_Transfers
 long Prog_ApplySettings
 

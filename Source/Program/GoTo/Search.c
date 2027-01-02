@@ -272,6 +272,287 @@ function b32 Prog__GoToDone(Prog_State *state, P_Job *job)
 
 global const Prog_JobType Prog_GoToJob = { .name = "GoTo", .queue = Prog_Queue_Quick, .run = Prog__GoToRun, .done = Prog__GoToDone };
 
+// How many folders the user's own sidebar groups hold.
+function u64 Prog__GoToGroupedCount(const Prog_State *state)
+{
+    u64 result = 0;
+    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) result += state->sidebar.userGroups[g].folders.header.count;
+    return result;
+}
+
+// How many items Prog__GoToPoolNearby looks through, beside the settings files.
+function u64 Prog__GoToNearbyCount(const Prog_State *state)
+{
+    return state->sidebar.places.header.count + state->sidebar.searchPlaces.header.count + state->browser.recents.header.count + state->sidebar.bookmarks.header.count + Prog__GoToGroupedCount(state);
+}
+
+// The drives first, by the names they are shown by, as "Samsung SSD 990 PRO 4TB", which the recents know only their folders' names for.
+function void Prog__GoToPoolDrives(Prog_State *state, String text, String other)
+{
+    Arena *arena = &state->goTo.foundArena, *frame = &state->frameArena;
+    u64 drives = state->sidebar.drives.header.count;
+    for (u64 i = 0; i < drives; ++i) {
+        const P_Place *drive = &state->sidebar.drives.v[i];
+        if (Prog_DriveIsServer(state, i)) continue;
+        // Or by its UUID, pasted from a disk tool, which names it wholly: scored as its name and its path, so that files named after it, as
+        // "uuid-<UUID>.log", do not outrank it.
+        i32 score = Max(Prog_GoToScore(state, drive->name, drive->path, text, other), drive->id.length ? Prog_FuzzyScore(drive->id, drive->id, text, NULL, NULL) : 0);
+        if (score <= 0 || MapsGetPtrNull(state->goTo.seen, drive->path)) continue;
+        String path = StrCopy(arena, drive->path);
+        MapsPut(arena, state->goTo.seen, path, true);
+        Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .name = StrCopy(arena, drive->name) }, Prog__GoToRank(score));
+    }
+}
+
+// The servers of the list, by the names they have there and their addresses, then those ~/.ssh/config names.
+function void Prog__GoToPoolServers(Prog_State *state, String text, String other)
+{
+    Arena *arena = &state->goTo.foundArena, *frame = &state->frameArena;
+    u64 servers = state->servers.count;
+    for (u64 i = 0; i < servers + state->servers.sshHosts.count; ++i) {
+        const Prog_Server *server = i < servers ? &state->servers.v[i] : NULL;
+        const Prog_SshHost *host = server ? NULL : &state->servers.sshHosts.v[i - servers];
+        if (server && !server->saved) continue;
+        String root = server ? server->root : StrFormat(frame, "sftp://%S", host->name), name = server ? server->name : host->name;
+        String path = StrFormat(arena, "%S%S", root, server ? server->folder : (String){0}), shown = server ? Prog_ServerShown(path) : host->host.length ? host->host : name;
+        i32 score = Prog_FuzzyScore(name, shown, text, NULL, NULL);
+        if (other.length) score = Max(score, Prog_FuzzyScore(name, shown, other, NULL, NULL) / 2);
+        if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
+        MapsPut(arena, state->goTo.seen, path, true);
+        Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .server = true, .name = StrCopy(arena, name) }, Prog__GoToRank(score));
+    }
+}
+
+// The places, the folders the system names, the recents, the bookmarks, the folders of the user's own groups and Lantern's own settings files.
+function void Prog__GoToPoolNearby(Prog_State *state, String text, String other)
+{
+    Arena *arena = &state->goTo.foundArena, *frame = &state->frameArena;
+    u64 recents = state->browser.recents.header.count, bookmarks = state->sidebar.bookmarks.header.count, places = state->sidebar.places.header.count;
+    u64 searched = state->sidebar.searchPlaces.header.count, nearby = Prog__GoToNearbyCount(state);
+    // Lantern's own settings files, as the reference offers its own.
+    String settingsFiles[] = { S("Settings.conf"), S("Session.conf") };
+    u64 settingsCount = state->configDirectory.length ? CArrayCount(settingsFiles) : 0;
+    for (u64 i = 0; i < nearby + settingsCount; ++i) {
+        b32 file = false;
+        String path = {0}, name = {0};
+        if (i < places) {
+            // This PC goes by its name, as its path is no folder's.
+            path = state->sidebar.places.v[i].path;
+            if (StrIsEqual(path, Prog_ThisPC)) name = Prog_ThisPC;
+        } else if (i < places + searched) {
+            path = state->sidebar.searchPlaces.v[i - places];
+        } else if (i < places + searched + recents) {
+            u64 r = i - places - searched;
+            if (Prog_RecentLeftOut(state, r)) continue;
+            path = state->browser.recents.v[r];
+            file = state->browser.recentRanks[r].file;
+        } else if (i < places + searched + recents + bookmarks) {
+            path = state->sidebar.bookmarks.v[i - places - searched - recents];
+        } else if (i < nearby) {
+            u64 at = i - places - searched - recents - bookmarks;
+            for (u32 g = 0; g < state->sidebar.userGroupCount && !path.length; ++g) {
+                const ArrayStr *folders = &state->sidebar.userGroups[g].folders;
+                if (at < folders->header.count) path = folders->v[at];
+                else at -= folders->header.count;
+            }
+        } else {
+            path = Prog_JoinPath(frame, state->configDirectory, settingsFiles[i - nearby]);
+            file = true;
+        }
+        // A copy, as the pool outlives lists written anew under the same count, as the recents are on every visit.
+        path = StrCopy(arena, path);
+        if (!name.length) name = Prog_FolderName(path);
+        i32 score = Prog_GoToScore(state, name, path, text, other);
+        if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
+        MapsPut(arena, state->goTo.seen, path, true);
+        Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .file = (b8)file, .hidden = (b8)(name.length && name.value[0] == '.') }, Prog__GoToRank(score));
+    }
+}
+
+// Looks on through `index` for `text`, unless it has all been looked through. Once a frame, so that every look in a frame sees the same rows;
+// the walk's new entries are reached in turn. Each frame looks for about 4 ms.
+function void Prog__GoToScan(Prog_State *state, const Prog_Index *index, String text, String other)
+{
+    Arena *arena = &state->goTo.foundArena, *frame = &state->frameArena;
+    u64 entries = index ? index->count : 0;
+    // In a window of its own, that window's frames count.
+    u64 frameIndex = state->goTo.apart && UI ? UI->frameIndex : state->ui.frameIndex;
+    if (index && state->goTo.scanFrame != frameIndex && state->goTo.scanAt < entries) ProfileScope("GoToSearch") {
+        state->goTo.scanFrame = frameIndex;
+        Prog_GoToLook look = {
+            .state = state, .index = index, .text = text, .other = other, .first = state->goTo.scanAt, .count = Min(entries - state->goTo.scanAt, (u64)1 << 20),
+            .until = PlatformNowMicroseconds() + 4000, .floor = state->goTo.floor,
+        };
+        u64 blocks = (look.count + Prog_GoToBlock - 1) / Prog_GoToBlock;
+        look.found = ArenaPushArrayNoZero(frame, look.count, Prog_GoToFound);
+        look.foundCount = ArenaPushArrayNoZero(frame, blocks, u32);
+        P_RunLanes(Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)), Prog_GoToLane, &look);
+        u64 taken = Min((u64)atomic_load(&look.next), blocks);
+        state->goTo.scanAt = Min(look.first + taken * Prog_GoToBlock, entries);
+        // In the blocks' order, which is the walk's.
+        for (u64 block = 0; block < taken; ++block) {
+            for (u32 i = 0; i < look.foundCount[block]; ++i) {
+                Prog_GoToFound found = look.found[block * Prog_GoToBlock + i];
+                u16 rank = (u16)(Prog_GoToShortRanks + Prog__GoToRank(found.score));
+                if (rank >= state->goTo.floor) continue;
+                char made[1024];
+                String path = Prog__IndexPathTo(made, sizeof(made), index, found.entry);
+                // The short list's are not offered again, nor what has gone since the index was made.
+                if (MapsGetPtrNull(state->goTo.seen, path) || Prog_IndexGone(index, found.entry)) continue;
+                u8 flags = index->flags[found.entry];
+                String name = Prog_IndexName(index, found.entry);
+                b32 hidden = (flags & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.');
+                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = StrCopy(arena, path), .section = Prog_GoToSection_Found, .file = (b8)((flags & Prog_IndexFlag_File) != 0),
+                                                              .hidden = (b8)hidden }, rank);
+            }
+        }
+    }
+    state->goTo.searching = index && state->goTo.scanAt < entries;
+}
+
+// The items pooled, the best first, as the frame's rows.
+function Prog_GoToItem *Prog__GoToRanked(Prog_State *state, u32 *count)
+{
+    Arena *frame = &state->frameArena;
+    u64 drives = state->sidebar.drives.header.count;
+    // A counting sort, which keeps the order within a rank.
+    u32 pooled = state->goTo.pooled;
+    u32 *starts = ArenaPushArray(frame, Prog_GoToRanks + 1, u32);
+    for (u32 i = 0; i < pooled; ++i) ++starts[state->goTo.ranks[i] + 1];
+    for (u32 r = 0; r < Prog_GoToRanks; ++r) starts[r + 1] += starts[r];
+    u32 *order = ArenaPushArray(frame, Max(pooled, 1u), u32);
+    for (u32 i = 0; i < pooled; ++i) order[starts[state->goTo.ranks[i]]++] = i;
+    *count = Min(pooled, (u32)Prog_MaxGoToFound);
+    Prog_GoToItem *result = ArenaPushArray(frame, Max(*count, 1u), Prog_GoToItem);
+    for (u32 i = 0; i < *count; ++i) {
+        result[i] = state->goTo.pool[order[i]];
+        // Only drives are pooled with a name; the pool outlives the drive list, so that the drive is found again for its icon and fill.
+        for (u64 d = 0; result[i].name.length && d < drives && !result[i].drive; ++d) {
+            if (StrIsEqual(state->sidebar.drives.v[d].path, result[i].path)) result[i].drive = &state->sidebar.drives.v[d];
+        }
+    }
+    return result;
+}
+
+// What was typed without a separator searches a short list, as one list ranked by score, as the reference's Go To does: the drives, the places,
+// the folders the system names (Prog_SearchPlaces), the recents, files among them, the bookmarks, the folders of the user's own groups, and
+// Lantern's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
+// drive is not searched.
+function Prog_GoToItem *Prog__GoToFind(Prog_State *state, String text, String other, u32 *count)
+{
+    Arena *arena = &state->goTo.foundArena;
+    // How many there are of all of these, which says when to look anew.
+    u64 known = Prog__GoToNearbyCount(state) + state->sidebar.drives.header.count + state->servers.count + state->servers.sshHosts.count;
+    // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
+    const Prog_Index *index = !state->goTo.drives ? NULL : state->index.done || !state->index.last.count ? &state->index.drives : &state->index.last;
+    String last = StrMake((const char *)state->goTo.foundText, state->goTo.foundTextLength);
+    if (!state->goTo.pool || !StrIsEqual(last, text) || state->goTo.nearby != known || state->goTo.showHidden != state->tab.showHidden || state->goTo.index != index) {
+        ArenaClear(arena);
+        state->goTo.pool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
+        state->goTo.ranks = ArenaPushArray(arena, Prog_GoToPool, u16);
+        state->goTo.pooled = 0;
+        state->goTo.floor = Prog_GoToRanks;
+        state->goTo.nearby = known;
+        state->goTo.showHidden = state->tab.showHidden;
+        state->goTo.index = index;
+        state->goTo.scanAt = 0;
+        state->goTo.scanFrame = UINT64_MAX;
+        state->goTo.seen = (Prog_PathSet){0};
+        state->goTo.foundTextLength = (u32)Min(text.length, (u64)sizeof(state->goTo.foundText));
+        MemCopy(state->goTo.foundText, text.value, state->goTo.foundTextLength);
+        Prog__GoToPoolDrives(state, text, other);
+        Prog__GoToPoolServers(state, text, other);
+        Prog__GoToPoolNearby(state, text, other);
+    }
+    Prog__GoToScan(state, index, text, other);
+    return Prog__GoToRanked(state, count);
+}
+
+// The drives or the places, as `section` says, into `result`.
+function void Prog__GoToListPlaces(Prog_State *state, u32 section, Prog_GoToItem *result, u32 *count)
+{
+    const P_ArrayPlace *places = section == Prog_GoToSection_Storage ? &state->sidebar.drives : &state->sidebar.places;
+    // A place bookmarked shows once, among the bookmarks, while they show.
+    b32 bookmarksShown = !Prog_GoToFolded(state, Prog_GoToSection_Bookmarks);
+    for (u64 i = 0; i < places->header.count; ++i) {
+        const P_Place *place = &places->v[i];
+        if (section == Prog_GoToSection_Storage && Prog_DriveIsServer(state, i)) continue;
+        b32 bookmarked = false;
+        for (u64 b = 0; section == Prog_GoToSection_Places && bookmarksShown && b < state->sidebar.bookmarks.header.count && !bookmarked; ++b) {
+            bookmarked = Prog_PathsEqual(state->sidebar.bookmarks.v[b], place->path);
+        }
+        if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ .path = place->path, .section = (u8)section, .name = place->name, .drive = section == Prog_GoToSection_Storage ? place : NULL };
+    }
+    for (u32 i = 0; section == Prog_GoToSection_Storage && i < state->servers.count; ++i) {
+        const Prog_Server *server = &state->servers.v[i];
+        if (server->saved) result[(*count)++] = (Prog_GoToItem){ .path = Prog_ServerPath(state, server), .section = (u8)section, .server = true, .name = server->name };
+    }
+}
+
+// With nothing typed, the sections as the sidebar has them, each with its items unless it is folded.
+function Prog_GoToItem *Prog__GoToSections(Prog_State *state, String text, u32 *count)
+{
+    Arena *frame = &state->frameArena;
+    // The recents the sidebar shows.
+    u64 shownRecents[Prog_ShownRecentCount];
+    u64 recents = Prog_ShownRecents(state, shownRecents);
+    u64 most = recents + state->sidebar.bookmarks.header.count + state->sidebar.drives.header.count + state->sidebar.places.header.count;
+    Prog_GoToItem *result = ArenaPushArray(frame, most + Prog__GoToGroupedCount(state) + state->servers.count + 1, Prog_GoToItem);
+    for (u32 n = 0; n < Prog_SidebarGroupCount(state); ++n) {
+        u32 section = Prog_GoToSectionAt(state, n);
+        if (Prog_GoToFolded(state, section)) continue;
+        if (section == Prog_GoToSection_Storage || section == Prog_GoToSection_Places) {
+            Prog__GoToListPlaces(state, section, result, count);
+            continue;
+        }
+        const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->browser.recents : section == Prog_GoToSection_Bookmarks ? &state->sidebar.bookmarks
+                                                                                                                         : &state->sidebar.userGroups[section - Prog_GoToSection_Count].folders;
+        u64 limit = section == Prog_GoToSection_Recents ? recents : list->header.count;
+        for (u32 tier = 0; tier < 2; ++tier) {
+            for (u64 n = 0; n < limit; ++n) {
+                u64 at = section == Prog_GoToSection_Recents ? shownRecents[n] : n;
+                String path = list->v[at];
+                b32 named = Prog_ContainsFolded(Prog_FolderName(path), text);
+                if ((tier == 0 && named) || (tier == 1 && !named && Prog_ContainsFolded(path, text))) {
+                    String name = Prog_FolderName(path);
+                    b8 hidden = section == Prog_GoToSection_Recents ? (b8)Prog_RecentFaded(state, at) : (b8)(name.length && name.value[0] == '.');
+                    result[(*count)++] = (Prog_GoToItem){ .path = path, .section = (u8)section, .hidden = hidden };
+                }
+            }
+        }
+    }
+    return result;
+}
+
+// The items of the folder listed whose names hold `leaf`, worked out once for each. Names that start with it come before those that only hold
+// it, typed either way.
+function void Prog__GoToFolderRows(Prog_State *state, String leaf)
+{
+    Arena *frame = &state->frameArena;
+    String leafOther = Prog_OtherLayout(frame, leaf);
+    Arena *arena = &state->goTo.rowsArena;
+    ArenaClear(arena);
+    u64 files = state->goTo.listing.count, starting = 0, holding = 0;
+    state->goTo.rowsLeaf = StrCopy(arena, leaf);
+    state->goTo.rows = ArenaPushArrayNoZero(arena, Max(files, (u64)1), Prog_GoToItem);
+    u32 *held = ArenaPushArrayNoZero(frame, Max(files, (u64)1), u32);
+    for (u64 i = 0; i < files; ++i) {
+        const Prog_GoToFile *file = &state->goTo.listing.files[i];
+        String name = StrFrom(file->path, file->name);
+        if (!Prog_ContainsFolded(name, leaf) && !(leafOther.length && Prog_ContainsFolded(name, leafOther))) continue;
+        if (Prog_StartsFolded(name, leaf) || (leafOther.length && Prog_StartsFolded(name, leafOther))) {
+            state->goTo.rows[starting++] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
+        } else {
+            held[holding++] = (u32)i;
+        }
+    }
+    for (u64 i = 0; i < holding; ++i) {
+        const Prog_GoToFile *file = &state->goTo.listing.files[held[i]];
+        state->goTo.rows[starting + i] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
+    }
+    state->goTo.rowCount = (u32)(starting + holding);
+}
+
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder)
 {
     Arena *frame = &state->frameArena;
@@ -296,196 +577,9 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         *count = 1;
         return one;
     }
-    // Something typed searches a short list, as one list ranked by score, as the reference's Go To does: the drives, the places, the
-    // folders the system names (Prog_SearchPlaces), the recents, files among them, the bookmarks, the folders of the user's own groups, and
-    // Lantern's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
-    // drive is not searched.
-    u64 grouped = 0;
-    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) grouped += state->sidebar.userGroups[g].folders.header.count;
-    if (cut < 0 && text.length) {
-        u64 recents = state->browser.recents.header.count, bookmarks = state->sidebar.bookmarks.header.count, places = state->sidebar.places.header.count;
-        u64 searched = state->sidebar.searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->sidebar.drives.header.count;
-        u64 servers = state->servers.count, known = drives + servers + state->servers.sshHosts.count;
-        Arena *arena = &state->goTo.foundArena;
-        // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
-        const Prog_Index *index = !state->goTo.drives ? NULL : state->index.done || !state->index.last.count ? &state->index.drives : &state->index.last;
-        String last = StrMake((const char *)state->goTo.foundText, state->goTo.foundTextLength);
-        if (!state->goTo.pool || !StrIsEqual(last, text) || state->goTo.nearby != nearby + known || state->goTo.showHidden != state->tab.showHidden || state->goTo.index != index) {
-            ArenaClear(arena);
-            state->goTo.pool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
-            state->goTo.ranks = ArenaPushArray(arena, Prog_GoToPool, u16);
-            state->goTo.pooled = 0;
-            state->goTo.floor = Prog_GoToRanks;
-            state->goTo.nearby = nearby + known;
-            state->goTo.showHidden = state->tab.showHidden;
-            state->goTo.index = index;
-            state->goTo.scanAt = 0;
-            state->goTo.scanFrame = UINT64_MAX;
-            state->goTo.seen = (Prog_PathSet){0};
-            state->goTo.foundTextLength = (u32)Min(text.length, (u64)sizeof(state->goTo.foundText));
-            MemCopy(state->goTo.foundText, text.value, state->goTo.foundTextLength);
-            // The drives first, by the names they are shown by, as "Samsung SSD 990 PRO 4TB", which the recents know only their folders' names for.
-            for (u64 i = 0; i < drives; ++i) {
-                const P_Place *drive = &state->sidebar.drives.v[i];
-                if (Prog_DriveIsServer(state, i)) continue;
-                // Or by its UUID, pasted from a disk tool, which names it wholly: scored as its name and its path, so that files named after it, as "uuid-<UUID>.log", do not outrank it.
-                i32 score = Max(Prog_GoToScore(state, drive->name, drive->path, text, other), drive->id.length ? Prog_FuzzyScore(drive->id, drive->id, text, NULL, NULL) : 0);
-                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, drive->path)) continue;
-                String path = StrCopy(arena, drive->path);
-                MapsPut(arena, state->goTo.seen, path, true);
-                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .name = StrCopy(arena, drive->name) }, Prog__GoToRank(score));
-            }
-            // The servers of the list, by the names they have there and their addresses, then those ~/.ssh/config names.
-            for (u64 i = 0; i < servers + state->servers.sshHosts.count; ++i) {
-                const Prog_Server *server = i < servers ? &state->servers.v[i] : NULL;
-                const Prog_SshHost *host = server ? NULL : &state->servers.sshHosts.v[i - servers];
-                if (server && !server->saved) continue;
-                String root = server ? server->root : StrFormat(frame, "sftp://%S", host->name), name = server ? server->name : host->name;
-                String path = StrFormat(arena, "%S%S", root, server ? server->folder : (String){0}), shown = server ? Prog_ServerShown(path) : host->host.length ? host->host : name;
-                i32 score = Prog_FuzzyScore(name, shown, text, NULL, NULL);
-                if (other.length) score = Max(score, Prog_FuzzyScore(name, shown, other, NULL, NULL) / 2);
-                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
-                MapsPut(arena, state->goTo.seen, path, true);
-                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .server = true, .name = StrCopy(arena, name) }, Prog__GoToRank(score));
-            }
-            // Lantern's own settings files, as the reference offers its own.
-            String settingsFiles[] = { S("Settings.conf"), S("Session.conf") };
-            u64 settingsCount = state->configDirectory.length ? CArrayCount(settingsFiles) : 0;
-            for (u64 i = 0; i < nearby + settingsCount; ++i) {
-                b32 file = false;
-                String path = {0}, name = {0};
-                if (i < places) {
-                    // This PC goes by its name, as its path is no folder's.
-                    path = state->sidebar.places.v[i].path;
-                    if (StrIsEqual(path, Prog_ThisPC)) name = Prog_ThisPC;
-                } else if (i < places + searched) {
-                    path = state->sidebar.searchPlaces.v[i - places];
-                } else if (i < places + searched + recents) {
-                    u64 r = i - places - searched;
-                    if (Prog_RecentLeftOut(state, r)) continue;
-                    path = state->browser.recents.v[r];
-                    file = state->browser.recentRanks[r].file;
-                } else if (i < places + searched + recents + bookmarks) {
-                    path = state->sidebar.bookmarks.v[i - places - searched - recents];
-                } else if (i < nearby) {
-                    u64 at = i - places - searched - recents - bookmarks;
-                    for (u32 g = 0; g < state->sidebar.userGroupCount && !path.length; ++g) {
-                        const ArrayStr *folders = &state->sidebar.userGroups[g].folders;
-                        if (at < folders->header.count) path = folders->v[at];
-                        else at -= folders->header.count;
-                    }
-                } else {
-                    path = Prog_JoinPath(frame, state->configDirectory, settingsFiles[i - nearby]);
-                    file = true;
-                }
-                // A copy, as the pool outlives lists written anew under the same count, as the recents are on every visit.
-                path = StrCopy(arena, path);
-                if (!name.length) name = Prog_FolderName(path);
-                i32 score = Prog_GoToScore(state, name, path, text, other);
-                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
-                MapsPut(arena, state->goTo.seen, path, true);
-                Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .file = (b8)file, .hidden = (b8)(name.length && name.value[0] == '.') }, Prog__GoToRank(score));
-            }
-        }
-        // Once a frame, so that every look in a frame sees the same rows; the walk's new entries are reached in turn. Each frame looks for
-        // about 4 ms.
-        u64 entries = index ? index->count : 0;
-        // In a window of its own, that window's frames count.
-        u64 frameIndex = state->goTo.apart && UI ? UI->frameIndex : state->ui.frameIndex;
-        if (index && state->goTo.scanFrame != frameIndex && state->goTo.scanAt < entries) ProfileScope("GoToSearch") {
-            state->goTo.scanFrame = frameIndex;
-            Prog_GoToLook look = {
-                .state = state, .index = index, .text = text, .other = other, .first = state->goTo.scanAt, .count = Min(entries - state->goTo.scanAt, (u64)1 << 20),
-                .until = PlatformNowMicroseconds() + 4000, .floor = state->goTo.floor,
-            };
-            u64 blocks = (look.count + Prog_GoToBlock - 1) / Prog_GoToBlock;
-            look.found = ArenaPushArrayNoZero(frame, look.count, Prog_GoToFound);
-            look.foundCount = ArenaPushArrayNoZero(frame, blocks, u32);
-            P_RunLanes(Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)), Prog_GoToLane, &look);
-            u64 taken = Min((u64)atomic_load(&look.next), blocks);
-            state->goTo.scanAt = Min(look.first + taken * Prog_GoToBlock, entries);
-            // In the blocks' order, which is the walk's.
-            for (u64 block = 0; block < taken; ++block) {
-                for (u32 i = 0; i < look.foundCount[block]; ++i) {
-                    Prog_GoToFound found = look.found[block * Prog_GoToBlock + i];
-                    u16 rank = (u16)(Prog_GoToShortRanks + Prog__GoToRank(found.score));
-                    if (rank >= state->goTo.floor) continue;
-                    char made[1024];
-                    String path = Prog__IndexPathTo(made, sizeof(made), index, found.entry);
-                    // The short list's are not offered again, nor what has gone since the index was made.
-                    if (MapsGetPtrNull(state->goTo.seen, path) || Prog_IndexGone(index, found.entry)) continue;
-                    u8 flags = index->flags[found.entry];
-                    String name = Prog_IndexName(index, found.entry);
-                    b32 hidden = (flags & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.');
-                    Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = StrCopy(arena, path), .section = Prog_GoToSection_Found, .file = (b8)((flags & Prog_IndexFlag_File) != 0), .hidden = (b8)hidden }, rank);
-                }
-            }
-        }
-        state->goTo.searching = index && state->goTo.scanAt < entries;
-        // A counting sort, which keeps the order within a rank.
-        u32 pooled = state->goTo.pooled;
-        u32 *starts = ArenaPushArray(frame, Prog_GoToRanks + 1, u32);
-        for (u32 i = 0; i < pooled; ++i) ++starts[state->goTo.ranks[i] + 1];
-        for (u32 r = 0; r < Prog_GoToRanks; ++r) starts[r + 1] += starts[r];
-        u32 *order = ArenaPushArray(frame, Max(pooled, 1u), u32);
-        for (u32 i = 0; i < pooled; ++i) order[starts[state->goTo.ranks[i]]++] = i;
-        *count = Min(pooled, (u32)Prog_MaxGoToFound);
-        Prog_GoToItem *result = ArenaPushArray(frame, Max(*count, 1u), Prog_GoToItem);
-        for (u32 i = 0; i < *count; ++i) {
-            result[i] = state->goTo.pool[order[i]];
-            // Only drives are pooled with a name; the pool outlives the drive list, so that the drive is found again for its icon and fill.
-            for (u64 d = 0; result[i].name.length && d < drives && !result[i].drive; ++d) {
-                if (StrIsEqual(state->sidebar.drives.v[d].path, result[i].path)) result[i].drive = &state->sidebar.drives.v[d];
-            }
-        }
-        return result;
-    }
-    if (cut < 0) {
-        // The recents the sidebar shows.
-        u64 shownRecents[Prog_ShownRecentCount];
-        u64 recents = Prog_ShownRecents(state, shownRecents);
-        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->sidebar.bookmarks.header.count + state->sidebar.drives.header.count + state->sidebar.places.header.count + grouped + state->servers.count + 1, Prog_GoToItem);
-        for (u32 n = 0; n < Prog_SidebarGroupCount(state); ++n) {
-            u32 section = Prog_GoToSectionAt(state, n);
-            if (Prog_GoToFolded(state, section)) continue;
-            if (section == Prog_GoToSection_Storage || section == Prog_GoToSection_Places) {
-                const P_ArrayPlace *places = section == Prog_GoToSection_Storage ? &state->sidebar.drives : &state->sidebar.places;
-                // A place bookmarked shows once, among the bookmarks, while they show.
-                b32 bookmarksShown = !Prog_GoToFolded(state, Prog_GoToSection_Bookmarks);
-                for (u64 i = 0; i < places->header.count; ++i) {
-                    const P_Place *place = &places->v[i];
-                    if (section == Prog_GoToSection_Storage && Prog_DriveIsServer(state, i)) continue;
-                    b32 bookmarked = false;
-                    for (u64 b = 0; section == Prog_GoToSection_Places && bookmarksShown && b < state->sidebar.bookmarks.header.count && !bookmarked; ++b) {
-                        bookmarked = Prog_PathsEqual(state->sidebar.bookmarks.v[b], place->path);
-                    }
-                    if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ .path = place->path, .section = (u8)section, .name = place->name, .drive = section == Prog_GoToSection_Storage ? place : NULL };
-                }
-                for (u32 i = 0; section == Prog_GoToSection_Storage && i < state->servers.count; ++i) {
-                    const Prog_Server *server = &state->servers.v[i];
-                    if (server->saved) result[(*count)++] = (Prog_GoToItem){ .path = Prog_ServerPath(state, server), .section = (u8)section, .server = true, .name = server->name };
-                }
-                continue;
-            }
-            const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->browser.recents : section == Prog_GoToSection_Bookmarks ? &state->sidebar.bookmarks
-                                                                                                                             : &state->sidebar.userGroups[section - Prog_GoToSection_Count].folders;
-            u64 limit = section == Prog_GoToSection_Recents ? recents : list->header.count;
-            for (u32 tier = 0; tier < 2; ++tier) {
-                for (u64 n = 0; n < limit; ++n) {
-                    u64 at = section == Prog_GoToSection_Recents ? shownRecents[n] : n;
-                    String path = list->v[at];
-                    b32 named = Prog_ContainsFolded(Prog_FolderName(path), text);
-                    if ((tier == 0 && named) || (tier == 1 && !named && Prog_ContainsFolded(path, text))) {
-                        String name = Prog_FolderName(path);
-                        b8 hidden = section == Prog_GoToSection_Recents ? (b8)Prog_RecentFaded(state, at) : (b8)(name.length && name.value[0] == '.');
-                        result[(*count)++] = (Prog_GoToItem){ .path = path, .section = (u8)section, .hidden = hidden };
-                    }
-                }
-            }
-        }
-        return result;
-    }
-    String leaf = StrFrom(text, (u64)cut + 1), leafOther = Prog_OtherLayout(frame, leaf);
+    if (cut < 0 && text.length) return Prog__GoToFind(state, text, other, count);
+    if (cut < 0) return Prog__GoToSections(state, text, count);
+    String leaf = StrFrom(text, (u64)cut + 1);
     String path = Prog_GoToPath(state, StrFromTo(text, 0, cut + 1));
     if (!path.length) return NULL;
     *folder = path;
@@ -504,30 +598,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         P_JobSubmit(job);
     }
     if (!state->goTo.listed) return NULL;
-    if (!state->goTo.rows || !StrIsEqual(state->goTo.rowsLeaf, leaf)) ProfileScope("GoToFolder") {
-        Arena *arena = &state->goTo.rowsArena;
-        ArenaClear(arena);
-        u64 files = state->goTo.listing.count, starting = 0, holding = 0;
-        state->goTo.rowsLeaf = StrCopy(arena, leaf);
-        state->goTo.rows = ArenaPushArrayNoZero(arena, Max(files, (u64)1), Prog_GoToItem);
-        // Names that start with what is typed after the folder come before those that only hold it, typed either way.
-        u32 *held = ArenaPushArrayNoZero(frame, Max(files, (u64)1), u32);
-        for (u64 i = 0; i < files; ++i) {
-            const Prog_GoToFile *file = &state->goTo.listing.files[i];
-            String name = StrFrom(file->path, file->name);
-            if (!Prog_ContainsFolded(name, leaf) && !(leafOther.length && Prog_ContainsFolded(name, leafOther))) continue;
-            if (Prog_StartsFolded(name, leaf) || (leafOther.length && Prog_StartsFolded(name, leafOther))) {
-                state->goTo.rows[starting++] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
-            } else {
-                held[holding++] = (u32)i;
-            }
-        }
-        for (u64 i = 0; i < holding; ++i) {
-            const Prog_GoToFile *file = &state->goTo.listing.files[held[i]];
-            state->goTo.rows[starting + i] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
-        }
-        state->goTo.rowCount = (u32)(starting + holding);
-    }
+    if (!state->goTo.rows || !StrIsEqual(state->goTo.rowsLeaf, leaf)) ProfileScope("GoToFolder") Prog__GoToFolderRows(state, leaf);
     *count = state->goTo.rowCount;
     return state->goTo.rows;
 }
