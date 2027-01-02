@@ -75,8 +75,8 @@ function void Prog_ReleaseCurrentPanel(Prog_State *state)
     if (state->measureJob) P_RequestCancel(&state->measureJob->cancelToken);
     P_DirectoryWatchStop(&state->watch);
     ArenaRelease(&state->watch.arena);
-    P_DirectoryWatchStop(&state->gitWatch);
-    P_DirectoryWatchStop(&state->gitDirWatch);
+    P_DirectoryWatchStop(&state->gitPanel.watch);
+    P_DirectoryWatchStop(&state->gitPanel.dirWatch);
     Prog__StopTreeWatches(state);
     ArenaRelease(&state->directoryArena);
     ArenaRelease(&state->historyArena);

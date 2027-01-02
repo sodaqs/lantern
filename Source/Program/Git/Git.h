@@ -50,6 +50,48 @@ typedef struct Prog_GitStatus {
 #define Prog_GitDistrustMost 64
 #define Prog_GitStatusMost (Prog_GitDistrustMost + 8)
 
+// What git does for the window: the repositories fetched and pulled, and the dropdown of branches.
+typedef struct Prog_GitState {
+    // The repositories last fetched, by the hash of their folder, and when, so that each is fetched at most every few minutes.
+    // ponytail: the last 1024 repositories only, the Git columns' included; one pushed out of them is fetched again on its next visit.
+    struct { u64 hash, time; } fetched[1024];
+    b32 fetchWas;     // git.fetch as the last completions saw it, so that turning it on starts the Git columns' fetches
+    P_Job *fetchJob;
+    u64 fetchHash;    // the hash of the folder of the repository being fetched
+    P_Job *pullJob;
+    u64 pullHash;     // and of the one being pulled
+    // The dropdown of git branches under a panel's branch in the path bar: the repository's local branches once listed, and what is
+    // typed to find one.
+    b32 branchesOpen;
+    u64 branchesPanel;
+    Arena branchesArena;
+    ArrayStr branches;
+    P_Job *branchesJob;
+    Prog_TextEdit branchesSearch;
+    u32 branchesHighlight, branchesScroll;
+    UI_Key branchesAnchor;    // the branch's button, which the dropdown hangs under
+} Prog_GitState;
+
+// What each panel knows of its folder's repository, and of the repositories its Git columns list.
+typedef struct Prog_GitPanel {
+    Arena arena;
+    Prog_GitStatus status;
+    P_Job *job;
+    b32 again;
+    u64 time;
+    P_DirectoryWatch watch;
+    P_DirectoryWatch dirWatch;
+    u64 watched;
+    b32 dirty;
+    Arena repoArena;
+    Prog_Repos repos;
+    String reposPath;
+    P_Job *reposJob;
+    u64 reposNext;
+    u64 reposFetchNext;
+    u64 reposTime;
+} Prog_GitPanel;
+
 // Git.c
 function String Prog_GitBranch(String head);
 function void Prog_ReadGitChanges(Arena *arena, String root, String folder, String text, Prog_GitStatus *status);

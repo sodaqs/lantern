@@ -179,7 +179,7 @@ function void Prog_LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
     // A long name is cut in its middle, so that the question keeps its end.
     String name = Prog_EllipsizeMiddle(&state->frameArena, m->font, StrMake((const char *)state->layoutAskName, state->layoutAskLength), m->line * 14);
     b32 deleting = state->layoutAsk == Prog_LayoutAsk_Delete || state->layoutAsk == Prog_LayoutAsk_DeleteScheme, switching = state->layoutAsk == Prog_LayoutAsk_SwitchBranch;
-    String title = switching ? StrFormat(&state->frameArena, TrN(state->git.changes, "%u change not committed. Switch to \"%S\" and take it along?", "%u changes not committed. Switch to \"%S\" and take them along?"), state->git.changes, name)
+    String title = switching ? StrFormat(&state->frameArena, TrN(state->gitPanel.status.changes, "%u change not committed. Switch to \"%S\" and take it along?", "%u changes not committed. Switch to \"%S\" and take them along?"), state->gitPanel.status.changes, name)
                  : state->layoutAsk == Prog_LayoutAsk_DeleteScheme ? StrFormat(&state->frameArena, TrF("Delete the custom theme \"%S\"?"), name)
                  : deleting ? StrFormat(&state->frameArena, TrF("Delete the layout \"%S\"?"), name) : StrFormat(&state->frameArena, TrF("Overwrite the existing layout \"%S\"?"), name);
     // Deleting cannot be undone; overwriting and switching only warn.

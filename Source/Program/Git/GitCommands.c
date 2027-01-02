@@ -5,11 +5,11 @@ function void Prog_OnGitPull(Prog_State *state, const Prog_Command *command) { P
 
 function void Prog_OnGitBranchSwitch(Prog_State *state, const Prog_Command *command)
 {
-    if (command->row >= state->branches.header.count) return;
-    String branch = StrCopy(&state->frameArena, state->branches.v[command->row]);
-    state->branchesOpen = false;
-    if (StrIsEqual(branch, state->git.branch)) return;
+    if (command->row >= state->git.branches.header.count) return;
+    String branch = StrCopy(&state->frameArena, state->git.branches.v[command->row]);
+    state->git.branchesOpen = false;
+    if (StrIsEqual(branch, state->gitPanel.status.branch)) return;
     // With changes not committed it asks first, as they go along to the other branch.
-    if (state->git.changes) Prog_AskLayout(state, Prog_LayoutAsk_SwitchBranch, branch);
+    if (state->gitPanel.status.changes) Prog_AskLayout(state, Prog_LayoutAsk_SwitchBranch, branch);
     else Prog_SwitchBranch(state, branch);
 }

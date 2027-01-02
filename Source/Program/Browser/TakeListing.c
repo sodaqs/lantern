@@ -196,14 +196,14 @@ function void Prog__ShowListing(Prog_State *state, P_Job *job, Prog_Directory *r
     u64 renamed = Prog__CarryRows(state, result, samePath);
     // Another folder's repository is looked for at once, as after switching to a tab of another folder, since the panel's tabs
     // share one status; the same folder's, listed again, now and then, for commits made meanwhile.
-    b32 sameGit = StrIsEqual(state->git.folder, result->path);
-    if (!sameGit || PlatformNowMicroseconds() - state->gitTime > Millions(3)) {
-        if (!sameGit) state->git = (Prog_GitStatus){ .ahead = -1, .behind = -1 };
+    b32 sameGit = StrIsEqual(state->gitPanel.status.folder, result->path);
+    if (!sameGit || PlatformNowMicroseconds() - state->gitPanel.time > Millions(3)) {
+        if (!sameGit) state->gitPanel.status = (Prog_GitStatus){ .ahead = -1, .behind = -1 };
         Prog_RequestGitStatus(state, result->path);
     }
     // Its repositories at once for another folder, as after switching to a tab of another folder, since the panel's tabs share
     // them; for the same one listed again, every half minute at most.
-    b32 lookForRepos = !StrIsEqual(state->reposPath, result->path) || PlatformNowMicroseconds() - state->reposTime > Millions(30);
+    b32 lookForRepos = !StrIsEqual(state->gitPanel.reposPath, result->path) || PlatformNowMicroseconds() - state->gitPanel.reposTime > Millions(30);
     // The folder a panel starts on is not one opened, nor one gone back or forward to, or up to on the way somewhere.
     if (!samePath) {
         state->resetScroll = true;

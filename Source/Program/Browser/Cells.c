@@ -115,7 +115,7 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
     if (entry->original.length) values[Prog_ColumnId_OriginalLocation] = P_NativePath(frame, entry->original);
     if (entry->deletedTimeUnix) values[Prog_ColumnId_DateDeleted] = P_FormatFileTime(frame, entry->deletedTimeUnix);
     // A repository's branch and changes, with room at its front for the branch icon, for sizing the column to fit.
-    const Prog_Repo *repo = state->repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->repos, entry->file.name) : NULL;
+    const Prog_Repo *repo = state->gitPanel.repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->gitPanel.repos, entry->file.name) : NULL;
     if (repo) values[Prog_ColumnId_Git] = repo->changes > 0 ? StrFormat(frame, "     %S  ~%d", repo->branch, repo->changes) : StrFormat(frame, "     %S", repo->branch);
 }
 
@@ -141,7 +141,7 @@ function R_Color Prog__ItemInk(const Prog_State *state, const Prog_Entry *entry,
     if (entry->selected) return theme->contentSelection;
     if (hot) return theme->contentHover;
     if (!name || Prog__EntryFaded(entry) || Prog__EntryCut(state, entry)) return theme->textDim;
-    Prog_GitMark mark = state->git.marks.header.count ? (Prog_GitMark)MapsGet(state->git.marks, u8, entry->file.name) : Prog_GitMark_None;
+    Prog_GitMark mark = state->gitPanel.status.marks.header.count ? (Prog_GitMark)MapsGet(state->gitPanel.status.marks, u8, entry->file.name) : Prog_GitMark_None;
     if (mark) return Prog_GitInk(mark);
     // A file anyone may run, where the system says, in the scheme's green, its code strings' color, as terminals color them.
     if (entry->file.kind == P_FileKind_File && (entry->file.mode & 0111)) return theme->codeString;
@@ -607,7 +607,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
             }
             if (i == Prog_ColumnId_Git) {
                 Prog_LabelPadded((String){0}, width, height, left, right, color, 0);
-                const Prog_Repo *repo = state->repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->repos, entry->file.name) : NULL;
+                const Prog_Repo *repo = state->gitPanel.repos.header.count && entry->file.kind == P_FileKind_Directory ? MapsGetPtrNull(state->gitPanel.repos, entry->file.name) : NULL;
                 if (repo) Prog__RepoTag(state, repo, UI->parent->last, 0, columnWidth - left - right, height, color, m);
                 continue;
             }

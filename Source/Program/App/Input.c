@@ -176,21 +176,21 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // The branches' dropdown takes the keyboard: typing finds a branch, Up and Down move the highlight, Enter switches to it, and Escape
         // clears what was typed, then closes it.
-        if (state->branchesOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
-            u32 *found = ArenaPushArray(&state->frameArena, state->branches.header.count + 1, u32);
+        if (state->git.branchesOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+            u32 *found = ArenaPushArray(&state->frameArena, state->git.branches.header.count + 1, u32);
             u32 count = Prog_BranchMatches(state, found);
             if (event->kind == PlatformEventKind_Text) {
-                Prog_EditInsert(&state->branchesSearch, event->codepoint);
-                state->branchesHighlight = 0;
+                Prog_EditInsert(&state->git.branchesSearch, event->codepoint);
+                state->git.branchesHighlight = 0;
             } else if (event->key == Key_Escape) {
-                if (state->branchesSearch.length) state->branchesSearch = (Prog_TextEdit){0};
-                else state->branchesOpen = false;
+                if (state->git.branchesSearch.length) state->git.branchesSearch = (Prog_TextEdit){0};
+                else state->git.branchesOpen = false;
             } else if (event->key == Key_Enter && !event->isRepeat) {
-                if (state->branchesHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_GitBranchSwitch, found[state->branchesHighlight], 0, order);
+                if (state->git.branchesHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_GitBranchSwitch, found[state->git.branchesHighlight], 0, order);
             } else if ((event->key == Key_Up || event->key == Key_Down) && count) {
-                state->branchesHighlight = (state->branchesHighlight + (event->key == Key_Up ? count - 1 : 1)) % count;
-            } else if (Prog_EditKey(state, &state->branchesSearch, event)) {
-                state->branchesHighlight = 0;
+                state->git.branchesHighlight = (state->git.branchesHighlight + (event->key == Key_Up ? count - 1 : 1)) % count;
+            } else if (Prog_EditKey(state, &state->git.branchesSearch, event)) {
+                state->git.branchesHighlight = 0;
             }
             continue;
         }

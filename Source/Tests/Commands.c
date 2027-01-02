@@ -77,7 +77,7 @@ function void TestCommandsUndone(TestStage *t)
     TestScreenRun(t, Prog_CommandKind_TextUndo, 0, 0);
 }
 
-function void TestCommandsBranch(TestStage *t) { t->state->git.pullable = true; }
+function void TestCommandsBranch(TestStage *t) { t->state->gitPanel.status.pullable = true; }
 
 // A server that ssh's own settings name.
 function void TestCommandsHosts(TestStage *t)

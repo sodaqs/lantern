@@ -85,7 +85,7 @@ function void Prog_EditColumns(Prog_State *state, Prog_CommandKind kind, u64 col
         Prog__ApplyFolderView(state, state->directory.path);
         state->ownSettings = before;
     }
-    if (Prog_ShowsGit(state) && !state->repos.header.count && !state->reposJob) Prog_RequestRepos(state);
+    if (Prog_ShowsGit(state) && !state->gitPanel.repos.header.count && !state->gitPanel.reposJob) Prog_RequestRepos(state);
 }
 
 // The columns' names in the files that keep them.

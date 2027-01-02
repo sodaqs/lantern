@@ -57,6 +57,7 @@ typedef struct Prog_TreeWatches {
 //   miller, millerColumns: Miller columns are on, and the folders they list, made in millerArena once they first show
 //   pickNames, pickScroll: a moved tab's selection, in pickArena, and its scroll, which its first listing here takes
 #define Prog_PanelFields(X) \
+    X(Prog_GitPanel, gitPanel) \
     X(Arena, errorArena) X(String, error) X(b32, errorListing) X(P_Job *, directoryJob) X(u64, generation) X(b32, loading) \
     X(b32, revealFocus) X(b32, centerFocus) X(b32, resetScroll) X(b32, restoreScroll) X(f32, revealHeight) X(u64, pageRows) \
     X(Arena, tabArena) X(Prog_Tab *, tabs) X(u32, tabCount) X(u32, activeTab) \
@@ -66,9 +67,6 @@ typedef struct Prog_TreeWatches {
     X(P_DirectoryWatch, watch) X(b32, watchDirty) X(Prog_TreeWatches, treeWatches) X(R_Rect, focusedRowRect) X(u64, renameCreatedUntil) X(b32, createdRenames) X(R_Rect, panelRect)     X(u64, listStarted) X(u64, listTook) \
     X(f32, statusRight) X(b32, listScrolls) \
     X(Prog_ViewSettings, inspectorView) \
-    X(Arena, gitArena) X(Prog_GitStatus, git) X(P_Job *, gitJob) X(b32, gitAgain) X(u64, gitTime) \
-    X(P_DirectoryWatch, gitWatch) X(P_DirectoryWatch, gitDirWatch) X(u64, gitWatched) X(b32, gitDirty) \
-    X(Arena, repoArena) X(Prog_Repos, repos) X(String, reposPath) X(P_Job *, reposJob) X(u64, reposNext) X(u64, reposFetchNext) X(u64, reposTime) \
     X(b32, miller) X(Arena, millerArena) X(Prog_MillerColumns *, millerColumns) \
     X(Arena, pickArena) X(ArrayStr, pickNames) X(f32, pickScroll) X(b32, pickScrollSet) \
     X(u64, pathFlashTime) X(u64, itemsFlashTime) X(u32, columnDrag) X(UI_Key, columnDragKey) X(f32, columnGrab) X(u32, columnDropAt) X(u64, columnSlideUntil)
@@ -103,6 +101,8 @@ typedef struct Prog_State {
     void *wakeUser;
     Prog_Command *commandFirst;
     Prog_Command *commandLast;
+    // What the features keep for the window.
+    Prog_GitState git;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -414,13 +414,6 @@ typedef struct Prog_State {
     b32 mcp;         // the settings' mcp: agents reach the window through `lantern --mcp`, on the control channel
     b32 mcpWanted;   // and whether the channel listens, as it was asked to
     u64 mcpRetryAt;  // when a listen that failed, as another window held the channel, is tried again
-    // ponytail: the last 1024 repositories only, the Git columns' included; one pushed out of them is fetched again on its next visit.
-    struct { u64 hash, time; } gitFetched[1024];
-    b32 gitFetchWas;  // git.fetch as the last completions saw it, so that turning it on starts the Git columns' fetches
-    P_Job *gitFetchJob;
-    u64 gitFetchHash;         // the hash of the folder of the repository being fetched
-    P_Job *gitPullJob;
-    u64 gitPullHash;          // and of the one being pulled
     b32 separateInstances;    // each run of the program opens a window of its own, rather than a tab in the one already open
     b32 separateWindow;       // started as a window of its own beside that one
     b32 leavesSession;        // the Setup window for uninstalling, which saves no session on exit
@@ -923,16 +916,6 @@ typedef struct Prog_State {
     Arena cutArena;
     struct { MapHeader header; struct { String key; b32 value; } *v; } cutPaths;
     u32 cutSequence;
-    // The dropdown of git branches under a panel's branch in the path bar: the repository's local branches once listed, and what is
-    // typed to find one.
-    b32 branchesOpen;
-    u64 branchesPanel;
-    Arena branchesArena;
-    ArrayStr branches;
-    P_Job *branchesJob;
-    Prog_TextEdit branchesSearch;
-    u32 branchesHighlight, branchesScroll;
-    UI_Key branchesAnchor;    // the branch's button, which the dropdown hangs under
     Prog_Notice notices[Prog_MaxNotices];  // oldest first
     Arena mutedArena;
     ArrayStr mutedNotices;  // the kinds of notice not shown, from MutedNotices.conf

@@ -518,7 +518,7 @@ function void TestJobsGit(TestStage *t)
     String site = S(TestWorldHome "/Projects/site");
     TestJobsOpen(t, site, S(""));
     Prog_State *state = t->state;
-    Check(StrIsEqual(state->git.branch, S("main")) && state->git.ahead == 1 && state->git.behind == 2 && state->git.changes == 3);
+    Check(StrIsEqual(state->gitPanel.status.branch, S("main")) && state->gitPanel.status.ahead == 1 && state->gitPanel.status.behind == 2 && state->gitPanel.status.changes == 3);
     TestAsked("run git, fetch", 0);
     TestScreenClose(t);
 
@@ -533,21 +533,21 @@ function void TestJobsGit(TestStage *t)
     TestScreenWait(t, 500);
     TestJobsStall("run git, fetch");
     TestScreenDo(t, Refresh, 0);
-    Check(state->gitFetchJob);
+    Check(state->git.fetchJob);
     TestScreenDo(t, TabClose, 0);
-    Check(state->panelCount == 1 && state->gitFetchJob);
+    Check(state->panelCount == 1 && state->git.fetchJob);
     TestScreenSettle(t);
     u32 asked = TestJobsAsked(S("run git, rev-list, HEAD...@{upstream}"));
     TestJobsGoOn(t);
     TestAsked("run git, fetch", 1);
-    Check(!state->gitFetchJob && TestJobsAsked(S("run git, rev-list, HEAD...@{upstream}")) == asked + 1);
+    Check(!state->git.fetchJob && TestJobsAsked(S("run git, rev-list, HEAD...@{upstream}")) == asked + 1);
     TestScreenClose(t);
 
     // The repositories the Git column lists, fetched too once it is turned on, and counted again.
     TestJobsOpen(t, S(TestWorldHome "/Projects"), S(""));
     state = t->state;
     TestScreenDo(t, ColumnToggle, Prog_ColumnKind_Git);
-    Prog_Repo *repo = MapsGetPtrNull(state->repos, S("site"));
+    Prog_Repo *repo = MapsGetPtrNull(state->gitPanel.repos, S("site"));
     Check(repo && StrIsEqual(repo->branch, S("main")) && repo->behind == 2 && repo->changes >= 0);
     TestAsked("run git, fetch", 0);
     TestJobsForget();
@@ -563,14 +563,14 @@ function void TestJobsGit(TestStage *t)
     TestWorldAnswers = behind, TestWorldAnswerCount = CArrayCount(behind);
     TestJobsOpen(t, site, S(""));
     state = t->state;
-    Check(state->git.pullable);
+    Check(state->gitPanel.status.pullable);
     u64 listing = state->listing;
     TestScreenDo(t, GitPull, 0);
     TestAsked("run git, pull", 1);
     TestNoticed(state, "");
-    Check(!state->gitPullJob && state->listing > listing);
+    Check(!state->git.pullJob && state->listing > listing);
     TestScreenDo(t, GitBranchesOpen, 0);
-    Check(!state->branchesJob && state->branches.header.count == 2 && state->branchesHighlight == 1);
+    Check(!state->git.branchesJob && state->git.branches.header.count == 2 && state->git.branchesHighlight == 1);
     Prog_SwitchBranch(state, S("design"));
     TestScreenSettle(t);
     TestAsked("run git, switch, design", 1);
@@ -590,10 +590,10 @@ function void TestJobsGit(TestStage *t)
     TestScreenDo(t, SplitRight, 0);
     TestJobsStall("run git, for-each-ref");
     TestScreenDo(t, GitBranchesOpen, 0);
-    Check(state->branchesJob);
+    Check(state->git.branchesJob);
     TestScreenDo(t, TabClose, 0);
     TestJobsGoOn(t);
-    Check(!state->branchesJob);
+    Check(!state->git.branchesJob);
     TestScreenClose(t);
     TestWorldAnswers = NULL, TestWorldAnswerCount = 0;
 }

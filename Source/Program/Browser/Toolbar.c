@@ -175,29 +175,29 @@ function R_Color Prog__Muted(R_Color color)
 // not yet committed by kind, each in the color its files take in the list.
 function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->git.branch.length) return;
+    if (!state->gitPanel.status.branch.length) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     f32 bar = Prog_StripHeight(m), gap = floorf(8.0f * m->scale + 0.5f), close = floorf(3.2f * m->scale + 0.5f), pad = floorf(6.4f * m->scale + 0.5f);
     // Its parts' texts first, for the width of the button they make, which opens the dropdown of the repository's branches.
     String counts[2] = {0}, changes[Prog_GitMark_Count] = {0};
     local_persist const char *const signs[Prog_GitMark_Count] = { 0, "?", "+", "~", "!" };
-    f32 width = 2 * pad + R_TextWidth(m->icons, Icon_GitBranch) + close + R_TextWidth(m->font, state->git.branch);
+    f32 width = 2 * pad + R_TextWidth(m->icons, Icon_GitBranch) + close + R_TextWidth(m->font, state->gitPanel.status.branch);
     for (u32 side = 0; side < 2; ++side) {
-        i32 count = side ? state->git.behind : state->git.ahead;
+        i32 count = side ? state->gitPanel.status.behind : state->gitPanel.status.ahead;
         if (count <= 0) continue;
         counts[side] = StrFormat(frame, "%d", count);
         width += gap + R_TextWidth(m->iconsSmall, side ? Icon_ArrowDown : Icon_ArrowUp) + R_TextWidth(m->font, counts[side]);
     }
     for (u32 mark = Prog_GitMark_Untracked; mark < Prog_GitMark_Count; ++mark) {
-        if (!state->git.counts[mark]) continue;
-        changes[mark] = StrFormat(frame, "%s%u", signs[mark], state->git.counts[mark]);
+        if (!state->gitPanel.status.counts[mark]) continue;
+        changes[mark] = StrFormat(frame, "%s%u", signs[mark], state->gitPanel.status.counts[mark]);
         width += gap + R_TextWidth(m->font, changes[mark]);
     }
     UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "GitStatus/%" PRIu64, Prog_PanelId(state)));
-    b32 open = state->branchesOpen && state->branchesPanel == Prog_PanelId(state), hot = UI->hotKey == key;
+    b32 open = state->git.branchesOpen && state->git.branchesPanel == Prog_PanelId(state), hot = UI->hotKey == key;
     // The panel's keys are its own, so the dropdown, built over everything, finds the button by the key it had.
-    if (open) state->branchesAnchor = key;
+    if (open) state->git.branchesAnchor = key;
     R_Color washed = theme->selection;
     washed.a *= theme->hoverAmount.r;
     Prog_Spacer(UI_Pixels(m->gap - pad), UI_Pixels(bar));
@@ -216,7 +216,7 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
         f32 inner = Prog_ToolbarButtonHeight(m);
         Prog_IconBlock(Icon_GitBranch, 0, inner, theme->icon, 0.5f, m);
         Prog_Spacer(UI_Pixels(close), UI_Pixels(inner));
-        Prog_Label(state->git.branch, UI_TextContent(), inner, 0, open ? theme->contentSelection : theme->text, 0);
+        Prog_Label(state->gitPanel.status.branch, UI_TextContent(), inner, 0, open ? theme->contentSelection : theme->text, 0);
         for (u32 side = 0; side < 2; ++side) {
             if (!counts[side].length) continue;
             Prog_Spacer(UI_Pixels(gap), UI_Pixels(inner));
@@ -230,7 +230,7 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
         }
     }
     // Commits to pull are pulled by the button beside it, shown only where git can bring them in without merging or touching a change not committed.
-    if (state->git.pullable) {
+    if (state->gitPanel.status.pullable) {
         UI_Interaction pull = Prog_TextButton(StrFormat(frame, "GitPull/%" PRIu64, Prog_PanelId(state)), Icon_Download, m->icons, UI_Pixels(Prog_ToolbarButtonWidth(m)),
                                               Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_CommandKind_GitPull), m);
         Prog_NoteTooltip(state, Prog_CommandKind_GitPull, (String){0});

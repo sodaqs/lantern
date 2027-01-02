@@ -2291,19 +2291,19 @@ function void TestGitFetchLimit(TestFileFixture *fixture)
     Arena arena = {0};
     String first = Prog_JoinPath(&arena, fixture->path, S("No repository")), second = Prog_JoinPath(&arena, fixture->path, S("No other repository"));
     Prog_FetchGit(&state, first);
-    Check(!state.gitFetchJob);
+    Check(!state.git.fetchJob);
     state.gitFetch = true;
     Prog_FetchGit(&state, first);
-    P_Job *fetching = state.gitFetchJob;
+    P_Job *fetching = state.git.fetchJob;
     Prog_FetchGit(&state, second);
-    Check(fetching && state.gitFetchJob == fetching);
-    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    Check(!state.gitFetchJob);
+    Check(fetching && state.git.fetchJob == fetching);
+    for (u64 start = PlatformNowMicroseconds(); state.git.fetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    Check(!state.git.fetchJob);
     Prog_FetchGit(&state, first);
-    Check(!state.gitFetchJob);
+    Check(!state.git.fetchJob);
     Prog_FetchGit(&state, second);
-    Check(state.gitFetchJob != NULL);
-    for (u64 start = PlatformNowMicroseconds(); state.gitFetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    Check(state.git.fetchJob != NULL);
+    for (u64 start = PlatformNowMicroseconds(); state.git.fetchJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     ArenaRelease(&arena);
     Prog_Release(&state);
 }
@@ -2450,9 +2450,9 @@ function void TestRepoCommits(TestFileFixture *fixture)
         String name = S("clone");
         for (u32 pass = 0; pass < 2; ++pass) {
             Prog__RepoJob(&state, &name, 1, pass == 1);
-            for (u64 start = PlatformNowMicroseconds(); state.reposJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
+            for (u64 start = PlatformNowMicroseconds(); state.gitPanel.reposJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
         }
-        const Prog_Repo *repo = MapsGetPtrNull(state.repos, name);
+        const Prog_Repo *repo = MapsGetPtrNull(state.gitPanel.repos, name);
         Check(repo && repo->branch.length && repo->changes == 0 && repo->ahead == 1 && repo->behind == 0);
         Prog_Release(&state);
     }
@@ -2525,15 +2525,15 @@ function void TestRepoFetch(TestFileFixture *fixture)
         Check(Prog_ShowsGit(&state));
         Prog_RequestRepos(&state);
         // Every status known first, git.fetch turned on after starts the fetches all the same.
-        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && (state.reposJob || state.reposNext < state.repos.header.count); P__TestPause()) {
+        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && (state.gitPanel.reposJob || state.gitPanel.reposNext < state.gitPanel.repos.header.count); P__TestPause()) {
             Prog_Tick(&state);
         }
         state.gitFetch = true;
         const Prog_Repo *mine = NULL;
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(30); P__TestPause()) {
             Prog_Tick(&state);
-            mine = MapsGetPtrNull(state.repos, S("mine"));
-            if (mine && mine->behind == 1 && !state.gitFetchJob && !state.reposJob) break;
+            mine = MapsGetPtrNull(state.gitPanel.repos, S("mine"));
+            if (mine && mine->behind == 1 && !state.git.fetchJob && !state.gitPanel.reposJob) break;
         }
         Check(mine && mine->behind == 1 && mine->ahead == 0);
         Prog_Release(&state);
@@ -2583,8 +2583,8 @@ function void TestGitDistrust(TestFileFixture *fixture)
         Check(Prog_Init(&state, mine, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
         state.gitFetch = true;
         Prog_RequestGitStatus(&state, mine);
-        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.git.behind != 1; P__TestPause()) Prog_Tick(&state);
-        Check(state.git.behind == 1 && !P_PathExists(mark));
+        for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.gitPanel.status.behind != 1; P__TestPause()) Prog_Tick(&state);
+        Check(state.gitPanel.status.behind == 1 && !P_PathExists(mark));
         Prog_Release(&state);
     }
     Check(!P_DeleteItems(&arena, &repos, 1, false, NULL).code && !P_PathExists(repos));

@@ -55,7 +55,7 @@ function void Prog_Opened(Prog_State *state)
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
         Prog_UsePanel(state, panel);
         Prog_MeasureFolders(state);
-        if (state->gitAgain && !state->gitJob) Prog_RequestGitStatus(state, state->directory.path);
+        if (state->gitPanel.again && !state->gitPanel.job) Prog_RequestGitStatus(state, state->directory.path);
         Prog_WarmPdf(state);
         Prog_WarmMenu(state);
     }
