@@ -320,8 +320,8 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
 function void Prog_BuildGoTo(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
 {
     Prog_Metrics metrics = Prog_FrameMetrics(state, font, icons, scale);
-    UI->squareCorners = state->squareCorners;
-    UI->reverseScroll = state->reverseScroll;
+    UI->squareCorners = state->options.squareCorners;
+    UI->reverseScroll = state->options.reverseScroll;
     UI->root->props.childrenPadding = (UI_Padding){0};
     Prog__GoTo(state, &metrics);
 }

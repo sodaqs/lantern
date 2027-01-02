@@ -17,7 +17,7 @@ function String Prog_SettingsGroupName(u32 group)
 function f32 Prog__SettingsRowHeight(const Prog_Metrics *m) { return Prog_Roomy(m->font, 40.0f, 2.6f, m->scale); }
 
 // The themes' cards: Follow the System, then the built-in themes and the custom ones.
-function u32 Prog__ThemeCardCount(const Prog_State *state) { return 1 + Prog_BuiltInSchemes + (u32)state->schemeNames.header.count; }
+function u32 Prog__ThemeCardCount(const Prog_State *state) { return 1 + Prog_BuiltInSchemes + (u32)state->settings.schemeNames.header.count; }
 
 // How many cards go across a line of them `width` wide, and how wide and tall each is with its name under it.
 function u32 Prog__ThemeCardsAcross(f32 width, const Prog_Metrics *m) { return width < 400.0f * m->scale ? 2 : 3; }
@@ -176,21 +176,21 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             }
             Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
             UI_Key valueKey = UI_KeyFromStr(0, StrFormat(frame, "OptionSliderValue/%u", (u32)option));
-            b32 typing = state->sliderOption == option + 1, hot = UI->hotKey == valueKey;
+            b32 typing = state->settings.sliderOption == option + 1, hot = UI->hotKey == valueKey;
             f32 box = floorf(26.0f * s + 0.5f);
             UI_SetNextPrefWidth(UI_Pixels(valueWidth));
             UI_SetNextPrefHeight(UI_Pixels(box));
             UI_SetNextCornerRadius(radius);
             UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : (R_Color){0}, .border = typing ? (state->sliderInvalid ? theme->danger : theme->outlineSelection) : hot ? theme->outline : (R_Color){0} });
+            UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : (R_Color){0}, .border = typing ? (state->settings.sliderInvalid ? theme->danger : theme->outlineSelection) : hot ? theme->outline : (R_Color){0} });
             UI_Block *number = UI_AddBlockFromKey(valueKey, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
             UI_Interaction edit = UI_InteractionFromBlock(number);
             if (edit.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_OptionSliderEdit, (u64)option, 0, edit.pressOrder);
-            if (typing && state->sliderInvalid) Prog_PopupTooltip(state, Tr("Not a number or a sum that makes one."));
+            if (typing && state->settings.sliderInvalid) Prog_PopupTooltip(state, Tr("Not a number or a sum that makes one."));
             UI_Parent(number) {
                 if (typing) {
-                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->sliderEdit)) + Prog_CaretWidth(m);
-                    Prog_EditContents(&state->sliderEdit, MaxF32(floorf(4.0f * s + 0.5f), floorf((valueWidth - typedWidth) * 0.5f)), floorf((box - m->line) * 0.5f), true, m);
+                    f32 typedWidth = R_TextWidth(m->font, Prog_EditText(&state->settings.sliderEdit)) + Prog_CaretWidth(m);
+                    Prog_EditContents(&state->settings.sliderEdit, MaxF32(floorf(4.0f * s + 0.5f), floorf((valueWidth - typedWidth) * 0.5f)), floorf((box - m->line) * 0.5f), true, m);
                 } else {
                     // Opacities are percentages.
                     b32 percent = option == Prog_Option_InactiveOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupOpacity;
@@ -206,7 +206,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
                 if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemeFork, shown, 0, copy.clickOrder);
                 Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Create an editable copy of this theme."));
             } else {
-                UI_Interaction open = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("ThemeColors")), state->colorsExpanded ? Tr("Hide Colors") : Tr("Edit Colors"),
+                UI_Interaction open = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("ThemeColors")), state->settings.colorsExpanded ? Tr("Hide Colors") : Tr("Edit Colors"),
                                                           false, floorf(150.0f * s + 0.5f), m);
                 if (open.clicked) Prog__QueueOption(state, option, 0, open.clickOrder, false);
             }
@@ -215,7 +215,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             // The color's hex digits in a field, which a press types in, and a swatch of it beside them, which a click opens the picker for.
             R_Color color = Prog_OptionColor(state, option);
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionColor/%u", (u32)option));
-            b32 hot = UI->hotKey == key, typing = state->hexOption == option;
+            b32 hot = UI->hotKey == key, typing = state->settings.hexOption == option;
             f32 field = floorf(84.0f * s + 0.5f), gap = floorf(6.0f * s + 0.5f), swatch = floorf(26.0f * s + 0.5f);
             UI_SetNextPrefWidth(UI_Pixels(field));
             UI_SetNextPrefHeight(UI_Pixels(swatch));
@@ -224,12 +224,12 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             UI_SetNextBorderThickness(line);
             UI_SetNextFont(m->detail);
             UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = typing ? theme->outlineSelection : theme->outline, .text = theme->text });
-            if (!typing) UI_SetNextText(StrFormat(frame, "#%06X", state->schemeGroups[option - Prog_Option_ColorClear]));
+            if (!typing) UI_SetNextText(StrFormat(frame, "#%06X", state->settings.schemeGroups[option - Prog_Option_ColorClear]));
             UI_Block *hex = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "OptionHex/%u", (u32)option)),
                                                UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip | (typing ? 0 : UI_Flag_DrawText));
             UI_Interaction press = UI_InteractionFromBlock(hex);
             if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorHexEdit, (u64)option, 0, press.pressOrder);
-            if (typing) UI_Parent(hex) Prog_EditContents(&state->hexEdit, floorf(6.0f * s + 0.5f), floorf((swatch - m->line) * 0.5f), true, m);
+            if (typing) UI_Parent(hex) Prog_EditContents(&state->settings.hexEdit, floorf(6.0f * s + 0.5f), floorf((swatch - m->line) * 0.5f), true, m);
             Prog_Spacer(UI_Pixels(gap), UI_Pixels(swatch));
             UI_SetNextPrefWidth(UI_Pixels(swatch));
             UI_SetNextPrefHeight(UI_Pixels(swatch));
@@ -247,7 +247,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
         } break;
         case Prog_OptionControl_Font: {
             // The family's name, which a click lets be chosen from the installed ones.
-            b32 open = state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && state->fontOption == option;
+            b32 open = state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && state->settings.fontOption == option;
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)option));
             UI_Interaction interaction = Prog_SettingsPicker(frame, key, Prog__FontChosen(state, option), open, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_FontPickerOpen, (u64)option, 0, interaction.clickOrder);
@@ -287,7 +287,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
             }
             String label = Prog__OptionName(frame, option, choices[Min((u32)value, choiceCount - 1)]);
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option));
-            UI_Interaction interaction = Prog_SettingsPicker(frame, key, label, state->schemesOpen == option + 1, Prog__SettingsPickerWidth(option, m), m);
+            UI_Interaction interaction = Prog_SettingsPicker(frame, key, label, state->settings.schemesOpen == option + 1, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesOpen, (u64)option, 0, interaction.clickOrder);
         } break;
         default: break;
@@ -425,7 +425,7 @@ function void Prog__ThemeCards(Prog_State *state, f32 x, f32 y, f32 width, const
         f32 cardX = x + (f32)(c % across) * (cardWidth + gap), cardY = y + (f32)(c / across) * (card + lineGap);
         UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "ThemeCard/%u", c));
         UI_Key dropKey = UI_KeyFromStr(key, S("Delete"));
-        b32 chosen = system ? state->systemScheme : !state->systemScheme && scheme == shown, hot = UI->hotKey == key || UI->hotKey == dropKey;
+        b32 chosen = system ? state->options.systemScheme : !state->options.systemScheme && scheme == shown, hot = UI->hotKey == key || UI->hotKey == dropKey;
         UI_SetNextFloatingOffset((UI_Vec2){ cardX, cardY });
         UI_SetNextPrefWidth(UI_Pixels(cardWidth));
         UI_SetNextPrefHeight(UI_Pixels(card));
@@ -439,10 +439,10 @@ function void Prog__ThemeCards(Prog_State *state, f32 x, f32 y, f32 width, const
             u32 groups[Prog_ColorGroupCount];
             if (system) {
                 // Half the light theme's picture and half the dark one's.
-                String light = state->lightSchemeName.length ? StrMake(state->lightSchemeName.text, state->lightSchemeName.length) : S("light");
+                String light = state->settings.lightSchemeName.length ? StrMake(state->settings.lightSchemeName.text, state->settings.lightSchemeName.length) : S("light");
                 Prog__UseScheme(state, light, groups);
                 Prog__ThemePicture(groups, 0, 0, cardWidth, picture, radius, m);
-                String dark = state->darkSchemeName.length ? StrMake(state->darkSchemeName.text, state->darkSchemeName.length) : S(Prog_DefaultScheme);
+                String dark = state->settings.darkSchemeName.length ? StrMake(state->settings.darkSchemeName.text, state->settings.darkSchemeName.length) : S(Prog_DefaultScheme);
                 Prog__UseScheme(state, dark, groups);
                 f32 half = floorf(cardWidth * 0.5f);
                 UI_SetNextFloatingOffset((UI_Vec2){ half, 0 });
@@ -509,10 +509,10 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
     f32 s = m->scale;
     if (row == Prog_SettingsRow_About) {
         f32 logo = floorf(52.0f * s + 0.5f);
-        if (state->setupLogo.u64[0]) {
+        if (state->setup.logo.u64[0]) {
             UI_SetNextPrefWidth(UI_Pixels(logo));
             UI_SetNextPrefHeight(UI_Pixels(logo));
-            UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ logo, logo }, (R_Color){ 1, 1, 1, 1 });
+            UI_SetNextImage(state->setup.logo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ logo, logo }, (R_Color){ 1, 1, 1, 1 });
             UI_AddBlock(UI_Flag_DrawImage);
             Prog_Spacer(UI_Pixels(floorf(14.0f * s + 0.5f)), UI_Pixels(height));
         }
@@ -622,7 +622,7 @@ function void Prog__SettingsRow(Prog_State *state, u32 row, f32 x, f32 y, f32 wi
             Prog__SettingsAboutRow(state, row, width, height, m);
         } else {
             // Over its own controls too, for Backspace to restore it.
-            if (under) state->optionHovered = (u8)(row + 1);
+            if (under) state->settings.optionHovered = (u8)(row + 1);
             Prog_Option option = (Prog_Option)row;
             f32 control = Prog__SettingsControlWidth(state, option, m) + (Prog_OptionIsDefault(state, option) ? 0 : Prog_ToolbarButtonHeight(m) + floorf(6.0f * s + 0.5f));
             // The theme's colors sit in under Theme Colors.

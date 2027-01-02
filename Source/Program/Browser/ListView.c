@@ -79,7 +79,7 @@ function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Pr
         Prog_QueueCommand(state, Prog_CommandKind_ContextMenuAt, UINT64_MAX, listInteraction.pressCount, listInteraction.pressOrder);
     }
     // A plain click on the empty space around the items clears the selection.
-    if (state->doubleClickToParent && listInteraction.clicked && listInteraction.button == MouseButton_Left && listInteraction.pressCount == 2) {
+    if (state->options.doubleClickToParent && listInteraction.clicked && listInteraction.button == MouseButton_Left && listInteraction.pressCount == 2) {
         Prog_QueueCommand(state, Prog_CommandKind_Up, 0, 0, listInteraction.clickOrder);
     }
     if (listInteraction.clicked && listInteraction.button == MouseButton_Left && !listInteraction.mods && state->marqueeKey != list->key) {
@@ -345,7 +345,7 @@ function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Pr
         if (state->viewCount && item.y1 > pitch.y) Prog_Spacer(UI_Flex(), UI_Pixels(item.y1 - pitch.y));
         // A list longer than its view scrolls on by half the view, so that its last line stops just above the middle.
         f32 viewHeight = list->rect.y1 - list->rect.y0;
-        if (!state->noOverscroll && contentHeight > viewHeight && viewHeight > 2 * pitch.y) Prog_Spacer(UI_Flex(), UI_Pixels(floorf(viewHeight * 0.5f)));
+        if (!state->options.noOverscroll && contentHeight > viewHeight && viewHeight > 2 * pitch.y) Prog_Spacer(UI_Flex(), UI_Pixels(floorf(viewHeight * 0.5f)));
         if (!state->viewCount && !state->groupCount && !state->loading && !state->directory.offline) {
             // Centered a little below the top.
             String empty = state->directory.count ? Tr("All items are currently hidden by view settings.") : Tr("This folder is empty.");

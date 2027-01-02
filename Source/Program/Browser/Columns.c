@@ -156,7 +156,7 @@ global const String Prog_ColumnTitles[Prog_ColumnId_Count] = {
 
 // The column before the rows' icons that marks the recents, there only while the folder holds any.
 function f32 Prog__RecentGutter(f32 scale) { return floorf(19.2f * scale + 0.5f); }
-function b32 Prog__MarksRecents(const Prog_State *state) { return state->showRecents && state->directory.recentCount; }
+function b32 Prog__MarksRecents(const Prog_State *state) { return state->options.showRecents && state->directory.recentCount; }
 
 // The panel's columns laid out for rows `room` wide: each its share of it, however narrow,
 // Name what the others leave of it rounded down, and the last column the pixels left over.

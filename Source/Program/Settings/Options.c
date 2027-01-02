@@ -10,8 +10,8 @@ function void Prog__LongPathsRun(P_Job *job)
 function b32 Prog__LongPathsDone(Prog_State *state, P_Job *job)
 {
     (void)job;
-    state->longPaths = P_LongPathsEnabled();
-    state->longPathsSetting = false;
+    state->settings.longPaths = P_LongPathsEnabled();
+    state->settings.longPathsSetting = false;
     return true;
 }
 
@@ -20,11 +20,11 @@ global const Prog_JobType Prog_LongPathsJob = { .name = "LongPaths", .queue = Pr
 // Asks the system, in a job as it waits for the administrator's consent, to let programs use long paths or not.
 function void Prog_SetLongPaths(Prog_State *state, b32 on)
 {
-    if (state->longPathsSetting || on == state->longPaths) return;
+    if (state->settings.longPathsSetting || on == state->settings.longPaths) return;
     P_Job *job = Prog_JobCreate(state, &Prog_LongPathsJob, Prog_JobOwner_Window);
     b32 *input = job->input = ArenaPushStruct(&job->arena, b32);
     *input = on;
-    state->longPathsSetting = true;
+    state->settings.longPathsSetting = true;
     P_JobSubmit(job);
 }
 
@@ -333,15 +333,15 @@ function b32 Prog_SettingsRowShown(Prog_State *state, u32 row)
     if (row == Prog_SettingsRow_Source) return Prog_HasRepository;
     if (row >= Prog_Option_Count || !Prog_OptionApplies(state, (Prog_Option)row)) return false;
     // The see-through window's own, the drives whose folders are measured, and what a single click opens.
-    if (row >= Prog_Option_WindowOpacity && row <= Prog_Option_Backdrop && !state->transparent) return false;
-    if (row >= Prog_Option_CalcFolderSizesSSD && row <= Prog_Option_CalcFolderSizesNetwork && state->noFolderSizes) return false;
-    if (row == Prog_Option_SingleClickFoldersOnly && !state->singleClick) return false;
+    if (row >= Prog_Option_WindowOpacity && row <= Prog_Option_Backdrop && !state->options.transparent) return false;
+    if (row >= Prog_Option_CalcFolderSizesSSD && row <= Prog_Option_CalcFolderSizesNetwork && state->options.noFolderSizes) return false;
+    if (row == Prog_Option_SingleClickFoldersOnly && !state->options.singleClick) return false;
     // The muted kinds of notice once there are any.
     if (row == Prog_Option_MutedNotices && !state->muted.kinds.header.count) return false;
     // The light and dark themes while the system's mode chooses between them.
-    if (row == Prog_Option_LightScheme || row == Prog_Option_DarkScheme) return state->systemScheme;
+    if (row == Prog_Option_LightScheme || row == Prog_Option_DarkScheme) return state->options.systemScheme;
     // A custom theme's colors, while they are open.
-    if (Prog_Options[row].control == Prog_OptionControl_Color) return Prog_ShownScheme(state, NULL) >= Prog_BuiltInSchemes && state->colorsExpanded;
+    if (Prog_Options[row].control == Prog_OptionControl_Color) return Prog_ShownScheme(state, NULL) >= Prog_BuiltInSchemes && state->settings.colorsExpanded;
     return true;
 }
 
@@ -430,7 +430,7 @@ function void Prog_SettingsRowText(u32 row, b32 english, String *label, String *
 // layout on. The settings come before the commands of Shortcuts, which count half.
 function u32 Prog_SettingsFind(Prog_State *state, u32 *out, u32 max)
 {
-    String typed = Prog_EditText(&state->settingsSearch);
+    String typed = Prog_EditText(&state->settings.search);
     while (typed.length && typed.value[0] == ' ') typed = StrFrom(typed, 1);
     if (!typed.length) return 0;
     Scratch scratch = GetScratch();
@@ -465,94 +465,94 @@ function u32 Prog_SettingsFind(Prog_State *state, u32 *out, u32 max)
 function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
 {
     switch (option) {
-        case Prog_Option_FontSize: return (i32)floorf((state->uiScale > 0 ? state->uiScale : 1) * Prog_FontPixels + 0.5f);
+        case Prog_Option_FontSize: return (i32)floorf((state->options.uiScale > 0 ? state->options.uiScale : 1) * Prog_FontPixels + 0.5f);
         case Prog_Option_InspectorFontSize: return (i32)(state->inspector.fontSize ? state->inspector.fontSize : Prog_InspectorFontSize);
         case Prog_Option_InspectorLayout: return state->inspector.layout;
-        case Prog_Option_Animations: return !state->animationsOff;
+        case Prog_Option_Animations: return !state->options.animationsOff;
         case Prog_Option_ColorScheme: return Prog_ShownScheme(state, NULL);
-        case Prog_Option_DarkScheme: return state->scheme;
-        case Prog_Option_LightScheme: return state->lightScheme;
-        case Prog_Option_Spacing: return 4 + state->spacingShift;
-        case Prog_Option_Borders: return (i32)state->borderSize;
-        case Prog_Option_RoundCorners: return !state->squareCorners;
-        case Prog_Option_InlineSubmenus: return state->menuInline;
-        case Prog_Option_QuickActions: return state->menuQuickActions;
-        case Prog_Option_Tooltips: return !state->noTooltips;
-        case Prog_Option_StatusBar: return state->showStatusBar;
-        case Prog_Option_SidebarFilter: return state->showSidebarFilter;
-        case Prog_Option_TabList: return state->showTabList;
-        case Prog_Option_TabStyle: return state->tabStyle;
-        case Prog_Option_SystemScheme: return state->systemScheme;
-        case Prog_Option_AlternatingRows: return state->alternatingRows;
-        case Prog_Option_InactiveOpacity: return 60 + state->inactiveShift;
-        case Prog_Option_ShowFileExtension: return !state->hideExtensions;
+        case Prog_Option_DarkScheme: return state->settings.scheme;
+        case Prog_Option_LightScheme: return state->settings.lightScheme;
+        case Prog_Option_Spacing: return 4 + state->options.spacingShift;
+        case Prog_Option_Borders: return (i32)state->options.borderSize;
+        case Prog_Option_RoundCorners: return !state->options.squareCorners;
+        case Prog_Option_InlineSubmenus: return state->options.menuInline;
+        case Prog_Option_QuickActions: return state->options.menuQuickActions;
+        case Prog_Option_Tooltips: return !state->options.noTooltips;
+        case Prog_Option_StatusBar: return state->options.showStatusBar;
+        case Prog_Option_SidebarFilter: return state->options.showSidebarFilter;
+        case Prog_Option_TabList: return state->options.showTabList;
+        case Prog_Option_TabStyle: return state->options.tabStyle;
+        case Prog_Option_SystemScheme: return state->options.systemScheme;
+        case Prog_Option_AlternatingRows: return state->options.alternatingRows;
+        case Prog_Option_InactiveOpacity: return 60 + state->options.inactiveShift;
+        case Prog_Option_ShowFileExtension: return !state->options.hideExtensions;
         case Prog_Option_ShowHiddenFiles: return state->showHidden;
-        case Prog_Option_ShowSystemFiles: return state->showSystem;
-        case Prog_Option_LongPaths: return state->longPaths;
-        case Prog_Option_ShortenedPaths: return !state->fullPaths;
-        case Prog_Option_Breadcrumbs: return !state->noTrail;
-        case Prog_Option_SidebarTree: return state->sidebarTree;
-        case Prog_Option_PinnedPlaces: return state->pinnedPlaces;
-        case Prog_Option_ShowCheckboxes: return state->showCheckboxes;
-        case Prog_Option_ConfirmEmptyTrash: return !state->noTrashConfirm;
-        case Prog_Option_GitFetch: return state->gitFetch;
-        case Prog_Option_CompressionLevel: return state->archiveLevel;
-        case Prog_Option_VideoCodec: return state->videoCodec;
-        case Prog_Option_VideoQuality: return state->videoQuality;
-        case Prog_Option_AudioFormat: return state->audioFormat;
-        case Prog_Option_DownloadAudio: return state->downloadAudio;
-        case Prog_Option_VideoAutoplay: return state->videoAutoplay;
-        case Prog_Option_VideoMuted: return !state->videoSound;
-        case Prog_Option_DownloadPlaylist: return state->downloadPlaylist;
-        case Prog_Option_DeleteFinishedTorrents: return state->deleteFinishedTorrents;
-        case Prog_Option_AudioVolume: return state->audioVolume;
-        case Prog_Option_StoreRecents: return state->storeRecents;
-        case Prog_Option_Notices: return state->noticeLevel;
-        case Prog_Option_NoticesInSidebar: return state->noticesInSidebar;
-        case Prog_Option_CheckUpdates: return state->checkUpdates;
+        case Prog_Option_ShowSystemFiles: return state->options.showSystem;
+        case Prog_Option_LongPaths: return state->settings.longPaths;
+        case Prog_Option_ShortenedPaths: return !state->options.fullPaths;
+        case Prog_Option_Breadcrumbs: return !state->options.noTrail;
+        case Prog_Option_SidebarTree: return state->options.sidebarTree;
+        case Prog_Option_PinnedPlaces: return state->options.pinnedPlaces;
+        case Prog_Option_ShowCheckboxes: return state->options.showCheckboxes;
+        case Prog_Option_ConfirmEmptyTrash: return !state->options.noTrashConfirm;
+        case Prog_Option_GitFetch: return state->options.gitFetch;
+        case Prog_Option_CompressionLevel: return state->options.archiveLevel;
+        case Prog_Option_VideoCodec: return state->options.videoCodec;
+        case Prog_Option_VideoQuality: return state->options.videoQuality;
+        case Prog_Option_AudioFormat: return state->options.audioFormat;
+        case Prog_Option_DownloadAudio: return state->options.downloadAudio;
+        case Prog_Option_VideoAutoplay: return state->options.videoAutoplay;
+        case Prog_Option_VideoMuted: return !state->options.videoSound;
+        case Prog_Option_DownloadPlaylist: return state->options.downloadPlaylist;
+        case Prog_Option_DeleteFinishedTorrents: return state->options.deleteFinishedTorrents;
+        case Prog_Option_AudioVolume: return state->options.audioVolume;
+        case Prog_Option_StoreRecents: return state->options.storeRecents;
+        case Prog_Option_Notices: return state->options.noticeLevel;
+        case Prog_Option_NoticesInSidebar: return state->options.noticesInSidebar;
+        case Prog_Option_CheckUpdates: return state->options.checkUpdates;
         case Prog_Option_Language: {
-            String name = StrMake(state->language.text, state->language.length);
+            String name = StrMake(state->options.language.text, state->options.language.length);
             for (u32 i = 1; name.length && i < CArrayCount(Prog_OptionLanguages); ++i) if (StrIsEqual(name, Prog_OptionLanguages[i])) return (i32)i;
             for (u64 i = 0; name.length && i < state->languageNames.header.count; ++i) if (StrIsEqual(name, state->languageNames.v[i])) return (i32)(CArrayCount(Prog_OptionLanguages) + i);
             return 0;
         }
         case Prog_Option_MutedNotices: return (i32)state->muted.kinds.header.count;
-        case Prog_Option_ShowRecents: return state->showRecents;
-        case Prog_Option_SortRecents: return state->sortRecents;
+        case Prog_Option_ShowRecents: return state->options.showRecents;
+        case Prog_Option_SortRecents: return state->options.sortRecents;
         case Prog_Option_LoadOnStartup: {
-            String layout = StrMake((const char *)state->startupLayout, state->startupLayoutLength);
+            String layout = StrMake((const char *)state->options.startupLayout, state->options.startupLayoutLength);
             for (u64 i = 0; layout.length && i < state->layoutNames.header.count; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], layout)) return Prog_Startup_Count + (i32)i;
-            return state->startup;
+            return state->options.startup;
         }
-        case Prog_Option_NewTabShow: return state->newTab;
-        case Prog_Option_NewTabView: return state->newTabView;
-        case Prog_Option_SingleWindow: return !state->separateInstances;
-        case Prog_Option_GoToWindow: return !state->gotoInside;
-        case Prog_Option_Mcp: return state->mcp;
-        case Prog_Option_VSync: return !state->noVSync;
-        case Prog_Option_WindowOpening: return state->windowOpening;
-        case Prog_Option_HighlightCode: return !state->noHighlight;
-        case Prog_Option_LoadThumbnails: return state->thumbnailMode == Prog_Thumbnails_Never ? 0 : state->thumbnailMode == Prog_Thumbnails_Always ? 2 : 1;
-        case Prog_Option_CalcFolderSizes: return !state->noFolderSizes;
-        case Prog_Option_CalcFolderSizesSSD: return !state->noFolderSizesSolidState;
-        case Prog_Option_CalcFolderSizesHDD: return state->folderSizesSpinning;
-        case Prog_Option_CalcFolderSizesNetwork: return state->folderSizesNetwork;
-        case Prog_Option_ActOnPress: return !state->actOnRelease;
-        case Prog_Option_SingleClick: return state->singleClick;
-        case Prog_Option_SingleClickFoldersOnly: return state->singleClickFoldersOnly;
-        case Prog_Option_HoverToSelect: return state->hoverToSelect;
-        case Prog_Option_HoverToFocus: return !state->clickToFocus;
-        case Prog_Option_UnderlineOnHover: return !state->underlineAlways;
-        case Prog_Option_DoubleClickToParent: return state->doubleClickToParent;
-        case Prog_Option_ClickToRename: return !state->noClickRename;
-        case Prog_Option_Overscroll: return !state->noOverscroll;
-        case Prog_Option_ReverseScroll: return state->reverseScroll;
-        case Prog_Option_CharacterKeyAction: return state->characterKeys;
-        case Prog_Option_Transparency: return state->transparent != 0;
+        case Prog_Option_NewTabShow: return state->options.newTab;
+        case Prog_Option_NewTabView: return state->options.newTabView;
+        case Prog_Option_SingleWindow: return !state->options.separateInstances;
+        case Prog_Option_GoToWindow: return !state->options.gotoInside;
+        case Prog_Option_Mcp: return state->options.mcp;
+        case Prog_Option_VSync: return !state->options.noVSync;
+        case Prog_Option_WindowOpening: return state->options.windowOpening;
+        case Prog_Option_HighlightCode: return !state->options.noHighlight;
+        case Prog_Option_LoadThumbnails: return state->options.thumbnailMode == Prog_Thumbnails_Never ? 0 : state->options.thumbnailMode == Prog_Thumbnails_Always ? 2 : 1;
+        case Prog_Option_CalcFolderSizes: return !state->options.noFolderSizes;
+        case Prog_Option_CalcFolderSizesSSD: return !state->options.noFolderSizesSolidState;
+        case Prog_Option_CalcFolderSizesHDD: return state->options.folderSizesSpinning;
+        case Prog_Option_CalcFolderSizesNetwork: return state->options.folderSizesNetwork;
+        case Prog_Option_ActOnPress: return !state->options.actOnRelease;
+        case Prog_Option_SingleClick: return state->options.singleClick;
+        case Prog_Option_SingleClickFoldersOnly: return state->options.singleClickFoldersOnly;
+        case Prog_Option_HoverToSelect: return state->options.hoverToSelect;
+        case Prog_Option_HoverToFocus: return !state->options.clickToFocus;
+        case Prog_Option_UnderlineOnHover: return !state->options.underlineAlways;
+        case Prog_Option_DoubleClickToParent: return state->options.doubleClickToParent;
+        case Prog_Option_ClickToRename: return !state->options.noClickRename;
+        case Prog_Option_Overscroll: return !state->options.noOverscroll;
+        case Prog_Option_ReverseScroll: return state->options.reverseScroll;
+        case Prog_Option_CharacterKeyAction: return state->options.characterKeys;
+        case Prog_Option_Transparency: return state->options.transparent != 0;
         case Prog_Option_PopupBlur: return (i32)floorf(Prog_GlassBlur + 0.5f);
         case Prog_Option_PopupOpacity: return (i32)floorf(Prog_GlassPopup.a * 100 + 0.5f);
         case Prog_Option_WindowOpacity: return (i32)floorf(Prog_GlassWindow.a * 100 + 0.5f);
-        case Prog_Option_Backdrop: return state->glassBackdrop;
+        case Prog_Option_Backdrop: return state->options.glassBackdrop;
         default: return 0;
     }
 }
@@ -564,7 +564,7 @@ function void Prog_WriteSetting(Prog_State *state, String name, String value)
     Scratch scratch = GetScratch();
     b32 file = state->configDirectory.length != 0;
     String path = file ? Prog_JoinPath(scratch.arena, state->configDirectory, S("Settings.conf")) : (String){0};
-    String text = state->runSettings;
+    String text = state->settings.runText;
     if (file && !P_ReadFile(scratch.arena, path, &text)) text = Prog_SettingsTemplate(scratch.arena, state);
     ArrayStr lines = StrSplit(scratch.arena, text, '\n');
     u64 set = UINT64_MAX, commented = UINT64_MAX;
@@ -597,9 +597,9 @@ function void Prog_WriteSetting(Prog_State *state, String name, String value)
         P_WriteFile(scratch.arena, path, out.buffer);
         Prog_ReloadSettingsFile(state);
     } else {
-        ArenaClear(&state->runSettingsArena);
-        state->runSettings = StrCopy(&state->runSettingsArena, out.buffer);
-        Prog_ApplySettings(state, state->runSettings);
+        ArenaClear(&state->settings.runArena);
+        state->settings.runText = StrCopy(&state->settings.runArena, out.buffer);
+        Prog_ApplySettings(state, state->settings.runText);
     }
     ReleaseScratch(scratch);
 }
@@ -610,14 +610,14 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     const Prog_OptionDesc *desc = option < Prog_Option_Count ? &Prog_Options[option] : NULL;
     if (!desc || desc->choices) return;
     value = Min(Max(value, desc->least), desc->most);
-    if (option == Prog_Option_FontSize) state->uiScale = (f32)value / Prog_FontPixels;
+    if (option == Prog_Option_FontSize) state->options.uiScale = (f32)value / Prog_FontPixels;
     if (option == Prog_Option_InspectorFontSize) state->inspector.fontSize = (u32)value;
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;
-    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog_ApplyTheme(&state->ui, state->transparent);
-    if (option == Prog_Option_Spacing) state->spacingShift = value - 4;
-    if (option == Prog_Option_InactiveOpacity) state->inactiveShift = value - 60;
+    if (option == Prog_Option_PopupOpacity || option == Prog_Option_WindowOpacity || option == Prog_Option_PopupBlur) Prog_ApplyTheme(&state->ui, state->options.transparent);
+    if (option == Prog_Option_Spacing) state->options.spacingShift = value - 4;
+    if (option == Prog_Option_InactiveOpacity) state->options.inactiveShift = value - 60;
 }
 
 // The choices of `option`: its table's, and for Load On Startup the saved layouts after them.
@@ -627,7 +627,7 @@ function const String *Prog_OptionChoices(const Prog_State *state, Prog_Option o
     *count = desc->choiceCount;
     // The schemes take the custom ones after the built-in ones.
     b32 schemes = option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme;
-    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->layoutNames : schemes ? &state->schemeNames : option == Prog_Option_Language ? &state->languageNames : NULL;
+    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->layoutNames : schemes ? &state->settings.schemeNames : option == Prog_Option_Language ? &state->languageNames : NULL;
     if (!more || !more->header.count) return desc->choices;
     String *all = ArenaPushArray(arena, desc->choiceCount + more->header.count, String);
     for (u32 i = 0; i < desc->choiceCount; ++i) all[i] = desc->choices[i];
@@ -640,26 +640,26 @@ function const String *Prog_OptionChoices(const Prog_State *state, Prog_Option o
 function void Prog_BeginSliderEdit(Prog_State *state, Prog_Option option)
 {
     if (option >= Prog_Option_Count || Prog_Options[option].control != Prog_OptionControl_Slider) return;
-    state->sliderOption = (u8)(option + 1);
-    state->sliderInvalid = false;
-    state->sliderEdit = (Prog_TextEdit){0};
+    state->settings.sliderOption = (u8)(option + 1);
+    state->settings.sliderInvalid = false;
+    state->settings.sliderEdit = (Prog_TextEdit){0};
     String text = StrFormat(&state->frameArena, "%d", Prog_OptionValue(state, option));
-    Prog_EditReplace(&state->sliderEdit, (const u8 *)text.value, (u32)text.length);
-    state->sliderEdit.anchor = 0;
+    Prog_EditReplace(&state->settings.sliderEdit, (const u8 *)text.value, (u32)text.length);
+    state->settings.sliderEdit.anchor = 0;
 }
 
 // Stops typing in a slider; `keep` sets its option to what was typed, worked out and rounded, which fails, typing on, while it does not read.
 function b32 Prog_EndSliderEdit(Prog_State *state, b32 keep)
 {
-    if (!state->sliderOption) return true;
-    Prog_Option option = (Prog_Option)(state->sliderOption - 1);
+    if (!state->settings.sliderOption) return true;
+    Prog_Option option = (Prog_Option)(state->settings.sliderOption - 1);
     f64 value = 0;
-    if (keep && !Prog_EvaluateExpression(Prog_EditText(&state->sliderEdit), &value)) {
-        state->sliderInvalid = true;
+    if (keep && !Prog_EvaluateExpression(Prog_EditText(&state->settings.sliderEdit), &value)) {
+        state->settings.sliderInvalid = true;
         return false;
     }
-    state->sliderOption = 0;
-    state->sliderInvalid = false;
+    state->settings.sliderOption = 0;
+    state->settings.sliderInvalid = false;
     if (keep) Prog_SetOption(state, option, (i32)floor(value + 0.5));
     return true;
 }
@@ -667,21 +667,21 @@ function b32 Prog_EndSliderEdit(Prog_State *state, b32 keep)
 // The box being typed in changes the color as soon as it reads as one: a number up to its channel's greatest, or six hex digits.
 function void Prog_PickerTyped(Prog_State *state)
 {
-    String text = Prog_EditText(&state->pickerEdit);
+    String text = Prog_EditText(&state->settings.pickerEdit);
     if (!text.length) return;
     u32 value = 0;
-    u32 base = state->pickerField == 7 ? 16 : 10;
+    u32 base = state->settings.pickerField == 7 ? 16 : 10;
     for (u64 i = 0; i < text.length; ++i) {
         u32 digit = (u32)Prog_HexDigit(text.value[i]);
         if (digit >= base) return;
         value = value * base + digit;
     }
-    if (state->pickerField == 7) {
+    if (state->settings.pickerField == 7) {
         if (text.length == 6) Prog_PickHex(state, value);
         return;
     }
     local_persist const u32 greatest[6] = { 360, 100, 100, 255, 255, 255 };
-    u32 channel = state->pickerField - 1u;
+    u32 channel = state->settings.pickerField - 1u;
     Prog_PickColor(state, channel, (f32)Min(value, greatest[channel]) / (f32)greatest[channel]);
 }
 
@@ -770,9 +770,9 @@ function b32 Prog_OptionIsDefault(const Prog_State *state, Prog_Option option)
 {
     if (option >= Prog_Option_Count || option == Prog_Option_LongPaths) return true;
     // A scheme not chosen yet, which follows the system's mode.
-    if (option == Prog_Option_ColorScheme && state->systemScheme) return true;
+    if (option == Prog_Option_ColorScheme && state->options.systemScheme) return true;
     switch (Prog_Options[option].control) {
-        case Prog_OptionControl_Font: return !(option == Prog_Option_InspectorFont ? state->inspectorFont : state->font).length;
+        case Prog_OptionControl_Font: return !(option == Prog_Option_InspectorFont ? state->options.inspectorFont : state->options.font).length;
         case Prog_OptionControl_Switch: case Prog_OptionControl_Stepper: case Prog_OptionControl_Slider: case Prog_OptionControl_Choice:
             return Prog_OptionValue(state, option) == Prog__OptionDefault(option);
         default: return true;
@@ -797,8 +797,8 @@ function void Prog_SetHotkeys(Prog_State *state, Prog_CommandKind kind, const Pr
 
 function void Prog_SetTransparent(Prog_State *state, b32 transparent)
 {
-    state->transparent = transparent;
-    Prog_ApplyTheme(&state->ui, state->transparent);
+    state->options.transparent = transparent;
+    Prog_ApplyTheme(&state->ui, state->options.transparent);
 }
 
 // Queues `option` set to `value`, as its controls do; `preview` shows it without saving it yet.

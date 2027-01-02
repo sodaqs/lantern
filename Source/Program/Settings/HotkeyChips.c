@@ -40,7 +40,7 @@ function void Prog_HotkeyChipButton(Prog_State *state, String identity, Prog_Com
     Arena *frame = &state->frameArena;
     f32 height = floorf(m->line * 1.35f + 0.5f), radius = floorf(4.0f * m->scale + 0.5f);
     b32 mouse = chip->slot == UINT8_MAX, cross = chip->recording && !chip->adds;
-    if (kind == state->hotkeyKind && chip->slot == state->hotkeySlot) state->hotkeyChipShown = true;
+    if (kind == state->settings.hotkeyKind && chip->slot == state->settings.hotkeySlot) state->settings.hotkeyChipShown = true;
     UI_SetNextPrefWidth(UI_Pixels(Prog_HotkeyChipWidth(chip, m)));
     UI_SetNextPrefHeight(UI_Pixels(slotHeight));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -95,14 +95,14 @@ function void Prog_HotkeyChipButton(Prog_State *state, String identity, Prog_Com
 // Asks before the delete button of a chip being rebound deletes its hotkey, in a box under the button; a click anywhere else keeps it.
 function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->hotkeyAsking) return;
+    if (!state->settings.hotkeyAsking) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("HotkeyQuestionCatcher"), Prog_CommandKind_HotkeyCancel, 0);
     String title = Tr("Delete assigned hotkey?");
     f32 button = floorf(96.0f * m->scale + 0.5f), gap = floorf(8.0f * m->scale + 0.5f), pad = floorf(8.0f * m->scale + 0.5f);
     f32 width = MaxF32(R_TextWidth(m->font, title) + 2 * m->inset, 2 * button + gap + 2 * pad), height = m->row + m->bar + 3 * pad;
-    f32 x = MinF32(state->hotkeyAskAt.x, view.x1 - width - m->inset), y = MinF32(state->hotkeyAskAt.y, view.y1 - height - m->inset);
+    f32 x = MinF32(state->settings.hotkeyAskAt.x, view.x1 - width - m->inset), y = MinF32(state->settings.hotkeyAskAt.y, view.y1 - height - m->inset);
     Prog_Popup popup = { .x = floorf(MaxF32(x, view.x0) - view.x0), .y = floorf(MaxF32(y, view.y0) - view.y0), .width = floorf(width), .height = floorf(height),
                          .radius = m->radius * 2, .opacity = 1, .edge = m->stroke, .padding = { pad, pad, pad, pad }, .noShadow = true, .fill = theme->menu };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("HotkeyQuestion")), &popup, UI_Flag_LeftMouseClickable, m);
@@ -122,7 +122,7 @@ function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextText(b ? Tr("Cancel") : Tr("Delete"));
             UI_Interaction pressed = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (pressed.clicked && b) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, pressed.clickOrder);
-            if (pressed.clicked && !b) Prog_QueueCommand(state, Prog_CommandKind_HotkeyDelete, state->hotkeyKind, 0, pressed.clickOrder)->target = state->hotkeySlot;
+            if (pressed.clicked && !b) Prog_QueueCommand(state, Prog_CommandKind_HotkeyDelete, state->settings.hotkeyKind, 0, pressed.clickOrder)->target = state->settings.hotkeySlot;
         }
     }
 }

@@ -3,12 +3,12 @@
 // Reads the install for the Lantern Setup page, whose switches then show it; a first install starts with the PATH on.
 function void Prog_ReadSetup(Prog_State *state)
 {
-    ArenaClear(&state->setupArena);
-    state->setup = P_InstallState(&state->setupArena);
-    state->setupDesktop = state->setup.installed && state->setup.desktopShortcut;
-    state->setupOnPath = !state->setup.installed || state->setup.onPath;
-    state->setupDefault = state->setup.installed && state->setup.setDefault;
-    state->setupMenu = state->setup.installed && state->setup.contextMenu;
+    ArenaClear(&state->setup.arena);
+    state->setup.install = P_InstallState(&state->setup.arena);
+    state->setup.desktop = state->setup.install.installed && state->setup.install.desktopShortcut;
+    state->setup.onPath = !state->setup.install.installed || state->setup.install.onPath;
+    state->setup.asDefault = state->setup.install.installed && state->setup.install.setDefault;
+    state->setup.menu = state->setup.install.installed && state->setup.install.contextMenu;
 }
 
 // The Lantern Setup page, in place of the panels, with the logo drawn from the executable's own icon at the page's size.
@@ -17,9 +17,9 @@ function void Prog_OpenSetup(Prog_State *state)
     if (!P_CanInstall()) return;
     Prog_CloseMenu(state);
     state->palette.open = false;
-    state->setupOpen = true;
-    state->setupOpenedAt = PlatformNowMicroseconds();
-    if (!state->setupFade.u64[0]) {
+    state->setup.open = true;
+    state->setup.openedAt = PlatformNowMicroseconds();
+    if (!state->setup.fade.u64[0]) {
         // Smoothstepped over the outer third at each end, filtered so that it stretches without steps.
         u32 fade[256];
         for (u32 x = 0; x < CArrayCount(fade); ++x) {
@@ -27,8 +27,8 @@ function void Prog_OpenSetup(Prog_State *state)
             edge = MinF32(edge, 1);
             fade[x] = ((u32)(edge * edge * (3 - 2 * edge) * 255.0f + 0.5f) << 24) | 0x00FFFFFFu;
         }
-        state->setupFade = R_TextureCreateRGBA((i32)CArrayCount(fade), 1, fade);
-        R_TextureLinear(state->setupFade);
+        state->setup.fade = R_TextureCreateRGBA((i32)CArrayCount(fade), 1, fade);
+        R_TextureLinear(state->setup.fade);
     }
     Prog_ReadSetup(state);
     Prog__LoadLogo(state);
@@ -39,16 +39,16 @@ function void Prog_OpenSetup(Prog_State *state)
 function void Prog__LoadLogo(Prog_State *state)
 {
     i32 size = 2 * (i32)floorf(128.0f * (state->iconScale > 0 ? state->iconScale : 1.0f) + 0.5f);
-    if (state->setupLogoSize != size) {
-        R_TextureRelease(state->setupLogo);
-        state->setupLogo = (R_TextureHandle){0};
-        state->setupLogoSize = 0;
+    if (state->setup.logoSize != size) {
+        R_TextureRelease(state->setup.logo);
+        state->setup.logo = (R_TextureHandle){0};
+        state->setup.logoSize = 0;
         Scratch scratch = GetScratch();
         P_Image image = {0};
         if (P_LoadAppIcon(scratch.arena, size, &image)) {
-            state->setupLogo = R_TextureCreateRGBA(image.width, image.height, image.pixels);
-            R_TextureSmooth(state->setupLogo);
-            state->setupLogoSize = size;
+            state->setup.logo = R_TextureCreateRGBA(image.width, image.height, image.pixels);
+            R_TextureSmooth(state->setup.logo);
+            state->setup.logoSize = size;
         }
         ReleaseScratch(scratch);
     }
@@ -116,8 +116,8 @@ function void Prog__SetupLine(Prog_State *state, f32 middle, f32 y, const Prog_M
     UI_SetNextFloatingOffset((UI_Vec2){ middle - half, floorf(y + 0.5f) });
     UI_SetNextPrefWidth(UI_Pixels(2 * half));
     UI_SetNextPrefHeight(UI_Pixels(thick));
-    UI_SetNextImage(state->setupFade, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ 2 * half, thick }, theme->tabBorder);
-    UI_AddBlock(UI_Flag_Floating | (state->setupFade.u64[0] ? UI_Flag_DrawImage : 0));
+    UI_SetNextImage(state->setup.fade, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ 2 * half, thick }, theme->tabBorder);
+    UI_AddBlock(UI_Flag_Floating | (state->setup.fade.u64[0] ? UI_Flag_DrawImage : 0));
 }
 
 // Lantern Setup, in place of the panels: the logo over the version, a line, where the install goes and its switches, then the buttons that
@@ -128,9 +128,9 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
     Arena *frame = &state->frameArena;
     R_Rect view = UI->root->rect;
     f32 s = m->scale, middle = floorf((view.x1 - view.x0) * 0.5f);
-    const R_Font *large = state->setupFonts[0] ? state->setupFonts[0] : m->font, *medium = state->setupFonts[1] ? state->setupFonts[1] : m->font;
-    const R_Font *fine = state->setupFonts[2] ? state->setupFonts[2] : m->font, *title = state->setupFonts[3] ? state->setupFonts[3] : large;
-    const P_Install *setup = &state->setup;
+    const R_Font *large = state->setup.fonts[0] ? state->setup.fonts[0] : m->font, *medium = state->setup.fonts[1] ? state->setup.fonts[1] : m->font;
+    const R_Font *fine = state->setup.fonts[2] ? state->setup.fonts[2] : m->font, *title = state->setup.fonts[3] ? state->setup.fonts[3] : large;
+    const P_Install *setup = &state->setup.install;
     UI_SetNextPrefWidth(UI_Pixels(view.x1 - view.x0));
     UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
     UI_SetNextColors((UI_Colors){ .background = theme->background });
@@ -141,7 +141,7 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
         f32 logo = floorf(128.0f * s + 0.5f), logoTop = floorf(51.6f * s + 0.5f);
         // The logo comes in as the page opens: it fades in and grows from 60% past its size and back, over 600 ms, and the name fades in after it.
         // The pointer coming onto it bounces it a little.
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->setupOpenedAt, UI->nowMicroseconds)) / 1e6f, t = UI->animate ? MinF32(since / 0.6f, 1) : 1;
+        f32 since = (f32)(UI->nowMicroseconds - Min(state->setup.openedAt, UI->nowMicroseconds)) / 1e6f, t = UI->animate ? MinF32(since / 0.6f, 1) : 1;
         f32 back = 1 + 2.70158f * (t - 1) * (t - 1) * (t - 1) + 1.70158f * (t - 1) * (t - 1);
         f32 grown = 0.6f + 0.4f * back, shown = MinF32(t * 2.5f, 1), named = UI->animate ? MinF32(MaxF32((since - 0.2f) / 0.4f, 0), 1) : 1;
         UI_Key logoKey = UI_KeyFromStr(0, S("SetupLogo"));
@@ -152,13 +152,13 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
         f32 bounced = hover ? (f32)(UI->nowMicroseconds - Min(hover->startMicroseconds, UI->nowMicroseconds)) / 1e6f : 1;
         if (UI->animate && bounced < 0.4f && t >= 1) grown += 0.08f * sinf(bounced / 0.4f * 3.14159265f) * (1 - bounced / 0.4f);
         if (t < 1 || named < 1 || (UI->animate && bounced < 0.4f)) UI_KeepAnimating();
-        if (state->setupLogo.u64[0]) {
+        if (state->setup.logo.u64[0]) {
             // Unrounded while it moves, so that it grows smoothly about its middle rather than a pixel at a time, which would also shake it.
             f32 size = grown == 1 ? logo : logo * grown;
             UI_SetNextFloatingOffset((UI_Vec2){ middle - size * 0.5f, logoTop + (logo - size) * 0.5f });
             UI_SetNextPrefWidth(UI_Pixels(size));
             UI_SetNextPrefHeight(UI_Pixels(size));
-            UI_SetNextImage(state->setupLogo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ size, size }, (R_Color){ 1, 1, 1, shown });
+            UI_SetNextImage(state->setup.logo, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ size, size }, (R_Color){ 1, 1, 1, shown });
             // A click opens Lantern's page on GitHub, when the project has one.
             UI_Interaction click = UI_InteractionFromBlock(UI_AddBlockFromKey(logoKey, UI_Flag_Floating | UI_Flag_DrawImage | (Prog_HasRepository ? UI_Flag_LeftMouseClickable : 0) |
                                                                               (grown == 1 ? 0 : UI_Flag_ImageSubpixel)));
@@ -205,7 +205,7 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
                                                 TrInit("Allows Lantern to be launched from the command line using Lantern.exe."),
                                                 TrInit("Opens folders with Lantern and assigns it to the Win+E shortcut."),
                                                 TrInit("Adds Lantern to Explorer's right-click menus: Show in Lantern on files, Open in Lantern on folders and Open Lantern here inside one.") };
-        b32 values[4] = { state->setupDesktop, state->setupOnPath, state->setupDefault, state->setupMenu };
+        b32 values[4] = { state->setup.desktop, state->setup.onPath, state->setup.asDefault, state->setup.menu };
         u32 columns[4] = { 0, 1, 1, 0 }, rows[4] = { 0, 1, 0, 1 };
         f32 wide = floorf(45.6f * s + 0.5f), tall = floorf(28.8f * s + 0.5f);
         f32 labels[2] = { middle - floorf(225.6f * s + 0.5f), middle + floorf(18.4f * s + 0.5f) }, switches[2] = { middle - floorf(64.0f * s + 0.5f), middle + floorf(142.4f * s + 0.5f) };
@@ -227,8 +227,8 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
             Prog__SetupText(note, fine, theme->textDim, middle - floorf(R_TextWidth(fine, note) * 0.5f), floorf(552.0f * s + 0.5f));
         }
         // Install, replace or change; changing does something only once a switch differs from the install.
-        b32 changed = state->setupDesktop != setup->desktopShortcut || state->setupOnPath != setup->onPath || state->setupDefault != setup->setDefault ||
-                      state->setupMenu != setup->contextMenu;
+        b32 changed = state->setup.desktop != setup->desktopShortcut || state->setup.onPath != setup->onPath || state->setup.asDefault != setup->setDefault ||
+                      state->setup.menu != setup->contextMenu;
         String word = !setup->installed ? Tr("Install") : setup->same ? Tr("Modify") : Tr("Install & Replace");
         String tip = !setup->installed ? StrFormat(frame, TrF("This will install version %s on your PC."), LANTERN_VERSION)
                    : setup->same ? Tr("This will apply modifications to the existing installation.")

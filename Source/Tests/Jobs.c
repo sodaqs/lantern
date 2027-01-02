@@ -551,7 +551,7 @@ function void TestJobsGit(TestStage *t)
     Check(repo && StrIsEqual(repo->branch, S("main")) && repo->behind == 2 && repo->changes >= 0);
     TestAsked("run git, fetch", 0);
     TestJobsForget();
-    state->gitFetch = true;
+    state->options.gitFetch = true;
     TestScreenSettle(t);
     TestAsked("run git, fetch", 1);
     TestAsked("run git, rev-list, HEAD...@{upstream}", 1);
@@ -751,9 +751,9 @@ function void TestJobsWindow(TestStage *t)
     TestNoticed(state, "save.failed");
     TestWorldFull = false;
     TestScreenDo(t, LanguageCreate, 0);
-    Prog_SetLongPaths(state, !state->longPaths);
+    Prog_SetLongPaths(state, !state->settings.longPaths);
     TestScreenSettle(t);
-    Check(!state->longPathsSetting);
+    Check(!state->settings.longPathsSetting);
     TestAsked("turn long paths off", 1);
     // A key file for a server, with the system's dialog.
     TestWorldPicked = S(TestWorldHome "/Documents/Notes.txt");

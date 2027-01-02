@@ -80,7 +80,7 @@ function void Prog_OpenFilesFolder(Prog_State *state, String folder, String chil
     Prog__FilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__FilesInput);
     input->folder = StrCopy(&job->arena, state->filesFolder);
     input->showHidden = state->showHidden;
-    input->showSystem = state->showSystem;
+    input->showSystem = state->options.showSystem;
     state->filesJob = job;
     P_JobSubmit(job);
 }
@@ -107,7 +107,7 @@ function u64 Prog_CrumbStart(const Prog_State *state, String path, b32 *drive)
     *drive = false;
     if (P_IsServerPath(path)) return Prog_SchemeLength(path);
     // Without shortened paths, every crumb from the drive shows.
-    for (u64 i = 0; !state->fullPaths && i < state->sidebar.pathRoots.header.count; ++i) {
+    for (u64 i = 0; !state->options.fullPaths && i < state->sidebar.pathRoots.header.count; ++i) {
         String root = state->sidebar.pathRoots.v[i];
         while (root.length > 1 && root.value[root.length - 1] == '/') --root.length;
         if (root.length > rootLength && path.length > root.length + 1 && path.value[root.length] == '/' && StrIsEqual(StrFromTo(path, 0, (i64)root.length), root)) {
@@ -125,7 +125,7 @@ function String Prog_CrumbsPath(Prog_State *state, u64 *shownEnd)
 {
     String shown = state->directory.path;
     b32 thisPC = StrIsEqual(shown, Prog_ThisPC);
-    String trail = state->noTrail ? (String){0} : Prog_TrailText(state);
+    String trail = state->options.noTrail ? (String){0} : Prog_TrailText(state);
     *shownEnd = thisPC ? 0 : shown.length;
     while (*shownEnd > 2 && shown.value[*shownEnd - 1] == '/') --*shownEnd;
     return trail.length ? trail : thisPC ? (String){0} : shown;

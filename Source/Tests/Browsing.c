@@ -468,9 +468,9 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_Notify(&quiet, Prog_NoticeKind_Warning, S("test.warned"), S("Warned"), (String){0});
         Prog_Notify(&quiet, Prog_NoticeKind_Error, S("test.failed"), S("Failed"), (String){0});
         Check(quiet.noticeCount == 1 && quiet.notices[0].kind == Prog_NoticeKind_Error && Prog_OptionValue(&quiet, Prog_Option_Notices) == Prog_NoticeKind_Error);
-        Check(quiet.noticesInSidebar);
+        Check(quiet.options.noticesInSidebar);
         Prog_ApplySettings(&quiet, S("notices = off\nnotices.sidebar = false\n"));
-        Check(!quiet.noticesInSidebar && Prog_OptionValue(&quiet, Prog_Option_NoticesInSidebar) == 0);
+        Check(!quiet.options.noticesInSidebar && Prog_OptionValue(&quiet, Prog_Option_NoticesInSidebar) == 0);
         Prog_Notify(&quiet, Prog_NoticeKind_Error, S("test.failed"), S("Failed again"), (String){0});
         Check(quiet.noticeCount == 1);
         // Without a settings file, every option is at its default; one set away from it goes back with a restore.
@@ -479,7 +479,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         for (u32 o = 0; o < Prog_Option_Count; ++o) Check(Prog_OptionIsDefault(&fresh, (Prog_Option)o));
         Check(!Prog_OptionIsDefault(&quiet, Prog_Option_Notices));
         Prog_RestoreOption(&quiet, Prog_Option_Notices);
-        Check(Prog_OptionIsDefault(&quiet, Prog_Option_Notices) && quiet.noticeLevel == Prog_NoticeKind_Info);
+        Check(Prog_OptionIsDefault(&quiet, Prog_Option_Notices) && quiet.options.noticeLevel == Prog_NoticeKind_Info);
         Prog_ApplySettings(&quiet, S("font = Consolas\n"));
         Check(!Prog_OptionIsDefault(&quiet, Prog_Option_Font));
         Prog_RestoreOption(&quiet, Prog_Option_Font);
@@ -719,13 +719,13 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(!Prog_EvaluateExpression(S(""), &worked) && !Prog_EvaluateExpression(S("1/0"), &worked) && !Prog_EvaluateExpression(S("2*"), &worked));
         Check(!Prog_EvaluateExpression(S("(1+2"), &worked) && !Prog_EvaluateExpression(S("abc"), &worked) && !Prog_EvaluateExpression(S("."), &worked));
         Prog_BeginSliderEdit(&quiet, Prog_Option_Spacing);
-        Check(quiet.sliderOption == Prog_Option_Spacing + 1 && StrIsEqual(Prog_EditText(&quiet.sliderEdit), S("4")));
-        quiet.sliderEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&quiet.sliderEdit, (const u8 *)"oops", 4);
-        Check(!Prog_EndSliderEdit(&quiet, true) && quiet.sliderInvalid && quiet.sliderOption);
-        quiet.sliderEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&quiet.sliderEdit, (const u8 *)"3*2.4", 5);
-        Check(Prog_EndSliderEdit(&quiet, true) && !quiet.sliderOption && Prog_OptionValue(&quiet, Prog_Option_Spacing) == 7);
+        Check(quiet.settings.sliderOption == Prog_Option_Spacing + 1 && StrIsEqual(Prog_EditText(&quiet.settings.sliderEdit), S("4")));
+        quiet.settings.sliderEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&quiet.settings.sliderEdit, (const u8 *)"oops", 4);
+        Check(!Prog_EndSliderEdit(&quiet, true) && quiet.settings.sliderInvalid && quiet.settings.sliderOption);
+        quiet.settings.sliderEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&quiet.settings.sliderEdit, (const u8 *)"3*2.4", 5);
+        Check(Prog_EndSliderEdit(&quiet, true) && !quiet.settings.sliderOption && Prog_OptionValue(&quiet, Prog_Option_Spacing) == 7);
         // A muted kind does not show, whatever its text; an error too, once its kind is in the list by hand.
         Prog_State muted = {0};
         String names[] = { S("undo.nothing"), S("copy.failed") };
@@ -1009,9 +1009,9 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     }
     // A start set to the root shows This PC.
     {
-        state.startup = Prog_Startup_Root;
+        state.options.startup = Prog_Startup_Root;
         Prog_StartUp(&state);
-        state.startup = Prog_Startup_LastSession;
+        state.options.startup = Prog_Startup_LastSession;
         Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
@@ -1034,7 +1034,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     }
     // A recently visited folder is marked, and sorted before the rest when asked.
     {
-        state.showRecents = state.sortRecents = true;
+        state.options.showRecents = state.options.sortRecents = true;
         Prog_RequestDirectory(&state, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2")), true, 0);
         Check(TestWaitDirectory(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
@@ -1043,7 +1043,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         b32 ordered = true;
         for (u64 i = 1; i < state.directory.count; ++i) ordered &= state.directory.entries[i - 1].recent || !state.directory.entries[i].recent;
         Check(ordered && state.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent && !state.directory.entries[TestEntryIndex(&state, S("plain.txt"))].recent);
-        state.showRecents = state.sortRecents = false;
+        state.options.showRecents = state.options.sortRecents = false;
         Prog_Reload(&state);
         Check(TestWaitDirectory(&state) && !state.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent);
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
@@ -2214,18 +2214,18 @@ function void TestSchemeFiles(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("Wallpaper.scheme")), S("# Lantern's colors from the wallpaper\r\nBackground = #102030\r\nText = #e2e2e9\r\n")).code);
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("autumn.scheme")), S("Background = #302010\n")).code);
     Prog_LoadSchemes(&state);
-    Check(state.schemeNames.header.count == 2 && StrIsEqual(state.schemeNames.v[0], S("autumn")) && StrIsEqual(state.schemeNames.v[1], S("Wallpaper")));
+    Check(state.settings.schemeNames.header.count == 2 && StrIsEqual(state.settings.schemeNames.v[0], S("autumn")) && StrIsEqual(state.settings.schemeNames.v[1], S("Wallpaper")));
     Prog_ApplySettings(&state, S("theme = wallpaper\n"));
-    Check(state.scheme == Prog_BuiltInSchemes + 1 && state.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x102030 &&
-          state.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0xE2E2E9);
+    Check(state.settings.scheme == Prog_BuiltInSchemes + 1 && state.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x102030 &&
+          state.settings.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0xE2E2E9);
     Prog_SetScheme(&state, S("Mine"), S("Background = #000000\n"), false);
     String saved = {0};
     Check(P_ReadFile(&arena, Prog_JoinPath(&arena, fixture->path, S("Mine.scheme")), &saved) && StrIsEqual(saved, S("Background = #000000\n")));
-    Check(state.schemeNames.header.count == 3 && StrIsEqual(state.schemeNames.v[1], S("Mine")));
+    Check(state.settings.schemeNames.header.count == 3 && StrIsEqual(state.settings.schemeNames.v[1], S("Mine")));
     Prog_SetScheme(&state, S("Mine"), (String){0}, true);
-    Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S("Mine.scheme"))) && state.schemeNames.header.count == 2);
+    Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S("Mine.scheme"))) && state.settings.schemeNames.header.count == 2);
     Check(P__TestRemovePath(fixture, S("Wallpaper.scheme"), false) && P__TestRemovePath(fixture, S("autumn.scheme"), false));
-    ArenaRelease(&state.schemesArena);
+    ArenaRelease(&state.settings.schemesArena);
     ArenaRelease(&arena);
 }
 
@@ -2292,7 +2292,7 @@ function void TestGitFetchLimit(TestFileFixture *fixture)
     String first = Prog_JoinPath(&arena, fixture->path, S("No repository")), second = Prog_JoinPath(&arena, fixture->path, S("No other repository"));
     Prog_FetchGit(&state, first);
     Check(!state.git.fetchJob);
-    state.gitFetch = true;
+    state.options.gitFetch = true;
     Prog_FetchGit(&state, first);
     P_Job *fetching = state.git.fetchJob;
     Prog_FetchGit(&state, second);
@@ -2528,7 +2528,7 @@ function void TestRepoFetch(TestFileFixture *fixture)
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && (state.gitPanel.reposJob || state.gitPanel.reposNext < state.gitPanel.repos.header.count); P__TestPause()) {
             Prog_Tick(&state);
         }
-        state.gitFetch = true;
+        state.options.gitFetch = true;
         const Prog_Repo *mine = NULL;
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(30); P__TestPause()) {
             Prog_Tick(&state);
@@ -2581,7 +2581,7 @@ function void TestGitDistrust(TestFileFixture *fixture)
         Check(git.branch.length && !P_PathExists(mark));
         Prog_State state = {0};
         Check(Prog_Init(&state, mine, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
-        state.gitFetch = true;
+        state.options.gitFetch = true;
         Prog_RequestGitStatus(&state, mine);
         for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(20) && state.gitPanel.status.behind != 1; P__TestPause()) Prog_Tick(&state);
         Check(state.gitPanel.status.behind == 1 && !P_PathExists(mark));
@@ -3159,7 +3159,7 @@ function void TestMeasure(TestFileFixture *fixture)
     {
         Prog_State grouped = {0};
         Check(Prog_Init(&grouped, fixture->path, NULL, NULL));
-        grouped.folderSizesSpinning = true;
+        grouped.options.folderSizesSpinning = true;
         grouped.groupBy = Prog_GroupBy_Items;
         if (grouped.queues[Prog_Queue_Quick].initialized) {
             Check(TestWaitDirectory(&grouped));
@@ -3176,7 +3176,7 @@ function void TestMeasure(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     // A build machine's disk can report as spinning, where folders go unmeasured by default.
-    state.folderSizesSpinning = true;
+    state.options.folderSizesSpinning = true;
     if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
         for (u64 start = PlatformNowMicroseconds(); state.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
@@ -3587,7 +3587,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(!TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")) && TestHasFile(&arena, fixture, S("Commands/New folder"), S("a.txt")));
 
     // Ctrl+Space selects the focused item alone, without changing the rest; Ctrl+F6 copies the selection into the next panel's folder.
-    state.newTab = Prog_NewTab_Current;
+    state.options.newTab = Prog_NewTab_Current;
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_Up, 0);
     ArenaClear(&state.frameArena);
@@ -3704,7 +3704,7 @@ function void TestSidebarTree(TestFileFixture *fixture)
     Check(Prog_Init(&state, shown, NULL, NULL));
     if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state));
-    state.sidebarTree = true;
+    state.options.sidebarTree = true;
     state.sidebar.drives = (P_ArrayPlace){0};
     ArrayPush(&arena, state.sidebar.drives, ((P_Place){ .path = root }));
     Check(TestWaitTree(&state, root));
@@ -4393,7 +4393,7 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
         Check(TestWaitDirectory(&state) && state.zoom == Prog_ZoomList && state.sort == Prog_Sort_Name);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-        state.newTabView = Prog_NewTabView_Details;
+        state.options.newTabView = Prog_NewTabView_Details;
         state.zoom = zoom, state.sort = (u8)sort, state.descending = false;
     }
     // In the same folder too, the order, the folders' place and the grouping start over.
@@ -4401,15 +4401,15 @@ function void TestTabs(TestFileFixture *fixture)
         Prog_Sort sort = state.sort;
         u8 folderSort = state.folderSort, groupBy = state.groupBy;
         state.sort = Prog_Sort_Size, state.descending = true, state.folderSort = Prog_FolderSort_Mixed, state.groupBy = Prog_GroupBy_Type;
-        state.newTab = Prog_NewTab_Current;
+        state.options.newTab = Prog_NewTab_Current;
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
         Check(TestWaitDirectory(&state) && state.sort == Prog_Sort_Name && !state.descending && state.folderSort == Prog_FolderSort_First && state.groupBy == Prog_GroupBy_None);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         state.sort = (u8)sort, state.descending = false, state.folderSort = folderSort, state.groupBy = groupBy;
     }
-    state.newTab = Prog_NewTab_Current;
+    state.options.newTab = Prog_NewTab_Current;
     TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-    state.newTab = Prog_NewTab_Root;
+    state.options.newTab = Prog_NewTab_Root;
     Check(state.tabCount == 2 && state.activeTab == 1 && StrIsEqual(state.directory.path, fixture->path));
     // Each tab keeps its own zoom.
     {
@@ -4860,7 +4860,7 @@ function void TestTabs(TestFileFixture *fixture)
         Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 18);
         Prog_ReloadSettingsFile(&state);
         Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16);
-        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16 && state.uiScale > 1.1f && state.animationsOff);
+        Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16 && state.options.uiScale > 1.1f && state.options.animationsOff);
         Check(state.inspector.layout == Prog_InspectorLayout_Below && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 100);
         String settings = {0};
         Check(P_ReadFile(&driveArena, Prog_JoinPath(&driveArena, cache, S("Settings.conf")), &settings));
@@ -4874,32 +4874,32 @@ function void TestTabs(TestFileFixture *fixture)
         // The inspector's own layout buttons hold until the file changes the layout again.
         state.inspector.layout = Prog_InspectorLayout_Right;
         Prog_SetOption(&state, Prog_Option_Animations, 1);
-        Check(state.inspector.layout == Prog_InspectorLayout_Right && !state.animationsOff && state.uiScale > 1.1f);
+        Check(state.inspector.layout == Prog_InspectorLayout_Right && !state.options.animationsOff && state.options.uiScale > 1.1f);
         // Without a config folder they hold for the run, each keeping the others too.
         {
             String folder = state.configDirectory;
             state.configDirectory = (String){0};
             Prog_SetOption(&state, Prog_Option_Animations, 0);
             Prog_SetOption(&state, Prog_Option_PopupBlur, 40);
-            Check(state.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
+            Check(state.options.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
             // A reload, as the system's light and dark mode changing brings, keeps them.
             Prog_ReloadSettingsFile(&state);
-            Check(state.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
+            Check(state.options.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
             state.configDirectory = folder;
             Prog_ReloadSettingsFile(&state);
         }
         // The Settings screen, in place of the panels, finds options by their words and goes to them: their tab shows, scrolled to them,
         // which are lit for a moment.
         TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
-        Check(state.settingsOpen && !state.palette.open);
-        Prog_EditReplace(&state.settingsSearch, (const u8 *)"anim", 4);
+        Check(state.settings.open && !state.palette.open);
+        Prog_EditReplace(&state.settings.search, (const u8 *)"anim", 4);
         u32 found[6];
         Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
         TestBrowsingCommand(&state, Prog_CommandKind_SettingsGo, found[0]);
-        Check(state.settingsTab == Prog_SettingsTab_Appearance && state.settingsJump == Prog_Option_Animations + 1 && state.settingsMarked == Prog_Option_Animations + 1);
+        Check(state.settings.tab == Prog_SettingsTab_Appearance && state.settings.jump == Prog_Option_Animations + 1 && state.settings.marked == Prog_Option_Animations + 1);
         // Commands are found too, on Shortcuts, after the settings.
-        state.settingsSearch = (Prog_TextEdit){0};
-        Prog_EditReplace(&state.settingsSearch, (const u8 *)"Command Palette", 15);
+        state.settings.search = (Prog_TextEdit){0};
+        Prog_EditReplace(&state.settings.search, (const u8 *)"Command Palette", 15);
         u32 shown = Prog_SettingsFind(&state, found, CArrayCount(found));
         b32 command = false;
         for (u32 i = 0; i < shown; ++i) command |= found[i] == Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette;
@@ -4909,8 +4909,8 @@ function void TestTabs(TestFileFixture *fixture)
         Check(StrIsEqual(Prog_Tr(Prog_Options[Prog_Option_SidebarTree].label), S("Дерево папок на боковой панели")));
         const char *typings[] = { "Sidebar Folder Tree", "Lhtdj gfgjr yf ,jrjdjq gfytkb", "дерево" };
         for (u32 t = 0; t < CArrayCount(typings); ++t) {
-            state.settingsSearch = (Prog_TextEdit){0};
-            Prog_EditReplace(&state.settingsSearch, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
+            state.settings.search = (Prog_TextEdit){0};
+            Prog_EditReplace(&state.settings.search, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
             u32 count = Prog_SettingsFind(&state, found, CArrayCount(found));
             b32 hit = false;
             for (u32 i = 0; i < count; ++i) hit |= found[i] == Prog_Option_SidebarTree;
@@ -4921,24 +4921,24 @@ function void TestTabs(TestFileFixture *fixture)
         // The System card follows the system's light and dark mode, which is having no theme line; a theme's card keeps that theme, and
         // System again leaves it. While following, theme.dark is the dark one.
         Prog_SetOption(&state, Prog_Option_ColorScheme, 3);
-        Check(!state.systemScheme && Prog_ShownScheme(&state, NULL) == 3);
+        Check(!state.options.systemScheme && Prog_ShownScheme(&state, NULL) == 3);
         Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
-        Check(state.systemScheme);
+        Check(state.options.systemScheme);
         Prog_SetOptionText(&state, Prog_Option_DarkScheme, S("nord"));
-        Check(state.systemScheme && Prog_OptionValue(&state, Prog_Option_DarkScheme) == 3);
+        Check(state.options.systemScheme && Prog_OptionValue(&state, Prog_Option_DarkScheme) == 3);
         Prog_SetOption(&state, Prog_Option_SystemScheme, 0);
-        Check(!state.systemScheme);
+        Check(!state.options.systemScheme);
         Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
-        Check(state.systemScheme);
+        Check(state.options.systemScheme);
         // Typing goes into the search box, and Escape clears it, then leaves it, then closes the screen.
-        state.settingsSearch = (Prog_TextEdit){0};
+        state.settings.search = (Prog_TextEdit){0};
         PlatformEvent typing[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' } };
         TestRenameInput(&state, typing, CArrayCount(typing));
-        Check(state.settingsTyping && state.settingsSearch.length == 1);
+        Check(state.settings.typing && state.settings.search.length == 1);
         for (u32 i = 0; i < 3; ++i) {
             PlatformEvent escape[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Escape } };
             TestRenameInput(&state, escape, CArrayCount(escape));
-            Check(i == 0 ? state.settingsTyping && !state.settingsSearch.length : i == 1 ? state.settingsOpen && !state.settingsTyping : !state.settingsOpen);
+            Check(i == 0 ? state.settings.typing && !state.settings.search.length : i == 1 ? state.settings.open && !state.settings.typing : !state.settings.open);
         }
         // The palette: a key alone that types nothing, such as the Windows key, leaves the list where the wheel scrolled it, and typing
         // brings it back.
@@ -5612,7 +5612,7 @@ function void TestPanels(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     // A build machine's disk can report as spinning, where folders go unmeasured by default.
-    state.folderSizesSpinning = true;
+    state.options.folderSizesSpinning = true;
     if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     // A split opens where a new tab would: This PC by default, and here the folder shown.
@@ -5620,7 +5620,7 @@ function void TestPanels(TestFileFixture *fixture)
     Check(state.panelCount == 2 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
     Check(state.panelCount == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
-    state.newTab = Prog_NewTab_Current;
+    state.options.newTab = Prog_NewTab_Current;
     u64 first = state.panels[0].id;
     // It starts in Details by name, as a new tab does, whatever the panel it splits shows.
     u32 splitZoom = state.zoom;
@@ -5655,7 +5655,7 @@ function void TestPanels(TestFileFixture *fixture)
     Prog_ApplySettings(&state, S(""));
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectNext, 0);
     TestPanelsFrame(&state, true, 1102, 400, 5);
-    Check(state.activePanel == 0 && state.clickToFocus);
+    Check(state.activePanel == 0 && state.options.clickToFocus);
     // Each panel's tabs have inspectors of their own: the first panel's stays open as the keyboard goes to the second, which opens its own.
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectNext, 0);
@@ -5962,9 +5962,9 @@ function void TestSettings(void)
     Prog_ApplySettings(&state, S("# comment\nscale = 1.25\ncolor.accent = #ff8000\ncolor.nothing = #000000\ncolor.text = blue\n"
                                  "hotkey.SplitRight = Ctrl+Alt+R, F6\nhotkey.Refresh = none\nhotkey.Nonsense = Ctrl+Q\n"
                                  "glass.popup = #10203080\nglass.blur = 12.5\nglass.window = nope\nglass.backdrop = Mica\n"));
-    Check(state.uiScale > 1.24f && state.uiScale < 1.26f);
+    Check(state.options.uiScale > 1.24f && state.options.uiScale < 1.26f);
     Check(Prog_ThemeGlassUser.menu.b > 0.18f && Prog_ThemeGlassUser.menu.a > 0.5f && Prog_ThemeGlassUser.menu.a < 0.51f && Prog_GlassBlur == 12.5f);
-    Check(Prog_ThemeGlassUser.window.a == Prog_DefaultGlassOpacity && state.glassBackdrop == PlatformBackdrop_Mica);
+    Check(Prog_ThemeGlassUser.window.a == Prog_DefaultGlassOpacity && state.options.glassBackdrop == PlatformBackdrop_Mica);
     Check(Prog_ThemeUser.accent.r == 1 && Prog_ThemeUser.accent.b == 0 && Prog_ThemeUser.text.r == TestSystemTheme().text.r);
     // An option that narrows the one above it shows only while that one is on.
     {
@@ -5973,9 +5973,9 @@ function void TestSettings(void)
         u8 *groups = ArenaPushArray(&options.frameArena, Prog_SettingsMaxRows, u8);
         u32 files = Prog_SettingsTabRows(&options, Prog_SettingsTab_Files, rows, groups), mouse = Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups);
         u32 general = Prog_SettingsTabRows(&options, Prog_SettingsTab_General, rows, groups);
-        options.noFolderSizes = true;
+        options.options.noFolderSizes = true;
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Files, rows, groups) == files - 3);
-        options.singleClick = true;
+        options.options.singleClick = true;
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups) == mouse + 1);
         String muted[] = { S("undo.nothing") };
         Prog_SetList(&options.muted.arena, &options.muted.kinds, muted, 1);
@@ -5996,7 +5996,7 @@ function void TestSettings(void)
         String built = S("/root");
         for (u32 i = 0; i < 200; ++i) built = StrFormat(&options.frameArena, "%S/a", built);
         options.directory.path = built;
-        options.noTrail = true;
+        options.options.noTrail = true;
         String path;
         u64 shownEnd, *ends;
         u32 crumbs = Prog_CrumbEnds(&options, &options.frameArena, &path, &shownEnd, &ends);
@@ -6051,10 +6051,10 @@ function void TestSettings(void)
         Check(Prog_OptionValue(&look, Prog_Option_Spacing) == 4 && Prog_OptionValue(&look, Prog_Option_InactiveOpacity) == 60 && Prog_OptionValue(&look, Prog_Option_RoundCorners));
         // The schemes are checked as chosen, whatever the system's mode, which a theme.system off leaves out.
         Prog_ApplySettings(&look, S("theme.system = off\nspacing = 7\ncorners = square\nrows.alternate = on\ninactive.opacity = 85\ntheme = light\nspacing = 99\n"));
-        Check(Prog_OptionValue(&look, Prog_Option_Spacing) == 7 && !Prog_OptionValue(&look, Prog_Option_RoundCorners) && look.alternatingRows);
+        Check(Prog_OptionValue(&look, Prog_Option_Spacing) == 7 && !Prog_OptionValue(&look, Prog_Option_RoundCorners) && look.options.alternatingRows);
         // "light" is the light scheme, Catppuccin Latte.
-        Check(Prog_OptionValue(&look, Prog_Option_InactiveOpacity) == 85 && look.scheme == Prog_LightScheme && (u32)(Prog_ThemeUser.background.r * 255 + 0.5f) == 0xEF &&
-              look.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0x4C4F69);
+        Check(Prog_OptionValue(&look, Prog_Option_InactiveOpacity) == 85 && look.settings.scheme == Prog_LightScheme && (u32)(Prog_ThemeUser.background.r * 255 + 0.5f) == 0xEF &&
+              look.settings.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0x4C4F69);
         // The default theme is the one its colors make.
         Prog_Theme made = Prog__ThemeFromScheme(Prog_SchemeColors[0]);
         Check(!MemCompare(&Prog_ThemeCustom, &made, sizeof(made)));
@@ -6062,81 +6062,81 @@ function void TestSettings(void)
         // as the first free custom one and shows in its place by name, and the picker changes its colors.
         Prog_SetScheme(&look, S("Mine"), S("Background = #102030\nnonsense = #ffffff\n"), false);
         Prog_ApplySettings(&look, S("theme.system = off\ntheme = mine\n"));
-        Check(look.scheme == Prog_BuiltInSchemes && Prog_ThemeUser.background.b > 0.18f && Prog_ThemeUser.text.r == Prog_ThemeCustom.text.r);
+        Check(look.settings.scheme == Prog_BuiltInSchemes && Prog_ThemeUser.background.b > 0.18f && Prog_ThemeUser.text.r == Prog_ThemeCustom.text.r);
         u32 schemeChoices = 0;
         Prog_OptionChoices(&look, Prog_Option_ColorScheme, &look.frameArena, &schemeChoices);
         // The built-in ones show their themes' own names, and a custom one its.
         Check(StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_ColorScheme, S("lantern-dark")), S("Lantern Dark")) &&
               StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_LightScheme, S("catppuccin-latte")), S("Catppuccin Latte")) &&
               StrIsEqual(Prog__OptionName(&look.frameArena, Prog_Option_ColorScheme, S("Mine")), S("Mine")));
-        Check(schemeChoices == Prog_BuiltInSchemes + 1 && Prog_ForkScheme(&look, Prog_BuiltInSchemes, Prog_Option_ColorScheme) && look.schemeNames.header.count == 2);
-        Check(StrIsEqual(look.schemeNames.v[0], S("Custom1")) && look.scheme == Prog_BuiltInSchemes && Prog_ThemeUser.background.b > 0.18f);
+        Check(schemeChoices == Prog_BuiltInSchemes + 1 && Prog_ForkScheme(&look, Prog_BuiltInSchemes, Prog_Option_ColorScheme) && look.settings.schemeNames.header.count == 2);
+        Check(StrIsEqual(look.settings.schemeNames.v[0], S("Custom1")) && look.settings.scheme == Prog_BuiltInSchemes && Prog_ThemeUser.background.b > 0.18f);
         // A fork of a built-in scheme takes the next number.
-        Check(Prog_ForkScheme(&look, 0, Prog_Option_ColorScheme) && StrIsEqual(look.schemeNames.v[1], S("Custom2")) && StrIsEqual(look.schemeNames.v[2], S("Mine")));
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x191919);
-        look.colorPicking = true;
-        look.colorOption = Prog_Option_ColorBackground;
+        Check(Prog_ForkScheme(&look, 0, Prog_Option_ColorScheme) && StrIsEqual(look.settings.schemeNames.v[1], S("Custom2")) && StrIsEqual(look.settings.schemeNames.v[2], S("Mine")));
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x191919);
+        look.settings.colorPicking = true;
+        look.settings.colorOption = Prog_Option_ColorBackground;
         Prog_PickColor(&look, 3, 1);
         Check(Prog_OptionColor(&look, Prog_Option_ColorBackground).r == 1 && Prog_ThemeUser.background.r == 1);
         Prog_PickColor(&look, 0, 0);
         Prog_PickColor(&look, 1, 1);
         Prog_PickColor(&look, 2, 1);
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFF0000);
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFF0000);
         // The number boxes: a hue typed in changes the color at once, a red past 255 stops there, and six hex digits set it all.
-        look.pickerField = 1;
-        look.pickerEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&look.pickerEdit, (const u8 *)"120", 3);
+        look.settings.pickerField = 1;
+        look.settings.pickerEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&look.settings.pickerEdit, (const u8 *)"120", 3);
         Prog_PickerTyped(&look);
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x00FF00 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("120")));
-        look.pickerField = 4;
-        look.pickerEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&look.pickerEdit, (const u8 *)"999", 3);
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x00FF00 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("120")));
+        look.settings.pickerField = 4;
+        look.settings.pickerEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&look.settings.pickerEdit, (const u8 *)"999", 3);
         Prog_PickerTyped(&look);
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
-        look.pickerField = 7;
-        look.pickerEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&look.pickerEdit, (const u8 *)"4A9C", 4);
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
+        look.settings.pickerField = 7;
+        look.settings.pickerEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&look.settings.pickerEdit, (const u8 *)"4A9C", 4);
         Prog_PickerTyped(&look);
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
-        Prog_EditReplace(&look.pickerEdit, (const u8 *)"C4", 2);
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0xFFFF00);
+        Prog_EditReplace(&look.settings.pickerEdit, (const u8 *)"C4", 2);
         Prog_PickerTyped(&look);
-        Check(look.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x4A9CC4 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("200")));
+        Check(look.settings.schemeGroups[Prog_Option_ColorBackground - Prog_Option_ColorClear] == 0x4A9CC4 && StrIsEqual(Prog_PickerFieldText(&look, &look.frameArena, 1), S("200")));
         Prog_PickHex(&look, 0xFF0000);
         // Closing the picker keeps the colors in the scheme, by the groups' names.
         Prog_CloseColorPicker(&look);
-        Check(StrIndexStr(look.schemeTexts.v[1], S("Background = #FF0000\n"), SSF_None).exists);
+        Check(StrIndexStr(look.settings.schemeTexts.v[1], S("Background = #FF0000\n"), SSF_None).exists);
         // A group's hex box sets the group, saved too, from six digits only; fewer leave it as it was.
-        look.hexOption = Prog_Option_ColorText;
-        look.hexEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&look.hexEdit, (const u8 *)"12AB", 4);
+        look.settings.hexOption = Prog_Option_ColorText;
+        look.settings.hexEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&look.settings.hexEdit, (const u8 *)"12AB", 4);
         Prog_EndHexEdit(&look, true);
-        Check(!look.hexOption && look.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] != 0x12AB);
-        look.hexOption = Prog_Option_ColorText;
-        look.hexEdit = (Prog_TextEdit){0};
-        Prog_EditReplace(&look.hexEdit, (const u8 *)"12AB34", 6);
+        Check(!look.settings.hexOption && look.settings.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] != 0x12AB);
+        look.settings.hexOption = Prog_Option_ColorText;
+        look.settings.hexEdit = (Prog_TextEdit){0};
+        Prog_EditReplace(&look.settings.hexEdit, (const u8 *)"12AB34", 6);
         Prog_EndHexEdit(&look, true);
-        Check(look.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0x12AB34 && StrIndexStr(look.schemeTexts.v[1], S("#12AB34"), SSF_None).exists);
+        Check(look.settings.schemeGroups[Prog_Option_ColorText - Prog_Option_ColorClear] == 0x12AB34 && StrIndexStr(look.settings.schemeTexts.v[1], S("#12AB34"), SSF_None).exists);
         // The pointer's options and their defaults.
         Check(Prog_OptionValue(&look, Prog_Option_ActOnPress) && Prog_OptionValue(&look, Prog_Option_UnderlineOnHover) && Prog_OptionValue(&look, Prog_Option_Overscroll) && Prog_OptionValue(&look, Prog_Option_ClickToRename));
         Prog_ApplySettings(&look, S("click.onPress = off\nclick.single = on\nhover.underline = off\nscroll.over = off\nscroll.reverse = on\nclick.doubleToParent = on\nclick.rename = off\n"));
-        Check(look.actOnRelease && look.singleClick && look.underlineAlways && look.noOverscroll && look.reverseScroll && look.doubleClickToParent && look.noClickRename && !Prog_OptionValue(&look, Prog_Option_ClickToRename) && !look.hoverToSelect);
+        Check(look.options.actOnRelease && look.options.singleClick && look.options.underlineAlways && look.options.noOverscroll && look.options.reverseScroll && look.options.doubleClickToParent && look.options.noClickRename && !Prog_OptionValue(&look, Prog_Option_ClickToRename) && !look.options.hoverToSelect);
         // Emptying the bin asks first unless turned off.
         Check(Prog_OptionValue(&look, Prog_Option_ConfirmEmptyTrash));
         Prog_ApplySettings(&look, S("trash.confirm = off\n"));
-        Check(look.noTrashConfirm && !Prog_OptionValue(&look, Prog_Option_ConfirmEmptyTrash));
+        Check(look.options.noTrashConfirm && !Prog_OptionValue(&look, Prog_Option_ConfirmEmptyTrash));
         // Borders are 1 pixel unless set in half pixels up to 3, and back to it for anything else, as the old "default".
         Check(Prog_OptionValue(&look, Prog_Option_Borders) == 0);
         Prog_ApplySettings(&look, S("borders = 2.5\n"));
-        Check(look.borderSize == 3 && Prog_OptionValue(&look, Prog_Option_Borders) == 3);
+        Check(look.options.borderSize == 3 && Prog_OptionValue(&look, Prog_Option_Borders) == 3);
         Prog_ApplySettings(&look, S("borders = default\n"));
-        Check(look.borderSize == 0);
+        Check(look.options.borderSize == 0);
         // One window for every run, unless turned off.
         Check(Prog_OptionValue(&look, Prog_Option_SingleWindow));
         Prog_ApplySettings(&look, S("instances.single = off\n"));
-        Check(look.separateInstances && !Prog_OptionValue(&look, Prog_Option_SingleWindow));
+        Check(look.options.separateInstances && !Prog_OptionValue(&look, Prog_Option_SingleWindow));
         Check(Prog_OptionValue(&look, Prog_Option_HighlightCode));
         Prog_ApplySettings(&look, S("inspector.highlight = false\n"));
-        Check(look.noHighlight && !Prog_OptionValue(&look, Prog_Option_HighlightCode));
+        Check(look.options.noHighlight && !Prog_OptionValue(&look, Prog_Option_HighlightCode));
         // Names without their extensions, a folder's kept whole, and a dot file's too.
         Prog_ApplySettings(&look, S("files.extensions = off\nfiles.hidden = on\n"));
         Prog_Entry file = { .file = { .name = S("Report.final.pdf"), .kind = P_FileKind_File } }, folder = { .file = { .name = S("v1.2"), .kind = P_FileKind_Directory } };
@@ -6148,12 +6148,12 @@ function void TestSettings(void)
         look.directory.driveKind = P_DriveKind_Network;
         Check(!Prog_ShowsThumbnails(&look) && !Prog_MeasuresFolders(&look));
         Prog_ApplySettings(&look, S("thumbnails = always\nfolders.size.network = on\nfolders.size.ssd = off\ncheckboxes = on\n"));
-        Check(look.showCheckboxes && Prog_OptionValue(&look, Prog_Option_ShowCheckboxes));
+        Check(look.options.showCheckboxes && Prog_OptionValue(&look, Prog_Option_ShowCheckboxes));
         Check(Prog_ShowsThumbnails(&look) && Prog_MeasuresFolders(&look) && Prog_OptionValue(&look, Prog_Option_LoadThumbnails) == 2);
         look.directory.driveKind = P_DriveKind_SolidState;
         Check(!Prog_MeasuresFolders(&look));
         Prog_ApplySettings(&look, S("font = Consolas\ninspector.font = Cascadia Mono\n"));
-        Check(StrIsEqual(StrMake(look.font.text, look.font.length), S("Consolas")) && StrIsEqual(StrMake(look.inspectorFont.text, look.inspectorFont.length), S("Cascadia Mono")));
+        Check(StrIsEqual(StrMake(look.options.font.text, look.options.font.length), S("Consolas")) && StrIsEqual(StrMake(look.options.inspectorFont.text, look.options.inspectorFont.length), S("Cascadia Mono")));
         Prog_ApplySettings(&look, S(""));
     }
     const Prog_Hotkey *hotkey = Prog_FindHotkey(&state, Prog_HotkeyScope_Browser, Key_None, Key_R, KeyMod_Control | KeyMod_Alt);
@@ -6167,13 +6167,13 @@ function void TestSettings(void)
     Check(StrIsEqual(Prog_HotkeyText(&arena, &state, Prog_CommandKind_SplitRight), S("Ctrl+Alt+R")));
     Check(Prog_SettingsTemplate(&arena, &state).length > 0);
     Prog_ApplySettings(&state, (String){0});
-    Check(state.uiScale == 1 && Prog_ThemeUser.accent.r == TestSystemTheme().accent.r && Prog_FindHotkey(&state, Prog_HotkeyScope_Browser, Key_None, Key_F5, 0));
+    Check(state.options.uiScale == 1 && Prog_ThemeUser.accent.r == TestSystemTheme().accent.r && Prog_FindHotkey(&state, Prog_HotkeyScope_Browser, Key_None, Key_F5, 0));
     // The mouse's side buttons go back and forward.
     hotkey = Prog_FindHotkey(&state, Prog_HotkeyScope_Browser, Key_None, Key_MouseX1, 0);
     Check(hotkey && hotkey->command == Prog_CommandKind_Back);
     hotkey = Prog_FindHotkey(&state, Prog_HotkeyScope_Browser, Key_None, Key_MouseX2, 0);
     Check(hotkey && hotkey->command == Prog_CommandKind_Forward);
-    Check(Prog_ThemeGlassUser.menu.a == Prog_DefaultPopupOpacity && Prog_GlassBlur == Prog_DefaultGlassBlur && state.glassBackdrop == PlatformBackdrop_Acrylic);
+    Check(Prog_ThemeGlassUser.menu.a == Prog_DefaultPopupOpacity && Prog_GlassBlur == Prog_DefaultGlassBlur && state.options.glassBackdrop == PlatformBackdrop_Acrylic);
     // The transparent theme is the scheme's, its window and surfaces see-through, unless the settings give tints of their own.
     Prog_ApplySettings(&state, S("theme = nord\n"));
     Check(Prog_ThemeGlassUser.text.r == Prog_ThemeUser.text.r && Prog_ThemeGlassUser.menu.b == Prog_ThemeUser.menu.b && Prog_ThemeGlassUser.menu.a == Prog_DefaultPopupOpacity);
@@ -6353,7 +6353,7 @@ function void TestSidebar(TestFileFixture *fixture)
     if (state.queues[Prog_Queue_Quick].initialized) {
         Prog_LoadSettings(&state, config, config);
         // No asking GitHub for releases from a test.
-        state.checkUpdates = false;
+        state.options.checkUpdates = false;
         Check(TestWaitDirectory(&state));
         // A first run starts with the user's folders bookmarked.
         u64 seeded = state.sidebar.bookmarks.header.count;
@@ -6376,7 +6376,7 @@ function void TestSidebar(TestFileFixture *fixture)
         state = (Prog_State){0};
         Check(Prog_Init(&state, fixture->path, NULL, NULL));
         Prog_LoadSettings(&state, config, config);
-        state.checkUpdates = false;
+        state.options.checkUpdates = false;
         Check(state.sidebar.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
         // Opened as often, the later ranks first.
         Check(state.recents.header.count == 2 && StrIsEqual(state.recents.v[0], fixture->path) && TestEndsWith(state.recents.v[1], S("/Empty")));

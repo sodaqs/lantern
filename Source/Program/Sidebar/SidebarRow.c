@@ -38,7 +38,7 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
 // A slow second click's rename of `group`'s row `index`, which starts once the double-click time passes without another press.
 function void Prog__AskSidebarRename(Prog_State *state, Prog_Group group, u64 index)
 {
-    if (state->noClickRename) return;
+    if (state->options.noClickRename) return;
     state->sidebar.renameGroup = (u32)group + 1;
     state->sidebar.renameIndex = index;
     state->sidebar.renameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
@@ -194,7 +194,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     // The sidebar's tree unfolds the drives and the shares, and its own folders, by an arrow before the icon, its rows a step in at each depth.
     u32 node = UINT32_MAX, depth = 0;
     if (group == Prog_Group_Tree) node = (u32)index, depth = (u32)(index >> 32);
-    else if (state->sidebarTree && group == Prog_Group_Storage && !server && Prog_TreeFolder(path)) node = Prog_TreeNodeOf(state, path, true);
+    else if (state->options.sidebarTree && group == Prog_Group_Storage && !server && Prog_TreeFolder(path)) node = Prog_TreeNodeOf(state, path, true);
     f32 arrow = node != UINT32_MAX ? floorf(16.0f * m->scale + 0.5f) : 0, indent = (f32)depth * floorf(12.8f * m->scale + 0.5f);
     // Not lit under a drag, which would hide the line where it goes; a place dragged stays lit.
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, false, path);

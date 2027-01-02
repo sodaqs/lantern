@@ -215,8 +215,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     if (state->tabDragCancelled && UI->activeKey != state->tabDragKey) state->tabDragCancelled = false;
     state->tabDrop.kind = Prog_TabDrop_None;
     Prog_Metrics metrics = Prog_FrameMetrics(state, font, icons, scale);
-    UI->squareCorners = state->squareCorners;
-    UI->reverseScroll = state->reverseScroll;
+    UI->squareCorners = state->options.squareCorners;
+    UI->reverseScroll = state->options.reverseScroll;
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);
     // Icons from another theme or the system's updated ones are loaded again in place; a new size's start over.
     b32 iconsChanged = P_IconThemeChanged();
@@ -234,12 +234,12 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     UI->root->props.childrenLayout = UI_Layout_Horizontal;
     R_Rect view = UI->root->rect;
     Prog_VideoAdvance(state);
-    if (state->setupOpen) {
+    if (state->setup.open) {
         Prog_SetupPage(state, m);
         Prog_SetupWindowButtons(state, scale, m);
         Prog_Tooltip(state, m);
         Prog__WindowBorder(m);
-        state->hotkeyChipShown = false;
+        state->settings.hotkeyChipShown = false;
         return;
     }
     // The sidebar springs in and out from the left edge as the inspector does: quickly, a little past its width and back as it opens, settling
@@ -270,7 +270,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
     // Over a see-through window the sheet is a tint under the panels, which are clear; the shown tab is tinted as it is.
-    R_Color sheet = Prog_SheetTint(state->transparent);
+    R_Color sheet = Prog_SheetTint(state->options.transparent);
     if (sheet.a > 0) {
         f32 top = sheetTop + m->separator;
         UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });
@@ -294,9 +294,9 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         zoomIndex = UINT32_MAX;
     }
     // The Settings screen takes the panels' place while it shows.
-    if (state->settingsOpen) Prog_SettingsScreen(state, area, scale, m);
+    if (state->settings.open) Prog_SettingsScreen(state, area, scale, m);
     else if (zoomIndex == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
-    if (zoomIndex != UINT32_MAX && !state->settingsOpen) {
+    if (zoomIndex != UINT32_MAX && !state->settings.open) {
         R_Rect from = state->zoomFrom, rect = {
             floorf(from.x0 + (area.x0 - from.x0) * zoomed + 0.5f), floorf(from.y0 + (area.y0 - from.y0) * zoomed + 0.5f),
             floorf(from.x1 + (area.x1 - from.x1) * zoomed + 0.5f), floorf(from.y1 + (area.y1 - from.y1) * zoomed + 0.5f),
@@ -332,8 +332,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // until the pointer moves. A panel's inspector counts as the panel; nothing switches while a press, a text box or a popup has the input.
     b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
     state->focusMouse = UI->mouse;
-    if (!state->clickToFocus && moved && UI->mouseKnown && state->pointerPanel && !UI->activeKey && !state->tabDrag && !state->files.dragging && !state->files.renaming && !state->filtering &&
-        !state->preview.filtering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->files.confirmingDelete && !state->hotkeyKind) {
+    if (!state->options.clickToFocus && moved && UI->mouseKnown && state->pointerPanel && !UI->activeKey && !state->tabDrag && !state->files.dragging && !state->files.renaming && !state->filtering &&
+        !state->preview.filtering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->files.confirmingDelete && !state->settings.hotkeyKind) {
         u64 under = Prog__FocusOwner(state, state->pointerPanel);
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }
@@ -378,8 +378,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
 #endif
     Prog__WindowBorder(m);
     // A chip being rebound that went out of sight, with its menu or its palette row, stops.
-    if (state->hotkeyKind && !state->hotkeyChipShown) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, 0);
-    state->hotkeyChipShown = false;
-    if (!state->fontPreviewsShown) Prog_ReleaseFontPreviews(state);
-    state->fontPreviewsShown = false;
+    if (state->settings.hotkeyKind && !state->settings.hotkeyChipShown) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, 0);
+    state->settings.hotkeyChipShown = false;
+    if (!state->settings.fontPreviewsShown) Prog_ReleaseFontPreviews(state);
+    state->settings.fontPreviewsShown = false;
 }

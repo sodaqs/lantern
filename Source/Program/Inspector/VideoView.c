@@ -209,7 +209,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 // keyboard is in.
 function void Prog_InspectorTick(Prog_State *state)
 {
-    if (!state->videoAutoplay || !state->preview.shown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
+    if (!state->options.videoAutoplay || !state->preview.shown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
     String path = state->preview.path;
     if (!path.length || !Prog_IsVideo(path) || state->preview.job || state->preview.imageWidth <= 0 || state->preview.imageHeight <= 0) return;
     u64 hash = MapHashBytes(path.value, path.length);
@@ -293,7 +293,7 @@ function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
 {
     // Another video starts with its sound as the settings say; seeking in the same one keeps what its speaker set.
     u64 hash = MapHashBytes(path.value, path.length);
-    if (Prog_IsVideo(path) && hash != state->player.hash) state->player.videoUnmuted = state->videoSound;
+    if (Prog_IsVideo(path) && hash != state->player.hash) state->player.videoUnmuted = state->options.videoSound;
     Prog_StopPlayer(state);
     state->player.slot ^= 1;
     P_Progress *progress = &state->player.progress[state->player.slot];
@@ -303,7 +303,7 @@ function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
     Prog__PlayInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PlayInput);
     input->path = StrCopy(&job->arena, path);
     input->start = start;
-    atomic_store(&state->player.volume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
+    atomic_store(&state->player.volume, Prog__SoundOff(state, path) ? 0u : state->options.audioVolume);
     input->volume = &state->player.volume;
     input->progress = progress;
     // A video's sound waits for its first frame, decoded ahead meanwhile.
@@ -340,7 +340,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     // How loud, and whether the slider is open: while the pointer is over the speaker, the slider or the way between them, or drags it.
     UI_Key speakerKey = UI_KeyFromStr(0, S("VideoMute")), zoneKey = UI_KeyFromStr(0, S("VideoVolumeZone")), sliderKey = UI_KeyFromStr(0, S("VideoVolume"));
     b32 volumeOpen = UI->hotKey == speakerKey || UI->hotKey == zoneKey || UI->hotKey == sliderKey || UI->activeKey == sliderKey;
-    u32 level = state->player.volumeDragging ? state->player.volumeDragged : state->player.videoUnmuted ? state->audioVolume : 0;
+    u32 level = state->player.volumeDragging ? state->player.volumeDragged : state->player.videoUnmuted ? state->options.audioVolume : 0;
     atomic_store(&state->player.volume, level);
     // Over the picture, they show while the pointer moves over it and a little after.
     b32 over = UI->mouseKnown && UI_Contains(view->rect, UI->mouse);

@@ -80,6 +80,6 @@ function void Prog_LayoutAnswer(Prog_State *state, b32 yes)
     // A deleted scheme that was shown gives way to the default one.
     if (ask == Prog_LayoutAsk_DeleteScheme) {
         Prog_SetScheme(state, name, (String){0}, true);
-        if (Prog_EqualFolded(StrMake(state->schemeName.text, state->schemeName.length), name)) Prog_SetOptionText(state, Prog_Option_ColorScheme, S(Prog_DefaultScheme));
+        if (Prog_EqualFolded(StrMake(state->settings.schemeName.text, state->settings.schemeName.length), name)) Prog_SetOptionText(state, Prog_Option_ColorScheme, S(Prog_DefaultScheme));
     }
 }

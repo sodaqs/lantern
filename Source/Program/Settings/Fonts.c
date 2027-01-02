@@ -3,14 +3,14 @@
 // The family an option's font is drawn in without one of the settings' own, as the system matches the default.
 function String Prog_FontDefault(const Prog_State *state, Prog_Option option)
 {
-    const Prog_FontName *used = option == Prog_Option_InspectorFont ? &state->inspectorFontUsed : &state->fontUsed;
+    const Prog_FontName *used = option == Prog_Option_InspectorFont ? &state->settings.inspectorFontUsed : &state->settings.fontUsed;
     return StrMake(used->text, used->length);
 }
 
 // The family an option's font is drawn in: the settings' own, or the default's.
 function String Prog__FontChosen(const Prog_State *state, Prog_Option option)
 {
-    const Prog_FontName *font = option == Prog_Option_InspectorFont ? &state->inspectorFont : &state->font;
+    const Prog_FontName *font = option == Prog_Option_InspectorFont ? &state->options.inspectorFont : &state->options.font;
     return font->length ? StrMake(font->text, font->length) : Prog_FontDefault(state, option);
 }
 
@@ -20,8 +20,8 @@ function u32 Prog_FontMatches(const Prog_State *state, u32 *out)
     String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 2; ++tier) {
-        for (u64 i = 0; i < state->fontCount; ++i) {
-            String name = state->fontNames[i];
+        for (u64 i = 0; i < state->settings.fontCount; ++i) {
+            String name = state->settings.fontNames[i];
             b32 named = Prog_ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
             if ((tier == 0 && named) || (tier == 1 && letters)) out[count++] = (u32)i;
         }
@@ -57,16 +57,16 @@ function void Prog__FontsRun(P_Job *job)
 
 function b32 Prog__FontsDone(Prog_State *state, P_Job *job)
 {
-    if (state->fontsJob == job) state->fontsJob = NULL;
+    if (state->settings.fontsJob == job) state->settings.fontsJob = NULL;
     if (!job->result || P_IsCancelled(&job->cancelToken)) return false;
-    ArenaRelease(&state->fontsArena);
-    state->fontsArena = job->arena;
+    ArenaRelease(&state->settings.fontsArena);
+    state->settings.fontsArena = job->arena;
     job->arena = (Arena){0};
     const Prog__FontsListed *listed = job->result;
-    state->fontNames = listed->names;
-    state->fontCount = listed->count;
+    state->settings.fontNames = listed->names;
+    state->settings.fontCount = listed->count;
     // The picker, open meanwhile, goes to the family the option has.
-    if (state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && !state->palette.text.length) Prog_OpenFontPicker(state, (Prog_Option)state->fontOption);
+    if (state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && !state->palette.text.length) Prog_OpenFontPicker(state, (Prog_Option)state->settings.fontOption);
     return true;
 }
 
@@ -76,21 +76,21 @@ global const Prog_JobType Prog_FontsJob = { .name = "Fonts", .queue = Prog_Queue
 function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
 {
     Prog_CloseMenu(state);
-    if (!state->palette.open || state->palette.mode != Prog_PaletteMode_Fonts) state->fontAnchor = (R_Rect){0};
+    if (!state->palette.open || state->palette.mode != Prog_PaletteMode_Fonts) state->settings.fontAnchor = (R_Rect){0};
     state->palette.open = true;
     state->palette.mode = Prog_PaletteMode_Fonts;
     state->palette.text = (Prog_TextEdit){0};
-    state->fontOption = (u8)option;
+    state->settings.fontOption = (u8)option;
     state->palette.highlight = 0;
     state->palette.wheeled = false;
     state->palette.wheelRows = 0;
     String current = Prog__FontChosen(state, option);
-    for (u64 i = 0; i < state->fontCount; ++i) {
-        if (Prog_EqualFolded(state->fontNames[i], current)) state->palette.highlight = (u32)i;
+    for (u64 i = 0; i < state->settings.fontCount; ++i) {
+        if (Prog_EqualFolded(state->settings.fontNames[i], current)) state->palette.highlight = (u32)i;
     }
-    if (state->fontNames || state->fontsJob) return;
-    state->fontsJob = Prog_JobCreate(state, &Prog_FontsJob, Prog_JobOwner_Window);
-    P_JobSubmit(state->fontsJob);
+    if (state->settings.fontNames || state->settings.fontsJob) return;
+    state->settings.fontsJob = Prog_JobCreate(state, &Prog_FontsJob, Prog_JobOwner_Window);
+    P_JobSubmit(state->settings.fontsJob);
 }
 
 // Back to the Settings screen from the font dropdown.
@@ -104,14 +104,14 @@ function void Prog_CloseFontPicker(Prog_State *state)
 function void Prog_OpenColorPicker(Prog_State *state, Prog_Option option)
 {
     if (Prog_ShownScheme(state, NULL) < Prog_BuiltInSchemes || option < Prog_Option_ColorClear || option > Prog_Option_ColorCodeHeading) return;
-    state->colorPicking = true;
-    state->colorOption = (u8)option;
-    state->pickerOriginal = state->schemeGroups[option - Prog_Option_ColorClear];
-    state->pickerAt = UI ? UI->mouse : (UI_Vec2){0};
-    state->pickerField = 0;
-    state->pickerSquareHue = -1;
+    state->settings.colorPicking = true;
+    state->settings.colorOption = (u8)option;
+    state->settings.pickerOriginal = state->settings.schemeGroups[option - Prog_Option_ColorClear];
+    state->settings.pickerAt = UI ? UI->mouse : (UI_Vec2){0};
+    state->settings.pickerField = 0;
+    state->settings.pickerSquareHue = -1;
     R_Color color = Prog_OptionColor(state, option);
-    Prog_RgbToHsb(color, &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness);
+    Prog_RgbToHsb(color, &state->settings.pickerHue, &state->settings.pickerSaturation, &state->settings.pickerBrightness);
 }
 
 // The interface's font, Inter, under the SIL Open Font License (Lib/Inter/LICENSE).
@@ -128,11 +128,11 @@ function PlatformFontSource Prog_FontSource(String family)
 
 function void Prog_ReleaseFontPreviews(Prog_State *state)
 {
-    for (u32 i = 0; i < CArrayCount(state->fontPreviews); ++i) {
-        if (!state->fontPreviews[i].family) continue;
-        R_FontRelease(&state->fontPreviews[i].font);
-        ArenaRelease(&state->fontPreviews[i].arena);
-        state->fontPreviews[i] = (typeof(state->fontPreviews[i])){0};
+    for (u32 i = 0; i < CArrayCount(state->settings.fontPreviews); ++i) {
+        if (!state->settings.fontPreviews[i].family) continue;
+        R_FontRelease(&state->settings.fontPreviews[i].font);
+        ArenaRelease(&state->settings.fontPreviews[i].arena);
+        state->settings.fontPreviews[i] = (typeof(state->settings.fontPreviews[i])){0};
     }
 }
 
@@ -141,14 +141,14 @@ function void Prog_ReleaseFontPreviews(Prog_State *state)
 function const R_Font *Prog__FontPreview(Prog_State *state, u64 family, f32 pixels, u32 *budget)
 {
     u32 free = UINT32_MAX;
-    for (u32 i = 0; i < CArrayCount(state->fontPreviews); ++i) {
-        typeof(state->fontPreviews[0]) *slot = &state->fontPreviews[i];
+    for (u32 i = 0; i < CArrayCount(state->settings.fontPreviews); ++i) {
+        typeof(state->settings.fontPreviews[0]) *slot = &state->settings.fontPreviews[i];
         if (slot->family == family + 1 && slot->pixels == pixels) {
             slot->frame = UI->frameIndex;
             return slot->made ? &slot->font : NULL;
         }
         if (slot->frame == UI->frameIndex && slot->family) continue;
-        if (free == UINT32_MAX || !slot->family || (state->fontPreviews[free].family && slot->frame < state->fontPreviews[free].frame)) free = i;
+        if (free == UINT32_MAX || !slot->family || (state->settings.fontPreviews[free].family && slot->frame < state->settings.fontPreviews[free].frame)) free = i;
     }
     if (free == UINT32_MAX) return NULL;
     if (!*budget) {
@@ -156,11 +156,11 @@ function const R_Font *Prog__FontPreview(Prog_State *state, u64 family, f32 pixe
         return NULL;
     }
     --*budget;
-    typeof(state->fontPreviews[0]) *slot = &state->fontPreviews[free];
+    typeof(state->settings.fontPreviews[0]) *slot = &state->settings.fontPreviews[free];
     R_FontRelease(&slot->font);
     ArenaRelease(&slot->arena);
     *slot = (typeof(*slot)){ .family = family + 1, .frame = UI->frameIndex, .pixels = pixels };
-    slot->made = R_FontCreate(&slot->arena, Prog_FontSource(state->fontNames[family]), pixels, &slot->font);
+    slot->made = R_FontCreate(&slot->arena, Prog_FontSource(state->settings.fontNames[family]), pixels, &slot->font);
     return slot->made ? &slot->font : NULL;
 }
 
@@ -173,7 +173,7 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     Arena *frame = &state->frameArena;
     // A press anywhere else closes it, back to the Settings screen.
     Prog_CloseOutside(state, S("FontsCatcher"), Prog_CommandKind_PaletteClose, 0);
-    u32 *matches = ArenaPushArray(frame, state->fontCount + 1, u32);
+    u32 *matches = ArenaPushArray(frame, state->settings.fontCount + 1, u32);
     u32 count = Prog_FontMatches(state, matches);
     state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
@@ -182,9 +182,9 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("FontsReveal")));
     row = floorf(row * look.scale + 0.5f);
     // Under its button, or where it was last seen while it is out of sight, as for a frame where its row is not built.
-    UI_Block *button = UI_Find(UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)state->fontOption)));
-    if (button && button->rect.x1 > button->rect.x0) state->fontAnchor = button->rect;
-    R_Rect anchor = state->fontAnchor.x1 > state->fontAnchor.x0 ? state->fontAnchor : (R_Rect){ view.x0 + (view.x1 - view.x0) * 0.5f, view.y0, view.x0 + (view.x1 - view.x0) * 0.5f, view.y0 };
+    UI_Block *button = UI_Find(UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)state->settings.fontOption)));
+    if (button && button->rect.x1 > button->rect.x0) state->settings.fontAnchor = button->rect;
+    R_Rect anchor = state->settings.fontAnchor.x1 > state->settings.fontAnchor.x0 ? state->settings.fontAnchor : (R_Rect){ view.x0 + (view.x1 - view.x0) * 0.5f, view.y0, view.x0 + (view.x1 - view.x0) * 0.5f, view.y0 };
     f32 width = MaxF32(anchor.x1 - anchor.x0, floorf(280.0f * s + 0.5f));
     f32 x = UI_Clamp(anchor.x0 - view.x0, 0, MaxF32(0, view.x1 - view.x0 - width));
     // Up to twelve families at once, below the button or above it, whichever has room for more.
@@ -200,10 +200,10 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     // The interface's own size: 9 points.
     f32 previewPixels = floorf(12.0f * s + 0.5f);
     u32 budget = 4;
-    state->fontPreviewsShown = true;
+    state->settings.fontPreviewsShown = true;
     Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .fill = theme->menu };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Fonts")), &popup, UI_Flag_LeftMouseClickable, m);
-    String current = Prog__FontChosen(state, (Prog_Option)state->fontOption);
+    String current = Prog__FontChosen(state, (Prog_Option)state->settings.fontOption);
     UI_Parent(panel) {
         UI_SetNextChildrenPadding((UI_Padding){ floorf(10.4f * s + 0.5f), 0, inset, 0 });
         UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, (R_Color){0}, 0);
@@ -231,9 +231,9 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextChildrenPadding((UI_Padding){ inset, pad, inset + gutter, pad });
         UI_Block *list = Prog_Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(list) {
-            if (!count) Prog_Label(state->fontsJob ? Tr("Listing the installed fonts...") : Tr("No font has that name"), UI_Flex(), row - line, floorf(8.0f * s + 0.5f), theme->textDim, 0);
+            if (!count) Prog_Label(state->settings.fontsJob ? Tr("Listing the installed fonts...") : Tr("No font has that name"), UI_Flex(), row - line, floorf(8.0f * s + 0.5f), theme->textDim, 0);
             for (u32 i = first; i < first + shown; ++i) {
-                String name = state->fontNames[matches[i]];
+                String name = state->settings.fontNames[matches[i]];
                 b32 chosen = Prog_EqualFolded(name, current);
                 UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Font/%S", name));
                 b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;

@@ -187,7 +187,7 @@ function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 ord
         UI_Block *hot = UI_Find(UI->hotKey);
         if (hot && FlagExists(hot->flags, UI_Flag_TakesWheel) && !FlagExists(hot->flags, UI_Flag_Floating)) return;
         // A turn of less than a row waits for the rest of it, rather than moving a whole row each step.
-        f32 turn = state->reverseScroll ? -1.0f : 1.0f;
+        f32 turn = state->options.reverseScroll ? -1.0f : 1.0f;
         // A turn the other way starts afresh, rather than first taking back what was left of the last one.
         f32 step = event->wheelY * 3 * turn;
         if (step * state->palette.wheelRows < 0) state->palette.wheelRows = 0;
@@ -214,7 +214,7 @@ function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 ord
         Prog_GoToItem *found = goTo ? Prog_GoToMatches(state, &count, &folder) : NULL;
         u32 layouts[Prog_MaxLayouts];
         if (!goTo && state->palette.mode == Prog_PaletteMode_Layouts) count = Prog_LayoutMatches(state, layouts);
-        else if (!goTo && state->palette.mode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->fontCount + 1, u32));
+        else if (!goTo && state->palette.mode == Prog_PaletteMode_Fonts) count = Prog_FontMatches(state, ArenaPushArray(&state->frameArena, state->settings.fontCount + 1, u32));
         else if (!goTo) count = state->palette.mode == Prog_PaletteMode_Tabs ? Prog_TabMatches(state, tabs) : Prog_PaletteMatches(state, matches);
         u32 version = state->palette.text.version;
         // Go To's own hotkeys, such as Alt+Left for its back button.

@@ -720,8 +720,8 @@ function void Prog_SubmitIconRequests(Prog_State *state)
 // Whether the settings have the shown folder's icon views draw its files' thumbnails.
 function b32 Prog_ShowsThumbnails(const Prog_State *state)
 {
-    if (state->thumbnailMode == Prog_Thumbnails_LocalDisk) return state->directory.driveKind != P_DriveKind_Network;
-    return state->thumbnailMode == Prog_Thumbnails_Always;
+    if (state->options.thumbnailMode == Prog_Thumbnails_LocalDisk) return state->directory.driveKind != P_DriveKind_Network;
+    return state->options.thumbnailMode == Prog_Thumbnails_Always;
 }
 
 // The icon views' picture of the model at `path`, `size` squared, drawn in software on the thumbnail job's thread; NULL when it is no model,

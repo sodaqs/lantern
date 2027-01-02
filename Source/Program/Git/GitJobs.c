@@ -327,7 +327,7 @@ function b32 Prog__MarkFetched(Prog_State *state, u64 hash)
 // while the same repository is pulled, which would lock the same refs.
 function b32 Prog_FetchGit(Prog_State *state, String root)
 {
-    if (!state->gitFetch || state->git.fetchJob || !root.length) return false;
+    if (!state->options.gitFetch || state->git.fetchJob || !root.length) return false;
     u64 hash = MapHashBytes(root.value, root.length);
     if ((state->git.pullJob && state->git.pullHash == hash) || !Prog__MarkFetched(state, hash)) return false;
     state->git.fetchHash = hash;
@@ -400,7 +400,7 @@ function void Prog_NextRepoStatus(Prog_State *state)
 // known, each at most every five minutes as the shown folder's own is; the status of each is asked again after.
 function void Prog_NextRepoFetch(Prog_State *state)
 {
-    if (!state->gitFetch || state->git.fetchJob || state->gitPanel.reposJob || !Prog_ShowsGit(state) || state->directory.driveKind == P_DriveKind_Network) return;
+    if (!state->options.gitFetch || state->git.fetchJob || state->gitPanel.reposJob || !Prog_ShowsGit(state) || state->directory.driveKind == P_DriveKind_Network) return;
     if (state->gitPanel.reposNext < state->gitPanel.repos.header.count) return;
     for (; state->gitPanel.reposFetchNext < state->gitPanel.repos.header.count; ++state->gitPanel.reposFetchNext) {
         if (state->gitPanel.repos.v[state->gitPanel.reposFetchNext].value.behind < 0) continue;
@@ -468,8 +468,8 @@ function void Prog_SwitchBranch(Prog_State *state, String branch)
 // git.fetch turned on fetches what it has not.
 function void Prog_GitTick(Prog_State *state, u64 now)
 {
-    b32 turnedOn = state->gitFetch && !state->git.fetchWas;
-    state->git.fetchWas = state->gitFetch;
+    b32 turnedOn = state->options.gitFetch && !state->git.fetchWas;
+    state->git.fetchWas = state->options.gitFetch;
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
         Prog_UsePanel(state, panel);
         if (P_DirectoryWatchTakeChanged(&state->gitPanel.watch) | P_DirectoryWatchTakeChanged(&state->gitPanel.dirWatch)) state->gitPanel.dirty = true;

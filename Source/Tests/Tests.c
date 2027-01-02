@@ -691,7 +691,7 @@ function void TestContextMenuModel(void)
 function void TestRecentsRanking(void)
 {
     Arena arena = {0};
-    Prog_State state = { .storeRecents = Prog_StoreRecents_Session };
+    Prog_State state = { .options.storeRecents = Prog_StoreRecents_Session };
     String paths[12];
     Prog_RecentRank ranks[12];
     // Eleven folders opened often, and one opened last, once.
@@ -732,7 +732,7 @@ function void TestContextMenuInline(void)
         { .label = S("A"), .id = 1, .firstChild = 3, .childCount = 2 }, { .separator = true }, { .label = S("B"), .id = 2 },
         { .label = S("X"), .id = 3, .firstChild = 5, .childCount = 1 }, { .label = S("Y"), .id = 4 }, { .label = S("Z"), .id = 5 },
     };
-    Prog_State state = { .menu.open = true, .menuInline = true, .menu.highlight = UINT32_MAX };
+    Prog_State state = { .menu.open = true, .options.menuInline = true, .menu.highlight = UINT32_MAX };
     state.menu.content = (P_ContextMenu){ .items = items, .count = CArrayCount(items), .rootCount = 3 };
     u32 rows[16];
     u8 depths[16];

@@ -54,7 +54,7 @@ function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
 // goes on from the shown folder; 0 is This PC, before a drive's name.
 function String Prog_CrumbTarget(Prog_State *state, u64 row)
 {
-    String trail = state->noTrail ? (String){0} : Prog_TrailText(state);
+    String trail = state->options.noTrail ? (String){0} : Prog_TrailText(state);
     String path = trail.length ? trail : state->directory.path;
     if (row == 0) return Prog_ThisPC;
     if (row == Prog_NetworkCrumb) return P_NetworkFolder();
@@ -246,8 +246,8 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             Prog__Item(.kind = Prog_CommandKind_PathCopy, .row = at, .label = Tr("Copy Path"), .icon = Icon_Copy, .disabled = (b8)!folder,
                        .hotkeysOf = copies ? Prog_CommandKind_CopyAsPath : Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ToggleCompactPath, .label = Tr("Compact Path"), .toggle = true, .checked = !state->fullPaths);
-            Prog__Item(.kind = Prog_CommandKind_ToggleBreadcrumbs, .label = Tr("Path Breadcrumbs"), .toggle = true, .checked = !state->noTrail);
+            Prog__Item(.kind = Prog_CommandKind_ToggleCompactPath, .label = Tr("Compact Path"), .toggle = true, .checked = !state->options.fullPaths);
+            Prog__Item(.kind = Prog_CommandKind_ToggleBreadcrumbs, .label = Tr("Path Breadcrumbs"), .toggle = true, .checked = !state->options.noTrail);
         } break;
         // The lock button's: how the shown folder's view is kept, chosen as a radio button; a kept view takes in what is changed in it.
         case Prog_CommandKind_FolderViewMenu: {
@@ -273,7 +273,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         case Prog_CommandKind_InspectorAudioFormatMenu: {
             const String *paths = state->inspector.bulk.count ? state->inspector.bulk.paths : &state->preview.path;
             u64 files = state->inspector.bulk.count ? state->inspector.bulk.count : 1;
-            u32 chosen = Prog_ConvertFormat(state->audioFormat, paths, files);
+            u32 chosen = Prog_ConvertFormat(state->options.audioFormat, paths, files);
             for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) {
                 Prog__Item(.kind = Prog_CommandKind_InspectorAudioFormat, .row = i, .label = Prog_AudioFormatLabels[i], .toggle = true, .radio = true, .checked = i == chosen,
                            .disabled = (b8)(Prog_ConvertFormat(i, paths, files) != i));

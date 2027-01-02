@@ -239,7 +239,7 @@ function Prog_LineLook Prog__LookAtLine(Prog_State *state, String whole, u32 lin
     Prog_LongLine *kept = NULL;
     if (whole.length >= Prog_LongLineBytes) {
         Prog_LongLine wanted = { .text = whole.value, .length = whole.length, .textVersion = state->inspector.textVersion, .filterVersion = state->preview.filter.version,
-                                 .columns = columns, .finding = (b8)(state->preview.finding != 0), .plain = (b8)(state->noHighlight != 0) };
+                                 .columns = columns, .finding = (b8)(state->preview.finding != 0), .plain = (b8)(state->options.noHighlight != 0) };
         for (u32 i = 0; i < Prog_LongLines; ++i) {
             Prog_LongLine *slot = &state->inspector.longLines[i];
             if (slot->text == wanted.text && slot->length == wanted.length && slot->textVersion == wanted.textVersion && slot->filterVersion == wanted.filterVersion &&
@@ -277,7 +277,7 @@ function Prog_LineLook Prog__LookAtLine(Prog_State *state, String whole, u32 lin
             for (u64 b = Max(state->preview.findMatches[k], from); b < Min(state->preview.findMatches[k] + found.length, to); ++b) look.matched[b - from] = 1;
         }
     }
-    if (state->preview.lineStates && !state->noHighlight) {
+    if (state->preview.lineStates && !state->options.noHighlight) {
         look.tokens = ArenaPushArrayNoZero(arena, whole.length + 1, u8);
         Prog_SyntaxLine(state->preview.syntax, whole, state->preview.lineStates[line], look.tokens);
     }

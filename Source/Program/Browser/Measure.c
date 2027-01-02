@@ -234,11 +234,11 @@ function void Prog__CountFound(Prog_ListInput *input, const P_File *files, u64 c
 // Whether the settings have the shown folder's subfolders measured, on its kind of drive.
 function b32 Prog_MeasuresFolders(const Prog_State *state)
 {
-    if (state->noFolderSizes) return false;
+    if (state->options.noFolderSizes) return false;
     switch (state->directory.driveKind) {
-        case P_DriveKind_Spinning: return state->folderSizesSpinning;
-        case P_DriveKind_Network: return state->folderSizesNetwork;
-        default: return !state->noFolderSizesSolidState;
+        case P_DriveKind_Spinning: return state->options.folderSizesSpinning;
+        case P_DriveKind_Network: return state->options.folderSizesNetwork;
+        default: return !state->options.noFolderSizesSolidState;
     }
 }
 

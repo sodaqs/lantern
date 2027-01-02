@@ -142,7 +142,7 @@ function void Prog_SidebarTreeToggle(Prog_State *state, u32 node)
 // A folder whose items changed is listed again for the tree while it is unfolded or was listed there, so that one listed without subfolders gets its arrow when one comes.
 function void Prog_TreeChanged(Prog_State *state, String path)
 {
-    u32 node = state->sidebarTree ? Prog_TreeNodeOf(state, path, false) : UINT32_MAX;
+    u32 node = state->options.sidebarTree ? Prog_TreeNodeOf(state, path, false) : UINT32_MAX;
     if (node != UINT32_MAX && (state->sidebar.treeNodes.v[node].open || state->sidebar.treeNodes.v[node].listed)) Prog__TreeList(state, node);
 }
 
@@ -166,13 +166,13 @@ function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here)
 function void Prog_TreeListed(Prog_State *state)
 {
     String path = state->directory.path;
-    if (!state->sidebarTree || state->directory.expanded || state->directory.archive || !Prog_TreeFolder(path) || !Prog__TreeRoot(state, path).length) return;
+    if (!state->options.sidebarTree || state->directory.expanded || state->directory.archive || !Prog_TreeFolder(path) || !Prog__TreeRoot(state, path).length) return;
     u32 node = Prog_TreeNodeOf(state, path, true);
     // A listing leaves out the hidden and system folders the panel does not show; where the tree knows of some, it lists the folder whole itself.
     const Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     for (u32 i = 0; i < folder->childCount; ++i) {
         const Prog_TreeNode *child = &state->sidebar.treeNodes.v[folder->children[i]];
-        if ((child->hidden && !state->showHidden) || (child->system && !state->showSystem)) {
+        if ((child->hidden && !state->showHidden) || (child->system && !state->options.showSystem)) {
             Prog__TreeList(state, node);
             return;
         }
@@ -235,7 +235,7 @@ function void Prog__TreeCompact(Prog_State *state)
 // Copies the tree down to what it shows once it is twice what it kept the last time and no listing for it runs, then unfolds it down to the folder the active panel shows, under its drive or share, when that changed.
 function void Prog__TreeUpdate(Prog_State *state)
 {
-    if (!state->sidebarTree) return;
+    if (!state->options.sidebarTree) return;
     if (!state->sidebar.treeListings && (state->sidebar.treeNodes.header.count > 2 * state->sidebar.treeKept + 4096 || ArenaPos(&state->sidebar.treeArena) > 2 * state->sidebar.treeKeptBytes + (UINT64_C(8) << 20))) {
         Prog__TreeCompact(state);
     }
@@ -265,7 +265,7 @@ function void Prog__TreeUpdate(Prog_State *state)
 // Whether the sidebar's tree shows its folder `folder`, as the panel would: a hidden or system one only with those files shown, or holding the folder shown, so that the way down to it shows whole.
 function b32 Prog__TreeShows(const Prog_State *state, const Prog_TreeNode *folder)
 {
-    return ((!folder->hidden || state->showHidden) && (!folder->system || state->showSystem)) || Prog_UnderRoot(state->directory.path, folder->path);
+    return ((!folder->hidden || state->showHidden) && (!folder->system || state->options.showSystem)) || Prog_UnderRoot(state->directory.path, folder->path);
 }
 
 // Whether the tree's folder `node` has a subfolder to show, once listed.

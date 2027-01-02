@@ -64,7 +64,7 @@ function void Prog__InspectorList(Prog_State *state, const Prog_Metrics *m)
                 }
                 Prog_List(state, &columns, m);
             }
-            if (state->showStatusBar || state->filtering || state->filter.length) Prog_StatusBar(state, m);
+            if (state->options.showStatusBar || state->filtering || state->filter.length) Prog_StatusBar(state, m);
         }
     }
     Prog__LeaveInspectorPanel(state, owner);

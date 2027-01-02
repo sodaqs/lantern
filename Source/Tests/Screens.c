@@ -52,8 +52,8 @@ function void TestScreenFrame(TestStage *t, PlatformEvent *events, u32 count)
     state->wakeAt = 0;
     Prog_Tick(state);
     state->monoFont = state->preview.shown ? &t->mono : NULL;
-    for (u32 i = 0; i < CArrayCount(state->setupFonts); ++i) state->setupFonts[i] = state->setupOpen ? &t->setup[i] : NULL;
-    state->ui.animate = !state->animationsOff && t->shown;
+    for (u32 i = 0; i < CArrayCount(state->setup.fonts); ++i) state->setup.fonts[i] = state->setup.open ? &t->setup[i] : NULL;
+    state->ui.animate = !state->options.animationsOff && t->shown;
     u64 now = atomic_load(&TestWorldClock);
     UI_BeginFrame(&state->ui, &state->frameArena, (R_Rect){ 0, 0, (f32)t->width, (f32)t->height }, list, now);
     // What moves does so by the clock alone: how many frames the jobs take differs from run to run.
@@ -110,7 +110,7 @@ function void TestScreenStart(TestStage *t, String folder, String settings)
     state->smallIcons = &t->smallIcons;
     state->mediumIcons = &t->mediumIcons;
     state->ui.defaultFont = &t->font;
-    Prog_SetTransparent(state, state->transparent);
+    Prog_SetTransparent(state, state->options.transparent);
     state->ui.doubleClickMicroseconds = 500000;
     state->ui.doubleClickDistance = 4;
     state->opening = true;

@@ -141,7 +141,7 @@ function void Prog__ConvertLine(Prog_State *state, f32 room, f32 height, const P
             UI_SetNextFont(m->detail);
             Prog_Label(nameLabel, UI_Pixels(nameWidth), row, 0, theme->textDim, 0);
         }
-        String into = Prog_AudioFolder(format, StrMake((const char *)state->audioFolder, state->audioFolderLength));
+        String into = Prog_AudioFolder(format, StrMake((const char *)state->options.audioFolder, state->options.audioFolderLength));
         Prog__TagField(state, Prog_TagFieldFolder, into, false, false, MaxF32(0, room - used), row, 0, m);
         if (UI->hotKey == UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorTag/%u", (u32)Prog_TagFieldFolder))) {
             Prog_PopupTooltip(state, Tr("The folder beside the file that the converted audio goes into."));

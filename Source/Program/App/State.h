@@ -117,6 +117,9 @@ typedef struct Prog_State {
     Prog_InspectorState inspector;
     Prog_PlayerState player;
     Prog_UsageState usage;
+    Prog_OptionValues options;
+    Prog_SettingsState settings;
+    Prog_SetupState setup;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -174,12 +177,6 @@ typedef struct Prog_State {
     // The busy spinner's frames in the icon atlas; its eight rays repeat every eighth of a turn, so the frames cover that much.
     Prog_Icon spinner[Prog_SpinnerFrames];
     i32 spinnerSize;          // iconSize the frames were drawn at; 0 before they are
-    b32 menuInline;           // submenus open inside their menu, under their item, rather than beside it
-    b32 menuQuickActions;     // the menu of selected items starts with a row of buttons for cutting, copying, renaming and deleting them
-    // The quick actions the row shows, in its order, as Prog_QuickAction values; the rest are hidden. menus.quick.order keeps them.
-    u8 quickOrder[Prog_QuickAction_Count];
-    u8 quickCount;
-    b32 noTooltips;           // no tips under the pointer's resting place
     // The button under the pointer this frame, whose tip shows once the pointer rests on it.
     UI_Key tooltipKey;
     b32 tooltipAbove;         // it is a button's inside a menu or the palette, whose tips show over them
@@ -210,95 +207,18 @@ typedef struct Prog_State {
     u32 selectLength;
     u64 selectPanel;
     b32 selectRename;         // and rename it, for items Lantern just created
-    // Go To open in a window of its own rather than as the palette over this one, which the app draws; it shares the palette's text and
-    // highlight, as only one of them is open. `gotoOutside` says another program was in front, `gotoInside` is the option turned off.
-    b32 gotoInside;
     // The global keys held, by a hash of them, and those another program has, a bit each by their place among Go To From Any Program's hotkeys.
     u64 globalKeys;
     u32 globalKeysTaken;
     u16 hotToolbarCommand;    // the command of the toolbar button under the pointer, which a press during a rename leaves to its click
-    b32 checkUpdates;         // updates.check
     u64 wakeAt;               // when the frame wants another without input, for what shows only after a while; 0 for no such time
-    u8 optionHovered;         // the Settings screen's option under the pointer, plus one
     b32 inspectorSliding;     // the inspector being drawn slides open or shut, at widths it does not keep
     u32 fitColumn;            // the active panel's column, by its place + 1, that the next build sizes to its values; UINT32_MAX all of them
     u64 listBytes, volumeBytes;  // what the usage columns of the list being built are shares of: its items' bytes and its drive's
-    // What Settings.conf last set the inspector's text size and layout to: they apply when the file changes them, and the inspector's own controls change them meanwhile.
-    u32 settingInspectorFontSize;
-    u8 settingInspectorLayout;  // its value + 1, 0 before any
-    u8 scheme;                  // the settings' Theme, by its place among the built-in schemes and then the custom ones
-    u8 lightScheme;             // the one the system's light mode brings, as `scheme`
-    Prog_FontName schemeName, lightSchemeName;  // their names
-    Prog_FontName darkSchemeName;               // theme.dark's, the one the system's dark mode brings while following it
-    // Custom color schemes, a "<name>.scheme" file each in the settings folder: their names and their colors as "Group = #rrggbb" lines.
-    Arena schemesArena;
-    ArrayStr schemeNames, schemeTexts;
-    u32 schemeGroups[Prog_ColorGroupCount];      // the shown scheme's colors as 0xRRGGBB, by Prog_Option_ColorClear's order
-    b32 colorsExpanded;         // the Settings screen shows the custom theme's colors
-    // The schemes' dropdown under a scheme option while open: that option + 1, and its highlighted row.
-    u8 schemesOpen;
-    u32 schemesHighlight;
-    u64 settingsHash;           // Settings.conf and the scheme files as last applied
     // Whether ffmpeg and Aria2 Next are on the PATH, looked for once a run in a job, as the first that needs one asks.
     b8 programsAsked, hasFfmpeg, hasAria2Next;
-    // The settings lines set this run without a config folder, which stand in for Settings.conf.
-    Arena runSettingsArena;
-    String runSettings;
-    // The color picker while open: the option of the color it changes, and that color as hue, saturation and brightness from 0 to 1.
-    b32 colorPicking;
-    enum8(Prog_Option) colorOption;
-    f32 pickerHue, pickerSaturation, pickerBrightness;
-    u32 pickerOriginal;           // the color as it opened, which Cancel puts back
-    UI_Vec2 pickerAt;             // where the pointer was then, the picker's top left
-    u8 pickerField;               // the number box being typed in, 1 to 7 for H, S, B, R, G, B and the hex, or 0
-    Prog_TextEdit pickerEdit;
-    R_TextureHandle pickerSquare, pickerStrip;  // the saturations and brightnesses of pickerSquareHue, and the hues
-    f32 pickerSquareHue;
-    u8 hexOption;                 // the color group whose hex box is being typed in, or 0
-    Prog_TextEdit hexEdit;
-    u8 sliderOption;              // the option whose slider is being typed in, plus one, or 0
-    b32 sliderInvalid;            // what was typed there does not read as a number
-    b32 sliderDragged;            // the slider pressed has been dragged, so letting go sets it rather than starting to type
-    Prog_TextEdit sliderEdit;
-    b32 systemScheme;           // the system's light or dark choice picks the light scheme or that one
-    b32 systemDark;             // the system's choice, as the settings last read it
-    // How the lists look: the space between their items and how much inactive panels show, as offsets from the default 4 and 60 so that
-    // {0} has them, square corners and every other row tinted.
-    i32 spacingShift;
-    u8 borderSize;            // the outlines' thickness, a Prog_OptionBorders index: 1 to 3 pixels in halves
-    i32 inactiveShift;
-    b32 squareCorners;
-    b32 alternatingRows;
-    // How the pointer works the lists; those on by default are kept the other way round, so that {0} has them.
-    b32 actOnRelease;
-    b32 singleClick, singleClickFoldersOnly;
-    b32 hoverToSelect;
-    b32 clickToFocus;         // a panel takes the keyboard on a click only, not under a moving pointer
-    b32 underlineAlways;      // in single-click mode, every name is underlined, not only the pointed one
-    b32 doubleClickToParent;
-    b32 noClickRename;        // a slow second click on a name does not rename it
-    b32 noOverscroll;
-    b32 reverseScroll;
-    // What the lists show: names without their extensions, and the system's own files; settingHidden is what Settings.conf last set the
-    // hidden items to, + 1, which the shown tab then takes.
-    b32 hideExtensions;
-    b32 showSystem;
-    u8 settingHidden;
-    // The breadcrumbs: from the drive rather than from the first known folder, and without the trail of visited folders.
-    b32 fullPaths;
-    b32 noTrail;
-    // Which folders get their files' thumbnails, and which have their subfolders measured, by the kind of drive they are on.
-    enum8(Prog_Thumbnails) thumbnailMode;
-    // While several items are selected, the rows show boxes that check them in place of their icons.
-    b32 showCheckboxes;
-    b32 noTrashConfirm;       // emptying the Recycle Bin or the Trash does not ask first
-    // git.fetch: the shown folder's repository is fetched from its remote now and then, which keeps the commits to pull counted.
-    // The last ones fetched, by the hash of their folder, and when, so that each is fetched at most every few minutes.
-    b32 gitFetch;
-    b32 mcp;         // the settings' mcp: agents reach the window through `lantern --mcp`, on the control channel
     b32 mcpWanted;   // and whether the channel listens, as it was asked to
     u64 mcpRetryAt;  // when a listen that failed, as another window held the channel, is tried again
-    b32 separateInstances;    // each run of the program opens a window of its own, rather than a tab in the one already open
     b32 separateWindow;       // started as a window of its own beside that one
     b32 leavesSession;        // the Setup window for uninstalling, which saves no session on exit
     b32 tabDropOther;         // a dragged tab is over another of the program's windows, which letting go hands it to
@@ -310,42 +230,9 @@ typedef struct Prog_State {
     b32 foreignOver;
     u64 foreignPanel;
     u32 foreignSlot;
-    // Where a start and a new tab go, how the recents are kept, whether the lists mark them and sort them first, and whether frames wait for the display.
-    enum8(Prog_Startup) startup;
-    enum8(Prog_NewTab) newTab;
-    enum8(Prog_NewTabView) newTabView;  // the view new tabs and splits start in
-    enum8(Prog_StoreRecents) storeRecents;
-    enum8(Prog_TabStyle) tabStyle;  // tabs.style
-    u8 archiveLevel;  // the compression level of the archives Lantern writes, 0 to 9
-    u8 videoCodec;    // what Compress Video encodes to, a Prog_OptionVideoCodecs index
-    u8 audioFormat;   // what Convert Audio converts to, a Prog_AudioFormats index
-    u8 audioFolder[128];  // and the folder beside the files it goes into, the format's own when empty
-    u32 audioFolderLength;
-    u8 videoQuality;  // its constant quality, 0 (best) to 51
-    b32 downloadAudio;  // downloads by URL take the sound alone, as MP3
-    b32 videoAutoplay;  // video.autoplay: a video the inspector shows plays at once, rather than waiting for Play
-    b32 videoSound;     // video.muted = false: a video starts with its sound on
-    b32 downloadPlaylist;  // the address of a video in a playlist downloads all of the playlist
-    b32 deleteFinishedTorrents;  // a torrent downloaded whole sends its .torrent to the bin
-    u8 audioVolume;     // how loud the inspector plays audio, 0 to 100
-    u8 noticeLevel;  // the least Prog_NoticeKind shown, Prog_NoticeKind_Count for none
-    b32 showTabList;       // tabs.list: the title bar's button for searching the tabs; off, Search Tabs (Ctrl+Shift+A) still opens there
-    b32 showSidebarFilter; // sidebar.filter: the Quick Access filter's box over the sidebar; off, it shows only while it filters (Alt+F)
-    b32 showStatusBar;     // statusbar: each panel's bottom bar, with the filter box, the counts and the view; off, the filter's box shows only while it filters
-    b32 noticesInSidebar;  // the notices and the progress cards stack at the bottom of the sidebar while it shows
     f32 sheetCorner;       // the radius of the panels' sheet where it meets the sidebar under the title bar, 0 where it is square
-    b32 showRecents, sortRecents;
-    b32 noVSync;
-    enum8(Prog_WindowOpening) windowOpening;  // read as the window opens too, by Prog_StartupWindow
-    b32 noHighlight;          // inspector.highlight = false: the inspector shows code in one color
-    // The families of the UI's text and of the inspector's, by name.
-    Prog_FontName font, inspectorFont;
-    // The language Lantern shows its text in by its name, empty for English, and the custom ones in the settings folder (<name>.lang).
-    Prog_FontName language;
     Arena languagesArena;
     ArrayStr languageNames;
-    b32 noFolderSizes;
-    b32 noFolderSizesSolidState, folderSizesSpinning, folderSizesNetwork;
     R_Rect tabListRect;       // that button in the last layout
     Arena sizeArena;
     Prog_SizeMap sizes;
@@ -354,74 +241,18 @@ typedef struct Prog_State {
     ArrayStr layoutNames, layoutTexts;
     // The Save Layout box while open, with the name typed into it.
     b32 layoutSaving;
-    // Lantern Setup, a page in place of the panels while open, on Windows only: the install as it was found, its switches as set on the page,
-    // the logo, and the page's text at its three sizes, which the frame makes while it is open.
-    b32 setupOpen;
-    // The Settings screen, in place of the panels while open: its tab, its search box, which has the keyboard while `settingsTyping`, and
-    // the result highlighted under it; how far its page is scrolled and can be, in pixels; a row to bring into sight on the next build, and
-    // the row lit after a search went to it, since when, each the row + 1.
-    b32 settingsOpen;
-    u8 settingsTab;
-    b32 settingsTyping;
-    Prog_TextEdit settingsSearch;
-    u32 settingsHighlight;
-    f32 settingsScroll, settingsScrollMax;
-    u32 settingsJump;
-    u32 settingsMarked;
-    u64 settingsMarkedAt;
-    R_Rect settingsSearchRect;  // the search box and its results as last built, outside which a press stops typing
-    R_Rect settingsPageRect;    // the page's rows' room, which the wheel scrolls
-    f32 settingsGrab;           // the scroll where the scroll bar's thumb was taken
-    Arena setupArena;
-    P_Install setup;
-    b32 setupDesktop, setupOnPath, setupDefault, setupMenu;
-    R_TextureHandle setupLogo;
-    R_TextureHandle setupFade;  // white, its alpha easing to nothing at both ends, which Setup's lines are drawn with in their color
-    i32 setupLogoSize;
-    u64 setupOpenedAt;  // when Setup last opened, from which its logo comes in
-    const R_Font *setupFonts[4];
     Prog_TextEdit layoutName;
     // What the layouts ask first, about the layout named `layoutAskName`.
     enum8(Prog_LayoutAsk) layoutAsk;
     u8 layoutAskName[256];
     u32 layoutAskLength;
-    // The installed font families once listed, which the font picker offers for the option `fontOption`.
-    Arena fontsArena;
-    String *fontNames;
-    u64 fontCount;
-    // The font picker's rows in their own families, the fonts made as rows come into sight and let go once the picker closes.
-    struct {
-        Arena arena;
-        R_Font font;
-        u64 family;      // the place in fontNames plus one; zero for an empty slot
-        u64 frame;       // the UI frame that last drew it
-        f32 pixels;
-        b32 made;
-    } fontPreviews[48];
-    b32 fontPreviewsShown;  // the picker drew this frame, so that its fonts are kept
-    P_Job *fontsJob;
-    enum8(Prog_Option) fontOption;
-    // The families the defaults are drawn in, as the system matches them, which the Settings screen names.
-    Prog_FontName fontUsed, inspectorFontUsed;
-    R_Rect fontAnchor;        // where the font dropdown's button was last seen, which it stays under while the button is out of sight
-    // The layout Load On Startup names, which takes the place of `startup` while there is one.
-    u8 startupLayout[256];
-    u32 startupLayoutLength;
     b32 inspectorBelow;       // where the last frame put it, which Toggle Inspector Layout turns around
     b32 swallowText;          // the next character comes from a key that ran a command
     Key hotkeyLead;           // the last key, when it starts a sequence such as "G G"
-    // A hotkey chip being rebound: the next key press replaces hotkey `hotkeySlot` of `hotkeyKind`, or adds one when the slot is past its last;
-    // with hotkeyAsking its delete button asked whether to delete it instead, in a box at hotkeyAskAt.
-    enum16(Prog_CommandKind) hotkeyKind;  // None while no chip is
-    u8 hotkeySlot;
-    b32 hotkeyAsking;
-    UI_Vec2 hotkeyAskAt;
-    b32 hotkeyChipShown;      // the build drew the chip, which stops recording once it is out of sight
     UI_Vec2 hotkeyMenuAt;     // where a menu its hotkey opens opens, under the title bar at its right
     f32 hotkeyMenuRight;      // and the right edge it lines up with
     UI_Vec2 tabMenuAt;        // and the tab menu, under the active panel's shown tab
     UI_Vec2 pathMenuAt;       // and the path menu, under the active panel's path bar
-    enum8(Prog_CharacterKeys) characterKeys;
     // Select Typed Item: what was typed so far, and when its last character came; a pause starts it over.
     Prog_TextEdit typed;
     u64 typedTime;
@@ -457,11 +288,6 @@ typedef struct Prog_State {
     u32 typeCount;
     const R_Font *monoFont;   // the inspector's, at its size; NULL until made
     PlatformCursor cursor;    // the pointer's shape the last build asked for, over an edge that drags
-    // The sidebar's folder tree, sidebar.tree: the drives and shares unfold to their folders, by path in treeMap, each listed in a job as it unfolds, treeListings of them under way, and down to the folder shown, treeFollowed, as it changes, which then scrolls into sight once its row is laid out, while treeReveal.
-    // Past twice the folders and the bytes it kept the last time it was copied down to what it shows, treeKept and treeKeptBytes, it is copied again.
-    b32 sidebarTree;
-    b32 longPaths;            // the system lets programs use paths longer than 260 characters, as last read
-    b32 longPathsSetting;     // and a job is asking it to change that
     // A slow click on the name of the list's one selected item renames it the same way: the row pressed while it was so, and the rename
     // asked for, with the press that asked for it, its panel and the listing it was in.
     u64 listSlowRow;
@@ -478,8 +304,6 @@ typedef struct Prog_State {
     u32 groupEaseIndex;
     b32 groupEaseFolding, groupEaseSettling;
     u64 listRenameAt, listRenamePress, listRenamePanel, listRenameListing, listRenameRow;
-    // The bookmarks show the folders pinned to Explorer's Quick access after their own, read at most every Prog_PinnedMicroseconds into pinnedArena.
-    b32 pinnedPlaces;
     // Bookmarked and recently shown folders, saved in configDirectory when the app sets one.
     Arena settingsArena;
     String configDirectory;
@@ -522,17 +346,9 @@ typedef struct Prog_State {
     // The folders whose view is kept, a line each of their zoom, sort, whether it is descending and their path, saved as FolderViews.conf.
     Arena folderViewArena;
     ArrayStr folderViews;
-    // See-through window with the glass theme, and what Windows draws behind it; the app applies both to the window.
-    b32 transparent;
-    enum8(PlatformBackdrop) glassBackdrop;
-    // Settings.conf in the config folder: the UI scale and hotkeys here, colors in the custom theme; its folder's watch applies edits as they are saved.
-    f32 uiScale;              // 0 is 1
     Prog_Hotkey userHotkeys[256];
     u32 userHotkeyCount;
     b8 hotkeyOverridden[Prog_CommandKind_Count];  // the command's default hotkeys give way to the settings' ones
-    P_DirectoryWatch configWatch;
-    // "animations = false" in the settings: menus, scrolling and the caret change at once.
-    b32 animationsOff;
     // The details columns' font, Sonora's label size, a little under the main font's; the main font while unset.
     const R_Font *smallFont;
     const R_Font *sectionFont;  // the sidebar's section titles

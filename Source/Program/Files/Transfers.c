@@ -291,12 +291,12 @@ function Prog_Transfer *Prog__Transfer(Prog_State *state, Prog_TransferOp op, co
     P_Job *job = Prog_JobCreate(state, op == Prog_TransferOp_AudioTags ? &Prog_TagTransferJob : tool ? &Prog_ToolTransferJob : &Prog_TransferJob, Prog_PanelId(state));
     Prog_TransferInput *input = job->input = ArenaPushStruct(&job->arena, Prog_TransferInput);
     input->op = (u8)op;
-    input->archiveLevel = state->archiveLevel;
-    input->videoCodec = state->videoCodec;
-    input->videoQuality = state->videoQuality;
-    input->audioFormat = state->audioFormat;
-    input->downloadAudio = state->downloadAudio;
-    input->downloadPlaylist = state->downloadPlaylist;
+    input->archiveLevel = state->options.archiveLevel;
+    input->videoCodec = state->options.videoCodec;
+    input->videoQuality = state->options.videoQuality;
+    input->audioFormat = state->options.audioFormat;
+    input->downloadAudio = state->options.downloadAudio;
+    input->downloadPlaylist = state->options.downloadPlaylist;
     if (op == Prog_TransferOp_Torrent || op == Prog_TransferOp_TorrentFetch) input->cache = StrCopy(&job->arena, state->cacheDirectory);
     input->path = StrCopy(&job->arena, directory);
     input->paths = ArenaPushArray(&job->arena, count, String);

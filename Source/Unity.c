@@ -121,11 +121,11 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     const f32 fontPixelSize = Prog_FontPixels;
     Arena arena = {0};
     R_Font font = {0}, detailFont = {0}, sectionFont = {0}, titleFont = {0}, icons = {0}, smallIcons = {0}, mediumIcons = {0};
-    const Prog_FontName *name = &loop->state.font;
+    const Prog_FontName *name = &loop->state.options.font;
     String family = name->length ? StrMake(name->text, name->length) : Prog_DefaultFont;
     // The families the defaults are drawn in, as the system matches them, for Options to name.
     Scratch scratch = GetScratch();
-    Prog_FontName *used[2] = { &loop->state.fontUsed, &loop->state.inspectorFontUsed };
+    Prog_FontName *used[2] = { &loop->state.settings.fontUsed, &loop->state.settings.inspectorFontUsed };
     String terminal = P_TerminalFont(scratch.arena);
     String asked[2] = { Prog_DefaultFont, terminal.length ? terminal : Prog_DefaultInspectorFont };
     for (u32 i = 0; i < 2; ++i) {
@@ -220,7 +220,7 @@ function b32 Prog__OpenGoTo(Prog_Loop *loop, b32 show)
     // The system's edge has no alpha, so it is the border's color over the window's.
     f32 shades[] = { window.r + (edge.r - window.r) * edge.a, window.g + (edge.g - window.g) * edge.a, window.b + (edge.b - window.b) * edge.a };
     for (u32 i = 0; i < CArrayCount(shades); ++i) border = border << 8 | (u32)(MinF32(MaxF32(shades[i], 0), 1) * 255 + 0.5f);
-    PlatformPanelDesc desc = { .border = border, .square = state->squareCorners, .transparent = state->transparent, .backdrop = state->glassBackdrop };
+    PlatformPanelDesc desc = { .border = border, .square = state->options.squareCorners, .transparent = state->options.transparent, .backdrop = state->options.glassBackdrop };
     Prog_GoToWindowSize(state, &loop->font, &loop->icons, loop->fontScale, roomWidth, roomHeight, &desc.width, &desc.height);
     loop->gotoWidth = desc.width;
     loop->gotoHeight = desc.height;
@@ -251,7 +251,7 @@ function void Prog__GoToFrame(Prog_Loop *loop, PlatformEventList events)
     if (opens && !Prog__OpenGoTo(loop, true)) {
         // Without a window of its own it opens in the main one after all.
         state->goTo.apart = false;
-        state->gotoInside = state->palette.open = true;
+        state->options.gotoInside = state->palette.open = true;
         loop->windowNeeds = true;
         PlatformWindowRaise();
         return;
@@ -263,7 +263,7 @@ function void Prog__GoToFrame(Prog_Loop *loop, PlatformEventList events)
     ui->defaultColors = state->ui.defaultColors;
     ui->doubleClickMicroseconds = state->ui.doubleClickMicroseconds;
     ui->doubleClickDistance = state->ui.doubleClickDistance;
-    ui->animate = !state->animationsOff;
+    ui->animate = !state->options.animationsOff;
     b32 handled = false;
     ProfileScope("BuildGoTo") {
         UI_BeginFrame(ui, &state->frameArena, (R_Rect){ 0, 0, (f32)loop->gotoWidth, (f32)loop->gotoHeight }, events, PlatformNowMicroseconds());
@@ -301,8 +301,8 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
     {
         PlatformWindowInfo window = PlatformWindowGetInfo();
         // The settings' scale multiplies the display's.
-        f32 scale = window.scale * (state->uiScale > 0 ? state->uiScale : 1);
-        b32 fontChanged = !StrIsEqual(StrMake(loop->fontName.text, loop->fontName.length), StrMake(state->font.text, state->font.length));
+        f32 scale = window.scale * (state->options.uiScale > 0 ? state->options.uiScale : 1);
+        b32 fontChanged = !StrIsEqual(StrMake(loop->fontName.text, loop->fontName.length), StrMake(state->options.font.text, state->options.font.length));
         if (scale != loop->fontScale || fontChanged) {
             ProfileScope("LoadFonts") Prog__LoadFonts(loop, scale);
             state->ui.doubleClickDistance = PlatformDoubleClickSettings().distance;
@@ -310,7 +310,7 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
         if (state->preview.shown) {
             f32 points = (f32)(state->inspector.fontSize ? state->inspector.fontSize : Prog_InspectorFontSize);
             f32 pixels = points * (96.0f / 72.0f) * scale;
-            const Prog_FontName *name = &state->inspectorFont;
+            const Prog_FontName *name = &state->options.inspectorFont;
             b32 monoChanged = !StrIsEqual(StrMake(loop->monoName.text, loop->monoName.length), StrMake(name->text, name->length));
             if (pixels != loop->monoPixels || monoChanged) {
                 loop->monoPixels = pixels;
@@ -334,22 +334,22 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             state->monoFont = loop->mono.cache ? &loop->mono : NULL;
         }
         // The Setup page's 20, 14 and 11 point text and its 30 point name, in the interface's font, gone again with the page.
-        if (state->setupOpen != (loop->setupScale == scale)) {
+        if (state->setup.open != (loop->setupScale == scale)) {
             for (u32 i = 0; i < CArrayCount(loop->setupFonts); ++i) R_FontRelease(&loop->setupFonts[i]);
             ArenaRelease(&loop->setupArena);
             MemZero(loop->setupFonts, sizeof(loop->setupFonts));
             loop->setupScale = 0;
-            if (state->setupOpen) {
+            if (state->setup.open) {
                 local_persist const f32 points[4] = { 20, 14, 11, 30 };
-                String family = state->font.length ? StrMake(state->font.text, state->font.length) : Prog_DefaultFont;
+                String family = state->options.font.length ? StrMake(state->options.font.text, state->options.font.length) : Prog_DefaultFont;
                 b32 made = true;
                 for (u32 i = 0; i < CArrayCount(points); ++i) made = made && R_FontCreate(&loop->setupArena, Prog_FontSource(family), points[i] * (96.0f / 72.0f) * scale, &loop->setupFonts[i]);
                 if (made) loop->setupScale = scale;
             }
         }
-        for (u32 i = 0; i < CArrayCount(state->setupFonts); ++i) state->setupFonts[i] = loop->setupScale > 0 ? &loop->setupFonts[i] : NULL;
+        for (u32 i = 0; i < CArrayCount(state->setup.fonts); ++i) state->setup.fonts[i] = loop->setupScale > 0 ? &loop->setupFonts[i] : NULL;
         // Nothing eases while the window waits to show, so that its first frame has everything in place, as the layout settled unseen.
-        state->ui.animate = !state->animationsOff && loop->shown;
+        state->ui.animate = !state->options.animationsOff && loop->shown;
         ProfileScope("BuildUI") {
             UI_BeginFrame(&state->ui, &state->frameArena, (R_Rect){ 0, 0, (f32)window.width, (f32)window.height }, events, PlatformNowMicroseconds());
             Prog_HandleInput(state, events);
@@ -378,13 +378,13 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             loop->shown = false;
         }
         if (loop->shown) ProfileScope("Render") {
-            if (!opening && loop->vsyncOff != state->noVSync) {
-                loop->vsyncOff = state->noVSync;
+            if (!opening && loop->vsyncOff != state->options.noVSync) {
+                loop->vsyncOff = state->options.noVSync;
                 PlatformSetVSync(!loop->vsyncOff);
             }
-            if (loop->transparent != state->transparent || loop->backdrop != state->glassBackdrop) {
-                loop->transparent = state->transparent;
-                loop->backdrop = state->glassBackdrop;
+            if (loop->transparent != state->options.transparent || loop->backdrop != state->options.glassBackdrop) {
+                loop->transparent = state->options.transparent;
+                loop->backdrop = state->options.glassBackdrop;
                 PlatformWindowSetTransparent(loop->transparent, (PlatformBackdrop)loop->backdrop);
             }
             // The frame after the first one shown draws the popups' layer, blur and shadow once unseen, so that the driver's first-use work
@@ -417,8 +417,8 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             // While it opens or comes back from the taskbar, a see-through window's color is opaque until there is a blur to show through it, where
             // the settings have it so.
             u64 backdropAt = PlatformBackdropAt(), now = PlatformNowMicroseconds();
-            if (state->windowOpening == Prog_WindowOpening_Standard) backdropAt = 0;
-            f32 glass = Prog_OpeningGlass(backdropAt, now, !state->animationsOff);
+            if (state->options.windowOpening == Prog_WindowOpening_Standard) backdropAt = 0;
+            f32 glass = Prog_OpeningGlass(backdropAt, now, !state->options.animationsOff);
             R_Color clear = Prog_CurrentTheme()->window;
             clear.a += (1 - clear.a) * (1 - glass);
             if (now < backdropAt) Prog_WakeAt(state, backdropAt);
@@ -494,7 +494,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
             loop->windowWake = loop->windowWake ? Min(loop->windowWake, now + 100000) : now + 100000;
         }
         // Made ahead, hidden, once there is nothing else to do, so that it only has to be shown.
-        if (!loop->gotoMade && !loop->windowNeeds && loop->shownFrames >= 2 && !state->gotoInside && PlatformHasPanel()) {
+        if (!loop->gotoMade && !loop->windowNeeds && loop->shownFrames >= 2 && !state->options.gotoInside && PlatformHasPanel()) {
             u64 at = loop->launchTime + Prog_GoToAheadMicroseconds;
             if (now < at) loop->windowWake = loop->windowWake ? Min(loop->windowWake, at) : at;
             else ProfileScope("MakeGoTo") if (Prog__OpenGoTo(loop, false)) Prog__PresentGoTo(loop, true);
@@ -651,8 +651,8 @@ int main(void)
     if (ok && uninstall) Prog_OpenSetup(&loop.state);
     // Without folders to open, the last run's panels and tabs come back, or the place the settings start from.
     // A start set to a place rather than the last session, or with none saved yet, shows the folders alone, the first in the shown tab.
-    b32 session = loop.state.startup == Prog_Startup_LastSession && P_PathExists(Prog_JoinPath(startup.arena, configDirectory, S("Session.conf")));
-    if (merged && !session && !loop.state.startupLayoutLength) ArrayInsert(startup.arena, handed, 0, S("--replace"));
+    b32 session = loop.state.options.startup == Prog_Startup_LastSession && P_PathExists(Prog_JoinPath(startup.arena, configDirectory, S("Session.conf")));
+    if (merged && !session && !loop.state.options.startupLayoutLength) ArrayInsert(startup.arena, handed, 0, S("--replace"));
     else if (ok && !startPaths.header.count) Prog_StartUp(&loop.state);
     if (ok && (flagged || merged)) {
         StrBuilder text = {0};
@@ -688,7 +688,7 @@ int main(void)
     }
 
     loop.state.ui.defaultFont = &loop.font;
-    Prog_SetTransparent(&loop.state, loop.state.transparent);
+    Prog_SetTransparent(&loop.state, loop.state.options.transparent);
     PlatformDoubleClick doubleClick = PlatformDoubleClickSettings();
     loop.state.ui.doubleClickMicroseconds = doubleClick.intervalMicroseconds;
     loop.state.ui.doubleClickDistance = doubleClick.distance;

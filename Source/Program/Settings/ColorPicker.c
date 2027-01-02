@@ -3,7 +3,7 @@
 // The color the group of `option` has now.
 function R_Color Prog_OptionColor(const Prog_State *state, Prog_Option option)
 {
-    return Prog_HexColor(state->schemeGroups[option - Prog_Option_ColorClear]);
+    return Prog_HexColor(state->settings.schemeGroups[option - Prog_Option_ColorClear]);
 }
 
 function void Prog_RgbToHsb(R_Color color, f32 *hue, f32 *saturation, f32 *brightness)
@@ -35,61 +35,61 @@ function R_Color Prog_HsbToRgb(f32 hue, f32 saturation, f32 brightness, f32 alph
 // Sets channel `channel` of the picker's color, hue, saturation and brightness then red, green and blue, to `value` from 0 to 1, and shows it.
 function void Prog_PickColor(Prog_State *state, u32 channel, f32 value)
 {
-    u32 *group = &state->schemeGroups[state->colorOption - Prog_Option_ColorClear];
+    u32 *group = &state->settings.schemeGroups[state->settings.colorOption - Prog_Option_ColorClear];
     R_Color color = Prog_HexColor(*group);
     value = UI_Clamp(value, 0, 1);
     if (channel < 3) {
-        f32 *hsb[3] = { &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness };
+        f32 *hsb[3] = { &state->settings.pickerHue, &state->settings.pickerSaturation, &state->settings.pickerBrightness };
         *hsb[channel] = value;
-        color = Prog_HsbToRgb(state->pickerHue, state->pickerSaturation, state->pickerBrightness, 1);
+        color = Prog_HsbToRgb(state->settings.pickerHue, state->settings.pickerSaturation, state->settings.pickerBrightness, 1);
     } else if (channel < 6) {
         f32 *rgb[3] = { &color.r, &color.g, &color.b };
         *rgb[channel - 3] = value;
         // A gray keeps the hue it had, which RGB alone has none of.
-        f32 hue = state->pickerHue;
-        Prog_RgbToHsb(color, &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness);
-        if (state->pickerSaturation == 0) state->pickerHue = hue;
+        f32 hue = state->settings.pickerHue;
+        Prog_RgbToHsb(color, &state->settings.pickerHue, &state->settings.pickerSaturation, &state->settings.pickerBrightness);
+        if (state->settings.pickerSaturation == 0) state->settings.pickerHue = hue;
     }
     *group = (u32)(color.r * 255 + 0.5f) << 16 | (u32)(color.g * 255 + 0.5f) << 8 | (u32)(color.b * 255 + 0.5f);
-    Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(&state->ui, state->transparent);
+    Prog_ThemeUser = Prog__ThemeFromScheme(state->settings.schemeGroups);
+    Prog_ApplyTheme(&state->ui, state->options.transparent);
 }
 
 // Closes the color picker, writing the scheme it changed once.
 function void Prog_CloseColorPicker(Prog_State *state)
 {
     String name;
-    if (state->colorPicking && Prog_ShownScheme(state, &name) >= Prog_BuiltInSchemes) {
+    if (state->settings.colorPicking && Prog_ShownScheme(state, &name) >= Prog_BuiltInSchemes) {
         Scratch scratch = GetScratch();
-        Prog_SetScheme(state, StrCopy(scratch.arena, name), Prog_SchemeText(scratch.arena, state->schemeGroups), false);
+        Prog_SetScheme(state, StrCopy(scratch.arena, name), Prog_SchemeText(scratch.arena, state->settings.schemeGroups), false);
         ReleaseScratch(scratch);
     }
-    state->colorPicking = false;
-    state->pickerField = 0;
-    R_TextureRelease(state->pickerSquare);
-    R_TextureRelease(state->pickerStrip);
-    state->pickerSquare = state->pickerStrip = (R_TextureHandle){0};
+    state->settings.colorPicking = false;
+    state->settings.pickerField = 0;
+    R_TextureRelease(state->settings.pickerSquare);
+    R_TextureRelease(state->settings.pickerStrip);
+    state->settings.pickerSquare = state->settings.pickerStrip = (R_TextureHandle){0};
 }
 
 // Sets the picker's color to `rgb`, as 0xRRGGBB, and shows it; a gray keeps the hue it had.
 function void Prog_PickHex(Prog_State *state, u32 rgb)
 {
-    state->schemeGroups[state->colorOption - Prog_Option_ColorClear] = rgb & 0xFFFFFF;
-    f32 hue = state->pickerHue;
-    Prog_RgbToHsb(Prog_HexColor(rgb), &state->pickerHue, &state->pickerSaturation, &state->pickerBrightness);
-    if (state->pickerSaturation == 0) state->pickerHue = hue;
-    Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(&state->ui, state->transparent);
+    state->settings.schemeGroups[state->settings.colorOption - Prog_Option_ColorClear] = rgb & 0xFFFFFF;
+    f32 hue = state->settings.pickerHue;
+    Prog_RgbToHsb(Prog_HexColor(rgb), &state->settings.pickerHue, &state->settings.pickerSaturation, &state->settings.pickerBrightness);
+    if (state->settings.pickerSaturation == 0) state->settings.pickerHue = hue;
+    Prog_ThemeUser = Prog__ThemeFromScheme(state->settings.schemeGroups);
+    Prog_ApplyTheme(&state->ui, state->options.transparent);
 }
 
 // What number box `field` of the picker shows: H, S, B, R, G and B as whole numbers, then the hex.
 function String Prog_PickerFieldText(Prog_State *state, Arena *arena, u32 field)
 {
-    u32 rgb = state->schemeGroups[state->colorOption - Prog_Option_ColorClear];
+    u32 rgb = state->settings.schemeGroups[state->settings.colorOption - Prog_Option_ColorClear];
     switch (field) {
-        case 1: return StrFormat(arena, "%d", (i32)(state->pickerHue * 360 + 0.5f));
-        case 2: return StrFormat(arena, "%d", (i32)(state->pickerSaturation * 100 + 0.5f));
-        case 3: return StrFormat(arena, "%d", (i32)(state->pickerBrightness * 100 + 0.5f));
+        case 1: return StrFormat(arena, "%d", (i32)(state->settings.pickerHue * 360 + 0.5f));
+        case 2: return StrFormat(arena, "%d", (i32)(state->settings.pickerSaturation * 100 + 0.5f));
+        case 3: return StrFormat(arena, "%d", (i32)(state->settings.pickerBrightness * 100 + 0.5f));
         case 4: return StrFormat(arena, "%u", (rgb >> 16) & 0xFF);
         case 5: return StrFormat(arena, "%u", (rgb >> 8) & 0xFF);
         case 6: return StrFormat(arena, "%u", rgb & 0xFF);
@@ -101,9 +101,9 @@ function String Prog_PickerFieldText(Prog_State *state, Arena *arena, u32 field)
 // Stops typing in a color group's hex box; `keep` sets the group to its six digits, saved in the shown custom scheme.
 function void Prog_EndHexEdit(Prog_State *state, b32 keep)
 {
-    String text = Prog_EditText(&state->hexEdit), name;
-    Prog_Option option = (Prog_Option)state->hexOption;
-    state->hexOption = 0;
+    String text = Prog_EditText(&state->settings.hexEdit), name;
+    Prog_Option option = (Prog_Option)state->settings.hexOption;
+    state->settings.hexOption = 0;
     if (!keep || text.length != 6 || Prog_ShownScheme(state, &name) < Prog_BuiltInSchemes) return;
     u32 rgb = 0;
     for (u64 i = 0; i < text.length; ++i) {
@@ -111,11 +111,11 @@ function void Prog_EndHexEdit(Prog_State *state, b32 keep)
         if (digit > 15) return;
         rgb = rgb * 16 + digit;
     }
-    state->schemeGroups[option - Prog_Option_ColorClear] = rgb;
-    Prog_ThemeUser = Prog__ThemeFromScheme(state->schemeGroups);
-    Prog_ApplyTheme(&state->ui, state->transparent);
+    state->settings.schemeGroups[option - Prog_Option_ColorClear] = rgb;
+    Prog_ThemeUser = Prog__ThemeFromScheme(state->settings.schemeGroups);
+    Prog_ApplyTheme(&state->ui, state->options.transparent);
     Scratch scratch = GetScratch();
-    Prog_SetScheme(state, StrCopy(scratch.arena, name), Prog_SchemeText(scratch.arena, state->schemeGroups), false);
+    Prog_SetScheme(state, StrCopy(scratch.arena, name), Prog_SchemeText(scratch.arena, state->settings.schemeGroups), false);
     ReleaseScratch(scratch);
 }
 
@@ -124,7 +124,7 @@ function void Prog_EndHexEdit(Prog_State *state, b32 keep)
 // as numbers out of their greatest, its hex, and Ok and Cancel.
 function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->colorPicking) return;
+    if (!state->settings.colorPicking) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("ColorPickerCatcher"), Prog_CommandKind_ColorPickerClose, 0);
@@ -138,35 +138,35 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
     f32 below = floorf(8.0f * s + 0.5f), label = floorf(18.4f * s + 0.5f), field = floorf(48.0f * s + 0.5f), slash = floorf(22.4f * s + 0.5f);
     f32 button = floorf(24.0f * s + 0.5f), margin = floorf(4.0f * s + 0.5f), ring = floorf(9.0f * s + 0.5f);
     f32 squareWidth = width - 2 * pad - gap - strip - apart - column, squareHeight = height - head - 2 * pad;
-    f32 x = UI_Clamp(floorf(state->pickerAt.x - view.x0), margin, MaxF32(margin, view.x1 - view.x0 - width - margin));
-    f32 y = UI_Clamp(floorf(state->pickerAt.y - view.y0), margin, MaxF32(margin, view.y1 - view.y0 - height - margin));
-    R_Color color = Prog_OptionColor(state, (Prog_Option)state->colorOption);
+    f32 x = UI_Clamp(floorf(state->settings.pickerAt.x - view.x0), margin, MaxF32(margin, view.x1 - view.x0 - width - margin));
+    f32 y = UI_Clamp(floorf(state->settings.pickerAt.y - view.y0), margin, MaxF32(margin, view.y1 - view.y0 - height - margin));
+    R_Color color = Prog_OptionColor(state, (Prog_Option)state->settings.colorOption);
     // The square and the strip are bevel pictures drawn smooth at any size; the square is drawn again as the hue changes.
     enum { SquareSide = 128, StripLength = 256 };
-    if (!state->pickerStrip.u64[0] || state->pickerSquareHue != state->pickerHue) {
+    if (!state->settings.pickerStrip.u64[0] || state->settings.pickerSquareHue != state->settings.pickerHue) {
         Scratch scratch = GetScratch();
         u32 *pixels = ArenaPushArrayNoZero(scratch.arena, SquareSide * SquareSide, u32);
         for (u32 py = 0; py < SquareSide; ++py) {
             for (u32 px = 0; px < SquareSide; ++px) {
-                R_Color c = Prog_HsbToRgb(state->pickerHue, (f32)px / (SquareSide - 1), 1 - (f32)py / (SquareSide - 1), 1);
+                R_Color c = Prog_HsbToRgb(state->settings.pickerHue, (f32)px / (SquareSide - 1), 1 - (f32)py / (SquareSide - 1), 1);
                 pixels[py * SquareSide + px] = 0xFF000000u | (u32)(c.b * 255 + 0.5f) << 16 | (u32)(c.g * 255 + 0.5f) << 8 | (u32)(c.r * 255 + 0.5f);
             }
         }
-        if (state->pickerSquare.u64[0]) {
-            R_TextureUpdateRGBA(state->pickerSquare, 0, 0, SquareSide, SquareSide, pixels);
+        if (state->settings.pickerSquare.u64[0]) {
+            R_TextureUpdateRGBA(state->settings.pickerSquare, 0, 0, SquareSide, SquareSide, pixels);
         } else {
-            state->pickerSquare = R_TextureCreateRGBA(SquareSide, SquareSide, pixels);
-            R_TextureSmooth(state->pickerSquare);
+            state->settings.pickerSquare = R_TextureCreateRGBA(SquareSide, SquareSide, pixels);
+            R_TextureSmooth(state->settings.pickerSquare);
         }
-        state->pickerSquareHue = state->pickerHue;
-        if (!state->pickerStrip.u64[0]) {
+        state->settings.pickerSquareHue = state->settings.pickerHue;
+        if (!state->settings.pickerStrip.u64[0]) {
             // Red at both ends, the hues rising from the bottom.
             for (u32 py = 0; py < StripLength; ++py) {
                 R_Color c = Prog_HsbToRgb(1 - (f32)py / (StripLength - 1), 1, 1, 1);
                 pixels[py] = 0xFF000000u | (u32)(c.b * 255 + 0.5f) << 16 | (u32)(c.g * 255 + 0.5f) << 8 | (u32)(c.r * 255 + 0.5f);
             }
-            state->pickerStrip = R_TextureCreateRGBA(1, StripLength, pixels);
-            R_TextureSmooth(state->pickerStrip);
+            state->settings.pickerStrip = R_TextureCreateRGBA(1, StripLength, pixels);
+            R_TextureSmooth(state->settings.pickerStrip);
         }
         ReleaseScratch(scratch);
     }
@@ -187,7 +187,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(head));
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextColors((UI_Colors){ .text = theme->text });
-            UI_SetNextText(StrFormat(&state->frameArena, TrF("%S color"), Prog_Tr(Prog_Options[state->colorOption].label)));
+            UI_SetNextText(StrFormat(&state->frameArena, TrF("%S color"), Prog_Tr(Prog_Options[state->settings.colorOption].label)));
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
         }
         UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
@@ -198,7 +198,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(squareHeight));
             UI_SetNextChildrenPadding((UI_Padding){ line, line, line, line });
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextImage(state->pickerSquare, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ squareWidth - 2 * line, squareHeight - 2 * line }, (R_Color){ 1, 1, 1, 1 });
+            UI_SetNextImage(state->settings.pickerSquare, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ squareWidth - 2 * line, squareHeight - 2 * line }, (R_Color){ 1, 1, 1, 1 });
             UI_SetNextBorderThickness(line);
             UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
             UI_Block *square = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ColorPickerSquare")), UI_Flag_DrawImage | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable);
@@ -211,7 +211,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
             }
             UI_Parent(square) {
                 // A light ring around a dark one, which shows on either.
-                f32 cx = floorf(line + state->pickerSaturation * (squareWidth - 2 * line)), cy = floorf(line + (1 - state->pickerBrightness) * (squareHeight - 2 * line));
+                f32 cx = floorf(line + state->settings.pickerSaturation * (squareWidth - 2 * line)), cy = floorf(line + (1 - state->settings.pickerBrightness) * (squareHeight - 2 * line));
                 for (u32 r = 0; r < 2; ++r) {
                     f32 size = 2 * (ring + (f32)r * line);
                     UI_SetNextFloatingOffset((UI_Vec2){ cx - size * 0.5f, cy - size * 0.5f });
@@ -228,7 +228,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(squareHeight));
             UI_SetNextChildrenPadding((UI_Padding){ line, line, line, line });
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextImage(state->pickerStrip, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ strip - 2 * line, squareHeight - 2 * line }, (R_Color){ 1, 1, 1, 1 });
+            UI_SetNextImage(state->settings.pickerStrip, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ strip - 2 * line, squareHeight - 2 * line }, (R_Color){ 1, 1, 1, 1 });
             UI_SetNextBorderThickness(line);
             UI_SetNextColors((UI_Colors){ .border = theme->tabBorder });
             UI_Block *hues = UI_AddBlockFromKey(UI_KeyFromStr(0, S("ColorPickerStrip")), UI_Flag_DrawImage | UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable);
@@ -238,7 +238,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                 Prog_QueueCommand(state, Prog_CommandKind_ColorPickerSet, 0, 0, slide.pressOrder)->target = (u64)(up * 1e6f);
             }
             UI_Parent(hues) {
-                f32 at = floorf(line + (1 - state->pickerHue) * (squareHeight - 2 * line) - line * 0.5f);
+                f32 at = floorf(line + (1 - state->settings.pickerHue) * (squareHeight - 2 * line) - line * 0.5f);
                 UI_SetNextFloatingOffset((UI_Vec2){ -bevel * 0.5f, at });
                 UI_SetNextPrefWidth(UI_Pixels(strip + bevel));
                 UI_SetNextPrefHeight(UI_Pixels(line));
@@ -262,7 +262,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                     UI_Block *row = Prog_Box(UI_Flex(), UI_Pixels(box), UI_Layout_Horizontal, (R_Color){0}, 0);
                     UI_Parent(row) {
                         Prog_Label(labels[f - 1], UI_Pixels(label), box, 0, theme->text, 0);
-                        b32 typing = state->pickerField == f;
+                        b32 typing = state->settings.pickerField == f;
                         UI_SetNextPrefWidth(f == 7 ? UI_Flex() : UI_Pixels(field));
                         UI_SetNextPrefHeight(UI_Pixels(box));
                         UI_SetNextCornerRadius(bevel);
@@ -275,9 +275,9 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                         UI_Interaction press = UI_InteractionFromBlock(number);
                         if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerEdit, f, 0, press.pressOrder);
                         if (typing) {
-                            f32 wide = R_TextWidth(m->font, Prog_EditText(&state->pickerEdit));
+                            f32 wide = R_TextWidth(m->font, Prog_EditText(&state->settings.pickerEdit));
                             f32 boxWidth = MaxF32(1, number->rect.x1 - number->rect.x0);
-                            UI_Parent(number) Prog_EditContents(&state->pickerEdit, floorf((boxWidth - wide) * 0.5f), floorf((box - m->line) * 0.5f), true, m);
+                            UI_Parent(number) Prog_EditContents(&state->settings.pickerEdit, floorf((boxWidth - wide) * 0.5f), floorf((box - m->line) * 0.5f), true, m);
                         }
                         if (f < 7) {
                             Prog_Label(S("/"), UI_Pixels(slash), box, 0, theme->text, 0.5f);

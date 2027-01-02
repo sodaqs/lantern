@@ -54,7 +54,7 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
         Prog__FilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__FilesInput);
         input->folder = StrCopy(&job->arena, path);
         input->showHidden = state->showHidden;
-        input->showSystem = state->showSystem;
+        input->showSystem = state->options.showSystem;
         column->job = job;
         P_JobSubmit(job);
     }

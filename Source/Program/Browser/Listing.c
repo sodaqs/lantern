@@ -329,7 +329,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     input->sort = state->sort;
     input->descending = state->descending;
     input->folderSort = state->folderSort;
-    input->showSystem = state->showSystem;
+    input->showSystem = state->options.showSystem;
     // Another folder starts flat unless the filter is pinned.
     if (state->directory.path.length && !StrIsEqual(path, state->directory.path) && !state->filterSticky) state->expanded = false;
     // A tree starts folded in another folder.
@@ -372,13 +372,13 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     input->passing = state->requestPassing;
     state->requestPassing = false;
     // The recents inside the folder, by name, for the listing to mark and sort first.
-    if (state->showRecents || state->sortRecents) {
+    if (state->options.showRecents || state->options.sortRecents) {
         input->recentNames = ArenaPushArray(&job->arena, Max(state->recents.header.count, (u64)1), String);
         for (u64 i = 0; i < state->recents.header.count; ++i) {
             String recent = state->recents.v[i];
             if (StrIsEqual(Prog_UpPath(recent), path)) input->recentNames[input->recentCount++] = StrCopy(&job->arena, Prog_EntryLeaf(recent));
         }
-        input->sortRecents = state->sortRecents;
+        input->sortRecents = state->options.sortRecents;
     }
     state->directoryJob = job;
     state->listStarted = PlatformNowMicroseconds();

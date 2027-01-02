@@ -152,7 +152,7 @@ function b32 Prog__ServerFormTaken(Prog_State *state)
 {
     Prog_ServerAddress parts = {0};
     if (!Prog__ServerTyped(state, &parts)) return false;
-    state->settingsOpen = false;
+    state->settings.open = false;
     Prog_OpenServer(state, StrFormat(&state->frameArena, "%S%S", parts.root, parts.folder), parts.keyFile, false);
     Prog_Server *server = Prog_ServerOf(state, parts.root);
     if (server) {
@@ -443,7 +443,7 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
         if (opens) {
             u32 current = state->currentPanel;
             Prog_UsePanel(state, panel == UINT32_MAX ? state->activePanel : panel);
-            state->settingsOpen = false;
+            state->settings.open = false;
             if (inTab) Prog_OpenTab(state, reply->folder, state->activeTab + 1, true);
             else if (!StrIsEqual(state->directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
             Prog_UsePanel(state, current);

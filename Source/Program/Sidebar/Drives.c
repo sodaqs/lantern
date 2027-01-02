@@ -310,7 +310,7 @@ function void Prog__PlacesTick(Prog_State *state, u64 now)
     P_Job *job = Prog_JobCreate(state, &Prog_PlacesJob, Prog_JobOwner_Window);
     Prog__PlacesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PlacesInput);
     // The pinned folders are read less often, as asking the shell for them takes longer than listing the drives.
-    input->pinned = state->pinnedPlaces && (!state->sidebar.pinnedTime || now - state->sidebar.pinnedTime >= Prog_PinnedMicroseconds);
+    input->pinned = state->options.pinnedPlaces && (!state->sidebar.pinnedTime || now - state->sidebar.pinnedTime >= Prog_PinnedMicroseconds);
     if (input->pinned) state->sidebar.pinnedTime = now;
     input->clouds = clouds;
     input->opening = state->opening && !state->sidebar.places.header.count;

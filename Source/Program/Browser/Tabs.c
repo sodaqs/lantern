@@ -34,8 +34,8 @@ function String Prog_TabPath(const Prog_State *state, u32 index)
 // Where a new tab opens, by the settings; `current` stands in for the shown folder.
 function String Prog_NewTabPath(Prog_State *state, Arena *arena, String current)
 {
-    if (state->newTab == Prog_NewTab_Root) return Prog_ThisPC;
-    String home = state->newTab == Prog_NewTab_Home ? Prog_HomePath(arena) : (String){0};
+    if (state->options.newTab == Prog_NewTab_Root) return Prog_ThisPC;
+    String home = state->options.newTab == Prog_NewTab_Home ? Prog_HomePath(arena) : (String){0};
     return home.length ? home : current;
 }
 

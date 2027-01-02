@@ -40,7 +40,7 @@ function void Prog_OnGoTo(Prog_State *state, const Prog_Command *command)
     state->goTo.drives = false;
     // A window of its own is Go To's alone: the shown folder's path is edited where it shows.
     b32 open = edit || !(state->goTo.apart || (state->palette.open && state->palette.mode == Prog_PaletteMode_GoTo));
-    b32 apart = !edit && !state->gotoInside && PlatformHasPanel();
+    b32 apart = !edit && !state->options.gotoInside && PlatformHasPanel();
     state->goTo.apart = open && apart;
     state->palette.open = open && !apart;
     state->goTo.outside = command->kind == Prog_CommandKind_GoToAnywhere && command->row;
@@ -122,7 +122,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         b32 inPanel = (command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path);
         // A file asked for over another program opens in its app, and Lantern stays where it is; a folder brings Lantern forward with
         // it in a tab of its own, unless the shown one has it.
-        if (!outside || inPanel || !item.file) state->settingsOpen = false;
+        if (!outside || inPanel || !item.file) state->settings.open = false;
         if (outside && (inPanel || !item.file)) {
             PlatformWindowRaise();
             if (inPanel) Prog_ShowInFolder(state, item.path, true);
@@ -140,17 +140,17 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
         // A tab shown leaves the Settings screen, as a click on it in the strip does.
-        if (chosen < count) state->settingsOpen = false, Prog_SelectTab(state, tabs[chosen]);
+        if (chosen < count) state->settings.open = false, Prog_SelectTab(state, tabs[chosen]);
         return;
     }
     if (state->palette.mode == Prog_PaletteMode_Fonts) {
-        u32 *found = ArenaPushArray(&state->frameArena, state->fontCount + 1, u32);
+        u32 *found = ArenaPushArray(&state->frameArena, state->settings.fontCount + 1, u32);
         u32 count = Prog_FontMatches(state, found);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         if (chosen >= count) return;
         // The default's own family clears the setting, which keeps it the default.
-        Prog_Option option = (Prog_Option)state->fontOption;
-        String name = state->fontNames[found[chosen]];
+        Prog_Option option = (Prog_Option)state->settings.fontOption;
+        String name = state->settings.fontNames[found[chosen]];
         Prog_SetOptionText(state, option, Prog_EqualFolded(name, Prog_FontDefault(state, option)) ? (String){0} : name);
         Prog_CloseFontPicker(state);
         return;
@@ -160,7 +160,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u32 count = Prog_LayoutMatches(state, found);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
-        if (chosen < count) state->settingsOpen = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->layoutNames.v[found[chosen]]));
+        if (chosen < count) state->settings.open = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->layoutNames.v[found[chosen]]));
         return;
     }
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
@@ -175,6 +175,6 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
     }
     state->palette.open = false;
     // A command for the panels, run over the Settings screen, shows them for what it does.
-    if (!Prog_SettingsHotkey(rows[chosen].kind)) state->settingsOpen = false;
+    if (!Prog_SettingsHotkey(rows[chosen].kind)) state->settings.open = false;
     Prog_QueueCommand(state, rows[chosen].kind, 0, 0, UINT64_MAX);
 }

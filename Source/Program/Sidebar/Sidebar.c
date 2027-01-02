@@ -170,7 +170,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     // The folder the tree unfolded to scrolls into sight only while Storage is open and nothing is filtered, rather than whenever that is next so.
     if (state->sidebar.treeReveal && (!Prog_GroupOpen(state, Prog_Group_Storage) || state->sidebar.filter.length)) state->sidebar.treeReveal = false;
     UI_Parent(sidebar) {
-        if (state->showSidebarFilter || state->sidebar.filtering || state->sidebar.filter.length) Prog__SidebarFilterBox(state, m);
+        if (state->options.showSidebarFilter || state->sidebar.filtering || state->sidebar.filter.length) Prog__SidebarFilterBox(state, m);
         // The groups, in the order they were put in.
         // A group's title dragged opens a gap, easing, where it would go, as the bookmarks do for a folder dragged among them.
         f32 groupApart = floorf(12.8f * m->scale + 0.5f), groupGaps[Prog_SidebarGroupMax + 1] = {0};
@@ -297,14 +297,14 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                             const P_Place *drive = &state->sidebar.drives.v[i];
                             if (!Prog__SidebarFinds(state, drive->name) || Prog_DriveIsServer(state, i)) continue;
                             Prog__SidebarItem(state, Prog_Group_Storage, i, drive->name, drive->path, drive, false, m);
-                            if (state->sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, drive->path, false), 0, m);
+                            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, drive->path, false), 0, m);
                         }
                         // Then the shares of the servers the network drives, the bookmarks and the recents are on, as drives.
                         for (u64 i = 0; i < state->sidebar.shares.header.count; ++i) {
                             const P_Place *share = &state->sidebar.shares.v[i];
                             if (!Prog__SidebarFinds(state, share->name)) continue;
                             Prog__SidebarItem(state, Prog_Group_Storage, state->sidebar.drives.header.count + i, share->name, share->path, share, false, m);
-                            if (state->sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, share->path, false), 0, m);
+                            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, share->path, false), 0, m);
                         }
                         // And the servers connected to by their addresses.
                         for (u64 i = 0; Prog_SavedServer(state, i); ++i) {
@@ -447,7 +447,7 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, floorf(10.0f * s + 0.5f) });
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
-        b32 open = state->settingsOpen, hot = UI->hotKey == key;
+        b32 open = state->settings.open, hot = UI->hotKey == key;
         R_Color wash = Prog_ButtonWash(key, hot, UI->activeKey == key, theme->selection);
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(row));

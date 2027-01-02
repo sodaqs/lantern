@@ -136,8 +136,8 @@ function void Prog_OnMenuEditQuick(Prog_State *state, const Prog_Command *comman
     // Hides a shown quick action (row, its place) or shows a hidden one (row, the action) at the end; or moves the shown one at
     // `row` to before the one at `target`.
     u8 order[Prog_QuickAction_Count];
-    u32 count = state->quickCount;
-    MemCopy(order, state->quickOrder, sizeof(order));
+    u32 count = state->options.quickCount;
+    MemCopy(order, state->options.quickOrder, sizeof(order));
     if (command->kind == Prog_CommandKind_MenuEditQuickMove) {
         u32 from = (u32)command->row, to = (u32)Min(command->target, (u64)count);
         if (from >= count || to == from || to == from + 1) return;

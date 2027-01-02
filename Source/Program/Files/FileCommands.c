@@ -168,8 +168,8 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             // format's folder beside it, or the one named for it; the job picks the format from the files it finds.
             // The card shows the folder the inspector's row shows for them.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
-            String named = StrMake((const char *)state->audioFolder, state->audioFolderLength);
-            u32 format = state->inspector.bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
+            String named = StrMake((const char *)state->options.audioFolder, state->options.audioFolderLength);
+            u32 format = state->inspector.bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->options.audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
             Prog_Transfer *transfer = Prog_StartTransfer(state, Prog_TransferOp_ConvertAudio, paths, count, Prog_ParentPath(paths[0]), named);
             if (transfer) {
@@ -369,8 +369,8 @@ function void Prog_OnTrashRestoreAll(Prog_State *state, const Prog_Command *comm
 function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command)
 {
     // Asked first, as a permanent delete is: by the system where it asks itself, else here.
-    if (P_EmptyTrashAsks() || state->noTrashConfirm) {
-        Prog_EmptyTrash(state, P_TrashFolder(&state->frameArena), !state->noTrashConfirm);
+    if (P_EmptyTrashAsks() || state->options.noTrashConfirm) {
+        Prog_EmptyTrash(state, P_TrashFolder(&state->frameArena), !state->options.noTrashConfirm);
         return;
     }
     ArenaClear(&state->files.confirmArena);

@@ -74,7 +74,7 @@ function UI_Key Prog__TabKey(Prog_State *state, u32 slot)
 // Under the pointer, itself or its close button; false past either end of the strip.
 function b32 Prog__TabHot(Prog_State *state, i64 slot)
 {
-    if (slot < 0 || slot >= state->tabCount + (state->settingsOpen ? 1 : 0)) return false;
+    if (slot < 0 || slot >= state->tabCount + (state->settings.open ? 1 : 0)) return false;
     UI_Key key = Prog__TabKey(state, (u32)slot);
     return UI->hotKey == key || UI->hotKey == UI_KeyFromStr(key, S("Close"));
 }
@@ -148,7 +148,7 @@ function void Prog__TabPlaceholder(f32 width, f32 height, f32 radius, f32 stroke
 function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Color sheet = Prog_SheetTint(state->transparent);
+    R_Color sheet = Prog_SheetTint(state->options.transparent);
     Prog_EnsureTab(state);
     b32 flush = caption && PlatformWindowIsMaximized();
     f32 bar = caption ? Prog_TitleStripHeight(m) : Prog_StripHeight(m);
@@ -170,7 +170,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
         f32 leadWidth = MaxF32(lead, floorf(6.0f * scale + 0.5f));
         // The line starts past the sheet's corner, and a classic tab's curved side clear of it.
         f32 lineStart = corner > m->separator ? corner - m->separator : 0;
-        if (lineStart > 0 && state->tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
+        if (lineStart > 0 && state->options.tabStyle != Prog_TabStyle_Rounded) leadWidth = MaxF32(leadWidth, lineStart + floorf(4.0f * scale + 0.5f) + floorf(m->radius - 0.5f) + stroke);
         Prog_Spacer(UI_Pixels(leadWidth), UI_Pixels(bar - top));
         // The strip at the window's top right has the window's buttons where the system leaves them to the window, and the menus that a
         // hotkey opens open under it.
@@ -179,7 +179,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
         f32 controlWidth = Prog_WindowButtonWidth(scale);
         // A rounded tab is a pill as far from the strip's line as from its top (from the screen's edge in a maximized window), a few pixels
         // in from its slot's sides: the slots meet, so that the pointer finds a tab anywhere along the strip, while the pills stand apart.
-        b32 rounded = state->tabStyle == Prog_TabStyle_Rounded;
+        b32 rounded = state->options.tabStyle == Prog_TabStyle_Rounded;
         // The strip's line is drawn in the last row of the tabs' height, so the gap under a pill counts it in.
         f32 pillGap = flush ? floorf(4.0f * scale + 0.5f) : top, pillTop = flush ? pillGap : 0, pillPad = pillGap + m->separator;
         f32 pillHeight = MaxF32(0, bar - top - pillTop - pillPad), pillRadius = floorf(8.0f * scale + 0.5f);
@@ -190,12 +190,12 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
         f32 wash = floorf(23.2f * scale + 0.5f);
         f32 addWidth = rounded ? pillHeight : wash, addLead = rounded ? 0 : floorf(2.0f * scale + 0.5f);
         f32 plus = rounded ? pillHeight + 2 * pillInset : addLead + addWidth;
-        f32 listWidth = state->showTabList ? button : 0;
+        f32 listWidth = state->options.showTabList ? button : 0;
         f32 room = MaxF32(0, width - leadWidth - plus - listWidth - m->inset - (controls ? controlWidth * 3 : 0));
         // A tab dragged over the strip goes into the slot nearest the pointer, which a placeholder marks unless it would stay where it is.
         u64 panelId = Prog_PanelId(state);
         // The Settings screen shows its own tab after the panel's, which no tab is dropped among.
-        b32 settings = state->settingsOpen;
+        b32 settings = state->settings.open;
         u32 slotCount = state->tabCount + (settings ? 1 : 0);
         // Another window's tab makes room the same way, where that window says the pointer is.
         b32 foreign = !state->tabDrag && state->foreignDrag;
@@ -492,7 +492,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             state->hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog_TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
             state->hotkeyMenuRight = strip->rect.x0 + listAt.x + button;
         }
-        if (state->showTabList) {
+        if (state->options.showTabList) {
             UI_SetNextFloatingOffset(listAt);
             UI_SetNextPrefWidth(UI_Pixels(button));
             UI_SetNextPrefHeight(UI_Pixels(caption ? band : height));

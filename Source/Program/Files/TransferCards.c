@@ -72,7 +72,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
     f32 snug = floorf(m->gap * 0.75f + 0.5f);
     // Over the sidebar's foot.
     stacks[sidebarStack] = (Prog_CardStack){ { edge - m->sidebar, view.y0, edge, view.y1 }, snug, view.y1 - view.y0 - snug - Prog_SidebarFooterHeight(m) };
-    b32 inSidebar = state->noticesInSidebar && sidebar > m->separator;
+    b32 inSidebar = state->options.noticesInSidebar && sidebar > m->separator;
     u64 torrentTarget = 0;
     for (u32 i = 0; i < Prog_TransferSlots; ++i) {
         Prog_Transfer *transfer = &state->files.transfers[i];

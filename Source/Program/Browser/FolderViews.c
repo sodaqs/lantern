@@ -105,7 +105,7 @@ function b32 Prog_FolderView(const Prog_State *state, String path, Prog_ViewSett
 function Prog_ViewSettings Prog_DefaultView(const Prog_State *state)
 {
     local_persist const u32 zooms[Prog_NewTabView_Count] = { 0, Prog_ZoomList, Prog_ZoomColumns, Prog_ZoomIcons, Prog_ZoomLarge, Prog_ZoomXL };
-    return (Prog_ViewSettings){ .zoom = zooms[Min((u32)state->newTabView, (u32)Prog_NewTabView_Count - 1)], .folders = Prog_FolderSort_First };
+    return (Prog_ViewSettings){ .zoom = zooms[Min((u32)state->options.newTabView, (u32)Prog_NewTabView_Count - 1)], .folders = Prog_FolderSort_First };
 }
 
 // Whether two views are the same, their columns by their text, which rounds their shares as the file does.

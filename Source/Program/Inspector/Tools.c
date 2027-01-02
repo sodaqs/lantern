@@ -66,7 +66,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         // How loud: the speaker turns the sound off and on again, and the bar beside it sets it by a press, a drag or the wheel, which what
         // plays follows as it moves; the setting is kept once it is let go.
         Prog_Spacer(UI_Pixels(apart), UI_Pixels(bar));
-        u32 volume = state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0 : state->audioVolume;
+        u32 volume = state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0 : state->options.audioVolume;
         String speaker = !volume ? Icon_VolumeX : volume < 34 ? Icon_Volume : volume < 67 ? Icon_Volume1 : Icon_Volume2;
         Prog__ToolbarRowButton(state, S("InspectorMute"), speaker, Prog_CommandKind_InspectorMute, 0, (String){0}, m);
         f32 track = floorf(64.0f * s + 0.5f), thick = MaxF32(2, floorf(3.2f * s + 0.5f)), knob = floorf(11.2f * s + 0.5f);
@@ -76,7 +76,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         UI_Interaction drag = UI_InteractionFromBlock(slider);
         if (drag.pressed) state->player.volumeDragging = true;
         if (state->player.volumeDragging) state->player.volumeDragged = (u8)(UI_Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / track, 0, 1) * 100 + 0.5f);
-        atomic_store(&state->player.volume, state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0u : state->audioVolume);
+        atomic_store(&state->player.volume, state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0u : state->options.audioVolume);
         if (state->player.volumeDragging && !drag.active) {
             state->player.volumeDragging = false;
             Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->player.volumeDragged;
@@ -110,13 +110,13 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         local_persist const String codecTips[3] = { TrInit("Compress Video encodes to HEVC (H.265): small files that most players play."),
                                                     TrInit("Compress Video encodes to H.264: larger, but plays everywhere."),
                                                     TrInit("Compress Video encodes to AV1: the smallest, for newer players and graphics cards.") };
-        Prog__InspectorChoice(state, codecKeys, codecLabels, codecFonts, codecTips, 3, state->videoCodec, Prog_CommandKind_InspectorVideoCodec, Prog_CommandKind_CompressVideo, m);
+        Prog__InspectorChoice(state, codecKeys, codecLabels, codecFonts, codecTips, 3, state->options.videoCodec, Prog_CommandKind_InspectorVideoCodec, Prog_CommandKind_CompressVideo, m);
         Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(bar));
         String tip = Tr("Compress Video's quality: lower is better and larger; 18 to 23 looks as the original does.");
         Prog__ToolbarRowButton(state, S("InspectorQualityDown"), Icon_Minus, Prog_CommandKind_InspectorVideoQuality, 0, tip, m);
         UI_SetNextFont(m->detail);
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        Prog_LabelPadded(StrFormat(frame, TrF("Q %u"), (u32)state->videoQuality), UI_Pixels(floorf(36.0f * s + 0.5f)), bar, 0, 0, theme->text, 0.5f);
+        Prog_LabelPadded(StrFormat(frame, TrF("Q %u"), (u32)state->options.videoQuality), UI_Pixels(floorf(36.0f * s + 0.5f)), bar, 0, 0, theme->text, 0.5f);
         Prog__ToolbarRowButton(state, S("InspectorQualityUp"), Icon_Plus, Prog_CommandKind_InspectorVideoQuality, 1, tip, m);
         // The button that compresses it comes last, in words, as Convert does.
         Prog_Spacer(UI_Flex(), UI_Pixels(bar));

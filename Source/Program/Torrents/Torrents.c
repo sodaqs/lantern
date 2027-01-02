@@ -203,7 +203,7 @@ function void Prog_TorrentDone(Prog_State *state, String path, String selection,
     // Its files are read once more, to show what it left.
     if (StrIsEqual(state->preview.path, path)) state->torrent.read = false;
     // One downloaded whole goes to the bin when the settings say so, as nothing more comes from it; the bin gives it back.
-    if (finished && state->deleteFinishedTorrents && Prog_TorrentWhole(path, selection)) Prog_TrashPaths(state, &path, 1, Prog_ParentPath(path));
+    if (finished && state->options.deleteFinishedTorrents && Prog_TorrentWhole(path, selection)) Prog_TrashPaths(state, &path, 1, Prog_ParentPath(path));
 }
 
 function void Prog_ResumeTorrents(Prog_State *state)

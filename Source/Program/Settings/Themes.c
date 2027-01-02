@@ -138,10 +138,10 @@ function u8 Prog__UseScheme(const Prog_State *state, String name, u32 *groups)
 {
     u32 builtIn = Prog_BuiltInScheme(name, groups);
     if (builtIn != UINT32_MAX) return (u8)builtIn;
-    for (u64 i = 0; i < state->schemeNames.header.count; ++i) {
-        if (!Prog_EqualFolded(state->schemeNames.v[i], name)) continue;
+    for (u64 i = 0; i < state->settings.schemeNames.header.count; ++i) {
+        if (!Prog_EqualFolded(state->settings.schemeNames.v[i], name)) continue;
         // A light scheme from before the code colors takes the light built-in scheme's, as the default dark one's are too pale on it.
-        String text = state->schemeTexts.v[i];
+        String text = state->settings.schemeTexts.v[i];
         Prog_ReadSchemeText(text, groups);
         R_Color under = Prog_HexColor(groups[Prog_Option_ColorBackground - Prog_Option_ColorClear]);
         if (!StrIndexStr(text, S("Code"), SSF_None).exists && under.r + under.g + under.b > 1.5f) {
@@ -164,10 +164,10 @@ function String Prog_SchemeText(Arena *arena, const u32 *groups)
 // The scheme shown, by its place as `scheme` counts them, and its name: with the system's choice in its light mode, the light one.
 function u8 Prog_ShownScheme(const Prog_State *state, String *name)
 {
-    b32 light = state->systemScheme && !state->systemDark;
-    const Prog_FontName *named = light ? &state->lightSchemeName : &state->schemeName;
+    b32 light = state->options.systemScheme && !state->settings.systemDark;
+    const Prog_FontName *named = light ? &state->settings.lightSchemeName : &state->settings.schemeName;
     if (name) *name = StrMake(named->text, named->length);
-    return light ? state->lightScheme : state->scheme;
+    return light ? state->settings.lightScheme : state->settings.scheme;
 }
 
 // Whether `a` comes before `b`, letters of either case together.
@@ -196,8 +196,8 @@ function void Prog__PlaceScheme(Arena *arena, ArrayStr *names, ArrayStr *texts, 
 // Matugen renders one from the wallpaper over its file, which then applies again.
 function void Prog_LoadSchemes(Prog_State *state)
 {
-    ArenaClear(&state->schemesArena);
-    state->schemeNames = state->schemeTexts = (ArrayStr){0};
+    ArenaClear(&state->settings.schemesArena);
+    state->settings.schemeNames = state->settings.schemeTexts = (ArrayStr){0};
     if (!state->configDirectory.length) return;
     Scratch scratch = GetScratch();
     P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, state->configDirectory, NULL);
@@ -206,7 +206,7 @@ function void Prog_LoadSchemes(Prog_State *state)
         String file = listing.files.v[i].name, text = {0};
         if (listing.files.v[i].kind != P_FileKind_File || file.length <= extension || !Prog_EqualFolded(StrFrom(file, file.length - extension), Prog_SchemeExtension)) continue;
         String name = StrFromTo(file, 0, (i64)(file.length - extension));
-        if (name.length > sizeof(state->schemeName.text) || !P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, file), &text)) continue;
+        if (name.length > sizeof(state->settings.schemeName.text) || !P_ReadFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, file), &text)) continue;
         // Without the carriage returns an editor or Matugen on Windows ends its lines with.
         StrBuilder colors = {0};
         ArrayStr lines = StrSplit(scratch.arena, text, '\n');
@@ -216,7 +216,7 @@ function void Prog_LoadSchemes(Prog_State *state)
             StrBuildStr(scratch.arena, &colors, line);
             StrBuildChar(scratch.arena, &colors, '\n');
         }
-        Prog__PlaceScheme(&state->schemesArena, &state->schemeNames, &state->schemeTexts, name, colors.buffer);
+        Prog__PlaceScheme(&state->settings.schemesArena, &state->settings.schemeNames, &state->settings.schemeTexts, name, colors.buffer);
     }
     ReleaseScratch(scratch);
 }
@@ -227,16 +227,16 @@ function void Prog_SetScheme(Prog_State *state, String name, String text, b32 re
 {
     Arena kept = {0};
     ArrayStr names = {0}, texts = {0};
-    for (u64 i = 0; i < state->schemeNames.header.count; ++i) {
-        if (Prog_EqualFolded(state->schemeNames.v[i], name)) continue;
-        ArrayPush(&kept, names, StrCopy(&kept, state->schemeNames.v[i]));
-        ArrayPush(&kept, texts, StrCopy(&kept, state->schemeTexts.v[i]));
+    for (u64 i = 0; i < state->settings.schemeNames.header.count; ++i) {
+        if (Prog_EqualFolded(state->settings.schemeNames.v[i], name)) continue;
+        ArrayPush(&kept, names, StrCopy(&kept, state->settings.schemeNames.v[i]));
+        ArrayPush(&kept, texts, StrCopy(&kept, state->settings.schemeTexts.v[i]));
     }
     if (!remove) Prog__PlaceScheme(&kept, &names, &texts, name, text);
-    ArenaRelease(&state->schemesArena);
-    state->schemesArena = kept;
-    state->schemeNames = names;
-    state->schemeTexts = texts;
+    ArenaRelease(&state->settings.schemesArena);
+    state->settings.schemesArena = kept;
+    state->settings.schemeNames = names;
+    state->settings.schemeTexts = texts;
     if (!state->configDirectory.length) return;
     Scratch scratch = GetScratch();
     String path = Prog_JoinPath(scratch.arena, state->configDirectory, StrFormat(scratch.arena, "%S%S", name, Prog_SchemeExtension));
@@ -256,11 +256,11 @@ function b32 Prog_ForkScheme(Prog_State *state, u32 scheme, Prog_Option option)
     for (u32 n = 1; n < 1000 && !name.length; ++n) {
         String candidate = StrFormat(scratch.arena, NoTrF("Custom%u"), n);
         b32 taken = false;
-        for (u64 i = 0; i < state->schemeNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->schemeNames.v[i], candidate);
+        for (u64 i = 0; i < state->settings.schemeNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->settings.schemeNames.v[i], candidate);
         if (!taken) name = candidate;
     }
     u32 groups[Prog_ColorGroupCount];
-    String shown = scheme < Prog_BuiltInSchemes ? Prog_OptionSchemes[scheme] : scheme - Prog_BuiltInSchemes < state->schemeNames.header.count ? state->schemeNames.v[scheme - Prog_BuiltInSchemes] : S("");
+    String shown = scheme < Prog_BuiltInSchemes ? Prog_OptionSchemes[scheme] : scheme - Prog_BuiltInSchemes < state->settings.schemeNames.header.count ? state->settings.schemeNames.v[scheme - Prog_BuiltInSchemes] : S("");
     Prog__UseScheme(state, shown, groups);
     if (name.length) {
         Prog_SetScheme(state, name, Prog_SchemeText(scratch.arena, groups), false);
@@ -283,8 +283,8 @@ function u32 Prog_ChoiceAt(Prog_Option option, u32 place)
 // to delete it, and a line parts the custom schemes from the built-in ones.
 function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->schemesOpen) return;
-    Prog_Option option = (Prog_Option)(state->schemesOpen - 1);
+    if (!state->settings.schemesOpen) return;
+    Prog_Option option = (Prog_Option)(state->settings.schemesOpen - 1);
     Arena *frame = &state->frameArena;
     UI_Block *button = UI_Find(UI_KeyFromStr(0, StrFormat(frame, "OptionChoice/%u", (u32)option)));
     if (!button || button->rect.x1 <= button->rect.x0) return;
@@ -333,7 +333,7 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                 UI_AddBlock(UI_Flag_DrawBackground);
             }
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Scheme/%u", i));
-            b32 lit = pointed == UINT32_MAX ? i == state->schemesHighlight : i == pointed, picked = i == shown;
+            b32 lit = pointed == UINT32_MAX ? i == state->settings.schemesHighlight : i == pointed, picked = i == shown;
             UI_Block *slotBox = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(slotBox) {
                 UI_SetNextFloatingOffset((UI_Vec2){ inset, 0 });

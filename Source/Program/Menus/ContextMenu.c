@@ -32,7 +32,7 @@ function void Prog_WarmMenu(Prog_State *state)
 // inside archives are left out.
 function void Prog_PrepareMenu(Prog_State *state)
 {
-    if (state->menu.open || state->setupOpen) return;
+    if (state->menu.open || state->setup.open) return;
     String folder = {0}, name = {0};
     if (state->hoverMenuPath.length) {
         if (Prog_PathMenuArgs(state->hoverMenuPath, &folder, &name)) P_ContextMenuPrepare(folder, &name, 1);
@@ -109,7 +109,7 @@ function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
     }
     // With the quick actions on, the selection's menu leaves their items to the row of buttons at its edge.
     // Not in an archive, the bin or This PC, whose items are not cut, copied, renamed and deleted as files are.
-    state->menu.quick = state->menuQuickActions && state->menu.rowCount && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
+    state->menu.quick = state->options.menuQuickActions && state->menu.rowCount && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
                        !StrIsEqual(state->directory.path, Prog_ThisPC) && !P_IsVirtualFolder(state->directory.path);
     Prog_ApplyMenuPins(state);
     b32 atRow = !mouse && state->menu.rowCount;

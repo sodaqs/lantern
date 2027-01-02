@@ -73,7 +73,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
             own->drawn = true;
         }
         // Hide UI, or the status bar turned off, leaves a panel its status bar only while it filters, as the filter's box is in it.
-        f32 shown = active && ((!state->sidebar.uiHidden && state->showStatusBar) || state->filtering || state->filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
+        f32 shown = active && ((!state->sidebar.uiHidden && state->options.showStatusBar) || state->filtering || state->filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
         if (own->focusMicroseconds && UI->animate) {
             f32 since = (f32)(UI->nowMicroseconds - Min(own->focusMicroseconds, UI->nowMicroseconds));
             if (shown > 0 || !active) shown = active ? 1 - expf(-since / 60000.0f) : expf(-since / 28000.0f);
@@ -82,9 +82,9 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
             else own->focusMicroseconds = 0;
         }
         // Dimmed under a layer of the background, or on a see-through window, whose clear background would make that layer a dark slab over it, faded as much.
-        f32 dim = (1.0f - (f32)(60 + state->inactiveShift) / 100.0f) * dimmed;
+        f32 dim = (1.0f - (f32)(60 + state->options.inactiveShift) / 100.0f) * dimmed;
         // The fade would take the drop zones drawn inside it too, so it waits out a tab's drag.
-        if (state->transparent && dim > 0.01f && !state->tabDrag) UI_SetNextOpacity(1 - dim);
+        if (state->options.transparent && dim > 0.01f && !state->tabDrag) UI_SetNextOpacity(1 - dim);
         UI_Block *main = Prog_Box(UI_Flex(), UI_Flex(), below ? UI_Layout_Vertical : UI_Layout_Horizontal, theme->background, 0);
         UI_Parent(main) {
             UI_Block *listSide = Prog_Box(below ? UI_Flex() : UI_Pixels(listWidth), below ? UI_Pixels(mainHeight - previewHeight) : UI_Flex(), UI_Layout_Vertical, theme->background, 0);
@@ -118,7 +118,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
                 Prog_Box(below ? UI_Flex() : UI_Pixels(m->separator), below ? UI_Pixels(m->separator) : UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
                 Prog_Spacer(below ? UI_Flex() : UI_Pixels(MaxF32(0, previewWidth - m->separator)), below ? UI_Pixels(MaxF32(0, previewHeight - m->separator)) : UI_Flex());
             }
-            if (!state->transparent && dim > 0.01f) {
+            if (!state->options.transparent && dim > 0.01f) {
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
                 UI_SetNextPrefWidth(UI_Pixels(width));
                 UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, height - m->bar)));

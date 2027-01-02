@@ -142,7 +142,7 @@ function b32 Prog_HotkeyIdle(const Prog_State *state, const Prog_Hotkey *hotkey)
 {
     if (Prog_Commands[hotkey->command].scope == Prog_HotkeyScope_Global) return !Prog_GlobalKeyFits(hotkey->mods) || hotkey->lead;
     b32 character = Prog_IsCharacterKey(hotkey->key, hotkey->mods) || Prog_IsCharacterKey(hotkey->lead, 0);
-    return character && Prog_Commands[hotkey->command].scope == Prog_HotkeyScope_Browser && state->characterKeys != Prog_CharacterKeys_TriggerHotkey;
+    return character && Prog_Commands[hotkey->command].scope == Prog_HotkeyScope_Browser && state->options.characterKeys != Prog_CharacterKeys_TriggerHotkey;
 }
 
 // Every hotkey of `kind` as "Ctrl+Shift+S", up to `max` of them, in the order they are looked up, and into `idle`, when given, whether each
@@ -234,7 +234,7 @@ function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u3
 function void Prog_HoldGlobalKeys(Prog_State *state)
 {
     const Prog_Hotkey *hotkeys[PlatformHotkeySlots];
-    u32 count = state->separateWindow || state->hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
+    u32 count = state->separateWindow || state->settings.hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
     u64 held = 0;
     for (u32 i = 0; i < count; ++i) held = (held * 1024 + hotkeys[i]->key) * 16 + hotkeys[i]->mods + 1;
     if (held == state->globalKeys) return;
@@ -252,15 +252,15 @@ function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_Comman
 {
     const Prog_Hotkey *hotkeys[16];
     u32 found = Prog_CommandHotkeys(state, kind, hotkeys, CArrayCount(hotkeys)), count = 0;
-    b32 recording = kind && state->hotkeyKind == kind && !state->hotkeyAsking;
+    b32 recording = kind && state->settings.hotkeyKind == kind && !state->settings.hotkeyAsking;
     for (u32 i = 0; i < found && count < max; ++i) {
         String text = Prog_HotkeyString(arena, hotkeys[i], false);
         if (!text.length) continue;
-        b32 here = recording && state->hotkeySlot == i;
+        b32 here = recording && state->settings.hotkeySlot == i;
         out[count++] = (Prog_HotkeyChip){ .text = here ? Tr("Press A Key") : text, .slot = (u8)i, .recording = (b8)here,
                                           .idle = (b8)(!here && Prog_HotkeyIdle(state, hotkeys[i])), .conflict = (b8)(!here && (Prog_HotkeyConflicts(state, hotkeys[i]) || Prog_HotkeyTaken(state, kind, i))) };
     }
-    if (recording && state->hotkeySlot >= found && count < max) out[count++] = (Prog_HotkeyChip){ .text = Tr("Press A Key"), .slot = state->hotkeySlot, .recording = true, .adds = true };
+    if (recording && state->settings.hotkeySlot >= found && count < max) out[count++] = (Prog_HotkeyChip){ .text = Tr("Press A Key"), .slot = state->settings.hotkeySlot, .recording = true, .adds = true };
     return count;
 }
 

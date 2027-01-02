@@ -56,7 +56,7 @@ function String Prog_EntryName(const Prog_State *state, const Prog_Entry *entry)
     if (drive && drive->name.length && StrIsEqual(drive->path, entry->file.name)) return drive->name;
     if (entry->label.length) return entry->label;
     String name = entry->file.name;
-    if (state->hideExtensions && entry->file.kind != P_FileKind_Directory) {
+    if (state->options.hideExtensions && entry->file.kind != P_FileKind_Directory) {
         Index dot = StrIndexChar(name, '.', SSF_SearchBackwards);
         Index slash = StrIndexChar(name, '/', SSF_SearchBackwards);
         u64 start = slash.exists ? slash.value + 1 : 0;
@@ -330,7 +330,7 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
     // A plain click on the name of the item that alone is selected and focused renames it once the double-click time passes without another
     // press, as in Explorer; a drag or a double click does not.
     if (interaction.pressed) {
-        b32 slow = interaction.button == MouseButton_Left && interaction.pressCount == 1 && !interaction.mods && onName && !renaming && !state->singleClick && !state->noClickRename &&
+        b32 slow = interaction.button == MouseButton_Left && interaction.pressCount == 1 && !interaction.mods && onName && !renaming && !state->options.singleClick && !state->options.noClickRename &&
                    entry->selected && state->selectedCount == 1 && state->hasFocus && state->focusedRow == index;
         state->listSlowRow = slow ? index + 1 : 0;
     }
@@ -346,16 +346,16 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
     if (renaming && UI_Contains(state->files.renameRect, UI->mouse)) {
     } else if (!state->loading && interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_QueueCommand(state, Prog_CommandKind_ContextMenuAt, index, interaction.pressCount, interaction.pressOrder);
-    } else if (!state->loading && state->singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
-               state->marqueeKey != key && (!state->singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
+    } else if (!state->loading && state->options.singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
+               state->marqueeKey != key && (!state->options.singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
         // A single click opens it, as a double click would.
         Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 2, interaction.clickOrder);
-    } else if (!state->loading && (((state->actOnRelease ? interaction.clicked : interaction.pressed) && !keepSelection) ||
+    } else if (!state->loading && (((state->options.actOnRelease ? interaction.clicked : interaction.pressed) && !keepSelection) ||
                                    (interaction.clicked && keepSelection && interaction.button == MouseButton_Left && state->marqueeKey != key))) {
-        b32 onPress = interaction.pressed && !state->actOnRelease;
+        b32 onPress = interaction.pressed && !state->options.actOnRelease;
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, interaction.pressCount, onPress ? interaction.pressOrder : interaction.clickOrder);
         command->mods = interaction.mods;
-    } else if (!state->loading && state->hoverToSelect && UI->hotKey == key && !UI->activeKey && !entry->selected && !state->marquee) {
+    } else if (!state->loading && state->options.hoverToSelect && UI->hotKey == key && !UI->activeKey && !entry->selected && !state->marquee) {
         Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 1, 0);
     }
     if (!state->loading && !renaming && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left) {
@@ -470,7 +470,7 @@ function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, c
 function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 height, const Prog_Metrics *m)
 {
     const Prog_Entry *entry = &state->directory.entries[index];
-    if (!state->showCheckboxes || !entry->selected || state->selectedCount < 2 || state->panels[state->currentPanel].inspectorOf) return false;
+    if (!state->options.showCheckboxes || !entry->selected || state->selectedCount < 2 || state->panels[state->currentPanel].inspectorOf) return false;
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 box = floorf(16.0f * m->scale + 0.5f);
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -503,7 +503,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     b32 highlighted = entry->selected || hot;
     f32 height = m->row - Prog__RowLine(m);
     // Every other row tinted, when asked.
-    b32 tinted = state->alternatingRows && (position & 1);
+    b32 tinted = state->options.alternatingRows && (position & 1);
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -614,8 +614,8 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
             Prog_LabelPadded(value, width, height, left, right, color, column->alignX);
             if (pencil > 0) Prog__Pencil(state, entry, R_TextWidth(m->font, value), height, m);
             // In single-click mode names are links: underlined under the pointer, or all of them when asked.
-            if (i == Prog_ColumnId_Name && state->singleClick && (hot || state->underlineAlways) &&
-                (!state->singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
+            if (i == Prog_ColumnId_Name && state->options.singleClick && (hot || state->options.underlineAlways) &&
+                (!state->options.singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
                 UI_Block *cell = UI->parent->last;
                 f32 thick = MaxF32(1, floorf(0.8f * m->scale + 0.5f));
                 UI_Parent(cell) {
@@ -654,7 +654,7 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
     b32 hot = UI->hotKey == key && !state->loading && !state->tabDrag;
     b32 highlighted = entry->selected || hot;
     f32 height = m->row - Prog__RowLine(m);
-    b32 tinted = state->alternatingRows && (line & 1);
+    b32 tinted = state->options.alternatingRows && (line & 1);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);

@@ -78,8 +78,8 @@ function void Prog_PickCover(Prog_State *state, const String *paths, u64 count)
 // The format the inspector's convert row offers for the files it is on, the several sharing their tags or the one shown.
 function u32 Prog_InspectorConvertFormat(const Prog_State *state)
 {
-    if (state->inspector.bulk.count) return Prog_ConvertFormat(state->audioFormat, state->inspector.bulk.paths, state->inspector.bulk.count);
-    return Prog_ConvertFormat(state->audioFormat, &state->preview.path, 1);
+    if (state->inspector.bulk.count) return Prog_ConvertFormat(state->options.audioFormat, state->inspector.bulk.paths, state->inspector.bulk.count);
+    return Prog_ConvertFormat(state->options.audioFormat, &state->preview.path, 1);
 }
 
 // Whether the audio field `field` holds a value too long to edit, which is shown but left as it is.

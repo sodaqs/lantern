@@ -134,30 +134,30 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     if (!found) Prog_DefaultQuick(state);
     Prog_ReloadSettingsFile(state);
     // Recents kept only for a run start empty.
-    if (state->storeRecents != Prog_StoreRecents_Persistent) Prog_SetRecents(state, NULL, NULL, 0);
-    P_DirectoryWatchStop(&state->configWatch);
-    P_DirectoryWatchStart(&state->configWatch, configDirectory, state->wake, state->wakeUser);
+    if (state->options.storeRecents != Prog_StoreRecents_Persistent) Prog_SetRecents(state, NULL, NULL, 0);
+    P_DirectoryWatchStop(&state->settings.watch);
+    P_DirectoryWatchStart(&state->settings.watch, configDirectory, state->wake, state->wakeUser);
 }
 
 // A start without folders to open: the last run's panels and tabs, or the place the settings name.
 function void Prog_StartUp(Prog_State *state)
 {
     // A layout that is gone leaves the last run's panels.
-    String layout = StrMake((const char *)state->startupLayout, state->startupLayoutLength);
+    String layout = StrMake((const char *)state->options.startupLayout, state->options.startupLayoutLength);
     if (layout.length && Prog_ApplyLayout(state, layout)) return;
-    if (state->startup == Prog_Startup_LastSession || layout.length) {
+    if (state->options.startup == Prog_Startup_LastSession || layout.length) {
         Prog_LoadSession(state);
         return;
     }
     Scratch scratch = GetScratch();
-    String home = state->startup == Prog_Startup_Home ? Prog_HomePath(scratch.arena) : (String){0};
+    String home = state->options.startup == Prog_Startup_Home ? Prog_HomePath(scratch.arena) : (String){0};
     Prog_RequestDirectory(state, home.length ? home : Prog_ThisPC, true, 0);
     ReleaseScratch(scratch);
 }
 
 function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, void *user)
 {
-    state->longPaths = P_LongPathsEnabled();
+    state->settings.longPaths = P_LongPathsEnabled();
     state->wake = wake;
     state->wakeUser = user;
     // The quick ones by the processor. For the tools a worker for each transfer slot, two for the players, as one stopped may still be ending, and
@@ -256,8 +256,8 @@ function void Prog_Release(Prog_State *state)
         Prog_ReleaseCurrentPanel(state);
     }
     ArenaRelease(&state->menu.arena);
-    P_DirectoryWatchStop(&state->configWatch);
-    ArenaRelease(&state->configWatch.arena);
+    P_DirectoryWatchStop(&state->settings.watch);
+    ArenaRelease(&state->settings.watch.arena);
     P_DirectoryWatchStop(&state->opened.watch);
     ArenaRelease(&state->opened.watch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
@@ -300,7 +300,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->opened.arena);
     ArenaRelease(&state->sidebar.userGroupsArena);
     ArenaRelease(&state->settingsArena);
-    ArenaRelease(&state->runSettingsArena);
+    ArenaRelease(&state->settings.runArena);
     ArenaRelease(&state->sidebar.bookmarkArena);
     ArenaRelease(&state->recentArena);
     ArenaRelease(&state->files.undoArena);

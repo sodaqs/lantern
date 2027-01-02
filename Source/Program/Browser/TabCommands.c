@@ -3,7 +3,7 @@
 function void Prog_OnSelectTab(Prog_State *state, const Prog_Command *command)
 {
     // A tab shown from the strip over the Settings screen leaves it.
-    state->settingsOpen = false;
+    state->settings.open = false;
     Prog_SelectTab(state, (u32)command->row);
 }
 
@@ -12,7 +12,7 @@ function void Prog_OnMoveTab(Prog_State *state, const Prog_Command *command) { P
 
 function void Prog_OnTabNew(Prog_State *state, const Prog_Command *command)
 {
-    state->settingsOpen = false;
+    state->settings.open = false;
     // A new tab shows what the settings say, after all the others, and a duplicate the current tab's folder, beside it.
     String path = Prog_TabPath(state, state->activeTab);
     b32 fresh = command->kind == Prog_CommandKind_TabNew;

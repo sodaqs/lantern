@@ -220,7 +220,7 @@ function void TestHotkeyDispatch(void)
         Check(!filtering.commandFirst && StrIsEqual(Prog_EditText(&filtering.filter), S("jF")));
         ArenaRelease(&filtering.frameArena);
 
-        Prog_State hotkeys = { .characterKeys = Prog_CharacterKeys_TriggerHotkey };
+        Prog_State hotkeys = { .options.characterKeys = Prog_CharacterKeys_TriggerHotkey };
         PlatformEvent more[] = {
             { .kind = PlatformEventKind_KeyDown, .key = Key_J }, { .kind = PlatformEventKind_Text, .codepoint = 'j' },
             { .kind = PlatformEventKind_KeyDown, .key = Key_G }, { .kind = PlatformEventKind_Text, .codepoint = 'g' },
@@ -244,7 +244,7 @@ function void TestHotkeyDispatch(void)
     // A chip being rebound takes the next key, which runs nothing and types nothing; a delete leaves the hotkey out, and restoring brings the
     // defaults back.
     {
-        Prog_State keys = { .hotkeyKind = Prog_CommandKind_CopySelection, .hotkeySlot = 1 };
+        Prog_State keys = { .settings.hotkeyKind = Prog_CommandKind_CopySelection, .settings.hotkeySlot = 1 };
         PlatformEvent press[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Control, .mods = KeyMod_Control },
                                   { .kind = PlatformEventKind_KeyDown, .key = Key_F7, .mods = KeyMod_Control }, { .kind = PlatformEventKind_Text, .codepoint = 'x' } };
         Prog_HandleInput(&keys, TestUIEvents(press, CArrayCount(press)));
@@ -254,7 +254,7 @@ function void TestHotkeyDispatch(void)
         Prog_ProcessCommands(&keys);
         const Prog_Hotkey *found = Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_F7, KeyMod_Control);
         Check(found && found->command == Prog_CommandKind_CopySelection && !Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_Y, 0));
-        Check(Prog_HotkeysChanged(&keys, Prog_CommandKind_CopySelection) && !keys.hotkeyKind);
+        Check(Prog_HotkeysChanged(&keys, Prog_CommandKind_CopySelection) && !keys.settings.hotkeyKind);
         keys.commandFirst = keys.commandLast = NULL;
         Prog_QueueCommand(&keys, Prog_CommandKind_HotkeyDelete, Prog_CommandKind_CopySelection, 0, 0)->target = 0;
         Prog_ProcessCommands(&keys);
@@ -283,7 +283,7 @@ function void TestHotkeyDispatch(void)
         Check(shown == 1);
         Check(TestHeldKeys == 1 && Prog_HotkeyChips(&keys.frameArena, &keys, Prog_CommandKind_GoToAnywhere, chips, 3) == 1 && !chips[0].conflict && !chips[0].idle);
         Check(!Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_P, KeyMod_Super | KeyMod_Alt));
-        keys.hotkeyKind = Prog_CommandKind_GoToAnywhere;
+        keys.settings.hotkeyKind = Prog_CommandKind_GoToAnywhere;
         PlatformEvent press[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_F7 } };
         Prog_HandleInput(&keys, TestUIEvents(press, 1));
         Check(!TestHeldKeys && !keys.commandFirst);
@@ -291,7 +291,7 @@ function void TestHotkeyDispatch(void)
         Prog_HandleInput(&keys, TestUIEvents(press, 1));
         Check(keys.commandFirst && keys.commandFirst->kind == Prog_CommandKind_HotkeyBind);
         keys.commandFirst = keys.commandLast = NULL;
-        keys.hotkeyKind = 0;
+        keys.settings.hotkeyKind = 0;
         TestKeysTaken = true;
         Prog_ApplySettings(&keys, S("hotkey.GoToAnywhere = Ctrl+Alt+F7, F8"));
         Prog_HandleInput(&keys, (PlatformEventList){0});
@@ -331,7 +331,7 @@ function void TestHotkeyDispatch(void)
             Prog_CommandKind expected = Prog_CommandKind_None;
             switch (which) {
                 case 0: escape.files.confirmingDelete = true, expected = Prog_CommandKind_DeleteCancel; break;
-                case 1: escape.hotkeyAsking = true, expected = Prog_CommandKind_HotkeyCancel; break;
+                case 1: escape.settings.hotkeyAsking = true, expected = Prog_CommandKind_HotkeyCancel; break;
                 case 2: escape.palette.open = true, expected = Prog_CommandKind_PaletteClose; break;
                 case 3: escape.menu.open = true, expected = Prog_CommandKind_ContextMenuClose; break;
                 case 4: escape.files.renaming = true, expected = Prog_CommandKind_RenameCancel; break;

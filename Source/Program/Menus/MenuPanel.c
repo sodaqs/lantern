@@ -269,7 +269,7 @@ function String Prog_QuickActionIcon(u32 action)
 function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 line = m->separator, gap = floorf(4.0f * m->scale + 0.5f), buttonWidth = floorf(MinF32(width / (f32)Max(state->quickCount, 1u), Prog_ToolbarButtonWidth(m) * 1.6f));
+    f32 line = m->separator, gap = floorf(4.0f * m->scale + 0.5f), buttonWidth = floorf(MinF32(width / (f32)Max(state->options.quickCount, 1u), Prog_ToolbarButtonWidth(m) * 1.6f));
     UI_SetNextFloatingOffset((UI_Vec2){ 0, y });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -277,8 +277,8 @@ function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height
     UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
     UI_Block *row = UI_AddBlock(UI_Flag_Floating);
     UI_Parent(row) {
-        for (u32 k = 0; k < state->quickCount; ++k) {
-            u32 action = state->quickOrder[k];
+        for (u32 k = 0; k < state->options.quickCount; ++k) {
+            u32 action = state->options.quickOrder[k];
             UI_Interaction press = Prog_TextButton(StrFormat(&state->frameArena, "QuickAction/%u", action), Prog_QuickActionIcon(action), m->icons, UI_Pixels(buttonWidth), height, 0,
                                                    theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_QuickActionCommands[action]), m);
             // Its command's name and hotkeys, drawn over the menu as the tips of a menu's own buttons are.
@@ -351,7 +351,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     f32 fieldInset = floorf(2.4f * m->scale + 0.5f), fieldHeight = floorf(30.4f * m->scale + 0.5f);
     f32 searchHeight = search ? fieldInset + fieldHeight + line + floorf(4.0f * m->scale + 0.5f) - pad : 0;
     // The selection's menu can have a row of buttons for its commonest commands, at its edge by the pointer, over a line.
-    b32 quick = search && state->menu.quick && state->quickCount;
+    b32 quick = search && state->menu.quick && state->options.quickCount;
     f32 quickButton = Prog_ToolbarButtonHeight(m) + floorf(4.0f * m->scale + 0.5f), quickHeight = quick ? quickButton + line + floorf(4.0f * m->scale + 0.5f) : 0;
     // The widest row's label and its chips together, rather than the longest label and the most chips of any rows.
     f32 rowWidth = 0, height = 2 * pad + searchHeight + quickHeight;

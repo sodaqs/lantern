@@ -188,7 +188,7 @@ function const P_MenuItem *Prog_MenuItemAt(const Prog_State *state, u32 index)
 // Whether the menu shows its submenus inside it; a search lists its top level alone.
 function b32 Prog_MenuInline(const Prog_State *state)
 {
-    return state->menuInline && !Prog_MenuFilter(state, 0).length;
+    return state->options.menuInline && !Prog_MenuFilter(state, 0).length;
 }
 
 // The items of `first`..`count` and, under each open submenu, its own, `depth` deep, with a line before and after them where none is already.
@@ -330,8 +330,8 @@ global const Prog_CommandKind Prog_QuickActionCommands[Prog_QuickAction_Count] =
 // Whether the quick actions' row shows all its buttons in their first order.
 function b32 Prog_QuickActionsDefault(const Prog_State *state)
 {
-    b32 result = state->quickCount == Prog_QuickAction_Count;
-    for (u32 k = 0; result && k < state->quickCount; ++k) result = state->quickOrder[k] == k;
+    b32 result = state->options.quickCount == Prog_QuickAction_Count;
+    for (u32 k = 0; result && k < state->options.quickCount; ++k) result = state->options.quickOrder[k] == k;
     return result;
 }
 
@@ -346,8 +346,8 @@ function b32 Prog__QuickActionItem(const Prog_State *state, const P_MenuItem *it
         // Deleting for good, which the button does not, keeps its item.
         StrIsEqual(item->verb, S("delete")) || item->action == P_MenuAction_Trash || (item->action == P_MenuAction_Command && item->id == Prog_CommandKind_Trash),
     };
-    for (u32 k = 0; k < state->quickCount; ++k) {
-        if (does[state->quickOrder[k]]) return true;
+    for (u32 k = 0; k < state->options.quickCount; ++k) {
+        if (does[state->options.quickOrder[k]]) return true;
     }
     return false;
 }

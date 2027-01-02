@@ -24,7 +24,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
         UI_SetNextFont(m->detail);
         Prog_Label(Tr("Quick actions"), UI_Flex(), title, 0, theme->textDim, 0);
     }
-    u32 count = state->quickCount;
+    u32 count = state->options.quickCount;
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("MenuEditQuickList")), 0);
     list->props.width = UI_Flex(), list->props.height = UI_Pixels((f32)count * row), list->props.childrenLayout = UI_Layout_Vertical;
     u32 dragged = state->menu.quickDrag ? state->menu.quickDrag - 1 : UINT32_MAX;
@@ -32,7 +32,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
     b32 anyActive = false;
     UI_Parent(list) {
         for (u32 k = 0; k < count; ++k) {
-            u32 action = state->quickOrder[k];
+            u32 action = state->options.quickOrder[k];
             String label = Prog_CommandLabel(Prog_QuickActionCommands[action]);
             UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
@@ -70,7 +70,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
     if (!anyActive) state->menu.quickDrag = 0;
     for (u32 action = 0; action < Prog_QuickAction_Count; ++action) {
         b32 shown = false;
-        for (u32 k = 0; k < count; ++k) shown |= state->quickOrder[k] == action;
+        for (u32 k = 0; k < count; ++k) shown |= state->options.quickOrder[k] == action;
         if (shown) continue;
         UI_SetNextChildrenPadding((UI_Padding){ pad + grip, 0, pad, 0 });
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
@@ -117,7 +117,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
     width = floorf(MinF32(MaxF32(width, 260.0f * s), view.x1 - view.x0 - 2 * pad));
     f32 listHeight = (f32)shownCount * row, hiddenHeight = hiddenCount ? m->separator + title + (f32)hiddenCount * row + pad : 0;
     // With the quick actions on, their buttons come first, shown and hidden under a title of their own, over a line.
-    b32 quickSection = state->menuQuickActions;
+    b32 quickSection = state->options.menuQuickActions;
     f32 quickHeight = quickSection ? title + (f32)Prog_QuickAction_Count * row + pad + m->separator : 0;
     // Below the header, what does not fit in the window scrolls.
     f32 content = quickHeight + pad + listHeight + pad + hiddenHeight, room = MaxF32(row, view.y1 - view.y0 - head - m->separator - 2 * pad);
@@ -135,7 +135,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
         UI_Parent(header) {
             Prog_IconBlock(Icon_Pencil, grip, head, theme->icon, 0, m);
             Prog_Label(Tr("Edit Menu"), UI_Flex(), head, 0, theme->text, 0);
-            b32 changed = state->menu.hidden.header.count || state->menu.order.header.count || (state->menuQuickActions && !Prog_QuickActionsDefault(state));
+            b32 changed = state->menu.hidden.header.count || state->menu.order.header.count || (state->options.menuQuickActions && !Prog_QuickActionsDefault(state));
             UI_Interaction reset = Prog_TextButton(S("MenuEditReset"), Tr("Reset"), NULL, UI_TextContent(), button, m->inset, theme->text, theme->text, theme->iconDisabled, changed, m);
             if (reset.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditReset, 0, 0, reset.clickOrder);
             Prog_PopupTooltip(state, Tr("Bring back the system's own order and every item"));

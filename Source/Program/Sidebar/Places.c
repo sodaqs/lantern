@@ -161,7 +161,7 @@ function void Prog_RestorePlaces(Prog_State *state)
 // for the bookmarks' own rows and past the end. The bookmarks show these only while places.pinned is on.
 function const P_Place *Prog__PinnedBookmark(const Prog_State *state, u64 index)
 {
-    if (!state->pinnedPlaces || index < state->sidebar.bookmarks.header.count) return NULL;
+    if (!state->options.pinnedPlaces || index < state->sidebar.bookmarks.header.count) return NULL;
     u64 wanted = index - state->sidebar.bookmarks.header.count;
     for (u64 i = 0; i < state->sidebar.pinned.header.count; ++i) {
         String path = state->sidebar.pinned.v[i].path;

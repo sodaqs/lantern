@@ -33,7 +33,7 @@ function b32 Prog__RecentsCheckDone(Prog_State *state, P_Job *job)
         }
         if (kept < count) {
             Prog_SetRecents(state, paths, ranks, kept);
-            if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
+            if (state->options.storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
             result = true;
         }
         ReleaseScratch(scratch);
@@ -211,7 +211,7 @@ function void Prog_LoadRecents(Prog_State *state)
 // Counts `path` opened among the recents, and saves them when they are kept across runs.
 function void Prog_AddRecent(Prog_State *state, String path, b32 file, b32 hidden)
 {
-    if (state->storeRecents == Prog_StoreRecents_Never) return;
+    if (state->options.storeRecents == Prog_StoreRecents_Never) return;
     Scratch scratch = GetScratch();
     u64 count = state->recents.header.count;
     String *paths = ArenaPushArray(scratch.arena, count + 1, String);
@@ -235,7 +235,7 @@ function void Prog_AddRecent(Prog_State *state, String path, b32 file, b32 hidde
     }
     Prog_SetRecents(state, paths, ranks, count);
     ReleaseScratch(scratch);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
+    if (state->options.storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
 }
 
 // The recents right inside `folder` were shown there without being opened, but for `from`, the one just left.
@@ -252,5 +252,5 @@ function void Prog_DecayRecents(Prog_State *state, String folder, String from)
     }
     if (!changed) return;
     Prog_SetRecents(state, state->recents.v, state->recentRanks, state->recents.header.count);
-    if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
+    if (state->options.storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
 }

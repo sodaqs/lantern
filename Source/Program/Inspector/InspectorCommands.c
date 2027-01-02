@@ -245,7 +245,7 @@ function void Prog_OnInspectorTagEdit(Prog_State *state, const Prog_Command *com
     MemCopy(state->inspector.tagPath, state->preview.path.value, state->inspector.tagPathLength);
     // Its whole value selected, to be typed over or added to; one the files differ in starts empty.
     String value = field <= Prog_AudioTagCount ? state->preview.tags.values[field - 1]
-                 : field == Prog_TagFieldFolder ? Prog_AudioFolder(Prog_InspectorConvertFormat(state), StrMake((const char *)state->audioFolder, state->audioFolderLength))
+                 : field == Prog_TagFieldFolder ? Prog_AudioFolder(Prog_InspectorConvertFormat(state), StrMake((const char *)state->options.audioFolder, state->options.audioFolderLength))
                                                 : state->inspector.bulk.values[bulk];
     state->inspector.tagEdit = (Prog_TextEdit){0};
     Prog_EditReplace(&state->inspector.tagEdit, (const u8 *)value.value, (u32)Min(value.length, (u64)sizeof(state->inspector.tagEdit.text)));
@@ -287,7 +287,7 @@ function void Prog_OnInspectorVolume(Prog_State *state, const Prog_Command *comm
         Prog_SetOption(state, Prog_Option_AudioVolume, (i32)Min(command->target, (u64)100));
     }
     b32 muted = video ? !state->player.videoUnmuted : state->player.muted;
-    atomic_store(&state->player.volume, muted ? 0u : state->audioVolume);
+    atomic_store(&state->player.volume, muted ? 0u : state->options.audioVolume);
 }
 
 function void Prog_OnInspectorSeek(Prog_State *state, const Prog_Command *command)
@@ -313,7 +313,7 @@ function void Prog_OnInspectorVideoCodec(Prog_State *state, const Prog_Command *
 
 function void Prog_OnInspectorVideoQuality(Prog_State *state, const Prog_Command *command)
 {
-    Prog_SetOption(state, Prog_Option_VideoQuality, (i32)state->videoQuality + (command->row ? 1 : -1));
+    Prog_SetOption(state, Prog_Option_VideoQuality, (i32)state->options.videoQuality + (command->row ? 1 : -1));
 }
 
 function b32 Prog_HasInspector(const Prog_State *state, Prog_CommandKind kind) { return state->preview.shown; }
