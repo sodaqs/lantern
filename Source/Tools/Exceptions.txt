@@ -13,7 +13,7 @@ system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
 call Browser Files 31
 call Browser Git 8
-call Browser GoTo 10
+call Browser GoTo 9
 call Browser Inspector 14
 call Browser Menus 15
 call Browser Servers 11
