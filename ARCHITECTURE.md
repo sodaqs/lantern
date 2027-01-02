@@ -2,8 +2,6 @@
 
 How Lantern's code is divided, why it is divided that way, and where new code goes. `README.md` is for people who use Lantern; `AGENTS.md` holds the working rules, the toolchain and what each feature does.
 
-> **Status: all but the tidying is in place.** [Moving there](#moving-there) lists the steps and which of them are done. What is described below is how the code is since step 8; the last `_WIN32` of `Program/` and the division of the tests are still to come. Delete this note and that section with the last step.
-
 ## In short
 
 **Feature modules on shared layers, with data going one way.**
@@ -79,7 +77,7 @@ Program/Git/
 
 One that takes the keyboard for a box or a popup of its own has a function for that, `Prog_BranchesInput`, which says whether it took the event. `App/Input.c` asks them in turn, in an order that is written there and matters: what is over the rest comes first. Several of them have a file, `Menus/MenuInput.c`.
 
-A small feature has fewer files: `Updates/` has one, with its jobs, its tick and its card. A large one has more, each a topic: `Inspector/HexView.c`, `Inspector/VideoView.c`. File names are unique in the whole tree, but for the tests', so that a search by name finds one file. Where the feature's own header would share its name with the platform's, as `Files.h`, it has another: `FileWork.h`.
+A small feature has fewer files: `Updates/` has two, one for its commands and one for its jobs, its tick and its notices. A large one has more, each a topic: `Inspector/HexView.c`, `Inspector/VideoView.c`. File names are unique in the whole tree, but for the tests', so that a search by name finds one file. Where the feature's own header would share its name with the platform's, as `Files.h`, it has another: `FileWork.h`.
 
 ### A job describes itself
 
@@ -203,18 +201,19 @@ With the new look, every time and spring is a name in `Widgets/Motion.h`, one fo
 | A field of the state | It in the feature's part, in its header, and a function there for each thing that others make happen to it | Codegen finds who else writes it |
 | A box or a popup that takes the keyboard | `Prog_<What>Input` in the feature, which says whether it took the event, and its place in the order in `App/Input.c` | |
 | An OS call | A `P_` function in `Platform/Files.h` and both systems' files | |
+| A test | It in its folder's file in `Tests/`, with a state and an arena of its own, and its call in `Tests/Tests.c`: in `TestOnFiles` when it needs files, else in `main` | |
 | A feature | A folder with its header, its parts' lines in `App/State.h`, its tick in `App/App.c` and its `Settle` in `App/RunCommands.c` if it has them | |
 
 Where code goes when it is not obvious: does it need `Prog_State`? If not, it is Common, Formats or Widgets. If so, which feature's folder would be deleted together with it? If several would, it is Core when it knows none of them, and App when it knows all of them.
 
 ## Why this, and not something else
 
-What decided it is how the code changes: nearly every change is to one feature, from its command to its pixels. Before the division, the Git pull button is 13 places in 5 files: its entry in `Commands.txt`, the kind of job, two fields and a prototype in `Program.h`, two cases in `Commands.c`, five places in `Directory.c` and the button in `Program.c`. In its folder it is the entry in `Commands.txt` and three neighboring files.
+What decided it is how the code changes: nearly every change is to one feature, from its command to its pixels. Before the division, the Git pull button was 13 places in 5 files: its entry in `Commands.txt`, the kind of job, two fields and a prototype in `Program.h`, two cases in `Commands.c`, five places in `Directory.c` and the button in `Program.c`. Now it is the entry in `Commands.txt` and three files of its folder.
 
 | Other way | What it is good at | Why not here |
 |---|---|---|
-| **Leave it, with larger files** | No work | The four largest files hold 88% of the lines in `Program/*.c`. Three functions of 1,000 to 2,100 lines know every feature, so that every feature changes them |
-| **Layers all the way up** (MVC: models, views, controllers) | Familiar, easy to start | One feature is spread over all the folders. That is what there is now, with three files for folders |
+| **A few large files,** as it was | Nothing to decide | The four largest held 88% of the lines in `Program/*.c`. Three functions of 1,000 to 2,100 lines knew every feature, so that every feature changed them |
+| **Layers all the way up** (MVC: models, views, controllers) | Familiar, easy to start | One feature is spread over all the folders. That is what there was, with three files for folders |
 | **Ports and adapters** (Clean, Hexagonal) | Replacing databases and frameworks; testing with fakes | Every call through an interface. The one border that has two sides, the operating system, already is such a port: `Platform/` with `Win/` and `Linux/` |
 | **Objects and a tree of components** (Qt, retained UI) | Large teams, ready designers | The state is there twice, in the program and in the widgets, and has to be kept in step. An immediate UI cannot be out of step |
 | **Event bus** | Parts that do not know each other | What a click leads to can no longer be found by searching for a call, and the order of the listeners matters |
@@ -224,7 +223,7 @@ What decided it is how the code changes: nearly every change is to one feature, 
 
 What it takes from them: the port from Hexagonal, where there really are two systems; the array from ECS, for entries; one direction of data from the Elm and Redux family.
 
-What it costs: a change to what several features share, as a new kind of panel, goes through several folders. The features still know each other. Besides their calls to Browser there are 332 between 54 pairs, and 16 pairs call each other both ways, so a folder cannot simply be deleted or read alone. 47 of them came with step 7, which made calls of writes that no count had shown. That is accepted as the starting point: the check counts the calls of every pair, and a count may only fall.
+What it costs: a change to what several features share, as a new kind of panel, goes through several folders. The features still know each other. Besides their calls to Browser there are 332 between 54 pairs, and 16 pairs call each other both ways, so a folder cannot simply be deleted or read alone. That is accepted as the starting point: the check counts the calls of every pair, and a count may only fall.
 
 ### The principles, in C
 
@@ -242,7 +241,7 @@ What it costs: a change to what several features share, as a new kind of panel, 
 
 ```text
 Source/
-├─ Base/ Platform/ Win/ Linux/ Renderer/ UI/      as before
+├─ Base/ Platform/ Win/ Linux/ Renderer/ UI/      the layers below the program
 ├─ Common/     Paths Format Fuzzy Tr
 ├─ Formats/    Syntax Media AudioTags Convert Office Blp Zip
 │  └─ Model/   Mesh Obj Stl Ply Gltf Fbx Blend BlendModifiers Usd UsdText Collada 3mf 3ds Model Draw
@@ -266,24 +265,7 @@ Source/
 │  ├─ Git/  Torrents/  Notices/  Updates/  Mcp/
 │  ├─ Program.h     the program's name, and the list of every folder's header
 │  └─ Sources.inc   the list of files, which Unity.c, the tests and Codegen share
-├─ Tests/      a file for each folder above
+├─ Tests/      a file for each folder above that has tests of its own; Tests.c, which runs them; World Fixture Window, the computer, the folder and the window they
+│              are given; and Screens Jobs Commands, which go through all of the program
 └─ Tools/
 ```
-
-## Moving there
-
-Each step leaves a program that works and passes its tests on Windows and Linux, and can be the last one for a while. Each also changes what `AGENTS.md` and this file say about the code it moved, as agents read them before every step.
-
-| | Step | Done when |
-|---|---|---|
-| 1, done | **A safety net.** A test draws 227 screens without a window and keeps a fingerprint of everything drawn (`Tests/Screens.c`); the clock, the drives, the home folder and the version come from the test (`Tests/World.c`). A script compares the bodies of all functions before and after a move (`Tools/CompareFunctions.py`) | Runs side by side, on two processor cores and in CI give the same fingerprints. On Linux, CI compares with the commit before. Both catch a change made on purpose |
-| 2, done | **Files by topic.** The 45,932 lines of `Program/*.c` went to 145 files and `Program.h` to a header for each folder, a commit for each folder. No line of a function's body changed, so names stayed too: 367 functions named `Prog__` are called from another folder and have prototypes in its header. `Sources.inc` gives Codegen its files | The script finds the same 1,460 bodies, the fingerprints are the same, and Codegen collects the same strings to translate |
-| 3, done | **The rules in the build.** The 381 names that other folders use lost their second underscore, in a commit of its own, by a list that the script accepted. Codegen checks the rules, and today's exceptions are listed: Widgets name the state and the features 126 times and Core the features 1,161 times, 26 functions are too long | Each rule broken on purpose fails the build |
-| 4, done | **Widgets without `Prog_State`.** They take values and return what happened; what runs commands with them went to `Core/CommandWidgets.c`, `EditKeys.c` and `Look.c`. 18 copies of a popup's opening, more than the 13 counted before, became `Prog_PopupBox`. The boxes of the tips, the cards, the menus and the video's controls stay their own, as each is drawn another way. Seven screens that showed popups no test drew came first, from the old code | `Widgets/` has no exceptions, and the 234 screens are the same |
-| 5, done | **Jobs describe themselves.** First the four hardest, to prove the design: a folder's listing, the preview, a transfer and git's fetch. Then the rest. Tests of every kind came first (`Tests/Jobs.c`), and passed after each move. `Prog_DirectoryJob`, `Prog_JobInput` and the 61 kinds are gone; there are 67 types, as a kind that did different things by its input became several. What happened beside the results is a tick of each feature, which `Prog_Tick` in `App/App.c` calls. `Core/Jobs.c` went from 2,637 lines to 57 and what Core names of the features from 1,159 places to 664, while the counted calls between features rose from 249 to 302, as they were Core's before | Core has no branch on a kind of job |
-| 6, done | **Commands name their handlers.** A test came first that tries all 463 commands, in 60 situations until each has done something (`Tests/Commands.c`); it found three crashes, fixed before anything moved. Then the 2,100 lines of `Prog_ProcessCommands` became 284 functions in the features, and the cases of `Prog_CommandAvailable` 41 that their `available` lines name. What every command came to with seven sets of arguments is the same as before. What the function did after the commands is each feature's `Settle`. The rest of what Core named went where both can reach it: the list of notices, a listing's item. `Core/Commands.c` went from 2,256 lines to 67, and the calls between features fell from 302 to 285 | Core calls no feature by name |
-| 7, done | **State by feature,** one feature at a time, each a stop. The 789 fields of `Prog_State` and the 224 that panels and tabs have their own of went into 33 parts, 8 of them Core's and one the window's; the few that every part works with stay beside them. Then the 311 places where a folder wrote another's fields became calls, half of them in App and Settings, and what was drawn or typed for a feature in App went to the feature. That divided three of the long functions of step 8: `Prog_HandleInput` went from 692 lines to 20. Codegen finds such a write since. The screens, the jobs and the commands came to the same after each feature | No feature writes another's fields |
-| 8, done | **The large functions.** 25 had more than 200 lines, two of them the platforms'. Steps 5 to 7 removed six. The other 19 became 186, their lines moved rather than written anew; what the parts share went into structs, and the settings that only turn something on or pick a word, 55 of the 84, into two tables. The longest function left, outside the tests, has 200 lines. The screens, the jobs and the commands came to the same | Every function over 200 lines that is left has a reason beside it in `Exceptions.txt` |
-| 9 | **Tidying.** The nine `_WIN32` of `Program/` go to the platform, the tests get a file for each folder | `Exceptions.txt` holds only counts of calls between features and the reasons of step 8 |
-
-The start is measured after steps 2, 4 and 9, the builds from before and after started in turn: the first frame is to come no later. After step 4 ten starts of each gave 97 ms both before and after.
