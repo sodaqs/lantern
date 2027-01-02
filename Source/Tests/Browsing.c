@@ -2773,9 +2773,9 @@ function void TestContainingPath(TestFileFixture *fixture)
         Prog_State listed = {0};
         Check(Prog_Init(&listed, fixture->path, NULL, NULL) && TestWaitDirectory(&listed));
         u64 broken = TestEntryIndex(&listed, S("gone-link")), working = TestEntryIndex(&listed, S("inside-link"));
-        Check(broken != UINT64_MAX && Prog_EntryBrokenLink(&listed.directory.entries[broken]) && StrIsEqual(listed.directory.entries[broken].type, S("Broken link")));
-        Check(Prog__EntryFaded(&listed.directory.entries[broken]));
-        Check(working != UINT64_MAX && !Prog_EntryBrokenLink(&listed.directory.entries[working]) && StrIsEqual(listed.directory.entries[working].type, S("Link")));
+        Check(broken != UINT64_MAX && Prog_EntryBrokenLink(&listed.tab.directory.entries[broken]) && StrIsEqual(listed.tab.directory.entries[broken].type, S("Broken link")));
+        Check(Prog__EntryFaded(&listed.tab.directory.entries[broken]));
+        Check(working != UINT64_MAX && !Prog_EntryBrokenLink(&listed.tab.directory.entries[working]) && StrIsEqual(listed.tab.directory.entries[working].type, S("Link")));
         Prog_Release(&listed);
     }
     // A file written through a link, its target made when it is not there yet, keeps the link.
