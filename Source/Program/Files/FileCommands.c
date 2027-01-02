@@ -125,7 +125,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             for (u64 i = 0; i < count; ++i) state->files.confirmPaths[i] = StrCopy(&state->files.confirmArena, paths[i]);
             state->files.confirmCount = count;
             state->files.confirmingDelete = true;
-            state->panel.filtering = false;
+            Prog_TypeInFilter(state, false);
         } break;
         case Prog_CommandKind_Duplicate: {
             // Each copy goes next to its original, so an expanded listing duplicates the items of one folder at a time.
@@ -187,7 +187,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             if (!state->tab.selectedCount) {
                 if (state->tab.directory.path.length && !StrIsEqual(state->tab.directory.path, Prog_ThisPC)) {
                     PlatformClipboardSetText(P_NativePath(frame, state->tab.directory.path));
-                    state->panel.pathFlashTime = PlatformNowMicroseconds();
+                    Prog_FlashCopied(state, false);
                 }
                 break;
             }
@@ -198,7 +198,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             }
             if (count) {
                 PlatformClipboardSetText(text.buffer);
-                state->panel.itemsFlashTime = PlatformNowMicroseconds();
+                Prog_FlashCopied(state, true);
             }
         } break;
         case Prog_CommandKind_CopyAsPathSmart: {
@@ -210,8 +210,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
                 shownCount = 1;
             }
             PlatformClipboardSetText(Prog_QuotedPaths(frame, shown, shownCount));
-            if (state->tab.selectedCount) state->panel.itemsFlashTime = PlatformNowMicroseconds();
-            else state->panel.pathFlashTime = PlatformNowMicroseconds();
+            Prog_FlashCopied(state, state->tab.selectedCount != 0);
         } break;
         case Prog_CommandKind_CreateFolder:
         case Prog_CommandKind_CreateFile: {
@@ -378,7 +377,7 @@ function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command)
     state->files.confirmPaths[0] = P_TrashFolder(&state->files.confirmArena);
     state->files.confirmCount = 1;
     state->files.confirmEmptyTrash = state->files.confirmingDelete = true;
-    state->panel.filtering = false;
+    Prog_TypeInFilter(state, false);
 }
 
 function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command)
@@ -392,7 +391,7 @@ function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command
     ArenaClear(&state->files.confirmArena);
 }
 
-function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->files.dragging && !state->panel.loading) state->files.dragRequested = true; }
+function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->files.dragging && !state->panel.loading) Prog_AskDrag(state, (String){0}); }
 
 // What is in the bin is put back or deleted, not copied beside itself or renamed there.
 function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && !P_IsTrashFolder(state->tab.directory.path); }

@@ -20,8 +20,7 @@ function void Prog_OnNoticeMute(Prog_State *state, const Prog_Command *command)
             ++i;
             continue;
         }
-        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
-        --state->notices.count;
+        Prog_DropNotice(state, state->notices.v[i].id);
     }
 }
 
@@ -57,8 +56,7 @@ function void Prog_OnNoticeCopy(Prog_State *state, const Prog_Command *command)
             PlatformClipboardSetText(message.length ? StrFormat(&state->frameArena, "%S: %S", title, message) : title);
             break;
         }
-        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
-        --state->notices.count;
+        Prog_DropNotice(state, notice->id);
         break;
     }
 }

@@ -3,7 +3,7 @@
 function void Prog_OnSelectTab(Prog_State *state, const Prog_Command *command)
 {
     // A tab shown from the strip over the Settings screen leaves it.
-    state->settings.open = false;
+    Prog_CloseSettings(state);
     Prog_SelectTab(state, (u32)command->row);
 }
 
@@ -12,7 +12,7 @@ function void Prog_OnMoveTab(Prog_State *state, const Prog_Command *command) { P
 
 function void Prog_OnTabNew(Prog_State *state, const Prog_Command *command)
 {
-    state->settings.open = false;
+    Prog_CloseSettings(state);
     // A new tab shows what the settings say, after all the others, and a duplicate the current tab's folder, beside it.
     String path = Prog_TabPath(state, state->panel.activeTab);
     b32 fresh = command->kind == Prog_CommandKind_TabNew;
@@ -121,20 +121,14 @@ function void Prog_OnResizeSplit(Prog_State *state, const Prog_Command *command)
 function void Prog_OnLayoutsSave(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
-    state->palette.open = false;
-    state->browser.layoutSaving = true;
-    state->browser.layoutName = (Prog_TextEdit){0};
+    Prog_ClosePalette(state);
+    Prog_TypeName(state, (String){0});
 }
 
 function void Prog_OnLayoutsLoad(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
-    state->palette.open = true;
-    state->palette.mode = Prog_PaletteMode_Layouts;
-    state->palette.text = (Prog_TextEdit){0};
-    state->palette.highlight = 0;
-    state->palette.wheeled = false;
-    state->palette.wheelRows = 0;
+    Prog_OpenPalette(state, Prog_PaletteMode_Layouts);
 }
 
 function void Prog_OnLayoutSaveButton(Prog_State *state, const Prog_Command *command) { Prog_LayoutSaveButton(state, (u32)command->row); }

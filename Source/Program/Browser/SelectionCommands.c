@@ -87,20 +87,12 @@ function void Prog_OnMillerSelect(Prog_State *state, const Prog_Command *command
     Prog_MillerSelect(state, (u32)command->target, command->row, command->pressCount >= 2);
 }
 
-function void Prog_OnDeselectAll(Prog_State *state, const Prog_Command *command)
-{
-    for (u64 i = 0; i < state->tab.directory.count; ++i) state->tab.directory.entries[i].selected = false;
-    state->tab.selectedCount = 0;
-}
+function void Prog_OnDeselectAll(Prog_State *state, const Prog_Command *command) { Prog_SelectNone(state); }
 
 function void Prog_OnSelectAll(Prog_State *state, const Prog_Command *command)
 {
     // All of the inspector's text, after a press on it.
-    if (command->kind == Prog_CommandKind_SelectAll && state->preview.textFocus && state->preview.shown && !state->preview.hex && state->preview.text.length) {
-        state->preview.anchor = 0;
-        state->preview.caret = state->preview.text.length;
-        return;
-    }
+    if (command->kind == Prog_CommandKind_SelectAll && Prog_SelectAllText(state)) return;
     if (!state->panel.loading) {
         b32 select = command->kind == Prog_CommandKind_SelectAll || state->tab.selectedCount < state->tab.viewCount || !state->tab.viewCount;
         for (u64 i = 0; i < state->tab.viewCount; ++i) state->tab.directory.entries[state->tab.view[i]].selected = select;

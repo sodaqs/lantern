@@ -495,14 +495,20 @@ function void Prog_SettingsSettle(Prog_State *state);
 function b32 Prog_SettingsTick(Prog_State *state);
 function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option);
 function void Prog_ApplySettings(Prog_State *state, String text);
+function void Prog_ShowLanguage(Prog_State *state, String name);
 function void Prog_ReloadSettingsFile(Prog_State *state);
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state);
 function void Prog_ToggleSettings(Prog_State *state);
+function void Prog_CloseSettings(Prog_State *state);
+function void Prog_CloseDropdowns(Prog_State *state);
+function void Prog_SettingsFrameBegin(Prog_State *state);
+function void Prog_SettingsFrameEnd(Prog_State *state);
 function void Prog_OpenSchemes(Prog_State *state, Prog_Option option);
 function b32 Prog_SettingOn(String value);
 function String Prog_SettingFromFile(Arena *arena, String configDirectory, String name);
 
 // Options.c
+function void Prog_ReadLongPaths(Prog_State *state);
 function void Prog_WriteSetting(Prog_State *state, String name, String value);
 function void Prog_SetTransparent(Prog_State *state, b32 transparent);
 function void Prog_SetOptionText(Prog_State *state, Prog_Option option, String text);
@@ -529,7 +535,6 @@ function u32 Prog_FontMatches(const Prog_State *state, u32 *out);
 function String Prog_FontDefault(const Prog_State *state, Prog_Option option);
 function String Prog__FontChosen(const Prog_State *state, Prog_Option option);
 function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option);
-function void Prog_CloseFontPicker(Prog_State *state);
 function void Prog_OpenColorPicker(Prog_State *state, Prog_Option option);
 function void Prog_ReleaseFontPreviews(Prog_State *state);
 function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m);
@@ -566,3 +571,12 @@ function void Prog_OpenSetup(Prog_State *state);
 function void Prog__LoadLogo(Prog_State *state);
 function void Prog_SetupWindowButtons(Prog_State *state, f32 scale, const Prog_Metrics *m);
 function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m);
+
+// SettingsInput.c
+function b32 Prog_RebindInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_SetupInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_SchemesInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_HexInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_SliderInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_ColorPickerInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_SettingsInput(Prog_State *state, const PlatformEvent *event, u64 order);

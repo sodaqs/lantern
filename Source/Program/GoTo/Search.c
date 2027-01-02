@@ -1,5 +1,26 @@
 // What Go To finds for the text typed: a path, and the folders and files that match best.
 
+// Adds `path` and the folders listed in it to the folders Go To searches.
+#define Prog_MaxKnownFolders 50000
+function void Prog_NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count)
+{
+    // ponytail: starts over when full; an index that ages out old folders could keep the busy ones.
+    if (state->goTo.knownFolders.header.count + count + 1 > Prog_MaxKnownFolders) {
+        ArenaClear(&state->goTo.knownArena);
+        state->goTo.knownFolders = (ArrayStr){0};
+        state->goTo.knownSet = (Prog_PathSet){0};
+    }
+    for (u64 i = 0; i <= count; ++i) {
+        // Of an expanded listing only the folder's own, since the drive index has the rest and a big tree has hundreds of thousands.
+        if (i < count && (entries[i].file.kind != P_FileKind_Directory || StrIndexChar(entries[i].file.name, '/', SSF_None).exists)) continue;
+        String folder = i < count ? Prog_JoinPath(&state->frameArena, path, entries[i].file.name) : path;
+        if (MapsGetPtrNull(state->goTo.knownSet, folder)) continue;
+        folder = StrCopy(&state->goTo.knownArena, folder);
+        MapsPut(&state->goTo.knownArena, state->goTo.knownSet, folder, true);
+        ArrayPush(&state->goTo.knownArena, state->goTo.knownFolders, folder);
+    }
+}
+
 // The folder `text` names as a shell location, such as shell:Downloads or ::{GUID}, asked of the system once for each text typed; empty for none.
 function String Prog__ShellLocation(Prog_State *state, String text)
 {
@@ -157,6 +178,36 @@ function b32 Prog_GoToFolded(const Prog_State *state, u32 section)
 {
     if (section < Prog_GoToSection_Folder) return state->goTo.folded[section];
     return section >= Prog_GoToSection_Count && ((state->goTo.groupsFolded >> (section - Prog_GoToSection_Count)) & 1);
+}
+
+// The user's group `group` of the sidebar is gone: the folded ones after it move down a number.
+function void Prog_GoToGroupGone(Prog_State *state, u32 group)
+{
+    u32 below = state->goTo.groupsFolded & ((1u << group) - 1);
+    state->goTo.groupsFolded = below | ((state->goTo.groupsFolded >> (group + 1)) << group);
+}
+
+// Go To's listing of the folder typed goes once it has been closed for a while, and is made again as that is typed.
+function void Prog_DropUnseenGoTo(Prog_State *state)
+{
+    u64 now = PlatformNowMicroseconds();
+    if (!state->goTo.listed || Prog_GoToShows(state)) {
+        state->goTo.unseen = 0;
+        return;
+    }
+    if (!state->goTo.unseen) state->goTo.unseen = now;
+    if (now - state->goTo.unseen < Prog_UnseenMicroseconds) {
+        Prog_WakeAt(state, state->goTo.unseen + Prog_UnseenMicroseconds);
+        return;
+    }
+    ArenaRelease(&state->goTo.arena);
+    ArenaRelease(&state->goTo.rowsArena);
+    state->goTo.listing = (Prog_GoToListed){0};
+    state->goTo.rows = NULL;
+    state->goTo.rowsLeaf = (String){0};
+    state->goTo.listed = false;
+    state->goTo.folderLength = state->goTo.rowCount = 0;
+    state->goTo.unseen = 0;
 }
 
 // Whether what is typed in Go To is the address of a server to connect to, which `address` takes: one with a scheme, an ssh command, or a name

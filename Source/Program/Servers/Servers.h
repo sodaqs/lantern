@@ -210,3 +210,7 @@ function void Prog_OpenedMoved(Prog_State *state, const String *from, const Stri
 function void Prog_ServerBanner(Prog_State *state, const Prog_Metrics *m);
 function void Prog_OpenedQuestion(Prog_State *state, const Prog_Metrics *m);
 function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m);
+
+// ServerInput.c
+function b32 Prog_OpenedInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_ServerInput(Prog_State *state, const PlatformEvent *event, u64 order);

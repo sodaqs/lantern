@@ -13,6 +13,8 @@ function b32 Prog__Settle(Prog_State *state)
     Prog_SettingsSettle(state);
     Prog_SubmitIconRequests(state);
     Prog_InspectorSettle(state);
+    Prog_DropUnseenGoTo(state);
+    Prog_DropUnseenThumbnails(state);
     result |= Prog_NoticesSettle(state);
     result |= Prog_FilesSettle(state);
     Prog_RecentsSettle(state);

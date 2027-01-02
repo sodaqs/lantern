@@ -173,8 +173,7 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
     }
     for (u32 p = 0; valid && p < panelCount; ++p) valid = reached[p] == 1 && panels[p].tabCount;
     if (valid) {
-        state->sidebar.hidden = sidebarHidden != 0;
-        state->sidebar.width = sidebarWidth ? UI_Clamp((f32)sidebarWidth, Prog_SidebarMin, Prog_SidebarMax) : 0;
+        Prog_RestoreSidebar(state, sidebarHidden != 0, (f32)sidebarWidth);
         for (u32 p = 0; p < panelCount; ++p) {
             if (p) {
                 state->panels[p] = (Prog_Panel){ .id = ++state->nextPanelId };
@@ -226,7 +225,7 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
                 ArrayStr folders = tree->folders.length ? StrSplit(scratch.arena, tree->folders, '\t') : (ArrayStr){0};
                 Prog_SetList(t ? &tab->tab.treeArena : &state->tab.treeArena, t ? &tab->tab.treeOpen : &state->tab.treeOpen, folders.v, folders.header.count);
                 *(t ? &tab->tab.groupBy : &state->tab.groupBy) = panels[p].groupBy[t];
-                *(t ? &tab->preview.shown : &state->preview.shown) = panels[p].inspect[t];
+                Prog_ShowInspector(t ? &tab->preview : &state->preview, panels[p].inspect[t]);
             }
             Prog_RequestDirectory(state, panels[p].tabs[0], false, 0);
             if (panels[p].activeTab < state->panel.tabCount) Prog_SelectTab(state, panels[p].activeTab);

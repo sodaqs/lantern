@@ -108,8 +108,7 @@ function String Prog_TabTraits(Prog_State *state, u32 slot)
 function void Prog_ApplyTabTraits(Prog_State *state, String traits)
 {
     ArrayStr parts = StrSplit(&state->frameArena, traits, '\t');
-    ArenaClear(&state->panel.pickArena);
-    state->panel.pickNames = (ArrayStr){0};
+    Prog_PickNone(state);
     state->panel.pickScrollSet = false;
     for (u64 i = 0; i < parts.header.count; ++i) {
         String part = parts.v[i];
@@ -122,7 +121,7 @@ function void Prog_ApplyTabTraits(Prog_State *state, String traits)
             String digits = StrFrom(part, 7);
             if (Prog_TakeNumber(&digits, &scroll)) state->panel.pickScroll = (f32)scroll, state->panel.pickScrollSet = true;
         } else if (StrIsEqual(StrFromTo(part, 0, 7), S("select="))) {
-            ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, StrFrom(part, 7)));
+            Prog_PickNext(state, StrFrom(part, 7));
         } else if (StrIsEqual(StrFromTo(part, 0, 6), S("focus="))) {
             Prog_SelectNext(state, StrFrom(part, 6));
         }
@@ -169,12 +168,12 @@ function void Prog_OpenPaths(Prog_State *state, String text)
             // The next folders in tabs of their own after the one replaced, which stays shown, as showing another would stop its listing.
             kept |= replace;
             replace = false;
-            if (file && inspect) state->preview.shown = true;
+            if (file && inspect) Prog_ShowInspector(&state->preview, true);
             continue;
         }
         // A file, as Show in Lantern passes one, opens its folder with it selected.
         if (file) {
-            if (Prog_ShowInFolder(state, path, true) && inspect) state->preview.shown = true;
+            if (Prog_ShowInFolder(state, path, true) && inspect) Prog_ShowInspector(&state->preview, true);
             continue;
         }
         Prog_OpenTab(state, path, into != UINT32_MAX ? Min(state->browser.foreignSlot, state->panel.tabCount) : state->panel.activeTab + 1, !kept);
@@ -206,7 +205,8 @@ function void Prog_SelectTab(Prog_State *state, u32 index)
     if (index >= state->panel.tabCount || index == state->panel.activeTab) return;
     // Work tied to the rows of the tab being left stops; a listing on its way is dropped, so that tab keeps the folder it showed.
     Prog_CloseMenu(state);
-    state->files.renaming = state->panel.filtering = false;
+    Prog_DropRename(state);
+    Prog_TypeInFilter(state, false);
     state->browser.hasHoverRow = false;
     if (state->panel.directoryJob) {
         P_RequestCancel(&state->panel.directoryJob->cancelToken);
@@ -221,42 +221,14 @@ function void Prog_SelectTab(Prog_State *state, u32 index)
     P_DirectoryWatchStop(&state->panel.watch);
     Prog__StopTreeWatches(state);
     state->panel.watchDirty = false;
-    ArenaClear(&state->panel.errorArena);
-    state->panel.error = (String){0};
+    Prog_ShowError(state, (String){0});
 
-    // A preview on its way is dropped with the tab hidden, and asked for again once it shows; what it already shows stays.
-    if (state->preview.job) {
-        P_RequestCancel(&state->preview.job->cancelToken);
-        state->preview.job = NULL;
-        state->preview.path = (String){0};
-    }
-    if (state->preview.hexPageJob) P_RequestCancel(&state->preview.hexPageJob->cancelToken);
-    if (state->preview.pdf.job) P_RequestCancel(&state->preview.pdf.job->cancelToken);
-    state->preview.hexPageJob = state->preview.pdf.job = NULL;
-    // The text's jobs too, which would otherwise end while the tab is hidden and leave it holding jobs given out again.
-    // The count of a big file's lines goes on, as starting it over would throw away what a long count has done; its completion finds it in the tab.
-    P_Job *textJobs[] = { state->preview.textWindowJob, state->preview.textFindJob, state->preview.hexFindJob };
-    for (u32 i = 0; i < CArrayCount(textJobs); ++i) if (textJobs[i]) P_RequestCancel(&textJobs[i]->cancelToken);
-    // The filter's look through the whole file, the window on its way and the hex view's find are asked for again once the tab shows.
-    if (state->preview.textFindJob) state->preview.textFindAsked = UINT32_MAX;
-    state->preview.textWindowAgain = state->preview.textWindowJob != NULL;
-    state->preview.hexFindAgain = state->preview.hexFindJob != NULL;
-    state->preview.textWindowJob = state->preview.textFindJob = state->preview.hexFindJob = NULL;
+    Prog_HoldPreview(state);
     Prog__SwapTab(state, &state->panel.tabs[state->panel.activeTab]);
     state->panel.activeTab = index;
     Prog__SwapTab(state, &state->panel.tabs[index]);
-    // The count of a big file's lines, when none is under way, as after the window changed.
-    if (state->preview.windowed && !state->preview.textIndex.done && !state->preview.textIndexJob && state->preview.textReadPath.length) Prog_RequestTextIndex(state);
-    if (state->preview.textWindowAgain) {
-        state->preview.textWindowAgain = false;
-        Prog_RequestTextWindow(state, state->preview.textWindowFrom, state->preview.textWindowLine, state->preview.textWindowOpen, state->preview.textJump);
-    }
-    if (state->preview.hexFindAgain) {
-        state->preview.hexFindAgain = false;
-        Prog_FindHex(state);
-    }
-    // The inspector's views share their blocks across a panel's tabs, so the tab's starts at its top; its folder list lists the tab's folder.
-    state->preview.resetScroll = true;
+    Prog_ResumePreview(state);
+    // The inspector's folder list lists the tab's folder.
     if (!state->panels[state->currentPanel].inspectorOf) {
         if (state->preview.shown && state->preview.folder && state->preview.path.length) Prog_ListInInspector(state, state->preview.path);
         else Prog_DropInspectorPanel(state, state->panels[state->currentPanel].id);
@@ -327,6 +299,9 @@ function void Prog_CloseTab(Prog_State *state, u32 index)
     state->panel.tabs[state->panel.tabCount] = (Prog_Tab){0};
     if (state->panel.activeTab > index) --state->panel.activeTab;
 }
+
+// The window stays open, which its last tab closed had it close.
+function void Prog_StayOpen(Prog_State *state) { state->browser.closedLastTab = false; }
 
 function void Prog_MoveTab(Prog_State *state, u32 from, u32 to)
 {

@@ -52,8 +52,7 @@ function void Prog__InspectorList(Prog_State *state, const Prog_Metrics *m)
         return;
     }
     {
-        state->panel.rect = rect;
-        if (UI_Contains(rect, UI->mouse)) state->browser.pointerPanel = state->panels[inner].id;
+        Prog_PlacePanel(state, rect);
         Prog_Columns columns = Prog_ColumnsFor(state, m->scale, rect.x1 - rect.x0 - 2 * m->inset - (state->panel.listScrolls ? Prog_ScrollGutter(m) : 0));
         UI_Parent(body) {
             UI_Block *column = Prog_Box(UI_Flex(), UI_Flex(), UI_Layout_Vertical, theme->background, 0);

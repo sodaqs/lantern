@@ -183,6 +183,20 @@ function void Prog_FreeTransfer(Prog_State *state, const P_Job *job)
     for (u32 i = 0; i < Prog_TransferSlots; ++i) if (state->files.transfers[i].job == job) state->files.transfers[i].job = NULL;
 }
 
+// Shows a card of how far `job` is that fetches the file `name` to open it, out of an archive or with `server` from a server, and returns what it
+// tells that in; NULL without a free slot for one.
+function P_Progress *Prog_ShowOpening(Prog_State *state, P_Job *job, String name, b32 server)
+{
+    for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
+        Prog_Transfer *transfer = &state->files.transfers[i];
+        if (transfer->job) continue;
+        *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = server, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
+        MemCopy(transfer->target, name.value, transfer->targetLength);
+        return &transfer->progress;
+    }
+    return NULL;
+}
+
 function void Prog__TransferGone(Prog_State *state, P_Job *job)
 {
     const Prog_TransferInput *input = job->input;
@@ -218,10 +232,7 @@ function void Prog__ShowPlaced(Prog_State *state, const Prog_TransferInput *inpu
     // A new archive is selected and renamed, as a new folder is, its name before .zip ready to be typed over.
     String packed = input->op == Prog_TransferOp_Pack && placed.header.count == 1 ? Prog_EntryLeaf(placed.v[0]) : (String){0};
     if (packed.length) packed = Prog_ListedName(frame, state, input->path, packed);
-    if (packed.length && Prog_SelectNext(state, packed)) {
-        state->browser.selectRename = true;
-        return;
-    }
+    if (packed.length && Prog_RenameNext(state, packed)) return;
     // The first item placed, past any merged into one already there, which has no place of its own.
     u64 shown = 0;
     while (shown < placed.header.count && !placed.v[shown].length) ++shown;
@@ -229,13 +240,11 @@ function void Prog__ShowPlaced(Prog_State *state, const Prog_TransferInput *inpu
     // Not while the user has gone on to another item since it started, which they keep.
     if (Prog_WentOn(state, frame, input->focusedAtStart)) return;
     // What was pasted into the folder shown is selected, all of it; a torrent fetched for its files to be chosen shows them in the inspector.
-    if (input->op == Prog_TransferOp_TorrentFetch) state->preview.shown = true;
-    ArenaClear(&state->panel.pickArena);
-    state->panel.pickNames = (ArrayStr){0};
+    if (input->op == Prog_TransferOp_TorrentFetch) Prog_ShowInspector(&state->preview, true);
+    Prog_PickNone(state);
     for (u64 i = 0; i < placed.header.count; ++i) {
         if (!placed.v[i].length) continue;
-        String name = Prog_ListedName(frame, state, input->path, Prog_FolderName(placed.v[i]));
-        ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, name));
+        Prog_PickNext(state, Prog_ListedName(frame, state, input->path, Prog_FolderName(placed.v[i])));
     }
 }
 

@@ -117,12 +117,3 @@ function void Prog_LoadList(Prog_State *state, String file, Arena *arena, ArrayS
     Prog_SetList(arena, list, lines.v, kept);
     ReleaseScratch(scratch);
 }
-
-// The palette's Quick group before anything is starred: the most used commands.
-function void Prog_DefaultQuick(Prog_State *state)
-{
-    local_persist const String quick[] = {
-        SInit("ToggleExpandFolder"), SInit("TogglePreview"), SInit("SplitRight"), SInit("SplitBottom"), SInit("TabNew"), SInit("TabClose"), SInit("OpenOptions"), SInit("ToggleHidden"),
-    };
-    Prog_SetList(&state->palette.quickArena, &state->palette.quickCommands, quick, CArrayCount(quick));
-}

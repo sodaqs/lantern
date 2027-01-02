@@ -2,7 +2,7 @@
 // why. What is not here fails the build.
 //
 // A count only comes down. A build with the tests fails when one allows more than there is, and the built `codegen Source lower` brings them
-// all down. Raise one by hand only when code that is divided or moved takes its calls along.
+// all down. Raise one by hand only when code that is divided or moved takes its calls along, or what wrote another's fields calls its function.
 
 // These two stay.
 up Base Platform 5  // the memory of an arena comes from the system
@@ -23,7 +23,6 @@ long Prog_SyntaxLine
 long Prog_Header
 long Prog_List
 long Prog_TabStrip
-long Prog__SidebarRow
 long Prog__Sidebar
 long Prog__InspectorText
 long Prog__InspectorImage
@@ -37,36 +36,33 @@ long Prog_Transfers
 long Prog_OpenProgramMenu
 long Prog__MenuPanel
 long Prog_ApplySettings
-long Prog_HandleInput
-long Prog_BuildUI
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
-call Browser Files 32
-call Browser Git 5
-call Browser GoTo 5
-call Browser Inspector 12
+call Browser Files 31
+call Browser Git 8
+call Browser GoTo 10
+call Browser Inspector 14
 call Browser Menus 15
 call Browser Servers 11
-call Browser Settings 3
-call Browser Sidebar 17
+call Browser Settings 5
+call Browser Sidebar 18
 call Files GoTo 1
-call Files Inspector 7
+call Files Inspector 11
 call Files Menus 3
 call Files Notices 1
 call Files Servers 2
-call Files Sidebar 7
+call Files Sidebar 10
 call Files Torrents 15
 call GoTo Files 2
 call GoTo Menus 5
 call GoTo Servers 10
-call GoTo Settings 9
+call GoTo Settings 12
 call GoTo Sidebar 4
 call Inspector Files 26
-call Inspector GoTo 1
 call Inspector Servers 1
 call Inspector Settings 7
 call Inspector Sidebar 3
-call Inspector Torrents 7
+call Inspector Torrents 8
 call Mcp GoTo 7
 call Mcp Servers 1
 call Mcp Settings 2
@@ -78,13 +74,21 @@ call Menus Settings 4
 call Menus Sidebar 9
 call Menus Torrents 1
 call Servers Files 3
+call Servers GoTo 3
 call Servers Menus 3
-call Servers Sidebar 6
+call Servers Settings 2
+call Servers Sidebar 8
 call Settings Files 1
-call Settings Menus 3
-call Settings Notices 1
-call Sidebar Files 2
+call Settings GoTo 6
+call Settings Inspector 3
+call Settings Menus 5
+call Settings Notices 2
+call Settings Sidebar 1
+call Sidebar Files 3
+call Sidebar GoTo 2
+call Sidebar Inspector 1
 call Sidebar Menus 3
 call Sidebar Servers 12
 call Torrents Files 4
+call Torrents Inspector 1
 call Updates Servers 1

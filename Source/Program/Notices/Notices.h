@@ -11,6 +11,8 @@ typedef struct Prog_MutedState {
 
 // Notices.c
 function b32 Prog_NoticesSettle(Prog_State *state);
+function void Prog_CloseMuted(Prog_State *state);
+function b32 Prog_MutedInput(Prog_State *state, const PlatformEvent *event, u64 order);
 function void Prog_NotifyWinEKey(Prog_State *state);
 function String Prog_NoticeKindName(Arena *arena, String key);
 

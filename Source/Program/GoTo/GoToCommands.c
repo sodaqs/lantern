@@ -101,7 +101,7 @@ function void Prog_OnTabList(Prog_State *state, const Prog_Command *command)
     state->palette.highlight = 0;
 }
 
-function void Prog_OnPaletteClose(Prog_State *state, const Prog_Command *command) { state->palette.open = state->goTo.apart = false; }
+function void Prog_OnPaletteClose(Prog_State *state, const Prog_Command *command) { Prog_CloseGoTo(state); }
 function void Prog_OnPaletteToggleDetails(Prog_State *state, const Prog_Command *command) { state->palette.compact = !state->palette.compact; }
 
 function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
@@ -122,7 +122,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         b32 inPanel = (command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path);
         // A file asked for over another program opens in its app, and Lantern stays where it is; a folder brings Lantern forward with
         // it in a tab of its own, unless the shown one has it.
-        if (!outside || inPanel || !item.file) state->settings.open = false;
+        if (!outside || inPanel || !item.file) Prog_CloseSettings(state);
         if (outside && (inPanel || !item.file)) {
             PlatformWindowRaise();
             if (inPanel) Prog_ShowInFolder(state, item.path, true);
@@ -140,7 +140,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
         // A tab shown leaves the Settings screen, as a click on it in the strip does.
-        if (chosen < count) state->settings.open = false, Prog_SelectTab(state, tabs[chosen]);
+        if (chosen < count) Prog_CloseSettings(state), Prog_SelectTab(state, tabs[chosen]);
         return;
     }
     if (state->palette.mode == Prog_PaletteMode_Fonts) {
@@ -152,7 +152,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         Prog_Option option = (Prog_Option)state->settings.fontOption;
         String name = state->settings.fontNames[found[chosen]];
         Prog_SetOptionText(state, option, Prog_EqualFolded(name, Prog_FontDefault(state, option)) ? (String){0} : name);
-        Prog_CloseFontPicker(state);
+        Prog_ClosePalette(state);
         return;
     }
     if (state->palette.mode == Prog_PaletteMode_Layouts) {
@@ -160,7 +160,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u32 count = Prog_LayoutMatches(state, found);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
-        if (chosen < count) state->settings.open = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->browser.layoutNames.v[found[chosen]]));
+        if (chosen < count) Prog_CloseSettings(state), Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->browser.layoutNames.v[found[chosen]]));
         return;
     }
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
@@ -175,6 +175,6 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
     }
     state->palette.open = false;
     // A command for the panels, run over the Settings screen, shows them for what it does.
-    if (!Prog_SettingsHotkey(rows[chosen].kind)) state->settings.open = false;
+    if (!Prog_SettingsHotkey(rows[chosen].kind)) Prog_CloseSettings(state);
     Prog_QueueCommand(state, rows[chosen].kind, 0, 0, UINT64_MAX);
 }

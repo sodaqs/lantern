@@ -106,6 +106,31 @@ function b32 Prog_SelectNext(Prog_State *state, String name)
     return true;
 }
 
+// The same, and renames it there, as an item just made is.
+function b32 Prog_RenameNext(Prog_State *state, String name)
+{
+    if (!Prog_SelectNext(state, name)) return false;
+    state->browser.selectRename = true;
+    return true;
+}
+
+// Selects the items Prog_PickNext names after this, all of them, once the current panel's listing holds them, as those pasted.
+function void Prog_PickNone(Prog_State *state)
+{
+    ArenaClear(&state->panel.pickArena);
+    state->panel.pickNames = (ArrayStr){0};
+}
+
+function void Prog_PickNext(Prog_State *state, String name) { ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, name)); }
+
+// Selects the one item that a listing adds within a few seconds, as a command of the system's menu makes, and with `rename` renames it; with `creates`
+// false none.
+function void Prog_AwaitCreated(Prog_State *state, b32 creates, b32 rename)
+{
+    state->panel.renameCreatedUntil = creates ? PlatformNowMicroseconds() + Millions(5) : 0;
+    state->panel.createdRenames = rename;
+}
+
 // The name an item `leaf` placed into `folder` is listed by: itself in the shown folder, its path from there in a folder its tree unfolds;
 // empty where it is not listed.
 function String Prog_ListedName(Arena *arena, const Prog_State *state, String folder, String leaf)
@@ -132,6 +157,35 @@ function void Prog_Reload(Prog_State *state)
     if (!path.length) return;
     state->browser.requestPassing = passing;
     Prog_RequestDirectory(state, path, addHistory, historyAt);
+}
+
+// Lists the current panel's folder again with the next frame, for a change its watch does not see.
+function void Prog_ReloadSoon(Prog_State *state)
+{
+    state->panel.watchDirty = true;
+    Prog_WakeAt(state, PlatformNowMicroseconds());
+}
+
+// The folder shown is at `path` now, where it goes on showing in the same place of the history.
+function void Prog_FollowShown(Prog_State *state, String path)
+{
+    if (state->tab.historyAt < state->tab.history.header.count) state->tab.history.v[state->tab.historyAt] = StrCopy(&state->tab.historyArena, path);
+    Prog_RequestDirectory(state, path, false, state->tab.historyAt);
+}
+
+// Shows the hidden items in the shown tab or leaves them out, listing its folder again when that changes it.
+function void Prog_ShowHidden(Prog_State *state, b32 shown)
+{
+    if (state->tab.showHidden == shown) return;
+    state->tab.showHidden = shown;
+    Prog_Reload(state);
+}
+
+// Says why the folder could not be listed, in its place.
+function void Prog_ShowError(Prog_State *state, String error)
+{
+    ArenaClear(&state->panel.errorArena);
+    state->panel.error = StrCopy(&state->panel.errorArena, error);
 }
 
 // Goes to `path` by Up or a crumb, passing through the folder on the way somewhere rather than opening it, which the recents do not count.

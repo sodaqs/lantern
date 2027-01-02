@@ -23,6 +23,16 @@ function void Prog_AskLayout(Prog_State *state, Prog_LayoutAsk ask, String name)
     MemCopy(state->browser.layoutAskName, name.value, state->browser.layoutAskLength);
 }
 
+// Opens the box that takes a name, a layout's or in its row one of the sidebar's, with `text` in it, selected to be typed over.
+function void Prog_TypeName(Prog_State *state, String text)
+{
+    state->browser.layoutSaving = true;
+    state->browser.layoutName = (Prog_TextEdit){0};
+    u32 length = (u32)Min(text.length, (u64)sizeof(state->browser.layoutName.text) - 1);
+    MemCopy(state->browser.layoutName.text, text.value, length);
+    state->browser.layoutName.length = state->browser.layoutName.cursor = length;
+}
+
 function b32 Prog__LayoutNamed(const Prog_State *state, String name)
 {
     for (u64 i = 0; i < state->browser.layoutNames.header.count; ++i) if (Prog_EqualFolded(state->browser.layoutNames.v[i], name)) return true;
@@ -34,25 +44,10 @@ function b32 Prog__LayoutNamed(const Prog_State *state, String name)
 function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
 {
     String name = Prog_TrimSpaces(Prog_EditText(&state->browser.layoutName));
-    if (button == 2) {
+    // A name edited in its sidebar row is the sidebar's.
+    if (button == 2 || state->sidebar.nameFor) {
         state->browser.layoutSaving = false;
-        state->sidebar.nameFor = 0;
-        return;
-    }
-    // A name edited in its sidebar row, a group's or a folder's, which an empty one leaves as it was; a tab would split a group's line in
-    // Groups.conf.
-    if (state->sidebar.nameFor) {
-        u8 naming = state->sidebar.nameFor;
-        state->browser.layoutSaving = false;
-        state->sidebar.nameFor = 0;
-        if (!name.length) return;
-        if (naming == 2) {
-            Prog_RenamePath(state, state->sidebar.namePath, name);
-            return;
-        }
-        name = StrCopy(&state->frameArena, name);
-        for (u64 i = 0; i < name.length; ++i) if (name.value[i] == '\t') ((char *)name.value)[i] = ' ';
-        Prog_UserGroupRename(state, state->sidebar.nameGroup, name);
+        Prog_EndSidebarName(state, button == 2 ? (String){0} : name);
         return;
     }
     b32 taken = Prog__LayoutNamed(state, name);

@@ -82,14 +82,7 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
 
 function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
 {
-    // A folder's tip gone, or another's shown, as a drive's, what it was counting stops, as a big folder's walk would go on to its end for nothing.
-    // A press hides the tip only while it is held, which keeps the count.
-    if (state->inspector.tipJob && !StrIsEqual(state->tooltip.path, state->inspector.tipPath) && (state->tooltip.path.length || !UI->activeKey)) {
-        P_RequestCancel(&state->inspector.tipJob->cancelToken);
-        state->inspector.tipJob = NULL;
-        state->inspector.tipPath = (String){0};
-        state->inspector.tipKnown = false;
-    }
+    Prog_KeepFolderTip(state, state->tooltip.path);
     if (state->options.noTooltips || !state->tooltip.key || ((state->menu.open || state->palette.open) && !state->tooltip.above)) return;
     // None while something is dragged.
     if (state->browser.tabDrag || state->files.dragging || P_DropPending()) return;

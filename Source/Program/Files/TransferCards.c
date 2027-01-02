@@ -273,9 +273,6 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
     // The sidebar's list stops over its cards, which last, while the notices float over it.
     f32 foot = Prog_SidebarFooterHeight(m);
     f32 cards = inSidebar && stacks[sidebarStack].bottom < view.y1 - view.y0 - snug - foot ? view.y1 - view.y0 - foot - stacks[sidebarStack].bottom + snug : 0;
-    if (cards != state->sidebar.cards) {
-        state->sidebar.cards = cards;
-        UI_KeepAnimating();
-    }
+    Prog_StopSidebarOver(state, cards);
     return stacks[inSidebar ? sidebarStack : Min(Prog__CardPanel(state, 0, view), windowStack)];
 }

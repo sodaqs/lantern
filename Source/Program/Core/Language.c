@@ -159,27 +159,12 @@ function void Prog_AddLanguageText(String text)
     }
 }
 
-// The menu items pinned, hidden and moved, which are kept by the text shown, from the shown language to English or back.
-function void Prog__TranslateMenuLists(Prog_State *state, b32 toEnglish)
-{
-    struct { Arena *arena; ArrayStr *list; } lists[] = { { &state->menu.pinArena, &state->menu.pins }, { &state->menu.hiddenArena, &state->menu.hidden }, { &state->menu.orderArena, &state->menu.order } };
-    Scratch scratch = GetScratch();
-    for (u32 l = 0; l < CArrayCount(lists); ++l) {
-        String *items = ArenaPushArray(scratch.arena, lists[l].list->header.count + 1, String);
-        for (u64 i = 0; i < lists[l].list->header.count; ++i) items[i] = toEnglish ? Prog_Untr(lists[l].list->v[i]) : Prog_Tr(lists[l].list->v[i]);
-        Prog_SetList(lists[l].arena, lists[l].list, items, lists[l].list->header.count);
-    }
-    ReleaseScratch(scratch);
-}
-
 function void Prog__LoadLanguage(Prog_State *state, String name);
 
 // Makes `name` the language shown: a built-in one, then a custom file of that name in the settings folder over it; English for none.
 function void Prog_UseLanguage(Prog_State *state, String name)
 {
-    Prog__TranslateMenuLists(state, true);
     Prog__LoadLanguage(state, name);
-    Prog__TranslateMenuLists(state, false);
     Prog_UseUnits();
     String code = {0};
     for (u64 i = 0; i < CArrayCount(Prog_BuiltInLanguages); ++i) if (StrIsEqual(name, Prog_BuiltInLanguages[i].name)) code = Prog_BuiltInLanguages[i].code;

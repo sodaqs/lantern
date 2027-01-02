@@ -156,8 +156,7 @@ function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here)
         if (panel == current && !here) continue;
         Prog_UsePanel(state, panel);
         if (!StrIsEqual(state->tab.directory.path, path) && !(state->tab.directory.expanded && Prog_IsUnder(path, state->tab.directory.path))) continue;
-        state->panel.watchDirty = true;
-        Prog_WakeAt(state, PlatformNowMicroseconds());
+        Prog_ReloadSoon(state);
     }
     Prog_UsePanel(state, current);
 }

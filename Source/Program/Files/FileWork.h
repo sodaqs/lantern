@@ -90,8 +90,6 @@ typedef struct Prog_Transferred {
 
 // What is done with files: dragged, renamed, moved and copied, undone, deleted and cut.
 typedef struct Prog_FilesState {
-    // The system's drag loop is modal, so a drag is requested during a frame and run between frames by Prog_DragSelection.
-    b32 dragRequested;
     b32 dragging;
     // The paths of what Lantern's own drag carries, in draggedArena, which cannot be dropped into themselves wherever the drag goes.
     Arena draggedArena;
@@ -154,6 +152,7 @@ function void Prog_LinkPaths(Prog_State *state, String *paths, u64 count, String
 function b32 Prog_FilesSettle(Prog_State *state);
 function P_FileError Prog_RunTransfer(Arena *arena, const Prog_TransferInput *input, ArrayStr *placed, const P_CancelToken *cancel);
 function void Prog_FreeTransfer(Prog_State *state, const P_Job *job);
+function P_Progress *Prog_ShowOpening(Prog_State *state, P_Job *job, String name, b32 server);
 function void Prog_TransferPaths(Prog_State *state, const String *paths, u64 count, String directory, b32 move);
 function Prog_Transfer *Prog_StartTransfer(Prog_State *state, Prog_TransferOp op, const String *paths, u64 count, String directory, String name);
 
@@ -182,13 +181,13 @@ function b32 Prog_SamePath(String a, String b);
 // Rename.c
 function void Prog_BeginRename(Prog_State *state, u64 row);
 function void Prog_EndRename(Prog_State *state, b32 commit);
+function void Prog_DropRename(Prog_State *state);
+function b32 Prog_RenameInput(Prog_State *state, const PlatformEvent *event, u64 order);
 function void Prog_RenamePath(Prog_State *state, String path, String name);
 function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind);
 function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m);
 
 // Moved.c
-function void Prog_NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count);
-function String Prog_MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count);
 function void Prog_FollowMoved(Prog_State *state, const String *from, const String *to, u64 count);
 
 // Open.c
@@ -209,10 +208,10 @@ function String Prog_TransferName(Arena *arena, P_Progress *progress);
 function String Prog_Clock(Arena *arena, u64 milliseconds);
 function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m);
 
-// DropZones.c
-function void Prog_DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m);
 
 // Questions.c
 function const Prog_TextEdit *Prog_SecretEdit(Prog_State *state, const Prog_TextEdit *typed);
 function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m);
 function void Prog_DeleteConfirmation(Prog_State *state, const Prog_Metrics *m);
+function b32 Prog_PasswordInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_DeleteInput(Prog_State *state, const PlatformEvent *event, u64 order);

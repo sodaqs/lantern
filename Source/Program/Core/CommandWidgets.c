@@ -27,12 +27,42 @@ function void Prog_DescribeTooltipOf(Prog_State *state, const UI_Block *block, P
 // The same for the button just added.
 function void Prog_DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words) { Prog_DescribeTooltipOf(state, UI->parent->last, kind, words); }
 
-// The same for a button inside a menu or the palette, whose tip shows over them.
+// Has the tip of the button just added, which is inside a menu or the palette, show over them.
+function void Prog_TooltipAbove(Prog_State *state)
+{
+    const UI_Block *button = UI->parent->last;
+    if (button && state->tooltip.key == button->key) state->tooltip.above = true;
+}
+
+// The same as Prog_DescribeTooltip for such a button.
 function void Prog_PopupTooltip(Prog_State *state, String words)
 {
     Prog_DescribeTooltip(state, Prog_CommandKind_None, words);
-    UI_Block *button = UI->parent->last;
-    if (button && state->tooltip.key == button->key) state->tooltip.above = true;
+    Prog_TooltipAbove(state);
+}
+
+// Puts `detail` over the command in the tip of the button just added, as the folder a history button goes to.
+function void Prog_DetailTooltip(Prog_State *state, String detail)
+{
+    const UI_Block *button = UI->parent->last;
+    if (button && state->tooltip.key == button->key) state->tooltip.detail = detail;
+}
+
+// Gives `block`, when it is under the pointer, a tip that shows what the folder `path` holds.
+function void Prog_PathTooltip(Prog_State *state, const UI_Block *block, String path)
+{
+    if (UI->hotKey != block->key || UI->activeKey) return;
+    state->tooltip.key = block->key;
+    state->tooltip.rect = block->rect;
+    state->tooltip.path = path;
+}
+
+// Forgets what was under the pointer in the last frame, for this one to find it again.
+function void Prog_TooltipFrameBegin(Prog_State *state)
+{
+    state->tooltip.key = 0;
+    state->tooltip.above = false;
+    state->tooltip.path = (String){0};
 }
 
 // A toolbar's icon button, which runs `kind`.

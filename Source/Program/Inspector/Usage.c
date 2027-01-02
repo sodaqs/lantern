@@ -414,6 +414,18 @@ function u32 Prog_UsageRemove(Prog_Usage *usage, String path)
     }
 }
 
+// What is gone leaves the disk usage shown, which keeps the rest as it was scanned; the folder it was in is chosen in its place.
+function void Prog_UsageLeft(Prog_State *state, const String *paths, u64 count)
+{
+    for (u64 i = 0; i < count; ++i) {
+        u32 left = Prog_UsageRemove(&state->usage.scan, paths[i]);
+        if (left == UINT32_MAX) continue;
+        state->usage.selected = left;
+        state->usage.file = state->usage.hover = UINT32_MAX;
+        state->usage.cellsFor = (R_Rect){0};
+    }
+}
+
 function void Prog__UsageRun(P_Job *job)
 {
     Prog_UsageInput *input = job->input;

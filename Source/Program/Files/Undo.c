@@ -182,10 +182,9 @@ function b32 Prog__UndoDone(Prog_State *state, P_Job *job)
         Prog_ReloadFolderIcon(state, P_TrashFolder(&state->frameArena));
         // What came back is selected where it shows.
         if (cameBack) {
-            ArenaClear(&state->panel.pickArena);
-            state->panel.pickNames = (ArrayStr){0};
+            Prog_PickNone(state);
             for (u64 i = 0; i < done->count; ++i) {
-                if (Prog_SamePath(Prog_ParentPath(done->to[i]), state->tab.directory.path)) ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, Prog_EntryLeaf(done->to[i])));
+                if (Prog_SamePath(Prog_ParentPath(done->to[i]), state->tab.directory.path)) Prog_PickNext(state, Prog_EntryLeaf(done->to[i]));
             }
         }
     } else {
@@ -211,8 +210,7 @@ global const Prog_JobType Prog_UndoJob = { .name = "Undo", .queue = Prog_Queue_L
 // Reverses the newest step of the undo or the redo stack in a job; once it is done, the step back again goes on the other one.
 function void Prog__ReverseLast(Prog_State *state, b32 redo)
 {
-    ArenaClear(&state->panel.errorArena);
-    state->panel.error = (String){0};
+    Prog_ShowError(state, (String){0});
     Prog_ArrayUndo *stack = redo ? &state->files.redo : &state->files.undo;
     // The step running the other way goes on this stack as it ends, and a press waiting the other way is taken back.
     b32 coming = state->files.undoJob && (state->files.undoJobRedo != redo || (state->files.undoMore && state->files.undoMoreRedo != redo));

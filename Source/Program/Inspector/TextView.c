@@ -548,3 +548,12 @@ function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m)
     if (state->preview.windowed && !state->preview.textFound) Prog__TextScrollBar(state, view, pitch, shownCount ? state->preview.kept[Min(Prog__TextRowLine(state, first, columns, shownCount), shownCount - 1)] : 0, columns, shownCount, m);
     else Prog_ScrollBar(view, pitch, S("InspectorText"), 1, m);
 }
+
+// Selects all of the inspector's text, after a press on it; false where the keyboard is not in its text.
+function b32 Prog_SelectAllText(Prog_State *state)
+{
+    if (!state->preview.textFocus || !state->preview.shown || state->preview.hex || !state->preview.text.length) return false;
+    state->preview.anchor = 0;
+    state->preview.caret = state->preview.text.length;
+    return true;
+}

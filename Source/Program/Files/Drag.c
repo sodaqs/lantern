@@ -42,19 +42,18 @@ function void Prog__DragNames(Prog_State *state, String folder, const String *na
 
 function void Prog_DragSelection(Prog_State *state)
 {
-    state->files.dragRequested = false;
+    Scratch scratch = GetScratch();
     // A bookmark's folder, from the sidebar.
-    if (state->drop.from.length) {
-        Scratch scratch = GetScratch();
-        String path = StrCopy(scratch.arena, state->drop.from), name = Prog_FolderName(path);
-        state->drop.from = (String){0};
+    String path = Prog_TakeDrag(state, scratch.arena);
+    if (path.length) {
+        String name = Prog_FolderName(path);
         Prog__DragNames(state, Prog_ParentPath(path), &name, 1, (String){0}, (String){0});
         UI_CancelActive();
+    }
+    if (path.length || state->panel.loading || !state->tab.selectedCount) {
         ReleaseScratch(scratch);
         return;
     }
-    if (state->panel.loading || !state->tab.selectedCount) return;
-    Scratch scratch = GetScratch();
     String *names = ArenaPushArray(scratch.arena, state->tab.selectedCount, String);
     u64 *rows = ArenaPushArray(scratch.arena, state->tab.selectedCount, u64);
     u64 count = 0;

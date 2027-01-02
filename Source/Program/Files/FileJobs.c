@@ -47,24 +47,12 @@ function b32 Prog__NotifyFailed(Prog_State *state, const P_Job *job, P_FileError
 function void Prog__WorkSettled(Prog_State *state, P_FileError error)
 {
     if (!error.code) Prog_Reload(state);
-    state->sidebar.placesTime = 0;
+    Prog_LookAtPlaces(state);
 }
 
 function P_FileError Prog__WorkError(const P_Job *job)
 {
     return job->result ? *(const P_FileError *)job->result : (P_FileError){0};
-}
-
-// What is gone leaves the disk usage shown, which keeps the rest as it was scanned; the folder it was in is chosen in its place.
-function void Prog__UsageLeft(Prog_State *state, const String *paths, u64 count)
-{
-    for (u64 i = 0; i < count; ++i) {
-        u32 left = Prog_UsageRemove(&state->usage.scan, paths[i]);
-        if (left == UINT32_MAX) continue;
-        state->usage.selected = left;
-        state->usage.file = state->usage.hover = UINT32_MAX;
-        state->usage.cellsFor = (R_Rect){0};
-    }
 }
 
 function void Prog__TrashRun(P_Job *job)
@@ -86,7 +74,7 @@ function b32 Prog__TrashDone(Prog_State *state, P_Job *job)
     if (!error.code) {
         // Items sent to the bin can be taken back out.
         Prog_PushUndo(state, Prog_UndoKind_Trash, NULL, input->paths, input->count);
-        Prog__UsageLeft(state, input->paths, input->count);
+        Prog_UsageLeft(state, input->paths, input->count);
     }
     Prog__WorkSettled(state, error);
     return true;
@@ -108,7 +96,7 @@ function b32 Prog__DeleteDone(Prog_State *state, P_Job *job)
     Prog__FolderChanged(state, input->folder);
     Prog__FoldersLeft(state, input->folder, input->paths, input->count);
     Prog__NotifyFailed(state, job, error, Prog_NoticeKind_Warning, S("delete.failed"), Tr("Delete failed"));
-    if (!error.code) Prog__UsageLeft(state, input->paths, input->count);
+    if (!error.code) Prog_UsageLeft(state, input->paths, input->count);
     Prog__WorkSettled(state, error);
     return true;
 }
@@ -184,7 +172,7 @@ function b32 Prog__CreateDone(Prog_State *state, P_Job *job)
     if (made && !error.code) {
         // It is selected once the listing shows it, and renamed.
         String name = Prog_ListedName(&state->frameArena, state, input->folder, made->name), path = Prog_JoinPath(&state->frameArena, input->folder, made->name);
-        if (name.length && Prog_SelectNext(state, name)) state->browser.selectRename = true;
+        if (name.length) Prog_RenameNext(state, name);
         Prog_PushUndo(state, Prog_UndoKind_Create, NULL, &path, 1);
     }
     Prog__WorkSettled(state, error);

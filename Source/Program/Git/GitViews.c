@@ -104,3 +104,26 @@ function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m)
         }
     }
 }
+
+// The branches' dropdown takes the keyboard: typing finds a branch, Up and Down move the highlight, Enter switches to it, and Escape
+// clears what was typed, then closes it.
+function b32 Prog_BranchesInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->git.branchesOpen || !Prog_IsKeyboard(event)) return false;
+    u32 *found = ArenaPushArray(&state->frameArena, state->git.branches.header.count + 1, u32);
+    u32 count = Prog_BranchMatches(state, found);
+    if (event->kind == PlatformEventKind_Text) {
+        Prog_EditInsert(&state->git.branchesSearch, event->codepoint);
+        state->git.branchesHighlight = 0;
+    } else if (event->key == Key_Escape) {
+        if (state->git.branchesSearch.length) state->git.branchesSearch = (Prog_TextEdit){0};
+        else state->git.branchesOpen = false;
+    } else if (event->key == Key_Enter && !event->isRepeat) {
+        if (state->git.branchesHighlight < count) Prog_QueueCommand(state, Prog_CommandKind_GitBranchSwitch, found[state->git.branchesHighlight], 0, order);
+    } else if ((event->key == Key_Up || event->key == Key_Down) && count) {
+        state->git.branchesHighlight = (state->git.branchesHighlight + (event->key == Key_Up ? count - 1 : 1)) % count;
+    } else if (Prog_EditKey(state, &state->git.branchesSearch, event)) {
+        state->git.branchesHighlight = 0;
+    }
+    return true;
+}

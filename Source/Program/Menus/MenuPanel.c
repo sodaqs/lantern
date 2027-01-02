@@ -283,7 +283,7 @@ function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height
                                                    theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_QuickActionCommands[action]), m);
             // Its command's name and hotkeys, drawn over the menu as the tips of a menu's own buttons are.
             Prog_DescribeTooltip(state, Prog_QuickActionCommands[action], (String){0});
-            if (state->tooltip.key == UI->parent->last->key) state->tooltip.above = true;
+            Prog_TooltipAbove(state);
             if (press.clicked) {
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, press.clickOrder);
                 Prog_QueueCommand(state, Prog_QuickActionCommands[action], action == Prog_QuickAction_Copy, 0, press.clickOrder);

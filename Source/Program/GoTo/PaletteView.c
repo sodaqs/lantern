@@ -98,7 +98,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
     u32 count = Prog_PaletteMatches(state, rows);
-    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
+    Prog_LightRow(state, state->palette.highlight, count);
     String typed = Prog_EditText(&state->palette.text), other = Prog_OtherLayout(&state->frameArena, typed);
     b32 searching = typed.length > 0;
     // A row's group, and whether it is the group's heading rather than one of its rows.
@@ -138,9 +138,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     // The list scrolls only as far as keeps the highlight wholly in sight, unless the wheel scrolled it.
     f32 room = view.y1 - view.y0 - top - bottom - field - 2 * line - footer - 2 * pad;
     u32 visible = (u32)MaxF32(floorf((room + line) / row), 1.0f);
-    if (!state->palette.wheeled && state->palette.highlight < state->palette.scroll) state->palette.scroll = state->palette.highlight;
-    if (!state->palette.wheeled && state->palette.highlight >= state->palette.scroll + visible) state->palette.scroll = state->palette.highlight - visible + 1;
-    state->palette.scroll = count > visible ? Min(state->palette.scroll, count - visible) : 0;
+    Prog_RevealLit(state, count, visible);
     // Of the easing rows' height, what is hidden, which the box gives up while no rows below fill it.
     f32 easeBody = (f32)easeRows * row, easeHidden = easing ? floorf(easeBody * (1 - easeShown) + 0.5f) : 0;
     // The list is as tall as its rows, or the room while they overflow it, whatever its scroll: at the end the last row lines up with its
@@ -196,7 +194,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             UI_Block *details = UI_AddBlockFromKey(detailsKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
             Prog_NoteTooltip(state, Prog_CommandKind_PaletteToggleDetails, Tr("Toggle Extra Details"));
             // Over the palette, which keeps the window's other tips out.
-            if (state->tooltip.key == details->key) state->tooltip.above = true;
+            Prog_TooltipAbove(state);
             UI_Interaction toggle = UI_InteractionFromBlock(details);
             if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteToggleDetails, 0, 0, toggle.clickOrder);
             f32 apart = floorf(6.4f * s + 0.5f);

@@ -17,12 +17,8 @@ function String Prog_NoticeKindName(Arena *arena, String key)
 // Win+E, which newer Windows' Explorer keeps for itself, comes to Lantern once Explorer starts again; until the user signs out the notice stays.
 function void Prog_NotifyWinEKey(Prog_State *state)
 {
-    u32 before = state->notices.count;
-    u64 id = state->notices.ids;
-    Prog_Notify(state, Prog_NoticeKind_Warning, S("default.winE"), Tr("Sign out or restart once to use Win+E"),
-                Tr("Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
-    if (state->notices.count < before || state->notices.ids == id || !state->notices.count) return;
-    state->notices.v[state->notices.count - 1].stays = true;
+    Prog_NotifyStays(state, Prog_NoticeKind_Warning, S("default.winE"), Tr("Sign out or restart once to use Win+E"),
+                     Tr("Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
 }
 
 // The notices whose time is up go. True when one did.
@@ -34,9 +30,18 @@ function b32 Prog_NoticesSettle(Prog_State *state)
             ++i;
             continue;
         }
-        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
-        --state->notices.count;
+        Prog_DropNotice(state, state->notices.v[i].id);
         result = true;
     }
     return result;
+}
+
+function void Prog_CloseMuted(Prog_State *state) { state->muted.open = false; }
+
+// The muted notices' dropdown closes with Escape, and keeps the rest of the keyboard from Options while open.
+function b32 Prog_MutedInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->muted.open || !Prog_IsKeyboard(event)) return false;
+    if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) state->muted.open = false;
+    return true;
 }

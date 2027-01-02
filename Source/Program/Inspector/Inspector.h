@@ -535,12 +535,22 @@ typedef struct Prog_UsageState {
 // Preview.c
 function void Prog_InspectorSettle(Prog_State *state);
 function void Prog_InspectFolder(Prog_State *state, String path);
+function void Prog_KeepFolderTip(Prog_State *state, String path);
 function void Prog_DropModel(Prog_ModelView *model);
 function void Prog_ReleasePreview(Prog_InspectorTab *preview);
 function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image);
 function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview);
 function b32 Prog_PreviewComing(const Prog_State *state);
 function void Prog_ClearPreview(Prog_State *state, String path);
+function void Prog_ShowInspector(Prog_InspectorTab *preview, b32 shown);
+function void Prog_InspectAgain(Prog_State *state, String path);
+function void Prog_LeaveInspector(Prog_State *state);
+function b32 Prog_TakeScrollReset(Prog_State *state);
+function void Prog_HoldPreview(Prog_State *state);
+function void Prog_ResumePreview(Prog_State *state);
+function void Prog_SetInspectorTextSize(Prog_State *state, u32 points);
+function void Prog_SetInspectorLayout(Prog_State *state, u8 layout);
+function void Prog_InspectorFrameBegin(Prog_State *state);
 function void Prog_UpdatePreview(Prog_State *state);
 function void Prog_DropUnseen(Prog_State *state);
 function f32 Prog__FittedScale(const Prog_State *state, f32 fit);
@@ -577,6 +587,7 @@ function b32 Prog_ScanUsage(Arena *arena, String path, Prog_UsageProgress *progr
 function void Prog_RequestUsage(Prog_State *state, String path, b32 again);
 function u32 Prog_UsageLayout(Arena *arena, const Prog_Usage *usage, u32 root, R_Rect rect, Prog_UsageCell **cells);
 function u32 Prog_UsageRemove(Prog_Usage *usage, String path);
+function void Prog_UsageLeft(Prog_State *state, const String *paths, u64 count);
 function String Prog_UsageFolderPath(Arena *arena, const Prog_Usage *usage, u32 index);
 
 // Tools.c
@@ -593,6 +604,7 @@ function void Prog__InspectorFacts(Prog_State *state, const Prog_Entry *entry, c
 
 // TextView.c
 function void Prog__InspectorText(Prog_State *state, const Prog_Metrics *m);
+function b32 Prog_SelectAllText(Prog_State *state);
 
 // HexView.c
 function void Prog__KeepHexPage(Prog_State *state, u64 page, String bytes);
@@ -606,6 +618,8 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m);
 // AudioView.c
 function void Prog_EndTagEdit(Prog_State *state, b32 keep);
 function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, String picture);
+function b32 Prog_TakeCoverDrop(Prog_State *state, String picture);
+function b32 Prog_KeepCoverDrop(Prog_State *state);
 function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, String changes, b32 failed);
 function void Prog_PickCover(Prog_State *state, const String *paths, u64 count);
 function u32 Prog_InspectorConvertFormat(const Prog_State *state);
@@ -647,3 +661,8 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m);
 // Inspector.c
 function u32 Prog_InspectorAt(const Prog_State *state, f32 x, f32 y);
 function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_Metrics *m);
+
+// InspectorInput.c
+function void Prog_InspectorPress(Prog_State *state, const PlatformEvent *event);
+function b32 Prog_TagInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_InspectorFilterInput(Prog_State *state, const PlatformEvent *event, u64 order);

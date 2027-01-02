@@ -238,21 +238,18 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         }
         state->sidebar.treeReveal = false;
     }
-    if (UI->hotKey == key && path.length && !server) state->browser.hoverMenuPath = path;
+    if (UI->hotKey == key && path.length && !server) Prog_HoverItem(state, path);
     // Under a drag the middle of a row takes it into its folder, lit; a bookmark's edges put it between the bookmarks instead. A server takes
     // it once its folder is known.
     if (P_DropPending() && path.length && (!server || (connection == P_ServerState_On && server->home.length)) && !StrIsEqual(path, Prog_ThisPC) && UI_Contains(row->rect, UI->mouse)) {
         f32 edge = group == Prog_Group_Bookmarks || own ? (row->rect.y1 - row->rect.y0) * 0.25f : 0;
         if (UI->mouse.y >= row->rect.y0 + edge && UI->mouse.y < row->rect.y1 - edge) {
-            state->drop.place = StrCopy(&state->drop.placeArena, path);
+            Prog_DropInto(state, path);
             row->flags |= UI_Flag_DrawBackground;
         }
     }
     // A bookmark dragged away is dragged as its folder, which the bookmarks' edges take to move it among them.
-    if (group == Prog_Group_Bookmarks && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->files.dragging && !state->files.dragRequested) {
-        state->drop.from = StrCopy(&state->drop.placeArena, path);
-        state->files.dragRequested = true;
-    }
+    if (group == Prog_Group_Bookmarks && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->files.dragging && !state->drop.asked) Prog_AskDrag(state, path);
     if (interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarMenu, (u64)group, 0, interaction.pressOrder);
         command->target = index;
@@ -279,11 +276,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         // One on the folder shown that is no double click's renames it, once the double-click time shows it is none, as in Explorer.
         if (interaction.pressCount == 1 && StrIsEqual(path, state->tab.directory.path) && Prog_SidebarRenamable(group, path) && !Prog_PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
     }
-    if (UI->hotKey == key && !UI->activeKey && path.length && !StrIsEqual(path, Prog_ThisPC)) {
-        state->tooltip.key = key;
-        state->tooltip.rect = row->rect;
-        state->tooltip.path = path;
-    }
+    if (path.length && !StrIsEqual(path, Prog_ThisPC)) Prog_PathTooltip(state, row, path);
     if (interaction.clicked && inTab) {
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarOpenInTab, (u64)group, 0, interaction.clickOrder);
         command->target = index;

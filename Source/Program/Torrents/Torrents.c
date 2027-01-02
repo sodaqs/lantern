@@ -210,3 +210,19 @@ function void Prog_ResumeTorrents(Prog_State *state)
 {
     Prog__StartWaitingTorrents(state);
 }
+
+// The .torrent at `path` shows in the inspector: its files are kept in `arena`, ticked as its download last chose them, or all of them.
+function void Prog_TakeTorrent(Prog_State *state, Arena *arena, String path, const Prog_TorrentInfo *torrent)
+{
+    state->torrent.info = (Prog_TorrentInfo){ .name = StrCopy(arena, torrent->name), .size = torrent->size, .fileCount = torrent->fileCount };
+    state->torrent.info.files = ArenaPushArray(arena, torrent->fileCount, Prog_TorrentFile);
+    for (u32 i = 0; i < torrent->fileCount; ++i) {
+        state->torrent.info.files[i] = torrent->files[i];
+        state->torrent.info.files[i].path = StrCopy(arena, torrent->files[i].path);
+    }
+    state->torrent.skip = ArenaPushArray(arena, torrent->fileCount, b8);
+    Prog_TorrentSkip(Prog_SavedSelection(state, path), &state->torrent.info, state->torrent.skip);
+}
+
+// The inspector shows another item, whose arena takes the place of the one the .torrent's files were in.
+function void Prog_ForgetTorrent(Prog_State *state) { state->torrent = (Prog_TorrentTab){0}; }

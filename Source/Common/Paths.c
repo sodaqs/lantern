@@ -94,6 +94,14 @@ function b32 Prog_IsUnder(String path, String root)
     return path.length == root.length || root.value[root.length - 1] == '/' || path.value[root.length] == '/';
 }
 
+// Where `path` is after the items `from` moved to `to`: in the place of the one it was or was inside, else where it was.
+function String Prog_MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count)
+{
+    // An item merged into one already there has no place of its own, and what was under it is left as it was.
+    for (u64 m = 0; m < count; ++m) if (to[m].length && Prog_IsUnder(path, from[m])) return StrFormat(arena, "%S%S", to[m], StrFrom(path, from[m].length));
+    return path;
+}
+
 // The user's home folder; empty when there is none.
 function String Prog_HomePath(Arena *arena)
 {

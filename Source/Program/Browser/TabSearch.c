@@ -9,7 +9,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxTabs];
     u32 count = Prog_TabMatches(state, matches);
-    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
+    Prog_LightRow(state, state->palette.highlight, count);
     f32 s = m->scale, line = m->separator, stroke = m->stroke;
     f32 field = floorf(32.0f * s + 0.5f), rowHeight = floorf(42.4f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 iconSlot = floorf(28.8f * s + 0.5f), lead = floorf(13.6f * s + 0.5f), textGap = floorf(14.4f * s + 0.5f), trail = floorf(8.0f * s + 0.5f);

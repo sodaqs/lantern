@@ -78,28 +78,15 @@ function b32 Prog__JsonTrue(const Prog_Json *node) { return node && node->kind =
 
 function String Prog__ToolError(Arena *arena, String message) { return StrFormat(arena, "{\"error\":%S}", Prog_JsonQuote(arena, message)); }
 
-// The names of the shown folder's items `names` lists, a JSON array of strings, selected, the keyboard on the first; those the filter hides are left out, as they never are selected.
-function u64 Prog__SelectNames(Prog_State *state, Arena *arena, const Prog_Json *names)
+// The names a JSON array of strings lists.
+function ArrayStr Prog__JsonNames(Arena *arena, const Prog_Json *names)
 {
-    struct { MapHeader header; struct { String key; b32 value; } *v; } wanted = {0};
+    ArrayStr result = {0};
     for (u64 i = 0; names && names->kind == '[' && i < names->count; ++i) {
         String name = Prog_JsonText(arena, names->items[i]);
-        if (name.length) MapsPut(arena, wanted, name, true);
+        if (name.length) ArrayPush(arena, result, name);
     }
-    u64 first = UINT64_MAX;
-    state->tab.selectedCount = 0;
-    for (u64 i = 0; i < state->tab.directory.count; ++i) {
-        Prog_Entry *entry = &state->tab.directory.entries[i];
-        entry->selected = MapsGet(wanted, b32, entry->file.name) && Prog_ViewPosition(state, i) != UINT64_MAX;
-        state->tab.selectedCount += entry->selected != 0;
-        if (entry->selected && first == UINT64_MAX) first = i;
-    }
-    if (first != UINT64_MAX) {
-        state->tab.hasFocus = state->tab.hasAnchor = true;
-        state->tab.focusedRow = state->tab.anchorRow = first;
-        state->panel.revealFocus = true;
-    }
-    return state->tab.selectedCount;
+    return result;
 }
 
 // What the active panel shows: its folder, the keyboard's item, the selection, the tabs and the panels.
@@ -155,15 +142,9 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog_Json 
         Prog_RequestDirectory(state, path, true, 0);
     }
     // What to select comes with the listing, as a paste's new items do.
-    const Prog_Json *select = Prog_JsonGet(arguments, S("select"));
-    if (select && select->kind == '[' && select->count) {
-        ArenaClear(&state->panel.pickArena);
-        state->panel.pickNames = (ArrayStr){0};
-        for (u64 i = 0; i < select->count; ++i) {
-            String name = Prog_JsonText(arena, select->items[i]);
-            if (name.length) ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, name));
-        }
-    }
+    ArrayStr select = Prog__JsonNames(arena, Prog_JsonGet(arguments, S("select")));
+    if (select.header.count) Prog_PickNone(state);
+    for (u64 i = 0; i < select.header.count; ++i) Prog_PickNext(state, select.v[i]);
     return S("{\"opened\":\"folder\"}");
 }
 
@@ -304,7 +285,8 @@ function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String reque
     if (StrIsEqual(tool, S("open_path"))) return Prog__ToolOpen(state, arena, arguments);
     if (StrIsEqual(tool, S("select"))) {
         Prog_UsePanel(state, state->activePanel);
-        u64 selected = Prog__SelectNames(state, arena, Prog_JsonGet(arguments, S("names")));
+        ArrayStr names = Prog__JsonNames(arena, Prog_JsonGet(arguments, S("names")));
+        u64 selected = Prog_SelectNames(state, names.v, names.header.count);
         return StrFormat(arena, "{\"selected\":%" PRIu64 "}", selected);
     }
     if (StrIsEqual(tool, S("run_command"))) return Prog__ToolCommand(state, arena, arguments, true);

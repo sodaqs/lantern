@@ -29,27 +29,16 @@ function void Prog_AimDrop(Prog_State *state)
     }
     // Held over a folder for a moment, a drag opens it, in the panel under the pointer, else the active one, and goes on into it.
     String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};
-    if (!StrIsEqual(spring, state->drop.springPath)) {
-        ArenaClear(&state->drop.springArena);
-        state->drop.springPath = StrCopy(&state->drop.springArena, spring);
-        state->drop.springSince = UI->nowMicroseconds;
-        state->drop.springFired = false;
-    }
-    if (spring.length && !state->drop.springFired && UI->nowMicroseconds - state->drop.springSince >= Prog_SpringMicroseconds) {
-        u32 into = dropPanel != UINT32_MAX ? dropPanel : state->activePanel;
-        Prog_UsePanel(state, into);
+    if (Prog_DropSpring(state, spring)) {
+        Prog_UsePanel(state, dropPanel != UINT32_MAX ? dropPanel : state->activePanel);
         if (!StrIsEqual(spring, state->tab.directory.path)) Prog_RequestDirectory(state, spring, true, 0);
         Prog_UsePanel(state, state->activePanel);
-        // Once only, until the drag moves to another folder.
-        state->drop.springFired = true;
-    } else if (spring.length && !state->drop.springFired) {
-        UI_WakeAt(state->drop.springSince + Prog_SpringMicroseconds);
     }
     String archive = {0}, inner = {0};
     if (Prog_ArchiveSplit(drop, &archive, &inner) && (!P_ArchiveWritable(archive) || Prog_ArchiveNested(drop))) drop = (String){0}, intoPanel = false;
     P_SetDropOnFile(onFile);
     P_SetDropDirectory(drop);
-    state->drop.panel = intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0;
+    Prog_DropOverPanel(state, intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0);
 }
 
 // Takes what was dropped since the last time, and tells the system which drops over the bookmarks, the user's groups and the covers are
@@ -73,9 +62,8 @@ function b32 Prog_TakeDrops(Prog_State *state)
         for (u32 panel = 0; panel < state->panelCount; ++panel) {
             Prog_UsePanel(state, panel);
             if (!Prog_SamePath(state->tab.directory.path, dropFolder)) continue;
-            ArenaClear(&state->panel.pickArena);
-            state->panel.pickNames = (ArrayStr){0};
-            for (u64 i = 0; i < landed.header.count; ++i) ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, landed.v[i]));
+            Prog_PickNone(state);
+            for (u64 i = 0; i < landed.header.count; ++i) Prog_PickNext(state, landed.v[i]);
         }
         Prog_UsePanel(state, current);
         result = true;
@@ -84,19 +72,10 @@ function b32 Prog_TakeDrops(Prog_State *state)
     // audio file's cover takes its place.
     ArrayStr pinned = P_TakeDroppedKept(&state->frameArena);
     if (pinned.header.count) {
-        String dropped = StrMake((const char *)state->inspector.coverDrop, state->inspector.coverDropLength);
-        if (state->inspector.coverDropBulk) Prog_SetCover(state, state->inspector.bulk.paths, state->inspector.bulk.count, pinned.v[0]);
-        else if (state->inspector.coverDropLength) Prog_SetCover(state, &dropped, 1, pinned.v[0]);
-        else if (state->sidebar.userGroupDropIn) Prog_UserGroupAdd(state, state->sidebar.userGroupDropIn - 1, &pinned, state->sidebar.userGroupDrop - 1);
-        else Prog_PinBookmarks(state, &pinned, state->sidebar.bookmarkDrop ? state->sidebar.bookmarkDrop - 1 : state->sidebar.bookmarks.header.count);
+        if (!Prog_TakeCoverDrop(state, pinned.v[0])) Prog_TakeSidebarDrop(state, &pinned);
         result = true;
     }
-    state->sidebar.bookmarkDrop = state->sidebar.bookmarkDropShown;
-    state->sidebar.userGroupDrop = state->sidebar.userGroupDropShown;
-    state->sidebar.userGroupDropIn = state->sidebar.userGroupDropShownIn;
-    MemCopy(state->inspector.coverDrop, state->inspector.coverDropShown, state->inspector.coverDropShownLength);
-    state->inspector.coverDropLength = state->inspector.coverDropShownLength;
-    state->inspector.coverDropBulk = state->inspector.coverDropBulkShown;
-    P_SetDropKeeps(state->inspector.coverDropLength || state->inspector.coverDropBulk ? P_DropKeep_Files : state->sidebar.bookmarkDrop != 0 || state->sidebar.userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
+    b32 sidebar = Prog_KeepSidebarDrop(state), cover = Prog_KeepCoverDrop(state);
+    P_SetDropKeeps(cover ? P_DropKeep_Files : sidebar ? P_DropKeep_Folders : P_DropKeep_None);
     return result;
 }

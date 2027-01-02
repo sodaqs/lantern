@@ -283,3 +283,38 @@ function b32 Prog_SettingsHotkey(Prog_CommandKind kind)
         default: return false;
     }
 }
+
+// Leaves every command its default hotkeys.
+function void Prog_ForgetHotkeys(Prog_State *state)
+{
+    state->hotkeys.userCount = 0;
+    MemZero(state->hotkeys.overridden, sizeof(state->hotkeys.overridden));
+}
+
+// The command's default hotkeys give way to those Prog_AddHotkey gives it, or to none.
+function void Prog_ReplaceHotkeys(Prog_State *state, Prog_CommandKind kind) { state->hotkeys.overridden[kind] = true; }
+
+function void Prog_AddHotkey(Prog_State *state, Prog_Hotkey hotkey)
+{
+    if (state->hotkeys.userCount < CArrayCount(state->hotkeys.user)) state->hotkeys.user[state->hotkeys.userCount++] = hotkey;
+}
+
+// Runs the browser's hotkey that the press `event` is, which then types nothing. A character key types unless Character Key Action runs its hotkey.
+// A sequence such as "G G" runs on its second key; a key that only starts one waits for the next.
+function void Prog_PressHotkey(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    KeyMods mods = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
+    Key lead = state->hotkeys.lead;
+    state->hotkeys.lead = Key_None;
+    if (state->options.characterKeys != Prog_CharacterKeys_TriggerHotkey && Prog_IsCharacterKey(event->key, mods)) return;
+    const Prog_Hotkey *hotkey = lead && !event->isRepeat ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, lead, event->key, mods) : NULL;
+    if (!hotkey) hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, mods);
+    if (!hotkey && !mods && !event->isRepeat && Prog_HotkeyLeads(state, Prog_HotkeyScope_Browser, event->key)) {
+        state->hotkeys.lead = event->key;
+        state->swallowText = true;
+        return;
+    }
+    if (!hotkey) return;
+    state->swallowText = true;
+    if (!event->isRepeat || !Prog_Commands[hotkey->command].noRepeat) Prog_QueueCommand(state, hotkey->command, 0, 0, order)->mods = event->mods;
+}

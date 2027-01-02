@@ -516,3 +516,23 @@ function void Prog_BrowserSettle(Prog_State *state)
     }
     Prog_KeepLockedView(state);
 }
+
+// Finds the shown folder's audio files whose tags can be written, once for a listing, as the selection is looked at every frame and may be all of a
+// huge folder.
+function void Prog_FindAudioRows(Prog_State *state)
+{
+    Prog_Directory *directory = &state->tab.directory;
+    if (directory->audioFound) return;
+    directory->audioFound = true;
+    Scratch scratch = GetScratch();
+    u32 *rows = ArenaPushArrayNoZero(scratch.arena, Max(directory->count, (u64)1), u32);
+    u64 count = 0;
+    for (u64 i = 0; i < directory->count; ++i) {
+        String name = directory->entries[i].file.name;
+        if (Prog_IsAudio(name) && Prog_AudioTagsWritable(name)) rows[count++] = (u32)i;
+    }
+    directory->audioCount = count;
+    directory->audioRows = count ? ArenaPushArrayNoZero(&state->tab.directoryArena, count, u32) : NULL;
+    if (count) MemCopy(directory->audioRows, rows, count * sizeof(u32));
+    ReleaseScratch(scratch);
+}

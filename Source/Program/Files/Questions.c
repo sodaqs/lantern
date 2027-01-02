@@ -111,3 +111,24 @@ function void Prog_DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
                                        Tr("Delete"), Prog_CurrentTheme()->danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }
+
+// The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.
+function b32 Prog_PasswordInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->files.passwordArchive.length || !Prog_IsKeyboard(event)) return false;
+    b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
+    if (event->kind == PlatformEventKind_Text) Prog_EditInsert(&state->files.password, event->codepoint);
+    else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, order);
+    else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, order);
+    else if (!copies) Prog_EditKey(state, &state->files.password, event);
+    return true;
+}
+
+// The delete confirmation takes the keyboard: Enter deletes, Escape cancels, and nothing else gets through.
+function b32 Prog_DeleteInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->files.confirmingDelete) return false;
+    if (event->kind == PlatformEventKind_KeyDown && !event->isRepeat && event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_DeleteConfirm, 0, 0, order);
+    if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_DeleteCancel, 0, 0, order);
+    return true;
+}

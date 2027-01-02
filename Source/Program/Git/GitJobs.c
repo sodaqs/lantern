@@ -433,6 +433,19 @@ function void Prog_ToggleBranches(Prog_State *state)
     P_JobSubmit(job);
 }
 
+// The branches' dropdown hangs under the button `key`, as the panel whose branches it lists builds it.
+function void Prog_HangBranches(Prog_State *state, UI_Key key) { state->git.branchesAnchor = key; }
+
+// Another folder shows, of whose repository nothing is known yet.
+function void Prog_ForgetGitStatus(Prog_State *state) { state->gitPanel.status = (Prog_GitStatus){ .ahead = -1, .behind = -1 }; }
+
+// A panel closes: its repositories are not watched any more.
+function void Prog_ReleaseGitPanel(Prog_GitPanel *git)
+{
+    P_DirectoryWatchStop(&git->watch);
+    P_DirectoryWatchStop(&git->dirWatch);
+}
+
 // Whether the shown folder's repository can be pulled: no pull is under way, nor a fetch of the same repository.
 function b32 Prog_CanPull(const Prog_State *state, Prog_CommandKind kind)
 {

@@ -154,7 +154,7 @@ function void Prog_RestorePlaces(Prog_State *state)
     Prog_SaveList(state, Prog_PlacesHiddenFile, state->sidebar.placesHidden);
     Prog_SaveList(state, Prog_PlacesOrderFile, state->sidebar.placesOrder);
     state->sidebar.placesShowHidden = false;
-    state->sidebar.drivesChanged = true;
+    Prog_LookAtDrives(state);
 }
 
 // Explorer's pinned folder that is the bookmarks' row `index`, after their own, those bookmarked or among the places already left out; NULL
@@ -227,19 +227,88 @@ function b32 Prog_SidebarRenamable(Prog_Group group, String path)
 function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path)
 {
     Prog_CloseMenu(state);
-    state->palette.open = false;
+    Prog_ClosePalette(state);
     if (state->files.renaming) Prog_EndRename(state, true);
-    state->browser.layoutSaving = true;
     state->sidebar.nameFor = naming;
     state->sidebar.nameGroup = group;
     state->sidebar.nameIndex = index;
     ArenaClear(&state->sidebar.nameArena);
     state->sidebar.namePath = StrCopy(&state->sidebar.nameArena, path);
     state->sidebar.nameSince = state->ui.lastPressTime;
-    state->browser.layoutName = (Prog_TextEdit){0};
-    u32 length = (u32)Min(text.length, (u64)sizeof(state->browser.layoutName.text) - 1);
-    MemCopy(state->browser.layoutName.text, text.value, length);
-    state->browser.layoutName.length = state->browser.layoutName.cursor = length;
+    Prog_TypeName(state, text);
+}
+
+// Gives what is being renamed in the sidebar the name `name`, a group or a folder; an empty one leaves it as it was.
+function void Prog_EndSidebarName(Prog_State *state, String name)
+{
+    u8 naming = state->sidebar.nameFor;
+    state->sidebar.nameFor = 0;
+    if (!name.length) return;
+    if (naming == 2) {
+        Prog_RenamePath(state, state->sidebar.namePath, name);
+        return;
+    }
+    // A tab would split the group's line in Groups.conf.
+    name = StrCopy(&state->frameArena, name);
+    for (u64 i = 0; i < name.length; ++i) if (name.value[i] == '\t') ((char *)name.value)[i] = ' ';
+    Prog_UserGroupRename(state, state->sidebar.nameGroup, name);
+}
+
+// A name being edited whose row is out of sight, folded away or with the sidebar gone, is dropped; while the sidebar is `sliding`, one in it is not.
+function void Prog_CheckSidebarName(Prog_State *state, b32 sliding)
+{
+    b32 naming = state->browser.layoutSaving && state->sidebar.nameFor;
+    if (!naming || state->sidebar.nameShown || (sliding && !state->sidebar.hidden && !state->sidebar.uiHidden)) return;
+    Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0)->panel = 0;
+}
+
+// The bookmarks, or the user's folders, Desktop, Documents, Downloads and Pictures, where there is no list of them yet.
+function void Prog_LoadBookmarks(Prog_State *state)
+{
+    b32 found = false;
+    Prog_LoadList(state, Prog_BookmarksFile, &state->sidebar.bookmarkArena, &state->sidebar.bookmarks, &found);
+    if (found) return;
+    Scratch scratch = GetScratch();
+    P_ArrayPlace places = P_UserPlaces(scratch.arena);
+    String *paths = ArenaPushArray(scratch.arena, places.header.count + 1, String);
+    u64 count = 0;
+    for (u64 i = 0; i < places.header.count; ++i) {
+        String name = places.v[i].name;
+        if (StrIsEqual(name, S("Desktop")) || StrIsEqual(name, S("Documents")) || StrIsEqual(name, S("Downloads")) || StrIsEqual(name, S("Pictures"))) paths[count++] = places.v[i].path;
+    }
+    Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, paths, count);
+    ReleaseScratch(scratch);
+}
+
+// The bookmarks and the folders of the user's groups that are, or are in, the items `from` follow them to `to`.
+function void Prog_SidebarMoved(Prog_State *state, const String *from, const String *to, u64 count)
+{
+    Scratch scratch = GetScratch();
+    u64 bookmarks = state->sidebar.bookmarks.header.count;
+    String *followed = ArenaPushArray(scratch.arena, Max(bookmarks, (u64)1), String);
+    b32 changed = false;
+    for (u64 i = 0; i < bookmarks; ++i) {
+        followed[i] = Prog_MovedPath(scratch.arena, state->sidebar.bookmarks.v[i], from, to, count);
+        changed = changed || followed[i].value != state->sidebar.bookmarks.v[i].value;
+    }
+    if (changed) {
+        Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, followed, bookmarks);
+        Prog_SaveList(state, Prog_BookmarksFile, state->sidebar.bookmarks);
+    }
+    Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
+    b32 regrouped = false;
+    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) {
+        const ArrayStr *folders = &state->sidebar.userGroups[g].folders;
+        groups[g] = state->sidebar.userGroups[g];
+        groups[g].folders = (ArrayStr){0};
+        for (u64 i = 0; i < folders->header.count; ++i) {
+            String folder = Prog_MovedPath(scratch.arena, folders->v[i], from, to, count);
+            regrouped = regrouped || folder.value != folders->v[i].value;
+            ArrayPush(scratch.arena, groups[g].folders, folder);
+        }
+    }
+    if (regrouped) Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
+    ReleaseScratch(scratch);
 }
 
 // A new group's name: "New group", numbered past one a group of the user's has.

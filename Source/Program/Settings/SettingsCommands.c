@@ -15,9 +15,8 @@ function void Prog_OnLanguageCreate(Prog_State *state, const Prog_Command *comma
     // The file selected in its folder in a new tab, to open in the editor of one's choice, as no program opens .lang files yet.
     String file = StrFormat(frame, "%S.lang", name);
     Prog_OpenTab(state, state->configDirectory, state->panel.activeTab + 1, true);
-    ArenaClear(&state->panel.pickArena);
-    state->panel.pickNames = (ArrayStr){0};
-    ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, file));
+    Prog_PickNone(state);
+    Prog_PickNext(state, file);
     Prog_Notify(state, Prog_NoticeKind_Info, S("language.created"), Tr("Custom language ready"),
                 StrFormat(frame, TrF("Open %S in a text editor and write the translations; each save shows at once."), file));
 }
@@ -208,8 +207,7 @@ function void Prog_OnSettingsTab(Prog_State *state, const Prog_Command *command)
     state->settings.tab = (u8)command->row;
     state->settings.scroll = 0;
     state->settings.typing = false;
-    state->settings.schemesOpen = 0;
-    state->muted.open = false;
+    Prog_CloseDropdowns(state);
 }
 
 function void Prog_OnSettingsGo(Prog_State *state, const Prog_Command *command)
@@ -230,7 +228,7 @@ function void Prog_OnSettingsType(Prog_State *state, const Prog_Command *command
 {
     state->settings.typing = command->row != 0;
     state->settings.highlight = 0;
-    if (state->settings.typing) state->settings.schemesOpen = 0, state->muted.open = false;
+    if (state->settings.typing) Prog_CloseDropdowns(state);
 }
 
 function void Prog_OnOptionSet(Prog_State *state, const Prog_Command *command)

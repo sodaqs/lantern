@@ -1,17 +1,35 @@
 // Settings.conf: read, applied and written as a template, and the choices its lines take.
 
+// Closes the dropdowns of the Settings screen, the schemes' and the muted notices'.
+function void Prog_CloseDropdowns(Prog_State *state)
+{
+    state->settings.schemesOpen = 0;
+    Prog_CloseMuted(state);
+}
+
 // Opens the Settings screen, on the tab it showed last, or closes it; the logo of its About page is made as it opens.
 function void Prog_ToggleSettings(Prog_State *state)
 {
     Prog_CloseMenu(state);
-    state->palette.open = false;
+    Prog_ClosePalette(state);
     state->settings.open = !state->settings.open;
     state->settings.typing = false;
-    state->settings.schemesOpen = 0;
-    state->muted.open = false;
+    Prog_CloseDropdowns(state);
     if (!state->settings.open) return;
     state->settings.highlight = 0;
     Prog__LoadLogo(state);
+}
+
+function void Prog_CloseSettings(Prog_State *state) { state->settings.open = false; }
+
+// A new frame, which says anew whether it draws the chip being rebound and the previews of the fonts.
+function void Prog_SettingsFrameBegin(Prog_State *state) { state->settings.hotkeyChipShown = state->settings.fontPreviewsShown = false; }
+
+// The frame is built: a chip being rebound that went out of sight, with its menu or its palette row, stops, and the previews of fonts out of sight go.
+function void Prog_SettingsFrameEnd(Prog_State *state)
+{
+    if (state->settings.hotkeyKind && !state->settings.hotkeyChipShown) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, 0);
+    if (!state->settings.fontPreviewsShown) Prog_ReleaseFontPreviews(state);
 }
 
 // The schemes' dropdown under `option`, highlighting the scheme it shows, or closed when it is open there.
@@ -116,6 +134,14 @@ function b32 Prog_SeparateInstances(String configDirectory)
     return result;
 }
 
+// Makes `name` the language shown, which the menu items kept by their text follow.
+function void Prog_ShowLanguage(Prog_State *state, String name)
+{
+    Prog_TranslateMenuLists(state, true);
+    Prog_UseLanguage(state, name);
+    Prog_TranslateMenuLists(state, false);
+}
+
 function void Prog_ApplySettings(Prog_State *state, String text)
 {
     Prog_ThemeUser = Prog_ThemeCustom;
@@ -177,8 +203,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     b32 showHidden = true;
     u32 inspectorFontSize = Prog_InspectorFontSize;
     u8 inspectorLayout = Prog_InspectorLayout_Auto;
-    state->hotkeys.userCount = 0;
-    MemZero(state->hotkeys.overridden, sizeof(state->hotkeys.overridden));
+    Prog_ForgetHotkeys(state);
     Scratch scratch = GetScratch();
     ArrayStr lines = StrSplit(scratch.arena, text, '\n');
     for (u64 l = 0; l < lines.header.count; ++l) {
@@ -245,7 +270,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("places.pinned"))) {
             b32 on = Prog_SettingOn(value);
             // Read again at once when turned on.
-            if (on && !pinnedBefore) state->sidebar.pinnedTime = 0;
+            if (on && !pinnedBefore) Prog_LookAtPinned(state);
             state->options.pinnedPlaces = on;
         } else if (StrIsEqual(name, S("sidebar.tree"))) {
             state->options.sidebarTree = Prog_SettingOn(value);
@@ -409,14 +434,12 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             String command = StrFrom(name, 7);
             for (u32 k = Prog_CommandKind_None + 1; k < Prog_CommandKind_Count; ++k) {
                 if (!StrIsEqual(command, Prog_Commands[k].name)) continue;
-                state->hotkeys.overridden[k] = true;
+                Prog_ReplaceHotkeys(state, (Prog_CommandKind)k);
                 if (Prog_EqualFolded(value, S("none"))) break;
                 for (u64 at = 0; at < value.length;) {
                     Index comma = StrIndexChar(StrFrom(value, at), ',', SSF_CountOnFail);
                     Prog_Hotkey hotkey = { .command = (u16)k };
-                    if (Prog_ParseHotkey(StrFromTo(value, at, (i64)(at + comma.value)), &hotkey) && state->hotkeys.userCount < CArrayCount(state->hotkeys.user)) {
-                        state->hotkeys.user[state->hotkeys.userCount++] = hotkey;
-                    }
+                    if (Prog_ParseHotkey(StrFromTo(value, at, (i64)(at + comma.value)), &hotkey)) Prog_AddHotkey(state, hotkey);
                     at += comma.value + 1;
                 }
                 break;
@@ -442,21 +465,19 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         }
     }
     // The inspector's text size and layout change with the file, and keep what its controls set otherwise.
-    if (inspectorFontSize != state->settings.fileFontSize) state->inspector.fontSize = state->settings.fileFontSize = inspectorFontSize;
+    if (inspectorFontSize != state->settings.fileFontSize) Prog_SetInspectorTextSize(state, state->settings.fileFontSize = inspectorFontSize);
     // Hidden items too, which the shown tab takes when the file changes them, listing its folder again; that includes a listing still on
     // its way, as the first one is when the settings load.
     if ((showHidden ? 2u : 1u) != state->settings.fileHidden) {
-        b32 changed = state->tab.showHidden != showHidden;
         state->settings.fileHidden = showHidden ? 2 : 1;
-        state->tab.showHidden = showHidden;
-        if (changed) Prog_Reload(state);
+        Prog_ShowHidden(state, showHidden);
     }
     if (inspectorLayout + 1u != state->settings.fileLayout) {
-        state->inspector.layout = inspectorLayout;
+        Prog_SetInspectorLayout(state, inspectorLayout);
         state->settings.fileLayout = (u8)(inspectorLayout + 1);
     }
     Prog_ApplyTheme(&state->ui, state->options.transparent);
-    Prog_UseLanguage(state, StrMake(state->options.language.text, state->options.language.length));
+    Prog_ShowLanguage(state, StrMake(state->options.language.text, state->options.language.length));
 }
 
 function u64 Prog__HashText(u64 hash, String text)
@@ -639,4 +660,4 @@ function b32 Prog_SettingsTick(Prog_State *state)
 }
 
 // The dropdowns of the Settings screen go with it.
-function void Prog_SettingsSettle(Prog_State *state) { if (!state->settings.open) state->settings.schemesOpen = 0, state->muted.open = false; }
+function void Prog_SettingsSettle(Prog_State *state) { if (!state->settings.open) Prog_CloseDropdowns(state); }

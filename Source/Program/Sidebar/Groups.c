@@ -12,6 +12,31 @@ function u32 Prog_SidebarGroupAt(const Prog_State *state, u32 n)
     return state->sidebar.groupsOrdered && n < Prog_SidebarGroupCount(state) && state->sidebar.groupOrder[n] < Prog_SidebarGroupCount(state) ? state->sidebar.groupOrder[n] : n;
 }
 
+// Takes a line of Session.conf about the groups: which were opened or closed by hand, or their order, every group once, the user's own as
+// Groups.conf has them.
+function void Prog_ReadGroupsLine(Prog_State *state, String line)
+{
+    if (line.length > 11 && StrIsEqual(StrFromTo(line, 0, 11), S("grouporder "))) {
+        line = StrFrom(line, 11);
+        u32 count = Prog_SidebarGroupCount(state), seen = 0, read = 0;
+        u8 order[Prog_SidebarGroupMax] = {0};
+        for (u64 group = 0; read < count && Prog_TakeNumber(&line, &group) && group < count && !(seen & (1u << group)); ++read) {
+            seen |= 1u << group;
+            order[read] = (u8)group;
+        }
+        if (read != count) return;
+        MemCopy(state->sidebar.groupOrder, order, sizeof(order));
+        state->sidebar.groupsOrdered = true;
+        return;
+    }
+    if (line.length < 7 || !StrIsEqual(StrFromTo(line, 0, 7), S("groups "))) return;
+    line = StrFrom(line, 7);
+    for (u32 g = 0; g < Prog_Group_Count; ++g) {
+        u64 toggled = 0;
+        if (Prog_TakeNumber(&line, &toggled)) state->sidebar.groupToggled[g] = toggled != 0;
+    }
+}
+
 // Sorts `names` as the lists sort names, keeping `marks` in step: runs merged into ones twice as long, through room from `arena`.
 function void Prog__SortNames(Arena *arena, String *names, u64 *marks, u64 count)
 {
@@ -151,9 +176,7 @@ function void Prog_UserGroupDelete(Prog_State *state, u32 group)
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
     u32 count = 0, removed = Prog_Group_Count + group, places = Prog_SidebarGroupCount(state), kept = 0;
     for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) if (g != group) groups[count++] = state->sidebar.userGroups[g];
-    // Go To's folded groups after it move down a number too.
-    u32 below = state->goTo.groupsFolded & ((1u << group) - 1);
-    state->goTo.groupsFolded = below | ((state->goTo.groupsFolded >> (group + 1)) << group);
+    Prog_GoToGroupGone(state, group);
     for (u32 n = 0; n < places; ++n) {
         u8 id = state->sidebar.groupOrder[n];
         if (id != removed) state->sidebar.groupOrder[kept++] = (u8)(id > removed ? id - 1 : id);

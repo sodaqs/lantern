@@ -5,6 +5,18 @@ function Prog_View Prog_ZoomView(u32 zoom)
     return zoom < Prog_ZoomIcons ? (Prog_View)Min(zoom / Prog_ZoomList, (u32)Prog_View_Columns) : Prog_View_Icons;
 }
 
+// Zooms the current panel's list a step, keeping the keyboard's item in sight.
+function void Prog_StepZoom(Prog_State *state, b32 up)
+{
+    u32 zoom = Prog_ZoomStepped(state->tab.zoom, up);
+    if (zoom == state->tab.zoom) return;
+    state->tab.zoom = zoom;
+    state->panel.revealFocus = true;
+}
+
+// Ctrl+wheel has just zoomed the list: the popup of the views shows for a moment.
+function void Prog_ShowZoom(Prog_State *state) { state->browser.zoomWheelTime = PlatformNowMicroseconds(); }
+
 // Zoom as a fraction: 0 for Details up to 1 for XL Icons.
 function f32 Prog__ZoomFraction(u32 zoom) { return MinF32(1, (f32)zoom / (f32)Prog_ZoomXL); }
 

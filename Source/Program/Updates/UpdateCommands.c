@@ -7,8 +7,7 @@ function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *comman
     // From the notice's button, which goes with it.
     for (u32 i = 0; i < state->notices.count; ++i) {
         if (state->notices.v[i].id != command->row || state->notices.v[i].action != Prog_CommandKind_UpdateInstall) continue;
-        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
-        --state->notices.count;
+        Prog_DropNotice(state, command->row);
         break;
     }
     Prog_InstallUpdate(state);
@@ -16,12 +15,7 @@ function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *comman
 
 function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
 {
-    for (u32 i = 0; i < state->notices.count; ++i) {
-        if (state->notices.v[i].id != command->row) continue;
-        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
-        --state->notices.count;
-        break;
-    }
+    Prog_DropNotice(state, command->row);
     if (!state->updates.crashReport.length) return;
     Arena *frame = &state->frameArena;
     String folder = Prog_CrashFolder(frame, state), name = state->updates.crashReport;
@@ -52,9 +46,8 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("crash.open"), Tr("Couldn't open the issue page"), error.message);
     // The report's folder in a new tab, the report selected, ready to be dragged onto the issue.
     Prog_OpenTab(state, folder, state->panel.activeTab + 1, true);
-    ArenaClear(&state->panel.pickArena);
-    state->panel.pickNames = (ArrayStr){0};
-    ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, attached.length ? attached : name));
+    Prog_PickNone(state);
+    Prog_PickNext(state, attached.length ? attached : name);
 }
 
 function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind) { return state->updates.latest.version.length && !state->updates.job && !state->updates.ready; }

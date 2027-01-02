@@ -31,6 +31,19 @@ function b32 Prog_MenuPinned(const Prog_State *state, String label)
     return false;
 }
 
+// The menu items pinned, hidden and moved, which are kept by the text shown, from the shown language to English or back.
+function void Prog_TranslateMenuLists(Prog_State *state, b32 toEnglish)
+{
+    struct { Arena *arena; ArrayStr *list; } lists[] = { { &state->menu.pinArena, &state->menu.pins }, { &state->menu.hiddenArena, &state->menu.hidden }, { &state->menu.orderArena, &state->menu.order } };
+    Scratch scratch = GetScratch();
+    for (u32 l = 0; l < CArrayCount(lists); ++l) {
+        String *items = ArenaPushArray(scratch.arena, lists[l].list->header.count + 1, String);
+        for (u64 i = 0; i < lists[l].list->header.count; ++i) items[i] = toEnglish ? Prog_Untr(lists[l].list->v[i]) : Prog_Tr(lists[l].list->v[i]);
+        Prog_SetList(lists[l].arena, lists[l].list, items, lists[l].list->header.count);
+    }
+    ReleaseScratch(scratch);
+}
+
 // With inline submenus, whether the submenu of `index` is open under it.
 function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index)
 {

@@ -9,7 +9,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxLayouts];
     u32 count = Prog_LayoutMatches(state, matches);
-    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
+    Prog_LightRow(state, state->palette.highlight, count);
     f32 s = m->scale, line = m->separator;
     f32 field = floorf(39.2f * s + 0.5f), footer = floorf(31.2f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line;
     f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f);

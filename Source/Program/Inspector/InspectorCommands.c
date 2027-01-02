@@ -69,7 +69,7 @@ function void Prog_OnInspectorStartFilter(Prog_State *state, const Prog_Command 
     u32 inner = state->preview.folder ? Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) : UINT32_MAX;
     if (inner != UINT32_MAX) {
         Prog_ActivatePanel(state, inner);
-        state->panel.filtering = true;
+        Prog_TypeInFilter(state, true);
         return;
     }
     // A click in the box, row 1, keeps whichever it does.
@@ -138,11 +138,9 @@ function void Prog_OnInspectorContentsSize(Prog_State *state, const Prog_Command
     u64 owner = state->panels[state->currentPanel].inspectorOf ? state->panels[state->currentPanel].inspectorOf : state->panels[state->currentPanel].id;
     u32 inner = state->preview.folder ? Prog_InspectorPanel(state, owner, false) : UINT32_MAX;
     if (inner != UINT32_MAX) {
-        b32 up = command->kind == Prog_CommandKind_InspectorIncreaseContentsSize;
         u32 back = state->currentPanel;
         Prog_UsePanel(state, inner);
-        state->tab.zoom = Prog_ZoomStepped(state->tab.zoom, up);
-        state->panel.revealFocus = true;
+        Prog_StepZoom(state, command->kind == Prog_CommandKind_InspectorIncreaseContentsSize);
         Prog_UsePanel(state, back);
         return;
     }

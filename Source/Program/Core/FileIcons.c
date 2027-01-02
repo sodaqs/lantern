@@ -139,7 +139,7 @@ function void Prog_ReloadFolderIcon(Prog_State *state, String path)
 }
 
 // Asks for every icon and thumbnail stand-in again, as the system's icons changed, without the blank moment starting over would show.
-function void Prog_ReloadIcons(Prog_State *state)
+function void Prog__ReloadIcons(Prog_State *state)
 {
     for (u64 i = 0; i < state->icons.map.header.count; ++i) Prog__ReloadIcon(state, state->icons.map.v[i].key, &state->icons.map.v[i].value, state->icons.size);
     for (u32 t = 0; t < Prog_ThumbnailSlots; ++t) {
@@ -239,7 +239,7 @@ function const Prog_Icon *Prog__ThumbnailElsewhere(Prog_State *state, const Prog
 }
 
 // Drops every cached icon, e.g. when the display scale changes the icon size.
-function void Prog_ResetIcons(Prog_State *state, i32 size)
+function void Prog__ResetIcons(Prog_State *state, i32 size)
 {
     state->icons.map = (Prog_IconMap){0};
     state->icons.requests = (Prog_ArrayIconRequest){0};
@@ -253,6 +253,39 @@ function void Prog_ResetIcons(Prog_State *state, i32 size)
     state->icons.folderPictures = (Prog_IconMap){0};
     ArenaClear(&state->icons.folderPictureArena);
     state->icons.folderPictureAtlas.size = 0;
+}
+
+// Makes the icons of the size `scale` asks for, and counts anew those a frame draws without. Icons from another theme or the system's updated ones
+// are loaded again in place; a new size's start over.
+function void Prog_IconsFrameBegin(Prog_State *state, f32 scale)
+{
+    i32 size = (i32)floorf(16.0f * scale + 0.5f);
+    b32 changed = P_IconThemeChanged();
+    if (size != state->icons.size) Prog__ResetIcons(state, size);
+    else if (changed) Prog__ReloadIcons(state);
+    state->icons.scale = scale;
+    state->icons.pending = 0;
+}
+
+// Lets go of the thumbnails of sizes no longer shown, which are read again once they are.
+function void Prog_DropUnseenThumbnails(Prog_State *state)
+{
+    u64 now = PlatformNowMicroseconds();
+    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
+        Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
+        if (!slot->atlas.size || slot->drawn + 1 >= state->ui.frameIndex) {
+            slot->unseen = 0;
+            continue;
+        }
+        if (!slot->unseen) slot->unseen = now;
+        if (now - slot->unseen < Prog_UnseenMicroseconds) {
+            Prog_WakeAt(state, slot->unseen + Prog_UnseenMicroseconds);
+            continue;
+        }
+        for (u32 page = 0; page < CArrayCount(slot->atlas.pages); ++page) R_TextureRelease(slot->atlas.pages[page]);
+        ArenaRelease(&slot->arena);
+        *slot = (Prog_ThumbnailSlot){0};
+    }
 }
 
 // The icon views' picture of `entry` for drawing at `size`, loaded at its tier; the last tier's while this one's loads.

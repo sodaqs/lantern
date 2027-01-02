@@ -658,12 +658,12 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             {
                 String pins[] = { S("Open"), S("Unknown Shell Item") };
                 Prog_SetList(&quiet.menu.pinArena, &quiet.menu.pins, pins, CArrayCount(pins));
-                Prog_UseLanguage(&quiet, S("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"));
+                Prog_ShowLanguage(&quiet, S("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"));
                 Check(StrIsEqual(quiet.menu.pins.v[0], Tr("Open")) && !StrIsEqual(quiet.menu.pins.v[0], S("Open")) && StrIsEqual(quiet.menu.pins.v[1], S("Unknown Shell Item")));
                 Check(StrIsEqual(Prog_Untr(quiet.menu.pins.v[0]), S("Open")));
                 // Sizes take the language's units and decimal mark.
                 Check(StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1,5 \u041A\u0411")));
-                Prog_UseLanguage(&quiet, (String){0});
+                Prog_ShowLanguage(&quiet, (String){0});
                 Check(StrIsEqual(quiet.menu.pins.v[0], S("Open")) && StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1.5 kB")));
                 Prog_SetList(&quiet.menu.pinArena, &quiet.menu.pins, NULL, 0);
             }
@@ -4512,10 +4512,10 @@ function void TestTabs(TestFileFixture *fixture)
     u64 shownEmpty = TestEntryIndex(&state, S("Empty"));
     Check(StrIsEqual(state.tab.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.tab.directory.entries[shownEmpty].selected);
     // The folder listed for it is let go of once it has been closed a while, and not before.
-    Prog_DropUnseen(&state);
+    Prog_DropUnseenGoTo(&state);
     Check(state.goTo.listed && state.goTo.unseen);
     state.goTo.unseen -= Prog_UnseenMicroseconds;
-    Prog_DropUnseen(&state);
+    Prog_DropUnseenGoTo(&state);
     Check(!state.goTo.listed && !state.goTo.rows && !state.goTo.listing.count && !state.goTo.unseen);
     // A folder's path pasted whole, ending in a separator, highlights nothing, so that Enter goes to that folder rather than into the first in it.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
@@ -5295,15 +5295,15 @@ function void TestAudioRows(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 3) {
-        Prog__AudioRows(&state);
+        Prog_FindAudioRows(&state);
         const u32 *rows = state.tab.directory.audioRows;
         Check(state.tab.directory.audioCount == 2 && rows[0] == 0 && rows[1] == 2);
-        Prog__AudioRows(&state);
+        Prog_FindAudioRows(&state);
         Check(state.tab.directory.audioRows == rows);
         Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[3]), S("x")).code);
         Prog_Reload(&state);
         Check(TestWaitDirectory(&state) && state.tab.directory.count == 4 && !state.tab.directory.audioFound);
-        Prog__AudioRows(&state);
+        Prog_FindAudioRows(&state);
         Check(state.tab.directory.audioCount == 3 && state.tab.directory.audioRows[2] == 3);
     }
     Prog_Release(&state);
@@ -5592,13 +5592,13 @@ function void TestUnseen(TestFileFixture *fixture)
         Check(!state.preview.unseen && state.preview.texture.u64[0]);
 
         Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(&state, 256);
-        Prog_DropUnseen(&state);
+        Prog_DropUnseenThumbnails(&state);
         Check(slot->atlas.size == 256 && !slot->unseen);
         state.ui.frameIndex += 2;
-        Prog_DropUnseen(&state);
+        Prog_DropUnseenThumbnails(&state);
         Check(slot->atlas.size == 256 && slot->unseen);
         slot->unseen -= Prog_UnseenMicroseconds;
-        Prog_DropUnseen(&state);
+        Prog_DropUnseenThumbnails(&state);
         Check(!slot->atlas.size && !slot->unseen);
     }
     Prog_Release(&state);

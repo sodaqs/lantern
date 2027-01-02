@@ -133,7 +133,7 @@ function void Prog__ServerFill(Prog_State *state, String address, String keyFile
 function void Prog__ServerForm(Prog_State *state, String address, String keyFile)
 {
     Prog_CloseMenu(state);
-    state->palette.open = state->goTo.apart = false;
+    Prog_CloseGoTo(state);
     Prog__ServerCloseAsk(state);
     state->servers.ask = Prog_ServerAsk_Connect;
     state->servers.field = Prog_ServerField_Address;
@@ -152,7 +152,7 @@ function b32 Prog__ServerFormTaken(Prog_State *state)
 {
     Prog_ServerAddress parts = {0};
     if (!Prog__ServerTyped(state, &parts)) return false;
-    state->settings.open = false;
+    Prog_CloseSettings(state);
     Prog_OpenServer(state, StrFormat(&state->frameArena, "%S%S", parts.root, parts.folder), parts.keyFile, false);
     Prog_Server *server = Prog_ServerOf(state, parts.root);
     if (server) {
@@ -188,7 +188,7 @@ function void Prog_ServerAskUser(Prog_State *state, Prog_Server *server)
         state->servers.remember = server->remember;
         // Nothing else is open behind it.
         Prog_CloseMenu(state);
-        state->palette.open = state->goTo.apart = false;
+        Prog_CloseGoTo(state);
         PlatformWindowFlash();
     }
     state->servers.wrong = reply->refused ? Prog_ServerField_Password : 0;
@@ -249,7 +249,7 @@ function void Prog_ServerAnswer(Prog_State *state, u32 answer)
 function void Prog_EditServer(Prog_State *state, const Prog_Server *server)
 {
     Prog_CloseMenu(state);
-    state->palette.open = false;
+    Prog_ClosePalette(state);
     Prog__ServerCloseAsk(state);
     state->servers.ask = Prog_ServerAsk_Edit;
     state->servers.asked = StrCopy(&state->servers.askArena, server->root);
@@ -351,7 +351,7 @@ function void Prog_DisconnectServer(Prog_State *state, Prog_Server *server)
     server->retryAt = server->tries = 0;
     P_ServerDisconnect(server->root);
     Prog__ServerReload(state, server);
-    state->sidebar.drivesChanged = true;
+    Prog_LookAtDrives(state);
 }
 
 // Takes `server` off the list, with the password kept for it; nothing on the server changes.
@@ -436,14 +436,14 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
             Prog_SaveServers(state);
         }
         if (again && !opens) Prog_Notify(state, Prog_NoticeKind_Info, S("server.back"), StrFormat(frame, TrF("Connected to %S again"), server->name), (String){0});
-        state->sidebar.drivesChanged = true;
+        Prog_LookAtDrives(state);
         // Its folders already shown come back, and the one asked for opens where it was asked.
         Prog__ServerReload(state, server);
         u32 panel = opens ? Prog_PanelIndex(state, openPanel) : UINT32_MAX;
         if (opens) {
             u32 current = state->currentPanel;
             Prog_UsePanel(state, panel == UINT32_MAX ? state->activePanel : panel);
-            state->settings.open = false;
+            Prog_CloseSettings(state);
             if (inTab) Prog_OpenTab(state, reply->folder, state->panel.activeTab + 1, true);
             else if (!StrIsEqual(state->tab.directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
             Prog_UsePanel(state, current);

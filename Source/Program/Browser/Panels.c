@@ -61,6 +61,17 @@ function void Prog_ActivatePanel(Prog_State *state, u32 index)
     state->activePanel = index;
 }
 
+// The current panel lies at `rect`, and counts as the one under the pointer when that is over it.
+function void Prog_PlacePanel(Prog_State *state, R_Rect rect)
+{
+    u64 id = Prog_PanelId(state);
+    state->panel.rect = rect;
+    if (UI_Contains(rect, UI->mouse) && id != state->browser.closingPanel) state->browser.pointerPanel = id;
+}
+
+// The item at `path`, of the sidebar or a Miller column, is under the pointer: the system's menu is built ahead for it.
+function void Prog_HoverItem(Prog_State *state, String path) { state->browser.hoverMenuPath = path; }
+
 function void Prog_ReleaseCurrentPanel(Prog_State *state)
 {
     for (u32 i = 0; state->panel.millerColumns && i < Prog_MillerSlots; ++i) {
@@ -75,8 +86,7 @@ function void Prog_ReleaseCurrentPanel(Prog_State *state)
     if (state->panel.measureJob) P_RequestCancel(&state->panel.measureJob->cancelToken);
     P_DirectoryWatchStop(&state->panel.watch);
     ArenaRelease(&state->panel.watch.arena);
-    P_DirectoryWatchStop(&state->gitPanel.watch);
-    P_DirectoryWatchStop(&state->gitPanel.dirWatch);
+    Prog_ReleaseGitPanel(&state->gitPanel);
     Prog__StopTreeWatches(state);
     ArenaRelease(&state->tab.directoryArena);
     ArenaRelease(&state->tab.historyArena);

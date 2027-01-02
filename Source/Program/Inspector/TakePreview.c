@@ -86,19 +86,6 @@ function void Prog__TakeMedia(Prog_State *state, const Prog_Preview *preview)
     if (state->preview.cover.u64[0]) R_TextureSmooth(state->preview.cover);
 }
 
-// A torrent's files, ticked as its download last chose them, or all of them.
-function void Prog__TakeTorrent(Prog_State *state, const Prog_TorrentInfo *torrent)
-{
-    state->torrent.info = (Prog_TorrentInfo){ .name = StrCopy(&state->preview.arena, torrent->name), .size = torrent->size, .fileCount = torrent->fileCount };
-    state->torrent.info.files = ArenaPushArray(&state->preview.arena, torrent->fileCount, Prog_TorrentFile);
-    for (u32 i = 0; i < torrent->fileCount; ++i) {
-        state->torrent.info.files[i] = torrent->files[i];
-        state->torrent.info.files[i].path = StrCopy(&state->preview.arena, torrent->files[i].path);
-    }
-    state->torrent.skip = ArenaPushArray(&state->preview.arena, torrent->fileCount, b8);
-    Prog_TorrentSkip(Prog_SavedSelection(state, state->preview.path), &state->torrent.info, state->torrent.skip);
-}
-
 // The text and where its lines start and, for code, what each starts inside of; the rest of the colors come for the lines in sight as they are
 // drawn. A big file's lines are counted in a job of their own.
 function void Prog__TakeText(Prog_State *state, const Prog_Preview *preview, u64 size)
@@ -154,7 +141,7 @@ function void Prog__ShowPreview(Prog_State *state, const Prog_Preview *preview, 
     state->preview.archiveCounted = preview->archiveCounted;
     Prog__TakeMedia(state, preview);
     if (preview->model.indexCount) Prog__TakeModel(state, &preview->model);
-    if (preview->torrent.fileCount) Prog__TakeTorrent(state, &preview->torrent);
+    if (preview->torrent.fileCount) Prog_TakeTorrent(state, &state->preview.arena, state->preview.path, &preview->torrent);
     Prog__TakeText(state, preview, size);
     if (!preview->pixels) return;
     Prog__KeepPicture(state, preview);

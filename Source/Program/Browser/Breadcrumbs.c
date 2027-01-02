@@ -351,7 +351,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                                                                   UI->mouse.y >= crumb->rect.y0 && UI->mouse.y < crumb->rect.y1)) hovered = end;
                 // Under a drag, a folder up the path takes it, lit, and opens if it is held there.
                 if (!current && P_DropPending() && UI_Contains(crumb->rect, UI->mouse)) {
-                    state->drop.place = StrCopy(&state->drop.placeArena, Prog_CrumbFolder(path, end));
+                    Prog_DropInto(state, Prog_CrumbFolder(path, end));
                     crumb->props.colors.background = theme->selection;
                     crumb->flags |= UI_Flag_DrawBackground;
                 }

@@ -67,7 +67,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
     UI_SetNextChildrenPadding((UI_Padding){ 0, 0, gutter, 0 });
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TorrentFiles")), UI_Flag_Clip | UI_Flag_Scrollable);
     // A new torrent starts at its top.
-    if (state->preview.resetScroll) list->scrollOffset = list->scrollShown = (UI_Vec2){0}, state->preview.resetScroll = false;
+    if (Prog_TakeScrollReset(state)) list->scrollOffset = list->scrollShown = (UI_Vec2){0};
     UI_Parent(list) {
         // The rows in sight, and enough for a first frame that has no height yet.
         f32 view = MaxF32(list->rect.y1 - list->rect.y0, 40 * row);

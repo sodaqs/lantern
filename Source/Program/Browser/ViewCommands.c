@@ -51,11 +51,7 @@ function void Prog_OnToggleHidden(Prog_State *state, const Prog_Command *command
     Prog_Reload(state);
 }
 
-function void Prog_OnZoom(Prog_State *state, const Prog_Command *command)
-{
-    u32 zoom = Prog_ZoomStepped(state->tab.zoom, command->kind == Prog_CommandKind_ZoomIn);
-    if (zoom != state->tab.zoom) { state->tab.zoom = zoom; state->panel.revealFocus = true; }
-}
+function void Prog_OnZoom(Prog_State *state, const Prog_Command *command) { Prog_StepZoom(state, command->kind == Prog_CommandKind_ZoomIn); }
 
 function void Prog_OnViewDetails(Prog_State *state, const Prog_Command *command)
 {

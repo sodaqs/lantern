@@ -71,7 +71,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_ReadUpdate(state);
     if (!configDirectory.length) return;
     b32 found = false;
-    Prog_LoadList(state, Prog_BookmarksFile, &state->sidebar.bookmarkArena, &state->sidebar.bookmarks, &found);
+    Prog_LoadBookmarks(state);
     Prog_LoadLayouts(state);
     // The sidebar's groups stay open or closed from the last run, whatever the window starts with.
     Scratch session = GetScratch();
@@ -80,44 +80,9 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
         // The window's size comes back whatever the start opens, the last run's panels or the folders it was given.
         text = Prog_ApplyWindowLine(text);
         ArrayStr lines = StrSplit(session.arena, text, '\n');
-        for (u64 l = 0; l < lines.header.count; ++l) {
-            String line = lines.v[l];
-            // The groups' order, every group once, the user's own as Groups.conf has them.
-            if (line.length > 11 && StrIsEqual(StrFromTo(line, 0, 11), S("grouporder "))) {
-                line = StrFrom(line, 11);
-                u32 count = Prog_SidebarGroupCount(state), seen = 0, read = 0;
-                u8 order[Prog_SidebarGroupMax] = {0};
-                for (u64 group = 0; read < count && Prog_TakeNumber(&line, &group) && group < count && !(seen & (1u << group)); ++read) {
-                    seen |= 1u << group;
-                    order[read] = (u8)group;
-                }
-                if (read == count) {
-                    MemCopy(state->sidebar.groupOrder, order, sizeof(order));
-                    state->sidebar.groupsOrdered = true;
-                }
-                continue;
-            }
-            if (line.length < 7 || !StrIsEqual(StrFromTo(line, 0, 7), S("groups "))) continue;
-            line = StrFrom(line, 7);
-            for (u32 g = 0; g < Prog_Group_Count; ++g) {
-                u64 toggled = 0;
-                if (Prog_TakeNumber(&line, &toggled)) state->sidebar.groupToggled[g] = toggled != 0;
-            }
-        }
+        for (u64 l = 0; l < lines.header.count; ++l) Prog_ReadGroupsLine(state, lines.v[l]);
     }
     ReleaseScratch(session);
-    if (!found) {
-        Scratch scratch = GetScratch();
-        P_ArrayPlace places = P_UserPlaces(scratch.arena);
-        String *paths = ArenaPushArray(scratch.arena, places.header.count + 1, String);
-        u64 count = 0;
-        for (u64 i = 0; i < places.header.count; ++i) {
-            String name = places.v[i].name;
-            if (StrIsEqual(name, S("Desktop")) || StrIsEqual(name, S("Documents")) || StrIsEqual(name, S("Downloads")) || StrIsEqual(name, S("Pictures"))) paths[count++] = places.v[i].path;
-        }
-        Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, paths, count);
-        ReleaseScratch(scratch);
-    }
     Prog_LoadRecents(state);
     Prog_LoadList(state, Prog_FolderViewsFile, &state->browser.folderViewArena, &state->browser.folderViews, &found);
     Prog_LoadList(state, Prog_MenuPinsFile, &state->menu.pinArena, &state->menu.pins, &found);
@@ -157,7 +122,7 @@ function void Prog_StartUp(Prog_State *state)
 
 function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, void *user)
 {
-    state->settings.longPaths = P_LongPathsEnabled();
+    Prog_ReadLongPaths(state);
     state->wake = wake;
     state->wakeUser = user;
     // The quick ones by the processor. For the tools a worker for each transfer slot, two for the players, as one stopped may still be ending, and
@@ -179,7 +144,7 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
     // This PC is no folder to resolve.
     String absolute = StrIsEqual(path, Prog_ThisPC) ? path : P_AbsolutePath(&temporary, path);
     if (absolute.length) Prog_RequestDirectory(state, absolute, true, 0);
-    else state->panel.error = Tr("Cannot resolve the initial directory");
+    else Prog_ShowError(state, Tr("Cannot resolve the initial directory"));
     ArenaRelease(&temporary);
     return true;
 }

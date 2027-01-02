@@ -1,4 +1,4 @@
-// Where what is dragged can be dropped, drawn over the panels.
+// Where a tab being dragged can be dropped, drawn over the panels.
 
 // One drop zone at `box` (in the panel's coordinates): a faint frame around a sketch of the panel it would make, one of `parts` across or down,
 // the `target`th washed in the selection color and outlined with it, filled with it while the pointer is over the zone.

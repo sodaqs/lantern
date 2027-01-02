@@ -208,7 +208,7 @@ function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
         for (u32 p = 0; p < state->panelCount; ++p) {
             Prog_UsePanel(state, p);
             // An inspector showing it reads it again, for its counts.
-            if (StrIsEqual(state->preview.path, input->archive)) state->preview.path = (String){0};
+            Prog_InspectAgain(state, input->archive);
             if (p == back) continue;
             String shown = state->tab.directory.path;
             if (shown.length >= input->archive.length && StrIsEqual(StrFromTo(shown, 0, (i64)input->archive.length), input->archive) &&

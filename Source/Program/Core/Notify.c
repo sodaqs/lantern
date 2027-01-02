@@ -40,14 +40,39 @@ function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, S
     state->notices.v[state->notices.count++] = notice;
 }
 
-// A notice with a button that runs `action` on it, which stays until the button is used or it is closed.
-function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label)
+// Shows a notice as Prog_Notify does; returns it, or NULL when it is not shown or is one shown before, counted up.
+function Prog_Notice *Prog__NotifyNew(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message)
 {
     u32 before = state->notices.count;
     u64 id = state->notices.ids;
     Prog_Notify(state, kind, key, title, message);
-    if (state->notices.count < before || state->notices.ids == id || !state->notices.count) return;
-    Prog_Notice *notice = &state->notices.v[state->notices.count - 1];
+    if (state->notices.count < before || state->notices.ids == id || !state->notices.count) return NULL;
+    return &state->notices.v[state->notices.count - 1];
+}
+
+// A notice that stays until it is closed, whatever its kind.
+function void Prog_NotifyStays(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message)
+{
+    Prog_Notice *notice = Prog__NotifyNew(state, kind, key, title, message);
+    if (notice) notice->stays = true;
+}
+
+// Takes the notice `id` away.
+function void Prog_DropNotice(Prog_State *state, u64 id)
+{
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        if (state->notices.v[i].id != id) continue;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
+        return;
+    }
+}
+
+// A notice with a button that runs `action` on it, which stays until the button is used or it is closed.
+function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label)
+{
+    Prog_Notice *notice = Prog__NotifyNew(state, kind, key, title, message);
+    if (!notice) return;
     notice->action = (u16)action;
     notice->actionLength = (u32)Min(label.length, sizeof(notice->actionLabel));
     MemCopy(notice->actionLabel, label.value, notice->actionLength);

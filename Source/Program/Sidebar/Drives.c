@@ -111,6 +111,11 @@ function String Prog_PathName(const Prog_State *state, String path)
     return drive && drive->name.length && StrIsEqual(drive->path, path) ? drive->name : Prog_FolderName(path);
 }
 
+// Has the places listed again now, as after a folder of theirs may have gone, the drives too, as one came or went, or the folders pinned in Explorer.
+function void Prog_LookAtPlaces(Prog_State *state) { state->sidebar.placesTime = 0; }
+function void Prog_LookAtDrives(Prog_State *state) { state->sidebar.drivesChanged = true; }
+function void Prog_LookAtPinned(Prog_State *state) { state->sidebar.pinnedTime = 0; }
+
 // This PC is listed again in the panels that show it once a drive comes, goes, or changes its name, medium or state; free space alone, which changes all the time, waits for a reload.
 function void Prog__RelistDrives(Prog_State *state, P_ArrayPlace before, P_ArrayPlace after)
 {

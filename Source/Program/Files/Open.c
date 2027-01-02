@@ -58,15 +58,7 @@ function void Prog_OpenFile(Prog_State *state, String path)
     Prog__OpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__OpenInput);
     input->order = (P_FileOrder){ state->tab.directory.sort, (b8)state->tab.directory.descending };
     input->path = StrCopy(&job->arena, path);
-    for (u32 i = 0; Prog_ArchiveSplit(path, &archive, &inner) && inner.length && i < Prog_MaxTransfers; ++i) {
-        Prog_Transfer *transfer = &state->files.transfers[i];
-        if (transfer->job) continue;
-        String name = Prog_EntryLeaf(path);
-        *transfer = (Prog_Transfer){ .job = job, .opening = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
-        MemCopy(transfer->target, name.value, transfer->targetLength);
-        input->progress = &transfer->progress;
-        break;
-    }
+    if (Prog_ArchiveSplit(path, &archive, &inner) && inner.length) input->progress = Prog_ShowOpening(state, job, Prog_EntryLeaf(path), false);
     P_JobSubmit(job);
 }
 
@@ -148,5 +140,5 @@ function void Prog_Reveal(Prog_State *state, String folder, String item, b32 ins
     if (panel != UINT32_MAX) Prog_SelectTab(state, tab);
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
     else if (!Prog_SamePath(Prog_TabPath(state, state->panel.activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
-    if (inspect) state->preview.shown = true;
+    if (inspect) Prog_ShowInspector(&state->preview, true);
 }

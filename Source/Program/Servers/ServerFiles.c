@@ -239,15 +239,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     input->folder = StrCopy(&job->arena, file->folder);
     input->stamp = file->base;
     input->unsent = file->unsent;
-    for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
-        Prog_Transfer *transfer = &state->files.transfers[i];
-        if (transfer->job) continue;
-        String name = Prog_FolderName(path);
-        *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };
-        MemCopy(transfer->target, name.value, transfer->targetLength);
-        input->progress = &transfer->progress;
-        break;
-    }
+    input->progress = Prog_ShowOpening(state, job, Prog_FolderName(path), true);
     file->job = job;
     P_JobSubmit(job);
 }
@@ -413,7 +405,7 @@ function void Prog_AnswerQuit(Prog_State *state, b32 quits)
     state->opened.quitAsked = 0;
     state->opened.quitAnyway = (b8)quits;
     if (quits) PlatformWindowClose();
-    else state->browser.closedLastTab = false;
+    else Prog_StayOpen(state);
 }
 
 // Follows the files opened from servers that were moved or renamed there.

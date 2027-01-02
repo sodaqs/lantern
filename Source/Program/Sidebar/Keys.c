@@ -181,3 +181,66 @@ function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 
     }
     return Prog_TypesInBox(event->key, event->mods);
 }
+
+// The Quick Access filter's box takes the keyboard: typing finds sidebar items, Enter opens the first, and Escape clears it.
+// A press anywhere else hands the keyboard back and goes on.
+function b32 Prog__SidebarFilterInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->sidebar.filtering) return false;
+    if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->sidebar.filterRect, (UI_Vec2){ event->x, event->y })) {
+        state->sidebar.filtering = false;
+    } else if (event->kind == PlatformEventKind_Text) {
+        Prog_EditInsert(&state->sidebar.filter, event->codepoint);
+        return true;
+    } else if (event->kind == PlatformEventKind_KeyDown) {
+        if (event->key == Key_Escape) {
+            // An Enter or Down just before it, still waiting on the build, goes too.
+            state->sidebar.pending = 0;
+            Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, order);
+            state->swallowText = true;
+            return true;
+        }
+        // Enter opens the first folder it found and clears it, the keyboard going back to the list; with nothing found it only keeps it.
+        // What it finds is known once the build lays out what is typed by then, which may be more than the last build had.
+        if (event->key == Key_Enter) {
+            if (event->isRepeat) return true;
+            if (state->sidebar.filter.length) state->sidebar.pending = 1;
+            else Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterApply, 0, 0, order);
+            return true;
+        }
+        // Down or Up, or the list's own keys for them such as Ctrl+J and Ctrl+K, go from the box to what it found, with the keyboard in the sidebar.
+        b32 plainArrow = (event->key == Key_Down || event->key == Key_Up) && !(event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
+        if (plainArrow || Prog_ListCursorKey(state, event)) {
+            state->sidebar.pending = 2;
+            return true;
+        }
+        // Other hotkeys still reach the browser.
+        if (Prog_EditKey(state, &state->sidebar.filter, event) || Prog_TypesInBox(event->key, event->mods)) return true;
+    }
+    return false;
+}
+
+// The keyboard in the sidebar: the arrows go through its rows, Left and Right fold and unfold, Enter opens, Alt with Up or Down moves what it is on among the others, and typing filters it.
+// Escape, Tab, Focus Sidebar again or a press outside it hand the keyboard back to the list.
+// A box or popup that takes the keyboard after the sidebar's turn takes it from the sidebar.
+function b32 Prog_SidebarInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (Prog__SidebarFilterInput(state, event, order)) return true;
+    if (state->sidebar.keys && (state->panel.filtering || state->preview.filtering || state->files.renaming || state->browser.filesOpen || state->files.confirmingDelete)) state->sidebar.keys = false;
+    if (!state->sidebar.keys || state->menu.open) return false;
+    if (state->sidebar.hidden || state->sidebar.uiHidden) {
+        state->sidebar.keys = false;
+    } else if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->sidebar.rect, (UI_Vec2){ event->x, event->y })) {
+        state->sidebar.keys = false;
+    } else if (event->kind == PlatformEventKind_Text) {
+        // Typing goes into the filter's box, which then has the keyboard.
+        if (!state->sidebar.filtering) state->sidebar.filterBefore = state->sidebar.filter;
+        state->sidebar.filtering = true;
+        state->sidebar.keys = false;
+        Prog_EditInsert(&state->sidebar.filter, event->codepoint);
+        return true;
+    } else if (event->kind == PlatformEventKind_KeyDown && Prog_SidebarKey(state, event, order)) {
+        return true;
+    }
+    return false;
+}

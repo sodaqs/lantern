@@ -7,7 +7,7 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     String name = Prog_EntryLeaf(entry->file.name);
     if (entry->file.name.length >= sizeof(state->files.renameFrom)) return;
     Prog_CloseMenu(state);
-    state->panel.filtering = false;
+    Prog_TypeInFilter(state, false);
     // A new box, whose Undo has nothing of the rename before.
     Prog_TextEdit *edit = &state->files.rename;
     *edit = (Prog_TextEdit){ .version = edit->version + 1 };
@@ -25,9 +25,7 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     edit->anchor = 0;
     edit->cursor = end;
     state->files.renaming = true;
-    state->tab.focusedRow = row;
-    state->tab.hasFocus = true;
-    state->panel.revealFocus = true;
+    Prog_FocusRow(state, row);
 }
 
 // Renames `name` to `newName` inside `folder`, which is `prefix` below the folder shown.
@@ -58,12 +56,10 @@ function b32 Prog__RenameDone(Prog_State *state, P_Job *job)
         Prog_PushUndo(state, Prog_UndoKind_Rename, &from, &to, 1);
         Prog_FollowMoved(state, &from, &to, 1);
         Prog__FolderChanged(state, input->folder);
-        state->sidebar.placesTime = 0;
+        Prog_LookAtPlaces(state);
         // The folder shown, renamed from the sidebar, goes on showing under its new name.
         if (Prog_IsUnder(state->tab.directory.path, from)) {
-            String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->tab.directory.path, from.length));
-            if (state->tab.historyAt < state->tab.history.header.count) state->tab.history.v[state->tab.historyAt] = StrCopy(&state->tab.historyArena, shown);
-            Prog_RequestDirectory(state, shown, false, state->tab.historyAt);
+            Prog_FollowShown(state, StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->tab.directory.path, from.length)));
         }
         // Reloading now, rather than on the watch, selects the new name without waiting.
         String listed = input->prefix.length ? StrFormat(&state->frameArena, "%S/%S", input->prefix, input->newName) : input->newName;
@@ -95,6 +91,9 @@ function void Prog_EndRename(Prog_State *state, b32 commit)
     input->newName = StrCopy(&job->arena, to);
     P_JobSubmit(job);
 }
+
+// Ends a rename whose row is gone or left, without giving the item the name typed.
+function void Prog_DropRename(Prog_State *state) { state->files.renaming = false; }
 
 // Renames the folder at `path`, a sidebar's, to `name` in a job, as the list's rename does.
 function void Prog_RenamePath(Prog_State *state, String path, String name)
@@ -181,4 +180,37 @@ function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const 
         Prog_EditMouse(state, box, &state->files.rename, pad, Prog_CommandKind_RenameCaret, m);
         UI_Parent(box) Prog_EditContents(&state->files.rename, pad, above, true, m);
     }
+}
+
+// The rename box takes the keyboard; a click anywhere else commits it, but going back or forward, by the toolbar, the keys or the
+// mouse's side buttons, cancels it and goes.
+function b32 Prog_RenameInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->files.renaming) return false;
+    b32 historyButton = state->hotToolbarCommand == Prog_CommandKind_Back || state->hotToolbarCommand == Prog_CommandKind_Forward;
+    if (event->kind == PlatformEventKind_MouseDown) {
+        R_Rect box = state->files.renameRect;
+        if (!(event->x >= box.x0 && event->x < box.x1 && event->y >= box.y0 && event->y < box.y1)) {
+            Prog_QueueCommand(state, historyButton ? Prog_CommandKind_RenameCancel : Prog_CommandKind_RenameCommit, 0, 0, order);
+        }
+    } else if (event->kind == PlatformEventKind_Text) {
+        Prog_EditInsert(&state->files.rename, event->codepoint);
+    } else if (event->kind == PlatformEventKind_KeyDown) {
+        // Of the hotkeys only the rename box's own reach it.
+        KeyMods held = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
+        const Prog_Hotkey *own = Prog_FindHotkey(state, Prog_HotkeyScope_Rename, Key_None, event->key, held);
+        const Prog_Hotkey *browser = own ? NULL : Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, held);
+        if (own) {
+            Prog_QueueCommand(state, own->command, 0, 0, order);
+            state->swallowText = true;
+        } else if (browser && (browser->command == Prog_CommandKind_Back || browser->command == Prog_CommandKind_Forward)) {
+            Prog_QueueCommand(state, Prog_CommandKind_RenameCancel, 0, 0, order);
+            Prog_QueueCommand(state, browser->command, 0, 0, order);
+            state->swallowText = true;
+        }
+        else if (event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_RenameCommit, 0, 0, order);
+        else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_RenameCancel, 0, 0, order);
+        else Prog_EditKey(state, &state->files.rename, event);
+    }
+    return true;
 }

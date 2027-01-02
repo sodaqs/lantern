@@ -151,6 +151,9 @@ typedef struct Prog_Icon {
     u64 wanted;    // the last frame that drew or waited for it, which orders the thumbnails still to be made and picks the cell a full atlas gives up
 } Prog_Icon;
 
+// How long what is out of sight is kept, so that going back and forth shows it at once.
+#define Prog_UnseenMicroseconds Millions(15)
+
 typedef struct Prog_IconMap { MapHeader header; struct { String key; Prog_Icon value; } *v; } Prog_IconMap;
 
 // The thumbnails of one tier: their atlas's size is the tier, 0 for a slot not in use.
@@ -343,9 +346,15 @@ typedef struct Prog_LanguagesState {
     ArrayStr names;
 } Prog_LanguagesState;
 
-// Where what is dragged over the window would go. What is dragged is the files' (Prog_FilesState).
+// How long a drag is held over a folder before the folder opens under it, the drag going on.
+#define Prog_SpringMicroseconds 700000
+
+// What the views ask to be dragged, and where what is dragged over the window would go. What is being dragged is the files' (Prog_FilesState).
 typedef struct Prog_DropState {
-    // The folder of the sidebar or of a list the last build found a drag over would go into, and the one being dragged, both in placeArena.
+    // The system's drag loop is modal, so a drag is asked for during a frame and run between frames by Prog_DragSelection: of the folder `from`, as
+    // the sidebar's, or of the selection when it is empty.
+    b32 asked;
+    // The folder of the sidebar or of a list the last build found a drag over would go into, and the one to be dragged, both in placeArena.
     Arena placeArena;
     String place;
     String from;
@@ -380,6 +389,10 @@ function b32 Prog_HotkeysChanged(const Prog_State *state, Prog_CommandKind kind)
 function b32 Prog_KeyBinds(Prog_CommandKind kind, KeyMods mods);
 function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u32 slot);
 function void Prog_HoldGlobalKeys(Prog_State *state);
+function void Prog_ForgetHotkeys(Prog_State *state);
+function void Prog_ReplaceHotkeys(Prog_State *state, Prog_CommandKind kind);
+function void Prog_AddHotkey(Prog_State *state, Prog_Hotkey hotkey);
+function void Prog_PressHotkey(Prog_State *state, const PlatformEvent *event, u64 order);
 function u32 Prog_HotkeyChips(Arena *arena, const Prog_State *state, Prog_CommandKind kind, Prog_HotkeyChip *out, u32 max);
 function b32 Prog_SettingsHotkey(Prog_CommandKind kind);
 
@@ -387,17 +400,30 @@ function b32 Prog_SettingsHotkey(Prog_CommandKind kind);
 function b32 Prog_EditCommand(Prog_TextEdit *edit, Prog_CommandKind kind);
 function b32 Prog_EditKeyOver(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event, b32 overList);
 function b32 Prog_EditKey(const Prog_State *state, Prog_TextEdit *edit, const PlatformEvent *event);
+function b32 Prog_IsKeyboard(const PlatformEvent *event);
 function i32 Prog_ListCursorKey(const Prog_State *state, const PlatformEvent *event);
 
 // CommandWidgets.c
 function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label);
 function void Prog_DescribeTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String words);
 function void Prog_DescribeTooltip(Prog_State *state, Prog_CommandKind kind, String words);
+function void Prog_TooltipAbove(Prog_State *state);
 function void Prog_PopupTooltip(Prog_State *state, String words);
+function void Prog_DetailTooltip(Prog_State *state, String detail);
+function void Prog_PathTooltip(Prog_State *state, const UI_Block *block, String path);
+function void Prog_TooltipFrameBegin(Prog_State *state);
 function void Prog_ToolbarButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, const Prog_Metrics *m);
 function void Prog_PillButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 on, const Prog_Metrics *m);
 function Prog_Command *Prog_EditMouse(Prog_State *state, UI_Block *block, const Prog_TextEdit *edit, f32 x, Prog_CommandKind kind, const Prog_Metrics *m);
 function Prog_Command *Prog_CloseOutside(Prog_State *state, String identity, Prog_CommandKind kind, u64 value);
+
+// Dragging.c
+function void Prog_AskDrag(Prog_State *state, String path);
+function String Prog_TakeDrag(Prog_State *state, Arena *arena);
+function void Prog_DropInto(Prog_State *state, String path);
+function void Prog_DropOverPanel(Prog_State *state, u64 panel);
+function b32 Prog_DropSpring(Prog_State *state, String folder);
+function void Prog_DragFrameBegin(Prog_State *state);
 
 // Look.c
 function Prog_Metrics Prog_FrameMetrics(const Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale);
@@ -409,7 +435,6 @@ function void Prog_SaveText(Prog_State *state, String file, String text);
 function void Prog_SaveList(Prog_State *state, String file, ArrayStr list);
 function String Prog_SavedSelection(const Prog_State *state, String path);
 function void Prog_LoadList(Prog_State *state, String file, Arena *arena, ArrayStr *list, b32 *found);
-function void Prog_DefaultQuick(Prog_State *state);
 
 // Language.c
 function void Prog_UseLanguage(Prog_State *state, String name);
@@ -430,7 +455,6 @@ function const Prog_Icon *Prog_FileIcon(Prog_State *state, String directory, con
 function const Prog_Icon *Prog_PathIcon(Prog_State *state, String path, P_FileKind kind);
 function const Prog_Icon *Prog_FolderIcon(Prog_State *state, String path);
 function void Prog_ReloadFolderIcon(Prog_State *state, String path);
-function void Prog_ReloadIcons(Prog_State *state);
 function void Prog_WarmThumbnail(Prog_State *state, String directory, const Prog_Entry *entry);
 function const Prog_Icon *Prog_ThumbnailIcon(Prog_State *state, String directory, const Prog_Entry *entry, i32 size);
 function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String directory, const Prog_Entry *entry, i32 size);
@@ -441,7 +465,8 @@ function u32 *Prog_ResizeIcon(Arena *arena, P_Image source, i32 size);
 function const Prog_Icon *Prog_ImageIcon(Prog_State *state, P_Image image);
 function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicroseconds);
 function i32 Prog_ThumbnailTier(i32 size);
-function void Prog_ResetIcons(Prog_State *state, i32 size);
+function void Prog_IconsFrameBegin(Prog_State *state, f32 scale);
+function void Prog_DropUnseenThumbnails(Prog_State *state);
 
 // Jobs.c
 function P_Job *Prog_JobCreate(Prog_State *state, const Prog_JobType *type, u64 owner);
@@ -449,4 +474,6 @@ function void Prog_WakeAt(Prog_State *state, u64 at);
 
 // Notify.c
 function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
+function void Prog_NotifyStays(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
+function void Prog_DropNotice(Prog_State *state, u64 id);
 function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label);

@@ -1,5 +1,8 @@
 // The options of the Settings screen: what each is called, the values it takes, and setting one.
 
+// Reads whether the system lets programs use long paths.
+function void Prog_ReadLongPaths(Prog_State *state) { state->settings.longPaths = P_LongPathsEnabled(); }
+
 function void Prog__LongPathsRun(P_Job *job)
 {
     const b32 *on = job->input;
@@ -10,7 +13,7 @@ function void Prog__LongPathsRun(P_Job *job)
 function b32 Prog__LongPathsDone(Prog_State *state, P_Job *job)
 {
     (void)job;
-    state->settings.longPaths = P_LongPathsEnabled();
+    Prog_ReadLongPaths(state);
     state->settings.longPathsSetting = false;
     return true;
 }
@@ -611,7 +614,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     if (!desc || desc->choices) return;
     value = Min(Max(value, desc->least), desc->most);
     if (option == Prog_Option_FontSize) state->options.uiScale = (f32)value / Prog_FontPixels;
-    if (option == Prog_Option_InspectorFontSize) state->inspector.fontSize = (u32)value;
+    if (option == Prog_Option_InspectorFontSize) Prog_SetInspectorTextSize(state, (u32)value);
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;

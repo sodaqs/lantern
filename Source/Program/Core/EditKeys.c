@@ -146,6 +146,9 @@ function b32 Prog_EditKey(const Prog_State *state, Prog_TextEdit *edit, const Pl
     return Prog_EditKeyOver(state, edit, event, false);
 }
 
+// Whether `event` is a key, or what one typed.
+function b32 Prog_IsKeyboard(const PlatformEvent *event) { return event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown; }
+
 // The list's cursor key `event` is, if any: -1 for the previous item, 1 for the next.
 function i32 Prog_ListCursorKey(const Prog_State *state, const PlatformEvent *event)
 {

@@ -91,7 +91,7 @@ function u64 Prog__CarryRows(Prog_State *state, Prog_Directory *result, b32 same
     if (picking) state->browser.selectRename = false, state->browser.selectLength = 0;
     if (created) state->panel.renameCreatedUntil = 0;
     // The rename is in the active panel, so another's listing, as the inspector's of the folder being renamed, leaves it.
-    if (!renameStillThere && state->currentPanel == state->activePanel) state->files.renaming = false;
+    if (!renameStillThere && state->currentPanel == state->activePanel) Prog_DropRename(state);
     if (pickRow < result->count) {
         for (u64 i = 0; i < result->count; ++i) result->entries[i].selected = i == pickRow;
         state->tab.selectedCount = 1;
@@ -120,8 +120,7 @@ function u64 Prog__CarryRows(Prog_State *state, Prog_Directory *result, b32 same
                 state->tab.focusedRow = state->tab.anchorRow = first;
                 state->panel.revealFocus = true;
             }
-            ArenaClear(&state->panel.pickArena);
-            state->panel.pickNames = (ArrayStr){0};
+            Prog_PickNone(state);
         }
     }
     return renamePicked ? pickRow : UINT64_MAX;
@@ -198,7 +197,7 @@ function void Prog__ShowListing(Prog_State *state, P_Job *job, Prog_Directory *r
     // share one status; the same folder's, listed again, now and then, for commits made meanwhile.
     b32 sameGit = StrIsEqual(state->gitPanel.status.folder, result->path);
     if (!sameGit || PlatformNowMicroseconds() - state->gitPanel.time > Millions(3)) {
-        if (!sameGit) state->gitPanel.status = (Prog_GitStatus){ .ahead = -1, .behind = -1 };
+        if (!sameGit) Prog_ForgetGitStatus(state);
         Prog_RequestGitStatus(state, result->path);
     }
     // Its repositories at once for another folder, as after switching to a tab of another folder, since the panel's tabs share

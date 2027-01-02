@@ -197,7 +197,7 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
     UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "GitStatus/%" PRIu64, Prog_PanelId(state)));
     b32 open = state->git.branchesOpen && state->git.branchesPanel == Prog_PanelId(state), hot = UI->hotKey == key;
     // The panel's keys are its own, so the dropdown, built over everything, finds the button by the key it had.
-    if (open) state->git.branchesAnchor = key;
+    if (open) Prog_HangBranches(state, key);
     R_Color washed = theme->selection;
     washed.a *= theme->hoverAmount.r;
     Prog_Spacer(UI_Pixels(m->gap - pad), UI_Pixels(bar));
@@ -255,11 +255,19 @@ function void Prog_CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offse
     UI_KeepAnimating();
 }
 
+// Flashes the path in the path bar, or the selected items, as what was just copied.
+function void Prog_FlashCopied(Prog_State *state, b32 items)
+{
+    u64 now = PlatformNowMicroseconds();
+    if (items) state->panel.itemsFlashTime = now;
+    else state->panel.pathFlashTime = now;
+}
+
 // A button that goes to `to`, which its tip says; `able` while there is somewhere to go.
 function void Prog__GoButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 able, String to, const Prog_Metrics *m)
 {
     Prog_ToolbarButton(state, identity, icon, kind, able, m);
-    if (to.length && state->tooltip.key == UI->parent->last->key) state->tooltip.detail = P_NativePath(&state->frameArena, to);
+    if (to.length) Prog_DetailTooltip(state, P_NativePath(&state->frameArena, to));
 }
 
 function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)

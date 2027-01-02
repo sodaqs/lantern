@@ -98,6 +98,42 @@ function void Prog_PaletteFold(Prog_State *state, u32 group, b32 open)
     state->palette.easeFolding = !open;
 }
 
+// Opens the palette over the window in `mode`, with nothing typed and its first row lit.
+function void Prog_OpenPalette(Prog_State *state, Prog_PaletteMode mode)
+{
+    state->palette.open = true;
+    state->palette.mode = (u8)mode;
+    state->palette.text = (Prog_TextEdit){0};
+    state->palette.highlight = 0;
+    state->palette.wheeled = false;
+    state->palette.wheelRows = 0;
+}
+
+function void Prog_ClosePalette(Prog_State *state)
+{
+    state->palette.open = false;
+    state->palette.wheelRows = 0;
+}
+
+// Closes the palette, and Go To in a window of its own too.
+function void Prog_CloseGoTo(Prog_State *state)
+{
+    Prog_ClosePalette(state);
+    state->goTo.apart = false;
+}
+
+// Lights `row` of the palette's list, or with a list of `count` rows that is shorter now, its last one.
+function void Prog_LightRow(Prog_State *state, u32 row, u32 count) { state->palette.highlight = count ? Min(row, count - 1) : 0; }
+
+// Scrolls the palette's list of `count` rows, of which `visible` fit, to the one lit, unless the wheel scrolled it last.
+function void Prog_RevealLit(Prog_State *state, u32 count, u32 visible)
+{
+    u32 lit = state->palette.highlight, *scroll = &state->palette.scroll;
+    if (!state->palette.wheeled && lit < *scroll) *scroll = lit;
+    if (!state->palette.wheeled && lit >= *scroll + visible) *scroll = lit - visible + 1;
+    *scroll = count > visible ? Min(*scroll, count - visible) : 0;
+}
+
 // The command named `name`, or None.
 function Prog_CommandKind Prog_CommandNamed(String name)
 {
@@ -109,6 +145,15 @@ function b32 Prog_IsQuick(const Prog_State *state, Prog_CommandKind kind)
 {
     for (u64 i = 0; i < state->palette.quickCommands.header.count; ++i) if (StrIsEqual(state->palette.quickCommands.v[i], Prog_Commands[kind].name)) return true;
     return false;
+}
+
+// The palette's Quick group before anything is starred: the most used commands.
+function void Prog_DefaultQuick(Prog_State *state)
+{
+    local_persist const String quick[] = {
+        SInit("ToggleExpandFolder"), SInit("TogglePreview"), SInit("SplitRight"), SInit("SplitBottom"), SInit("TabNew"), SInit("TabClose"), SInit("OpenOptions"), SInit("ToggleHidden"),
+    };
+    Prog_SetList(&state->palette.quickArena, &state->palette.quickCommands, quick, CArrayCount(quick));
 }
 
 // The palette's rows: with nothing typed, each group's title and the commands of the groups open;

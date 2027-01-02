@@ -86,6 +86,8 @@ function u64 Prog_TorrentWaiting(const Prog_State *state, String path);
 function void Prog_NoteTorrent(Prog_State *state, String path, String selection, b32 keep);
 function b32 Prog_TorrentWhole(String path, String selection);
 function void Prog_TorrentsTick(Prog_State *state);
+function void Prog_TakeTorrent(Prog_State *state, Arena *arena, String path, const Prog_TorrentInfo *torrent);
+function void Prog_ForgetTorrent(Prog_State *state);
 
 // TorrentView.c
 function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m);

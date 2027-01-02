@@ -183,6 +183,9 @@ function void Prog_ClearFilter(Prog_State *state)
     state->panel.filtering = false;
 }
 
+// Gives the keyboard to the filter box, or back to the list, which keeps the filter.
+function void Prog_TypeInFilter(Prog_State *state, b32 on) { state->panel.filtering = on; }
+
 // The types of the shown listing for the Types popup, in the order its items first show them, gathered again once it is another listing.
 // ponytail: compares each item's type with those found so far, which is quick for the few types a folder has.
 function void Prog_GatherTypes(Prog_State *state)

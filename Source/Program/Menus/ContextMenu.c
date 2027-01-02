@@ -64,10 +64,7 @@ function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
     b32 mouse = command->kind == Prog_CommandKind_ContextMenuAt;
     b32 background = mouse && command->row >= state->tab.directory.count;
     if (mouse && !background && !state->tab.directory.entries[command->row].selected) Prog_SelectRow(state, command->row, 0);
-    if (background) {
-        for (u64 i = 0; i < state->tab.directory.count; ++i) state->tab.directory.entries[i].selected = false;
-        state->tab.selectedCount = 0;
-    }
+    if (background) Prog_SelectNone(state);
     // The keyboard acts on the selection, else on the focused row, else on the folder.
     u64 count = background ? 0 : state->tab.selectedCount ? state->tab.selectedCount : state->tab.hasFocus ? 1 : 0;
     state->menu.rows = ArenaPushArray(&state->menu.arena, Max(count, (u64)1), u64);
@@ -153,10 +150,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
     if (state->menu.target.length && state->menu.miller && StrIsEqual(item.verb, S("rename"))) {
         String target = StrCopy(&state->frameArena, state->menu.target);
         Prog_CloseMenu(state);
-        if (Prog_SelectNext(state, Prog_FolderName(target))) {
-            state->browser.selectRename = true;
-            Prog_RequestDirectory(state, Prog_ParentPath(target), true, 0);
-        }
+        if (Prog_RenameNext(state, Prog_FolderName(target))) Prog_RequestDirectory(state, Prog_ParentPath(target), true, 0);
         return;
     }
     if (state->menu.target.length && (item.action || StrIsEqual(item.verb, S("open")))) {
@@ -230,10 +224,9 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
         // as Explorer does.
         u32 owner = Prog_MenuOwner(state, index);
         b32 creates = !StrIsEqual(item.verb, S("paste")) && !StrIsEqual(item.verb, S("openwith")) && !StrIsEqual(item.verb, S("eject")) && !StrIsEqual(item.verb, S("setdefault")) && !StrIsEqual(item.verb, S("action")) && !StrIsEqual(item.verb, S("script")) && !StrIsEqual(item.verb, S("openroot"));
-        state->panel.renameCreatedUntil = creates ? PlatformNowMicroseconds() + Millions(5) : 0;
-        state->panel.createdRenames = owner != UINT32_MAX && StrIsEqual(state->menu.content.items[owner].verb, S("new"));
+        Prog_AwaitCreated(state, creates, owner != UINT32_MAX && StrIsEqual(state->menu.content.items[owner].verb, S("new")));
         P_FileError error = P_ContextMenuInvoke(&state->frameArena, &state->menu.content, item.id);
-        ArenaClear(&state->panel.errorArena);
+        Prog_ShowError(state, (String){0});
         if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("menu.failed"), StrFormat(&state->frameArena, TrF("%S failed"), item.label), error.message);
         // The watch would catch the change too; reloading now shows it without waiting.
         Prog_Reload(state);

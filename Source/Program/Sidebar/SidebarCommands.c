@@ -8,6 +8,8 @@ function void Prog_OnToggleQuickAccess(Prog_State *state, const Prog_Command *co
     if (state->sidebar.hidden) state->sidebar.filtering = false;
 }
 
+function void Prog_OnToggleHideUI(Prog_State *state, const Prog_Command *command) { state->sidebar.uiHidden = !state->sidebar.uiHidden; }
+
 function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command)
 {
     if (state->sidebar.keys || state->files.renaming) {
@@ -16,7 +18,8 @@ function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command
     }
     Prog_CloseMenu(state);
     // The list's and the inspector's boxes give up the keyboard, keeping what they hold, as does the inspector's text.
-    state->panel.filtering = state->preview.filtering = state->preview.textFocus = false;
+    Prog_TypeInFilter(state, false);
+    Prog_LeaveInspector(state);
     state->sidebar.hidden = state->sidebar.uiHidden = state->sidebar.filtering = false;
     state->sidebar.keys = true;
     state->sidebar.keysTime = PlatformNowMicroseconds();

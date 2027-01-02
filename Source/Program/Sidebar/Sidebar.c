@@ -566,3 +566,42 @@ function void Prog_SidebarTick(Prog_State *state, u64 now)
     Prog__TreeUpdate(state);
     Prog__PlacesTick(state, now);
 }
+
+// A new frame, which finds anew where over the sidebar a drag would go, and whether the name being edited in it shows.
+function void Prog_SidebarFrameBegin(Prog_State *state)
+{
+    state->sidebar.bookmarkDropShown = state->sidebar.userGroupDropShown = 0;
+    state->sidebar.userGroupDropShownIn = 0;
+    state->sidebar.nameShown = false;
+}
+
+// Puts the folders dropped on the bookmarks, or on a group of the user's, where the last build showed they would go.
+function void Prog_TakeSidebarDrop(Prog_State *state, const ArrayStr *folders)
+{
+    if (state->sidebar.userGroupDropIn) Prog_UserGroupAdd(state, state->sidebar.userGroupDropIn - 1, folders, state->sidebar.userGroupDrop - 1);
+    else Prog_PinBookmarks(state, folders, state->sidebar.bookmarkDrop ? state->sidebar.bookmarkDrop - 1 : state->sidebar.bookmarks.header.count);
+}
+
+// A drop goes where the build before it showed it would. Whether that is the bookmarks or a group of the user's.
+function b32 Prog_KeepSidebarDrop(Prog_State *state)
+{
+    state->sidebar.bookmarkDrop = state->sidebar.bookmarkDropShown;
+    state->sidebar.userGroupDrop = state->sidebar.userGroupDropShown;
+    state->sidebar.userGroupDropIn = state->sidebar.userGroupDropShownIn;
+    return state->sidebar.bookmarkDrop || state->sidebar.userGroupDropIn;
+}
+
+// The sidebar as a session kept it: hidden or not, and `width` wide, or as wide as it starts with 0.
+function void Prog_RestoreSidebar(Prog_State *state, b32 hidden, f32 width)
+{
+    state->sidebar.hidden = hidden;
+    state->sidebar.width = width > 0 ? UI_Clamp(width, Prog_SidebarMin, Prog_SidebarMax) : 0;
+}
+
+// The progress cards at the sidebar's bottom are `height` tall, which its list stops over.
+function void Prog_StopSidebarOver(Prog_State *state, f32 height)
+{
+    if (height == state->sidebar.cards) return;
+    state->sidebar.cards = height;
+    UI_KeepAnimating();
+}

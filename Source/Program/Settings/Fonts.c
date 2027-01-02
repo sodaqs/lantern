@@ -77,27 +77,15 @@ function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
 {
     Prog_CloseMenu(state);
     if (!state->palette.open || state->palette.mode != Prog_PaletteMode_Fonts) state->settings.fontAnchor = (R_Rect){0};
-    state->palette.open = true;
-    state->palette.mode = Prog_PaletteMode_Fonts;
-    state->palette.text = (Prog_TextEdit){0};
+    Prog_OpenPalette(state, Prog_PaletteMode_Fonts);
     state->settings.fontOption = (u8)option;
-    state->palette.highlight = 0;
-    state->palette.wheeled = false;
-    state->palette.wheelRows = 0;
     String current = Prog__FontChosen(state, option);
     for (u64 i = 0; i < state->settings.fontCount; ++i) {
-        if (Prog_EqualFolded(state->settings.fontNames[i], current)) state->palette.highlight = (u32)i;
+        if (Prog_EqualFolded(state->settings.fontNames[i], current)) Prog_LightRow(state, (u32)i, (u32)state->settings.fontCount);
     }
     if (state->settings.fontNames || state->settings.fontsJob) return;
     state->settings.fontsJob = Prog_JobCreate(state, &Prog_FontsJob, Prog_JobOwner_Window);
     P_JobSubmit(state->settings.fontsJob);
-}
-
-// Back to the Settings screen from the font dropdown.
-function void Prog_CloseFontPicker(Prog_State *state)
-{
-    state->palette.open = false;
-    state->palette.wheelRows = 0;
 }
 
 // The color picker for the color of `option`, which only a custom scheme has.
@@ -175,7 +163,7 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("FontsCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 *matches = ArenaPushArray(frame, state->settings.fontCount + 1, u32);
     u32 count = Prog_FontMatches(state, matches);
-    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
+    Prog_LightRow(state, state->palette.highlight, count);
     f32 s = m->scale, line = m->separator, pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line, radius = floorf(6.4f * s + 0.5f), gap = floorf(0.8f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
@@ -191,9 +179,7 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 below = view.y1 - anchor.y1 - gap, above = anchor.y0 - view.y0 - gap, chrome = field + line + 2 * pad;
     b32 up = below < chrome + 6 * row && above > below;
     u32 visible = (u32)UI_Clamp(floorf(((up ? above : below) - chrome + line) / row), 1, 12);
-    if (!state->palette.wheeled && state->palette.highlight < state->palette.scroll) state->palette.scroll = state->palette.highlight;
-    if (!state->palette.wheeled && state->palette.highlight >= state->palette.scroll + visible) state->palette.scroll = state->palette.highlight - visible + 1;
-    state->palette.scroll = count > visible ? Min(state->palette.scroll, count - visible) : 0;
+    Prog_RevealLit(state, count, visible);
     u32 first = state->palette.scroll, shown = Min(count - Min(first, count), visible);
     f32 listHeight = (f32)Max(shown, 1u) * row - line + 2 * pad, height = field + line + listHeight;
     f32 y = up ? anchor.y0 - view.y0 - gap - height : anchor.y1 - view.y0 + gap;

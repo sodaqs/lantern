@@ -89,26 +89,6 @@ function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field)
     return field && field <= Prog_AudioTagCount && ((state->preview.tags.cut >> (field - 1)) & 1);
 }
 
-// Finds the shown folder's audio files whose tags can be written, once for a listing, as the selection is looked at every frame and may be all of a
-// huge folder.
-function void Prog__AudioRows(Prog_State *state)
-{
-    Prog_Directory *directory = &state->tab.directory;
-    if (directory->audioFound) return;
-    directory->audioFound = true;
-    Scratch scratch = GetScratch();
-    u32 *rows = ArenaPushArrayNoZero(scratch.arena, Max(directory->count, (u64)1), u32);
-    u64 count = 0;
-    for (u64 i = 0; i < directory->count; ++i) {
-        String name = directory->entries[i].file.name;
-        if (Prog_IsAudio(name) && Prog_AudioTagsWritable(name)) rows[count++] = (u32)i;
-    }
-    directory->audioCount = count;
-    directory->audioRows = count ? ArenaPushArrayNoZero(&state->tab.directoryArena, count, u32) : NULL;
-    if (count) MemCopy(directory->audioRows, rows, count * sizeof(u32));
-    ReleaseScratch(scratch);
-}
-
 // Starts reading the tags shared by the audio files the active panel's inspector is on, when they are another set than those read: two or
 // more selected, else those of the folder it shows, when they are most of its files; none without FFmpeg.
 function void Prog_UpdateBulk(Prog_State *state)
@@ -119,7 +99,7 @@ function void Prog_UpdateBulk(Prog_State *state)
     String folder = {0};
     b32 shown = state->preview.shown && state->programs.ffmpeg && !state->panel.loading && !Prog_Distant(state);
     if (shown && state->tab.selectedCount >= 2) {
-        Prog__AudioRows(state);
+        Prog_FindAudioRows(state);
         for (u64 i = 0; i < state->tab.directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
             const Prog_Entry *entry = &state->tab.directory.entries[state->tab.directory.audioRows[i]];
             if (entry->selected) ArrayPush(scratch.arena, paths, Prog_JoinPath(scratch.arena, state->tab.directory.path, entry->file.name));
@@ -217,6 +197,24 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
     given[count] = StrCopy(scratch.arena, picture);
     Prog_StartTransfer(state, Prog_TransferOp_AudioTags, given, count + 1, Prog_ParentPath(given[0]), (String){0});
     ReleaseScratch(scratch);
+}
+
+// Puts `picture`, dropped on the cover of the audio file or files the last build showed it over, in its place; false when it was over none.
+function b32 Prog_TakeCoverDrop(Prog_State *state, String picture)
+{
+    String file = StrMake((const char *)state->inspector.coverDrop, state->inspector.coverDropLength);
+    if (state->inspector.coverDropBulk) Prog_SetCover(state, state->inspector.bulk.paths, state->inspector.bulk.count, picture);
+    else if (file.length) Prog_SetCover(state, &file, 1, picture);
+    return state->inspector.coverDropBulk || file.length;
+}
+
+// A drop goes where the build before it showed it would. Whether that is a cover.
+function b32 Prog_KeepCoverDrop(Prog_State *state)
+{
+    MemCopy(state->inspector.coverDrop, state->inspector.coverDropShown, state->inspector.coverDropShownLength);
+    state->inspector.coverDropLength = state->inspector.coverDropShownLength;
+    state->inspector.coverDropBulk = state->inspector.coverDropBulkShown;
+    return state->inspector.coverDropLength || state->inspector.coverDropBulk;
 }
 
 // The tags `changes`, a "key\tvalue" line each, or without any the cover of the audio files `paths` are saved, or failed to be. A file whose tags

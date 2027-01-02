@@ -185,7 +185,7 @@ typedef struct Prog_GoToState {
     Prog_GoToItem *rows;
     u32 rowCount;
     String rowsLeaf;
-    u64 unseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog_DropUnseen)
+    u64 unseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog_DropUnseenGoTo)
     b32 folded[Prog_GoToSection_Folder];  // sections shown by their title alone
     u32 groupsFolded;     // and the user's own groups folded there, a bit each
     // The folder a shell location typed names, as shell:Downloads, resolved once for the text shellText, in shellArena.
@@ -262,6 +262,7 @@ function void Prog_IndexRefresh(Prog_State *state, String path);
 function void Prog_GoToTick(Prog_State *state, u64 now);
 
 // Search.c
+function void Prog_NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count);
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder);
 function String Prog_GoToResolved(Prog_State *state, String path);
 function String Prog_GoToPath(Prog_State *state, String typed);
@@ -269,6 +270,8 @@ function i32 Prog_GoToScore(const Prog_State *state, String name, String path, S
 function void Prog_GoToLane(void *user, u32 lane);
 function u32 Prog_GoToSectionAt(const Prog_State *state, u32 n);
 function b32 Prog_GoToFolded(const Prog_State *state, u32 section);
+function void Prog_GoToGroupGone(Prog_State *state, u32 group);
+function void Prog_DropUnseenGoTo(Prog_State *state);
 function u32 Prog__GoToFirstRow(const Prog_State *state);
 function void Prog__GoToExpandVariables(Prog_State *state);
 function void Prog_GoToSetText(Prog_State *state, String text, b32 remember);
@@ -279,8 +282,14 @@ function void Prog_GoToOpen(Prog_State *state, Prog_GoToItem item);
 function void Prog_HandleGoToInput(Prog_State *state, PlatformEventList events);
 function u32 Prog_PaletteMatches(const Prog_State *state, Prog_PaletteRow *out);
 function void Prog_PaletteFold(Prog_State *state, u32 group, b32 open);
+function void Prog_OpenPalette(Prog_State *state, Prog_PaletteMode mode);
+function void Prog_ClosePalette(Prog_State *state);
+function void Prog_CloseGoTo(Prog_State *state);
+function void Prog_LightRow(Prog_State *state, u32 row, u32 count);
+function void Prog_RevealLit(Prog_State *state, u32 count, u32 visible);
 function Prog_CommandKind Prog_CommandNamed(String name);
 function b32 Prog_IsQuick(const Prog_State *state, Prog_CommandKind kind);
+function void Prog_DefaultQuick(Prog_State *state);
 function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 order);
 
 // PaletteView.c

@@ -37,6 +37,17 @@ function void Prog_InspectFolder(Prog_State *state, String path)
     P_JobSubmit(job);
 }
 
+// The tip of the folder `path` shows, or of none: what was being counted for another stops, as a big folder's walk would go on to its end for nothing.
+// A press hides the tip only while it is held, which keeps the count.
+function void Prog_KeepFolderTip(Prog_State *state, String path)
+{
+    if (!state->inspector.tipJob || StrIsEqual(path, state->inspector.tipPath) || (!path.length && UI->activeKey)) return;
+    P_RequestCancel(&state->inspector.tipJob->cancelToken);
+    state->inspector.tipJob = NULL;
+    state->inspector.tipPath = (String){0};
+    state->inspector.tipKnown = false;
+}
+
 // Lets go of a model's mesh, its pictures' textures and its arena's lists of them.
 function void Prog_DropModel(Prog_ModelView *model)
 {
@@ -150,10 +161,7 @@ function void Prog_ClearPreview(Prog_State *state, String path)
     state->preview.tags = (Prog_AudioTags){0};
     R_TextureRelease(state->preview.cover);
     state->preview.cover = (R_TextureHandle){0};
-    state->torrent.info = (Prog_TorrentInfo){0};
-    state->torrent.skip = NULL;
-    state->torrent.done = NULL;
-    state->torrent.read = false;
+    Prog_ForgetTorrent(state);
     state->preview.anchor = state->preview.caret = 0;
     state->preview.textFocus = false;
     state->preview.dropped = state->preview.draft = false;
@@ -183,6 +191,79 @@ function void Prog_ClearPreview(Prog_State *state, String path)
     state->preview.windowed = state->preview.textJump = state->preview.textFound = state->preview.textKeepTop = false;
     state->preview.size = state->preview.offset = state->preview.firstLine = state->preview.textTopLine = 0;
     state->preview.textTopPart = 0;
+}
+
+// Opens a tab's inspector, or closes it.
+function void Prog_ShowInspector(Prog_InspectorTab *preview, b32 shown) { preview->shown = shown; }
+
+// The current panel's inspector reads the item at `path` again when it is the one it shows.
+function void Prog_InspectAgain(Prog_State *state, String path)
+{
+    if (StrIsEqual(state->preview.path, path)) state->preview.path = (String){0};
+}
+
+// The keyboard leaves the inspector's filter box, which keeps what it holds, and its text.
+function void Prog_LeaveInspector(Prog_State *state) { state->preview.filtering = state->preview.textFocus = false; }
+
+// Whether what shows now starts at its top, as another item does; said once.
+function b32 Prog_TakeScrollReset(Prog_State *state)
+{
+    b32 result = state->preview.resetScroll;
+    state->preview.resetScroll = false;
+    return result;
+}
+
+// The shown tab is about to be hidden: what its inspector waits for stops.
+function void Prog_HoldPreview(Prog_State *state)
+{
+    // A preview on its way is dropped, and asked for again once it shows; what it already shows stays.
+    if (state->preview.job) {
+        P_RequestCancel(&state->preview.job->cancelToken);
+        state->preview.job = NULL;
+        state->preview.path = (String){0};
+    }
+    if (state->preview.hexPageJob) P_RequestCancel(&state->preview.hexPageJob->cancelToken);
+    if (state->preview.pdf.job) P_RequestCancel(&state->preview.pdf.job->cancelToken);
+    state->preview.hexPageJob = state->preview.pdf.job = NULL;
+    // The text's jobs too, which would otherwise end while the tab is hidden and leave it holding jobs given out again.
+    // The count of a big file's lines goes on, as starting it over would throw away what a long count has done; its completion finds it in the tab.
+    P_Job *textJobs[] = { state->preview.textWindowJob, state->preview.textFindJob, state->preview.hexFindJob };
+    for (u32 i = 0; i < CArrayCount(textJobs); ++i) if (textJobs[i]) P_RequestCancel(&textJobs[i]->cancelToken);
+    // The filter's look through the whole file, the window on its way and the hex view's find are asked for again once the tab shows.
+    if (state->preview.textFindJob) state->preview.textFindAsked = UINT32_MAX;
+    state->preview.textWindowAgain = state->preview.textWindowJob != NULL;
+    state->preview.hexFindAgain = state->preview.hexFindJob != NULL;
+    state->preview.textWindowJob = state->preview.textFindJob = state->preview.hexFindJob = NULL;
+}
+
+// The tab shows again: what stopped as it was hidden is asked for anew. The inspector's views share their blocks across a panel's tabs, so the tab's
+// starts at its top.
+function void Prog_ResumePreview(Prog_State *state)
+{
+    // The count of a big file's lines, when none is under way, as after the window changed.
+    if (state->preview.windowed && !state->preview.textIndex.done && !state->preview.textIndexJob && state->preview.textReadPath.length) Prog_RequestTextIndex(state);
+    if (state->preview.textWindowAgain) {
+        state->preview.textWindowAgain = false;
+        Prog_RequestTextWindow(state, state->preview.textWindowFrom, state->preview.textWindowLine, state->preview.textWindowOpen, state->preview.textJump);
+    }
+    if (state->preview.hexFindAgain) {
+        state->preview.hexFindAgain = false;
+        Prog_FindHex(state);
+    }
+    state->preview.resetScroll = true;
+}
+
+// How large the inspector's text is, in points, and where the inspector sits, as the settings have them.
+function void Prog_SetInspectorTextSize(Prog_State *state, u32 points) { state->inspector.fontSize = points; }
+function void Prog_SetInspectorLayout(Prog_State *state, u8 layout) { state->inspector.layout = layout; }
+
+// A new frame, which says anew where the text is, whose permissions show and which cover a drag is over.
+function void Prog_InspectorFrameBegin(Prog_State *state)
+{
+    state->inspector.permissionsPath = (String){0};
+    state->preview.textRect = (R_Rect){0};
+    state->inspector.coverDropShownLength = 0;
+    state->inspector.coverDropBulkShown = false;
 }
 
 // Whether `path` is named as a picture is that can take a while to read.
@@ -317,9 +398,7 @@ function void Prog_UpdatePreview(Prog_State *state)
     Prog__SubmitPreview(state, want, folder, archive, size, false);
 }
 
-// How long what is out of sight is kept, so that going back and forth shows it at once, and how large an inspector's picture or model has to be to
-// be let go of then, as a small one is not worth reading again.
-#define Prog_UnseenMicroseconds Millions(15)
+// How large an inspector's picture or model has to be to be let go of once out of sight, as a small one is not worth reading again.
 #define Prog_UnseenBytes (UINT64_C(4) << 20)
 
 // Lets go of the picture, the PDF's pages and the model of a preview, in the state, a panel's slot or a tab's, that has been out of sight long enough.
@@ -349,8 +428,8 @@ function void Prog__DropUnseenPreview(Prog_State *state, Prog_InspectorTab *prev
     preview->dropped = !preview->pdf.pageCount;
 }
 
-// Lets go of the pictures and models of inspectors closed or in the tabs behind the shown ones, and of the thumbnails of sizes no longer shown,
-// which are read again once they are.
+// Lets go of the pictures and models of inspectors closed or in the tabs behind the shown ones, and of the long lines worked out for text no longer
+// shown, which are read again once they are.
 function void Prog_DropUnseen(Prog_State *state)
 {
     u64 now = PlatformNowMicroseconds();
@@ -363,24 +442,6 @@ function void Prog_DropUnseen(Prog_State *state)
         Prog_Tab *tabs = current ? state->panel.tabs : panel->panel.tabs;
         u32 count = current ? state->panel.tabCount : panel->panel.tabCount, shown = current ? state->panel.activeTab : panel->panel.activeTab;
         for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, &tabs[t].preview, false, now);
-    }
-    // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
-    if (!state->goTo.listed || Prog_GoToShows(state)) {
-        state->goTo.unseen = 0;
-    } else {
-        if (!state->goTo.unseen) state->goTo.unseen = now;
-        if (now - state->goTo.unseen < Prog_UnseenMicroseconds) {
-            Prog_WakeAt(state, state->goTo.unseen + Prog_UnseenMicroseconds);
-        } else {
-            ArenaRelease(&state->goTo.arena);
-            ArenaRelease(&state->goTo.rowsArena);
-            state->goTo.listing = (Prog_GoToListed){0};
-            state->goTo.rows = NULL;
-            state->goTo.rowsLeaf = (String){0};
-            state->goTo.listed = false;
-            state->goTo.folderLength = state->goTo.rowCount = 0;
-            state->goTo.unseen = 0;
-        }
     }
     for (u32 i = 0; i < Prog_LongLines; ++i) {
         Prog_LongLine *line = &state->inspector.longLines[i];
@@ -395,21 +456,6 @@ function void Prog_DropUnseen(Prog_State *state)
         }
         ArenaRelease(&line->arena);
         *line = (Prog_LongLine){0};
-    }
-    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
-        Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
-        if (!slot->atlas.size || slot->drawn + 1 >= state->ui.frameIndex) {
-            slot->unseen = 0;
-            continue;
-        }
-        if (!slot->unseen) slot->unseen = now;
-        if (now - slot->unseen < Prog_UnseenMicroseconds) {
-            Prog_WakeAt(state, slot->unseen + Prog_UnseenMicroseconds);
-            continue;
-        }
-        for (u32 page = 0; page < CArrayCount(slot->atlas.pages); ++page) R_TextureRelease(slot->atlas.pages[page]);
-        ArenaRelease(&slot->arena);
-        *slot = (Prog_ThumbnailSlot){0};
     }
 }
 

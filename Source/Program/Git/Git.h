@@ -104,6 +104,9 @@ function Prog_GitStatus Prog_FindGitStatus(Arena *arena, String folder);
 // GitJobs.c
 function void Prog_GitPull(Prog_State *state);
 function void Prog_ToggleBranches(Prog_State *state);
+function void Prog_HangBranches(Prog_State *state, UI_Key key);
+function void Prog_ForgetGitStatus(Prog_State *state);
+function void Prog_ReleaseGitPanel(Prog_GitPanel *git);
 function void Prog_SwitchBranch(Prog_State *state, String branch);
 function void Prog_RequestGitStatus(Prog_State *state, String folder);
 function b32 Prog_FetchGit(Prog_State *state, String root);
@@ -117,3 +120,4 @@ function void Prog_GitTick(Prog_State *state, u64 now);
 // GitViews.c
 function u32 Prog_BranchMatches(const Prog_State *state, u32 *found);
 function void Prog_BranchesDropdown(Prog_State *state, const Prog_Metrics *m);
+function b32 Prog_BranchesInput(Prog_State *state, const PlatformEvent *event, u64 order);

@@ -16,7 +16,7 @@ function void Prog_OpenSetup(Prog_State *state)
 {
     if (!P_CanInstall()) return;
     Prog_CloseMenu(state);
-    state->palette.open = false;
+    Prog_ClosePalette(state);
     state->setup.open = true;
     state->setup.openedAt = PlatformNowMicroseconds();
     if (!state->setup.fade.u64[0]) {

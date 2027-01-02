@@ -60,6 +60,7 @@ function String Prog_EntryLeaf(String name);
 function String Prog_NameProblem(String name);
 function String Prog_EntryParent(String name);
 function b32 Prog_IsUnder(String path, String root);
+function String Prog_MovedPath(Arena *arena, String path, const String *from, const String *to, u64 count);
 function String Prog_HomePath(Arena *arena);
 function b32 Prog_PathInside(String path, String folder);
 

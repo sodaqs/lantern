@@ -93,6 +93,7 @@ typedef struct Prog_MenuState {
 function void Prog_CloseMenu(Prog_State *state);
 function void Prog_OpenCommandMenu(Prog_State *state, const Prog_MenuCommand *items, u32 count, UI_Vec2 at);
 function b32 Prog_MenuPinned(const Prog_State *state, String label);
+function void Prog_TranslateMenuLists(Prog_State *state, b32 toEnglish);
 function b32 Prog_MenuIsExpanded(const Prog_State *state, u32 index);
 function i64 Prog_ListPlace(const ArrayStr *list, String label);
 function void Prog_TranslateOwnItems(Prog_State *state);
@@ -134,3 +135,8 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m);
 function UI_Block *Prog_JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags);
 function String Prog_QuickActionIcon(u32 action);
 function void Prog_ContextMenu(Prog_State *state, const Prog_Metrics *m);
+
+// MenuInput.c
+function void Prog_MenuPress(Prog_State *state, const PlatformEvent *event);
+function b32 Prog_MenuEditorInput(Prog_State *state, const PlatformEvent *event, u64 order);
+function b32 Prog_MenuInput(Prog_State *state, const PlatformEvent *event, u64 order);
