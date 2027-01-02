@@ -21,6 +21,7 @@ function b32 P__IsDevicePath(String path)
 function String P_NetworkFolder(void) { return S("Network"); }
 
 function b32 P_PathsIgnoreCase(void) { return true; }
+function b32 P_HasStrictNames(void) { return true; }
 
 // The Network folder, or a path under it, which only a mistake would make, as a new folder there.
 function b32 P__IsNetworkPath(String path)
@@ -1542,7 +1543,9 @@ function b32 P_SetLongPaths(b32 on)
     return P_LongPathsEnabled() == (on != 0);
 }
 function String P_TrashName(void) { return S("Recycle Bin"); }
-function String P_TerminalFont(Arena *arena) { return (String){0}; }
+function String P_FixedFont(Arena *arena) { return S("Consolas"); }
+function String P_SystemName(void) { return S("Windows"); }
+function String P_SuperKeyName(void) { return S("Win"); }
 
 function String P_SystemLanguage(Arena *arena)
 {

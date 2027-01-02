@@ -65,11 +65,7 @@ function b32 Prog__TorrentPart(String part)
 {
     if (!part.length || StrIsEqual(part, S(".")) || StrIsEqual(part, S(".."))) return false;
     // A backslash is a separator on Windows only; elsewhere it is a character of the name, as in "AC\DC".
-#if defined(_WIN32)
-    b32 backslash = true;
-#else
-    b32 backslash = false;
-#endif
+    b32 backslash = P_HasStrictNames();
     for (u64 i = 0; i < part.length; ++i) if (part.value[i] == '/' || (backslash && part.value[i] == '\\')) return false;
     return true;
 }
@@ -185,11 +181,7 @@ function String Prog__TorrentPartName(Arena *arena, String part)
     u8 *text = ArenaPushArray(arena, part.length + 1, u8);
     u64 length = 0, counted = 0;
     b32 extension = false;
-#if defined(_WIN32)
-    b32 windows = true;
-#else
-    b32 windows = false;
-#endif
+    b32 windows = P_HasStrictNames();
     for (u64 at = 0; at < part.length;) {
         u64 start = at;
         rune c = StrDecodeUtf8(part, &at);

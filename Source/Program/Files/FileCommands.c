@@ -221,20 +221,8 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
     }
 }
 
-// Whether files dropped on `entry` start it with them, as a program or a script does in Explorer, whose own drop targets do it; elsewhere a drop
-// on a file goes to its folder.
-function b32 Prog_RunsDropped(const Prog_Entry *entry)
-{
-#if defined(_WIN32)
-    local_persist const String kinds[] = { SInit(".exe"), SInit(".bat"), SInit(".cmd"), SInit(".com") };
-    String name = entry->file.name;
-    for (u32 i = 0; entry->file.kind == P_FileKind_File && i < CArrayCount(kinds); ++i) {
-        if (name.length > kinds[i].length && Prog_EqualFolded(StrFrom(name, name.length - kinds[i].length), kinds[i])) return true;
-    }
-#endif
-    (void)entry;
-    return false;
-}
+// Whether files dropped on `entry` start it with them; a drop on any other file goes to its folder.
+function b32 Prog_RunsDropped(const Prog_Entry *entry) { return entry->file.kind == P_FileKind_File && P_RunsDropped(entry->file.name); }
 
 function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *command)
 {

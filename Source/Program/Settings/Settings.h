@@ -270,18 +270,13 @@ typedef struct Prog_FontName {
     char text[64];
 } Prog_FontName;
 
-// The families the UI and the inspector are drawn in without a font of the settings' own. The UI's is Inter, as Sonora's is, which Lantern
-// carries (Lib/Inter); the characters it lacks come from the system's sans-serif font, Segoe UI on Windows.
+// The family the UI is drawn in without a font of the settings' own: Inter, as Sonora's is, which Lantern carries (Lib/Inter); the characters it
+// lacks come from the system's sans-serif font, Segoe UI on Windows. The inspector's is then P_FixedFont.
 #define Prog_DefaultFont S("Inter")
 #define Prog_FallbackFont S("sans-serif")
 // The UI's text size in logical pixels at a scale of 1, Sonora's.
 #define Prog_FontPixels 14.0f
 
-#if defined(_WIN32)
-#define Prog_DefaultInspectorFont S("Consolas")
-#else
-#define Prog_DefaultInspectorFont S("monospace")
-#endif
 global const Prog_OptionDesc Prog_Options[Prog_Option_Count];
 
 // The most rows a tab can show: the commands on Shortcuts, or the rows and the theme's colors.

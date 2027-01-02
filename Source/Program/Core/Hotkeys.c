@@ -117,7 +117,8 @@ function String Prog_HotkeyString(Arena *arena, const Prog_Hotkey *hotkey, b32 s
 {
     String name = Prog__KeyName(arena, hotkey->key, spelled), lead = Prog__KeyName(arena, hotkey->lead, spelled);
     if (!name.length) return name;
-    return StrFormat(arena, "%S%s%s%s%s%s%S", lead, lead.length ? " " : "", (hotkey->mods & KeyMod_Super) ? (spelled ? "Super+" : Prog_SuperKeyName) : "",
+    b32 super = (hotkey->mods & KeyMod_Super) != 0;
+    return StrFormat(arena, "%S%s%S%s%s%s%s%S", lead, lead.length ? " " : "", super ? spelled ? NoTr("Super") : P_SuperKeyName() : (String){0}, super ? "+" : "",
                      (hotkey->mods & KeyMod_Control) ? "Ctrl+" : "", (hotkey->mods & KeyMod_Alt) ? "Alt+" : "", (hotkey->mods & KeyMod_Shift) ? "Shift+" : "", name);
 }
 

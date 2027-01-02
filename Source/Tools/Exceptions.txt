@@ -8,14 +8,6 @@
 up Base Platform 5  // the memory of an arena comes from the system
 system Renderer/OpenGLRenderer.c 1  // OpenGL's functions are called another way on Windows
 
-// Systems told apart above the platform layer: step 9.
-system Program/Core/Core.h 1
-system Program/Files/FileCommands.c 1
-system Program/Settings/Settings.h 1
-system Program/Torrents/TorrentFile.c 2
-system Program/Updates/UpdateCommands.c 1
-system Program/Updates/Updates.c 3
-
 // Functions of more than 200 lines: none. One that has to be would stand here as `long Name  // why`.
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.

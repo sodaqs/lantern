@@ -394,6 +394,11 @@ function String P_ExecutablePath(Arena *arena)
     return length > 0 ? StrCopy(arena, StrMake(executable, (u64)length)) : (String){0};
 }
 
+function P_ReleaseShape P_ReleaseShapeOf(Arena *arena, String version)
+{
+    return (P_ReleaseShape){ .ending = S("-linux-x64.tar.gz"), .folder = StrFormat(arena, "lantern-%S", version), .program = S("lantern") };
+}
+
 function P_FileError P_ReplaceExecutable(Arena *arena, String executable, String replacement)
 {
     Scratch scratch = GetScratchEx(arena);
@@ -705,6 +710,7 @@ function String P_NetworkFolder(void) { return (String){0}; }
 function String P_ShellLocation(Arena *arena, String text) { (void)arena, (void)text; return (String){0}; }
 
 function b32 P_PathsIgnoreCase(void) { return false; }
+function b32 P_HasStrictNames(void) { return false; }
 
 function b32 P_IsVirtualFolder(String path)
 {
@@ -1597,6 +1603,9 @@ function b32 P_ReadVolumeTree(Arena *arena, String root, u64 most, const P_Cance
 function b32 P_LongPathsEnabled(void) { return true; }
 function b32 P_SetLongPaths(b32 on) { return on; }
 function String P_TrashName(void) { return S("Trash"); }
+function String P_SystemName(void) { return S("Linux"); }
+function String P_SuperKeyName(void) { return S("Super"); }
+function b32 P_RunsDropped(String name) { (void)name; return false; }
 
 function String P_SystemLanguage(Arena *arena)
 {

@@ -170,11 +170,6 @@ typedef struct Prog_ThumbnailSlot {
 // How long a frame waits for the next while only the progress of work under way changes, as often as a number can be read.
 #define Prog_ProgressMicroseconds UINT64_C(50000)
 
-#if defined(_WIN32)
-#define Prog_SuperKeyName "Win+"
-#else
-#define Prog_SuperKeyName "Super+"
-#endif
 #define Prog_WalkLanes 8
 
 // Bookmarks and recents, one path per line in the config folder.

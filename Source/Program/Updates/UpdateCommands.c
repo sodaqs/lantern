@@ -22,11 +22,6 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     // A text report, as Linux writes, goes into the issue itself; a minidump is attached by hand.
     String details = {0};
     if (Prog_ContainsFolded(name, S(".txt")) && P_ReadFile(frame, Prog_JoinPath(frame, folder, name), &details)) details = StrFromTo(details, 0, (i64)Min(details.length, (u64)3000));
-#if defined(_WIN32)
-    String system = NoTr("Windows");
-#else
-    String system = NoTr("Linux");
-#endif
     // A minidump goes in a zip, as GitHub takes no .dmp files, which is put on the clipboard to paste into the issue and selected in the
     // tab below to drag there instead.
     String attached = {0};
@@ -40,7 +35,7 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     String attach = attached.length ? StrFormat(frame, NoTrF("Paste the crash report here (Ctrl+V): Lantern copied `%S`. Or drag it here from the tab Lantern opened.\n\n"), attached)
                                     : NoTr("Please attach the crash report: drag it here from the tab Lantern just opened.\n\n");
     String body = StrFormat(frame, "**Lantern version:** %s\n**System:** %S\n\n%S**What were you doing when Lantern closed?**\n\n",
-                            LANTERN_VERSION, system, details.length ? StrFormat(frame, "```\n%S\n```\n\n", details) : attach);
+                            LANTERN_VERSION, P_SystemName(), details.length ? StrFormat(frame, "```\n%S\n```\n\n", details) : attach);
     String url = StrFormat(frame, "%s?title=%S&body=%S", Prog_IssuesUrl, Prog_UrlEncode(frame, S("Crash: ")), Prog_UrlEncode(frame, body));
     P_FileError error = P_OpenUrl(frame, url);
     if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("crash.open"), Tr("Couldn't open the issue page"), error.message);

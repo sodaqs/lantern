@@ -126,8 +126,7 @@ function b32 Prog__LoadFonts(Prog_Loop *loop, f32 scale)
     // The families the defaults are drawn in, as the system matches them, for Options to name.
     Scratch scratch = GetScratch();
     Prog_FontName *used[2] = { &loop->state.settings.fontUsed, &loop->state.settings.inspectorFontUsed };
-    String terminal = P_TerminalFont(scratch.arena);
-    String asked[2] = { Prog_DefaultFont, terminal.length ? terminal : Prog_DefaultInspectorFont };
+    String asked[2] = { Prog_DefaultFont, P_FixedFont(scratch.arena) };
     for (u32 i = 0; i < 2; ++i) {
         // Inter is Lantern's own, drawn as it is whatever the system has.
         String found = i == 0 ? asked[i] : PlatformFontFamilyUsed(scratch.arena, asked[i]);
@@ -315,10 +314,8 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             if (pixels != loop->monoPixels || monoChanged) {
                 loop->monoPixels = pixels;
                 loop->monoName = *name;
-                // Without one of the settings' own, the terminal's.
                 Scratch scratch = GetScratch();
-                String terminal = name->length ? (String){0} : P_TerminalFont(scratch.arena);
-                String family = name->length ? StrMake(name->text, name->length) : terminal.length ? terminal : Prog_DefaultInspectorFont;
+                String family = name->length ? StrMake(name->text, name->length) : P_FixedFont(scratch.arena);
                 Arena arena = {0};
                 R_Font mono = {0};
                 if (R_FontCreate(&arena, Prog_FontSource(family), pixels, &mono)) {

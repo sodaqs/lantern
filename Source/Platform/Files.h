@@ -148,6 +148,9 @@ function String P_ComputerIconPath(void);
 function String P_NetworkFolder(void);
 // Whether two paths that differ only in case name the same file, as on Windows; on Linux they are two.
 function b32 P_PathsIgnoreCase(void);
+// Whether names are held to Windows' rules: a backslash parts folders, none of <>:"|?* is in a name, no dot or space ends one, and its length
+// counts characters. On Linux only a slash is kept out, and the length counts bytes.
+function b32 P_HasStrictNames(void);
 // When `path` was created, in seconds since the Unix epoch; 0 when the file system does not say.
 function i64 P_FileCreatedTime(String path);
 // When the item at `path` last changed, in seconds since the Unix epoch; 0 when it is not there.
@@ -203,6 +206,9 @@ typedef struct P_FileOrder {
 function P_FileError P_OpenPath(Arena *arena, String path, P_FileOrder order);
 // Opens the web address `url` in the default browser.
 function P_FileError P_OpenUrl(Arena *arena, String url);
+// Whether files dropped on the file called `name` start it with them, as a program or a script does in Explorer, whose own drop targets do it;
+// on Linux none is, and the drop goes to its folder.
+function b32 P_RunsDropped(String name);
 // From now on a crash leaves a report in `folder`, named after Lantern's `version` and the time: a minidump on Windows (the threads' stacks and
 // what they point at), the stack's addresses and functions as text on Linux. Main thread, once, early.
 function void P_CatchCrashes(String folder, String version);
@@ -216,6 +222,12 @@ function P_FileError P_OpenFileExplorer(Arena *arena, String path);
 function P_FileError P_OpenWindow(Arena *arena, String path, String option);
 // The running program's file.
 function String P_ExecutablePath(Arena *arena);
+// How a release brings the program to this system: what its archive's name ends with, and the program's file in it, inside `folder`, empty where
+// it lies at the top.
+typedef struct P_ReleaseShape {
+    String ending, folder, program;
+} P_ReleaseShape;
+function P_ReleaseShape P_ReleaseShapeOf(Arena *arena, String version);
 // Puts the file `replacement` where the running program's file `executable` is, in one step: on Windows the running one moves aside first,
 // to "<name>.old.exe" beside it, or "<name>.old-<process>.exe" while an older one still runs from that; elsewhere the new one is renamed
 // over it, which leaves the running program its old file, and copied beside it first when it is on another file system.
@@ -452,8 +464,12 @@ function b32 P_SetLongPaths(b32 on);
 function String P_TrashName(void);
 // The two-letter code of the language the user's system shows its text in, as "ru"; empty when it says none.
 function String P_SystemLanguage(Arena *arena);
-// The font family the user's terminal draws its text in, from its settings, as "JetBrainsMono Nerd Font"; empty where none is known.
-function String P_TerminalFont(Arena *arena);
+// The font family text of a fixed width is shown in where the user has not chosen one: Consolas on Windows, and on Linux the one their terminal
+// draws its text in, from its settings, as "JetBrainsMono Nerd Font", else "monospace", which fontconfig matches.
+function String P_FixedFont(Arena *arena);
+// What the system is called, "Windows" or "Linux", and what it calls the key KeyMod_Super stands for: "Win" or "Super".
+function String P_SystemName(void);
+function String P_SuperKeyName(void);
 // `path` with the system's own separators, for showing or copying.
 function String P_NativePath(Arena *arena, String path);
 

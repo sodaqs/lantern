@@ -684,17 +684,17 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
                 Arena arena = {0};
                 String config = Prog_JoinPath(&arena, fixture->path, S("TerminalConfig"));
                 setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, config), 1);
-                Check(P_TerminalFont(&arena).length == 0);
+                Check(StrIsEqual(P_FixedFont(&arena), S("monospace")));
                 Check(mkdir(P__FilePathCString(&arena, config), 0700) == 0 && mkdir(P__FilePathCString(&arena, Prog_JoinPath(&arena, config, S("foot"))), 0700) == 0);
                 Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("foot/foot.ini")), S("[main]\nfont=Iosevka Term:size=11, Noto Color Emoji\n")).code);
-                Check(StrIsEqual(P_TerminalFont(&arena), S("Iosevka Term")));
+                Check(StrIsEqual(P_FixedFont(&arena), S("Iosevka Term")));
                 // foot's without a font gives way to the next terminal's.
                 Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("foot/foot.ini")), S("[main]\n")).code);
                 Check(mkdir(P__FilePathCString(&arena, Prog_JoinPath(&arena, config, S("kitty"))), 0700) == 0);
                 Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("kitty/kitty.conf")), S("# font_family Wrong\nfont_family   family=\"Fira Code\" style=Retina\n")).code);
-                Check(StrIsEqual(P_TerminalFont(&arena), S("Fira Code")));
+                Check(StrIsEqual(P_FixedFont(&arena), S("Fira Code")));
                 Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("kitty/kitty.conf")), S("font_family JetBrainsMono Nerd Font\n")).code);
-                Check(StrIsEqual(P_TerminalFont(&arena), S("JetBrainsMono Nerd Font")));
+                Check(StrIsEqual(P_FixedFont(&arena), S("JetBrainsMono Nerd Font")));
                 if (was) setenv("XDG_CONFIG_HOME", was, 1);
                 else unsetenv("XDG_CONFIG_HOME");
                 Check(P__TestRemovePath(fixture, S("TerminalConfig/foot/foot.ini"), false) && P__TestRemovePath(fixture, S("TerminalConfig/kitty/kitty.conf"), false) &&
@@ -3767,7 +3767,7 @@ function void TestUpdates(TestFileFixture *fixture)
                       "{\"name\": \"lantern-1.3.0-linux-x64.tar.gz\", \"browser_download_url\" : \"https://example.com/lantern-1.3.0-linux-x64.tar.gz\"}]}");
     Prog_LatestRelease release = Prog_ParseRelease(&arena, answer);
     Check(release.fetched && StrIsEqual(release.version, S("1.3.0")) && StrIsEqual(release.page, S(Prog_RepositoryUrl "/releases/tag/v1.3.0")));
-    Check(TestEndsWith(release.asset, Prog_ReleaseArchive) && StrIsEqual(StrFromTo(release.asset, 0, 20), S("https://example.com/")));
+    Check(TestEndsWith(release.asset, P_ReleaseShapeOf(&arena, release.version).ending) && StrIsEqual(StrFromTo(release.asset, 0, 20), S("https://example.com/")));
     Check(!Prog_ParseRelease(&arena, S("{\"message\": \"Not Found\"}")).fetched);
     // Kept while it is newer than this build, and the version offered last either way.
     Prog_State state = {0};

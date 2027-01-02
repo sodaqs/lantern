@@ -29,11 +29,10 @@ function void Prog_CheckCrashes(Prog_State *state)
             ReleaseScratch(scratch);
             return;
         }
-#if defined(_WIN32)
-        String message = Tr("A crash report was saved. Report on GitHub opens a new issue and copies the report: paste it into the issue (Ctrl+V) before submitting.");
-#else
-        String message = Tr("A crash report was saved. Report on GitHub opens a new issue with the report filled in, to look over before submitting.");
-#endif
+        // A report in text goes into the issue by itself; a minidump is pasted there.
+        String message = Prog_ContainsFolded(newest, S(".txt"))
+                             ? Tr("A crash report was saved. Report on GitHub opens a new issue with the report filled in, to look over before submitting.")
+                             : Tr("A crash report was saved. Report on GitHub opens a new issue and copies the report: paste it into the issue (Ctrl+V) before submitting.");
         Prog_NotifyAction(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Lantern closed unexpectedly"), message, Prog_CommandKind_CrashReport, Tr("Report on GitHub"));
     }
     ReleaseScratch(scratch);
@@ -41,11 +40,6 @@ function void Prog_CheckCrashes(Prog_State *state)
 
 #define Prog_UpdateFile S("Update.conf")
 
-#if defined(_WIN32)
-#define Prog_ReleaseArchive S("-windows-x64.zip")
-#else
-#define Prog_ReleaseArchive S("-linux-x64.tar.gz")
-#endif
 // The first three numbers of a version, as of "v1.2.3", "1.2.3-4-gabc" or "0.1.0+abc", the ones it lacks left at 0.
 function void Prog__VersionNumbers(String version, u64 numbers[3])
 {
@@ -107,8 +101,9 @@ function Prog_LatestRelease Prog_ParseRelease(Arena *arena, String json)
     result.version = tag.value[0] == 'v' || tag.value[0] == 'V' ? StrFrom(tag, 1) : tag;
     result.page = StrFormat(arena, "%s/releases/tag/%S", Prog_RepositoryUrl, tag);
     at = 0;
+    String ending = P_ReleaseShapeOf(arena, result.version).ending;
     for (String url; (url = Prog__ReleaseText(arena, json, S("browser_download_url"), &at)).length;) {
-        if (url.length > Prog_ReleaseArchive.length && StrIsEqual(StrFrom(url, url.length - Prog_ReleaseArchive.length), Prog_ReleaseArchive)) result.asset = url;
+        if (url.length > ending.length && StrIsEqual(StrFrom(url, url.length - ending.length), ending)) result.asset = url;
     }
     return result;
 }
@@ -240,13 +235,9 @@ function void Prog__UpdateInstallRun(P_Job *job)
     String folder = Prog_JoinPath(&job->arena, run, created), archive = Prog_JoinPath(&job->arena, folder, Prog_FolderName(input->asset)), output = {0};
     String arguments[] = { S("curl"), S("-fsSL"), S("--max-time"), S("600"), S("-o"), archive, input->asset };
     if (!error->code && !P_RunCommand(&job->arena, folder, arguments, CArrayCount(arguments), 660000, &output, true)) *error = (P_FileError){ 1, TrMark("The download failed.") };
-#if defined(_WIN32)
-    String inner = {0}, name = S("Lantern.exe");
-#else
-    String inner = StrFormat(&job->arena, "lantern-%S", input->version), name = S("lantern");
-#endif
-    if (!error->code) *error = P_ExtractArchive(&job->arena, archive, inner, &name, 1, folder, NULL, &job->cancelToken);
-    String executable = Prog_JoinPath(&job->arena, folder, name);
+    P_ReleaseShape shape = P_ReleaseShapeOf(&job->arena, input->version);
+    if (!error->code) *error = P_ExtractArchive(&job->arena, archive, shape.folder, &shape.program, 1, folder, NULL, &job->cancelToken);
+    String executable = Prog_JoinPath(&job->arena, folder, shape.program);
     if (!error->code && !P_PathExists(executable)) *error = (P_FileError){ 1, TrMark("The download holds no Lantern for this system.") };
     if (!error->code) *error = P_ReplaceExecutable(&job->arena, input->executable, executable);
 }

@@ -683,7 +683,7 @@ function char *P__FindTerminal(Arena *arena, const char **run)
 
 // The family a terminal's settings name, by the line that names it: kitty's "font_family X" or "font_family family=\"X\"", foot's
 // "font=X:size=11", alacritty's "family = \"X\"" and ghostty's "font-family = X". The terminal in use is asked first, then the others.
-function String P_TerminalFont(Arena *arena)
+function String P_FixedFont(Arena *arena)
 {
     String result = {0};
     Scratch scratch = GetScratchEx(arena);
@@ -728,7 +728,7 @@ function String P_TerminalFont(Arena *arena)
         }
     }
     ReleaseScratch(scratch);
-    return result;
+    return result.length ? result : S("monospace");
 }
 
 // Starts `app` on `paths`, once per path when its command takes one at a time.

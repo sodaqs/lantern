@@ -510,6 +510,19 @@ function void P_RemoveReplaced(String executable)
     ReleaseScratch(scratch);
 }
 
+function b32 P_RunsDropped(String name)
+{
+    local_persist const char *const kinds[] = { ".exe", ".bat", ".cmd", ".com" };
+    for (u32 i = 0; i < CArrayCount(kinds); ++i) if (name.length > 4 && _strnicmp(name.value + name.length - 4, kinds[i], 4) == 0) return true;
+    return false;
+}
+
+function P_ReleaseShape P_ReleaseShapeOf(Arena *arena, String version)
+{
+    (void)arena, (void)version;
+    return (P_ReleaseShape){ .ending = S("-windows-x64.zip"), .program = S("Lantern.exe") };
+}
+
 function P_FileError P_ReplaceExecutable(Arena *arena, String executable, String replacement)
 {
     Scratch scratch = GetScratchEx(arena);
