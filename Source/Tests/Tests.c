@@ -872,6 +872,8 @@ int main(void)
 #endif
     TestServers();
     TestSftp();
+    // All but those three, which then run beside this.
+    if (getenv("LANTERN_UNITS")) return TestEnd();
     TestScreens();
     TestJobKinds();
     TestCommands();
