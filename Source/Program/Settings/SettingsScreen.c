@@ -157,8 +157,8 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
             UI_Block *content = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
             state->settings.pageRect = (R_Rect){ area.x0, pageTop + header, area.x1, area.y1 };
             u64 now = UI->nowMicroseconds;
-            f32 since = state->settings.marked ? (f32)(now - Min(state->settings.markedAt, now)) / 1e6f : 10;
-            f32 lit = since < 1.4f ? 1 : MaxF32(0, 1 - (since - 1.4f) / 0.9f);
+            u64 since = state->settings.marked ? now - Min(state->settings.markedAt, now) : UINT64_MAX, held = Prog_Microseconds(Prog_Wait_Mark);
+            f32 lit = since < held ? 1 : MaxF32(0, 1 - (f32)(since - held) / (f32)Prog_Microseconds(Prog_Motion_MarkFade));
             if (state->settings.marked && lit <= 0) state->settings.marked = 0;
             if (lit > 0) UI_KeepAnimating();
             UI_Parent(content) {

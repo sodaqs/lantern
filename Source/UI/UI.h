@@ -248,6 +248,10 @@ function f32 UI_ScrollBarShown(UI_Key key, f32 at, f32 content, b32 held);
 function f32 UI_Kept(UI_Key key);
 // The same, or `fallback` without one.
 function f32 UI_KeptOr(UI_Key key, f32 fallback);
+// Microseconds since `start`, or 0 for a time still to come.
+function u64 UI_Since(u64 start);
+// How far what eases as everything does is, from 0 to 1, `microseconds` after it started.
+function f32 UI_Eased(u64 microseconds);
 // Microseconds since `key` was first asked for in an unbroken run of frames.
 function u64 UI_TimeSince(UI_Key key);
 // When that run started, without keeping `key` for another frame; now without one.

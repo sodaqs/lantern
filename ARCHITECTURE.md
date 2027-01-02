@@ -186,7 +186,7 @@ UI_Parent(Prog_PopupBox(UI_KeyFromStr(0, S("Branches")), &popup, UI_Flag_LeftMou
 
 A question over the whole window is a `Prog_DialogBox` over a `Prog_DialogBackdrop`.
 
-With the new look, every time and spring is a name in `Widgets/Motion.h`, one for each job it does (a highlight, a hover, a popup coming, a popup leaving). A view never writes a number of milliseconds. The shapes and the motion follow [CUI](https://github.com/yappologistic/CUI) (MIT), written anew on Lantern's own blocks.
+Every time and spring is a name in `Widgets/Motion.h`, one for each job it does (a popup coming, a popup leaving, a fold). A view never writes a number of milliseconds; what only eases toward its target does so at the UI layer's one rate, and how often a job looks at the disk is the job's own. The shapes and the motion follow [CUI](https://github.com/yappologistic/CUI) (MIT), written anew on Lantern's own blocks.
 
 ## Adding something
 
@@ -245,7 +245,7 @@ Source/
 ├─ Common/     Paths Format Fuzzy Tr
 ├─ Formats/    Syntax Media AudioTags Convert Office Blp Zip
 │  └─ Model/   Mesh Obj Stl Ply Gltf Fbx Blend BlendModifiers Usd UsdText Collada 3mf 3ds Model Draw
-├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress, later Motion and Toast
+├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress Motion, later Toast
 ├─ Program/
 │  ├─ Commands.txt  the commands, which each feature does in its <Feature>Commands.c
 │  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Dragging Notify Storage Language Programs FileIcons

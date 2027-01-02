@@ -306,7 +306,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
         u64 items = atomic_load(&progress->totalItems), doneItems = atomic_load(&progress->doneItems);
         u64 bytes = atomic_load(&progress->totalBytes), doneBytes = atomic_load(&progress->doneBytes);
         // Windows shows its own progress for copies outside archives, which leave the counts at zero and never show here.
-        if (!transfer->job || !items || (!asking && now - transfer->started < UINT64_C(400000))) continue;
+        if (!transfer->job || !items || (!asking && now - transfer->started < Prog_Microseconds(Prog_Wait_Progress))) continue;
         if (transfer->op == Prog_TransferOp_Torrent) torrentTarget = transfer->targetHash;
         // A question about a taken name needs a panel's room for its buttons.
         Prog_CardStack *at = &stacks[inSidebar && !asking ? sidebarStack : Min(Prog__CardPanel(state, transfer->targetHash, view), windowStack)];

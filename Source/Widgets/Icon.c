@@ -4,11 +4,11 @@
 // which `key` keeps the turn of, eased out. At rest it is the glyph itself, which lands on whole pixels as a turned one may not.
 function String Prog__TurnGlyph(UI_Key key, b32 on, String from, String to, f32 radians)
 {
-    f32 turn = UI_Steady(UI_KeyFromStr(key, S("Turn")), on ? 1.0f : 0.0f, 0.15f);
+    f32 turn = Prog_Steady(UI_KeyFromStr(key, S("Turn")), on ? 1.0f : 0.0f, Prog_Motion_Turn);
     if (turn <= 0) return from;
     if (turn >= 1) return to;
     // Quick away from where it was, gentle into place, whichever way it turns.
-    f32 eased = on ? 1 - (1 - turn) * (1 - turn) * (1 - turn) : turn * turn * turn;
+    f32 eased = on ? Prog_EaseOut(turn) : turn * turn * turn;
     UI_SetNextRotation(eased * radians);
     return from;
 }

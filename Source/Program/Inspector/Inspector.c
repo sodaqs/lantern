@@ -106,12 +106,12 @@ function f32 Prog__InspectorConvert(Prog_State *state, const Prog__InspectorShow
     // A folder's audio files, or a selection's, whatever item is focused among them.
     b32 several = !shown->archive && state->inspector.bulk.count && state->currentPanel == state->activePanel;
     b32 convertLine = shown->entry && !Prog_Distant(state) && (several || (!shown->folder && Prog_IsAudio(shown->entry->file.name))) && Prog__HasFfmpeg(state);
-    // It slides open as it comes, as a folder's audio files are counted, and shut as it goes, at an even speed over 120 ms, from wherever it was,
+    // It slides open as it comes, as a folder's audio files are counted, and shut as it goes, at an even speed, from wherever it was,
     // moving what is under it along rather than at once.
     Prog_Panel *owner = &state->panels[state->currentPanel];
     if (convertLine != owner->convertOpen) owner->convertOpen = (b8)convertLine, owner->convertFrom = owner->convertShown;
     UI_Key slideKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorConvertLine/%" PRIu64 "/%u", owner->id, (u32)convertLine));
-    f32 slid = UI->animate ? MinF32(1, (f32)UI_TimeSince(slideKey) / 120000.0f) : 1;
+    f32 slid = Prog_Passed(UI_TimeSince(slideKey), Prog_Motion_InspectorFold);
     if (slid < 1) UI_KeepAnimating();
     f32 target = convertLine ? m->pill : 0, lineHeight = floorf(owner->convertFrom + (target - owner->convertFrom) * slid + 0.5f);
     owner->convertShown = lineHeight;
@@ -160,7 +160,7 @@ function void Prog__InspectorTaking(Prog_State *state, f32 room, const Prog_Metr
     const Prog_Theme *theme = Prog_CurrentTheme();
     P_Progress *taking = state->preview.job ? ((const Prog_PreviewInput *)state->preview.job->input)->progress : NULL;
     u64 total = taking ? atomic_load(&taking->totalBytes) : 0, done = total ? Min(atomic_load(&taking->doneBytes), total) : 0;
-    if (total && UI->nowMicroseconds - Min(state->preview.submitted, UI->nowMicroseconds) >= 400000) {
+    if (total && UI_Since(state->preview.submitted) >= Prog_Microseconds(Prog_Wait_Progress)) {
         f32 part = (f32)((f64)done / (f64)total), barWidth = floorf(MinF32(room, m->line * 16)), barHeight = MaxF32(3, floorf(4 * m->scale));
         Prog_Spacer(UI_Flex(), UI_Pixels(m->inset));
         const char *doing = P_IsServerPath(state->preview.path) ? TrF("Downloading it to preview, %u%%") : TrF("Extracting it from the archive to preview, %u%%");
@@ -181,7 +181,7 @@ function void Prog__InspectorTaking(Prog_State *state, f32 room, const Prog_Metr
         Prog_Label(StrFormat(&state->frameArena, TrF("%S of %S"), Prog_FormatSize(&state->frameArena, done), Prog_FormatSize(&state->frameArena, total)), UI_Flex(), m->row, 0,
                    theme->textDim, 0);
     }
-    if (taking) UI_WakeAt(UI->nowMicroseconds + Prog_ProgressMicroseconds);
+    if (taking) UI_WakeAt(UI->nowMicroseconds + Prog_Microseconds(Prog_Wait_ProgressFrame));
 }
 
 // An item without a view of its own: its picture or its model, and its facts.

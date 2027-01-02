@@ -61,7 +61,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
             String clock = length ? StrFormat(frame, "%S / %S", Prog_Clock(frame, Min(at, length)), Prog_Clock(frame, length)) : Prog_Clock(frame, at);
             UI_SetNextFont(m->detail);
             Prog_LabelPadded(clock, UI_TextContent(), bar, apart, apart, theme->textDim, 0);
-            if (playing) UI_WakeAt(UI->nowMicroseconds + 100000);
+            if (playing) UI_WakeAt(UI->nowMicroseconds + Prog_Microseconds(Prog_Wait_ClockFrame));
         }
         // How loud: the speaker turns the sound off and on again, and the bar beside it sets it by a press, a drag or the wheel, which what
         // plays follows as it moves; the setting is kept once it is let go.

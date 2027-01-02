@@ -61,8 +61,8 @@ function void Prog_Palette(Prog_State *state, const Prog_Metrics *m)
         state->palette.closedAt = UI->animate ? UI->nowMicroseconds : 0;
     }
     if (!state->palette.closedAt) return;
-    // Gone in 120 ms, quickly at first (Sonora's quick motion, ease-out-quint).
-    f32 since = (f32)(UI->nowMicroseconds - Min(state->palette.closedAt, UI->nowMicroseconds)) / 120000.0f;
+    // Gone quickly, at first most of all (Sonora's quick motion, ease-out-quint).
+    f32 since = (f32)UI_Since(state->palette.closedAt) / (f32)Prog_Microseconds(Prog_Motion_PaletteGo);
     state->palette.fade = 1 - Prog_Bezier(since, 0.22f, 1, 0.36f, 1);
     if (since >= 1 || state->palette.fade < 0.01f) {
         state->palette.closedAt = 0;
@@ -97,8 +97,8 @@ function void Prog__PaletteEase(Prog_State *state, Prog__PaletteLayout *layout)
 {
     layout->easeFirst = UINT32_MAX;
     if (state->palette.easeStart && !layout->searching) {
-        // Eased in and out, cubic, over 180 ms, which starts and lands softly where a decay would leap off at once.
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->palette.easeStart, UI->nowMicroseconds)) / 1e6f, t = UI->animate ? MinF32(since / 0.18f, 1) : 1;
+        // Eased in and out, cubic, which starts and lands softly where a decay would leap off at once.
+        f32 t = Prog_Passed(UI_Since(state->palette.easeStart), Prog_Motion_PaletteFold);
         f32 eased = t < 0.5f ? 4 * t * t * t : 1 - (2 - 2 * t) * (2 - 2 * t) * (2 - 2 * t) * 0.5f;
         for (u32 i = 0; i < layout->count; ++i) {
             if (layout->rows[i].kind == Prog_CommandKind_None || layout->rows[i].group != state->palette.easeGroup) continue;

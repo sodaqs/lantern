@@ -25,7 +25,7 @@ function b32 Prog_ProcessCommands(Prog_State *state)
 {
     b32 changed = state->commandFirst != NULL;
     // A closed split's panel goes once it has slid out.
-    if (state->browser.closingPanel && UI->nowMicroseconds - state->browser.closingSince >= Prog_ClosingMicroseconds) {
+    if (state->browser.closingPanel && UI->nowMicroseconds - state->browser.closingSince >= Prog_Microseconds(Prog_Motion_PanelClose)) {
         Prog_FinishClosingPanel(state);
         changed = true;
     }

@@ -29,21 +29,17 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
     // Each tab springs its own, so that switching to one shows its inspector as it was.
     f32 open = inspecting ? 1.0f : 0.0f;
     u64 tab = state->panel.tabCount ? state->panel.tabs[state->panel.activeTab].id : 0;
-    UI_Animation *slide = UI_AnimationOf(UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorSlide/%" PRIu64, tab)), open);
-    state->browser.inspectorSliding = false;
-    if (slide && UI_SpringStep(slide, open, inspecting ? 0.28f : 0.2f, inspecting ? 0.76f : 1.0f)) {
-        open = MaxF32(0, slide->value);
-        state->browser.inspectorSliding = true;
-        UI_KeepAnimating();
-    }
+    f32 slid = Prog_SpringTo(UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorSlide/%" PRIu64, tab)), open, open, inspecting ? Prog_Spring_SideOpen : Prog_Spring_SideShut);
+    state->browser.inspectorSliding = slid != open;
+    open = MaxF32(0, slid);
     f32 previewWidth = open > 0 && !below ? floorf((width - m->separator) * share * open) : 0;
     f32 previewHeight = open > 0 && below ? floorf((mainHeight - m->separator) * share * open) : 0;
     f32 listWidth = width - previewWidth;
     Prog_Columns columns = Prog_ColumnsFor(state, scale, listWidth - 2 * m->inset - (state->panel.listScrolls ? Prog_ScrollGutter(m) : 0));
-    // A panel a split just made zooms in from 60% of its size about its middle, easing with a 38 ms time constant.
+    // A panel a split just made zooms in from 60% of its size about its middle, easing.
     u64 split = state->panels[index].splitMicroseconds;
     if (split && UI->animate) {
-        f32 grown = 1 - expf(-(f32)(UI->nowMicroseconds - Min(split, UI->nowMicroseconds)) / 38000.0f);
+        f32 grown = Prog_Decayed(UI_Since(split), Prog_Motion_PanelGrow);
         if (grown < 0.995f) {
             UI_SetNextScale(0.6f + 0.4f * grown);
             UI_KeepAnimating();
@@ -74,10 +70,10 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
         // Hide UI, or the status bar turned off, leaves a panel its status bar only while it filters, as the filter's box is in it.
         f32 shown = active && ((!state->sidebar.uiHidden && state->options.showStatusBar) || state->panel.filtering || state->tab.filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
         if (own->focusMicroseconds && UI->animate) {
-            f32 since = (f32)(UI->nowMicroseconds - Min(own->focusMicroseconds, UI->nowMicroseconds));
-            if (shown > 0 || !active) shown = active ? 1 - expf(-since / 60000.0f) : expf(-since / 28000.0f);
-            if (!active) dimmed = 1 - expf(-since / 25000.0f);
-            if (since < 400000) UI_KeepAnimating();
+            u64 since = UI_Since(own->focusMicroseconds);
+            if (shown > 0 || !active) shown = active ? Prog_Decayed(since, Prog_Motion_StatusCome) : 1 - Prog_Decayed(since, Prog_Motion_StatusGo);
+            if (!active) dimmed = Prog_Decayed(since, Prog_Motion_PanelDim);
+            if (since < Prog_Microseconds(Prog_Motion_PanelSettle)) UI_KeepAnimating();
             else own->focusMicroseconds = 0;
         }
         // Dimmed under a layer of the background, or on a see-through window, whose clear background would make that layer a dark slab over it, faded as much.

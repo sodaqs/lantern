@@ -167,9 +167,6 @@ typedef struct Prog_ThumbnailSlot {
 
 #define Prog_ThumbnailSlots 3
 
-// How long a frame waits for the next while only the progress of work under way changes, as often as a number can be read.
-#define Prog_ProgressMicroseconds UINT64_C(50000)
-
 #define Prog_WalkLanes 8
 
 // Bookmarks and recents, one path per line in the config folder.
@@ -341,9 +338,6 @@ typedef struct Prog_LanguagesState {
     ArrayStr names;
 } Prog_LanguagesState;
 
-// How long a drag is held over a folder before the folder opens under it, the drag going on.
-#define Prog_SpringMicroseconds 700000
-
 // What the views ask to be dragged, and where what is dragged over the window would go. What is being dragged is the files' (Prog_FilesState).
 typedef struct Prog_DropState {
     // The system's drag loop is modal, so a drag is asked for during a frame and run between frames by Prog_DragSelection: of the folder `from`, as
@@ -354,7 +348,7 @@ typedef struct Prog_DropState {
     String place;
     String from;
     u64 panel;                // the panel whose own folder a drag over the window would drop into, which its list shows; 0 for none
-    // The folder a drag has been held over since springSince, in springArena, which opens once it is held there for Prog_SpringMicroseconds.
+    // The folder a drag has been held over since springSince, in springArena, which opens once it is held there for Prog_Wait_DragOpen.
     Arena springArena;
     String springPath;
     u64 springSince;

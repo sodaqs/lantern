@@ -378,9 +378,9 @@ function void Prog__TabIcon(Prog_State *state, const Prog__Strip *strip, const P
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     const P_Place *drive = tab->own ? NULL : Prog_PathDrive(state, tab->path);
-    u64 listing = !tab->own && tab->shown && state->panel.directoryJob ? UI->nowMicroseconds - Min(state->panel.listStarted, UI->nowMicroseconds) : 0;
-    b32 slow = !tab->own && tab->shown && state->panel.directoryJob && (state->panel.loading || listing >= 1000000);
-    if (!tab->own && tab->shown && state->panel.directoryJob && !slow) Prog_WakeAt(state, state->panel.listStarted + 1000000);
+    u64 listing = !tab->own && tab->shown && state->panel.directoryJob ? UI_Since(state->panel.listStarted) : 0;
+    b32 slow = !tab->own && tab->shown && state->panel.directoryJob && (state->panel.loading || listing >= Prog_Microseconds(Prog_Wait_SlowListing));
+    if (!tab->own && tab->shown && state->panel.directoryJob && !slow) Prog_WakeAt(state, state->panel.listStarted + Prog_Microseconds(Prog_Wait_SlowListing));
     const Prog_Icon *spinner = slow || (drive && drive->busy) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
     if (spinner) UI_KeepAnimating();
     b32 server = !tab->own && P_IsServerPath(tab->path);

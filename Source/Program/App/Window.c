@@ -136,12 +136,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // The sidebar springs in and out from the left edge as the inspector does: quickly, a little past its width and back as it opens, settling
     // in about a third of a second, and on a stiffer spring that stops at the edge as it shuts. Its contents move with it rather than squeezing.
     f32 full = m->sidebar + m->separator;
-    f32 target = state->sidebar.hidden || state->sidebar.uiHidden ? 0.0f : 1.0f, shown = target;
-    UI_Animation *spring = UI_AnimationOf(UI_KeyFromStr(0, S("SidebarSlide")), target);
-    if (spring && UI_SpringStep(spring, target, target > 0 ? 0.28f : 0.2f, target > 0 ? 0.76f : 1.0f)) {
-        shown = MaxF32(0, spring->value);
-        UI_KeepAnimating();
-    }
+    f32 target = state->sidebar.hidden || state->sidebar.uiHidden ? 0.0f : 1.0f;
+    f32 shown = MaxF32(0, Prog_SpringTo(UI_KeyFromStr(0, S("SidebarSlide")), target, target, target > 0 ? Prog_Spring_SideOpen : Prog_Spring_SideShut));
     f32 sidebar = floorf(full * shown + 0.5f);
     // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
     // in step with it as it slides, as Sonora's page lies on its chrome.

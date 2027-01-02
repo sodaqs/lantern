@@ -87,8 +87,8 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
     // None while something is dragged.
     if (state->browser.tabDrag || state->files.dragging || P_DropPending()) return;
     u64 waited = UI_TimeSince(UI_KeyFromStr(state->tooltip.key, S("TooltipWait")));
-    if (waited < 700000) {
-        UI_WakeAt(UI->nowMicroseconds + 700000 - waited);
+    if (waited < Prog_Microseconds(Prog_Wait_Tooltip)) {
+        UI_WakeAt(UI->nowMicroseconds + Prog_Microseconds(Prog_Wait_Tooltip) - waited);
         return;
     }
     const Prog_Theme *theme = Prog_CurrentTheme();

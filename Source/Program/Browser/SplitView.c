@@ -48,7 +48,7 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
     if (closesFirst || closesSecond) {
         // The side that stays fills the split at once, with the window's buttons and corners its own, and the closing side slides off over it
         // past its edge, at its own size, uncovering it.
-        f32 t = MinF32(1, (f32)(UI->nowMicroseconds - state->browser.closingSince) / (f32)Prog_ClosingMicroseconds), eased = 1 - (1 - t) * (1 - t) * (1 - t);
+        f32 t = Prog_Passed(UI_Since(state->browser.closingSince), Prog_Motion_PanelClose), eased = Prog_EaseOut(t);
         UI_KeepAnimating();
         R_Rect gone = rect;
         if (closesSecond) { if (across) gone.x0 = rect.x0 + first + line; else gone.y0 = rect.y0 + first + line; }

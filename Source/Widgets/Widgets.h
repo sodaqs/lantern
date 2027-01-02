@@ -3,6 +3,7 @@
 // What the views are put together from: colors, sizes, icons, buttons, fields and popups.
 
 #include "Meta/Icons.meta.h"
+#include "Widgets/Motion.h"
 
 // A single-line text field. Offsets are bytes into `text`; names never reach the buffer size on any file system.
 // ponytail: one step of undo, which Redo takes back; keep a stack of steps if one falls short.
@@ -198,7 +199,6 @@ function i32 Prog_WheelNotches(const UI_Block *block);
 function f32 Prog_FadeIn(UI_Key key);
 function f32 Prog_PopupReveal(UI_Key key);
 function f32 Prog_PopupGrow(UI_Key key);
-function f32 Prog_Bezier(f32 t, f32 x1, f32 y1, f32 x2, f32 y2);
 function Prog_PopupLook Prog_PaletteLook(f32 fade, UI_Key key);
 function Prog_PopupLook Prog_PopupOpening(UI_Key key);
 function f32 Prog_SlideCap(const Prog_Metrics *m);

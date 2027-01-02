@@ -56,7 +56,7 @@ function UI_Block *Prog__GroupBody(Prog_State *state, Prog_Group group, const Pr
     // Opened by a click, rather than open as the sidebar first shows, its items cascade in as it grows.
     b32 opening = open && UI_KeptOr(shownKey, 1) < 1;
     // Grown at a steady pace, eased out, quicker than the usual approach.
-    f32 steady = UI_Steady(shownKey, open ? 1.0f : 0.0f, 0.08f), shown = 1 - (1 - steady) * (1 - steady) * (1 - steady);
+    f32 steady = Prog_Steady(shownKey, open ? 1.0f : 0.0f, Prog_Motion_SidebarFold), shown = Prog_EaseOut(steady);
     if (!open && shown <= 0) return NULL;
     // Its keys are kept only while it runs, so that it ends for good and frees them.
     UI_Key cascadeKey = UI_KeyFromStr(key, S("Cascade")), sinceKey = UI_KeyFromStr(key, S("Since"));

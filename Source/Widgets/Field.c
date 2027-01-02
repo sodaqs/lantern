@@ -1,21 +1,22 @@
 // A single-line text field as it is drawn: its caret, what is scrolled out of it, and the pointer in it.
 
-// The caret blinks once every 1.05 s: lit for 325 ms, fading from 90% to almost nothing over 340 ms and back over 385 ms.
-// A change starts it 150 ms into the lit part, so that it stays lit a moment after every keystroke.
+// The caret blinks about once a second: lit for a while, then fading from 90% to almost nothing and back.
+// A change starts it some way into the lit part, so that it stays lit a moment after every keystroke.
 function f32 Prog__CaretOpacity(const Prog_TextEdit *edit)
 {
     UI_Key key = UI_KeyFromStr(0, StrFormat(UI->frameArena, "Caret/%p/%u/%u/%llu", (const void *)edit, edit->cursor, edit->anchor, (unsigned long long)Prog_EditText(edit).length));
-    u64 since = (UI_TimeSince(key) + 150000) % 1050000;
+    const u64 lit = Prog_Microseconds(Prog_Wait_Caret), out = Prog_Microseconds(Prog_Motion_CaretOut), in = Prog_Microseconds(Prog_Motion_CaretIn);
+    u64 since = (UI_TimeSince(key) + Prog_Microseconds(Prog_Wait_CaretStart)) % (lit + out + in);
     if (!UI->animate) return 1;
     // It holds still while lit, and its fade is drawn at about 30 frames a second rather than at the display's rate, which would keep the GPU busy for a blink.
-    if (since < 325000) {
-        UI_WakeAt(UI->nowMicroseconds + 325000 - since);
+    if (since < lit) {
+        UI_WakeAt(UI->nowMicroseconds + lit - since);
         return 1;
     }
-    UI_WakeAt(UI->nowMicroseconds + 33000);
+    UI_WakeAt(UI->nowMicroseconds + Prog_Microseconds(Prog_Wait_PlayingFrame));
     f32 high = 0.9f, low = 0.04f;
-    if (since < 665000) return high + (low - high) * (f32)(since - 325000) / 340000.0f;
-    return low + (high - low) * (f32)(since - 665000) / 385000.0f;
+    if (since < lit + out) return high + (low - high) * (f32)(since - lit) / (f32)out;
+    return low + (high - low) * (f32)(since - lit - out) / (f32)in;
 }
 
 // How far the text of `edit` is scrolled left in its box, which keeps the caret in sight once the text is wider than the box.

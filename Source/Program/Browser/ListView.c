@@ -125,7 +125,7 @@ function void Prog__ListGrid(Prog_State *state, Prog__ListLayout *layout, const 
     }
     // A new layout, from a zoom step or a narrower panel, lets the items glide from where they were for a moment.
     if (layout->perLine != state->panel.gridColumns || layout->pitch.x != state->panel.gridPitch.x || layout->pitch.y != state->panel.gridPitch.y) state->browser.gridMoveTime = UI->nowMicroseconds;
-    layout->gliding = UI->animate && UI->nowMicroseconds - Min(state->browser.gridMoveTime, UI->nowMicroseconds) < 500000;
+    layout->gliding = UI->animate && UI_Since(state->browser.gridMoveTime) < Prog_Microseconds(Prog_Motion_ItemsGlide);
     state->panel.gridColumns = layout->perLine;
     state->panel.gridPitch = layout->pitch;
     state->panel.gridItem = layout->item;
@@ -145,7 +145,7 @@ function void Prog__ListGroups(Prog_State *state, Prog__ListLayout *layout, cons
     layout->easeGroup = UINT32_MAX;
     if (state->browser.groupEaseStart && state->browser.groupEasePanel == Prog_PanelId(state)) {
         b32 shutting = state->browser.groupEaseFolding;
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->browser.groupEaseStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
+        f32 eased = UI_Eased(UI_Since(state->browser.groupEaseStart));
         if (!UI->animate || state->browser.groupEaseIndex >= state->tab.groupCount) eased = 1;
         if (eased > 0.999f) {
             eased = 1;
@@ -216,7 +216,7 @@ function void Prog__ListTreeEase(Prog_State *state, Prog__ListLayout *layout)
         if (layout->folding && !state->browser.treeEaseRelisted) Prog_QueueCommand(state, Prog_CommandKind_Refresh, 0, 0, 0);
         state->browser.treeEaseFolding = false;
     } else if (state->browser.treeEaseStart && state->browser.treeEasePanel == Prog_PanelId(state)) {
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->browser.treeEaseStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
+        f32 eased = UI_Eased(UI_Since(state->browser.treeEaseStart));
         // A folder folded up is listed again once its rows are shut, and stays shut until that listing comes.
         if (layout->folding && eased > 0.999f) {
             eased = 1;

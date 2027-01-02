@@ -242,10 +242,10 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
 // A copy's flash since `start` over the current block: `color` washes in and out, to `amount` of its opacity.
 function void Prog_CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offset, UI_Size width, UI_Size height, f32 radius)
 {
-    u64 since = UI->nowMicroseconds > start ? UI->nowMicroseconds - start : 0;
-    if (!start || since >= 450000) return;
+    u64 since = UI_Since(start);
+    if (!start || since >= Prog_Microseconds(Prog_Motion_CopyFlash)) return;
     R_Color flash = color;
-    flash.a *= amount * (UI->animate ? sinf(3.14159265f * (f32)since / 450000.0f) : 1);
+    flash.a *= amount * (UI->animate ? sinf(3.14159265f * Prog_Passed(since, Prog_Motion_CopyFlash)) : 1);
     UI_SetNextFloatingOffset(offset);
     UI_SetNextPrefWidth(width);
     UI_SetNextPrefHeight(height);

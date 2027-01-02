@@ -32,8 +32,8 @@ function b32 Prog_DropSpring(Prog_State *state, String folder)
         state->drop.springFired = false;
     }
     if (!folder.length || state->drop.springFired) return false;
-    if (UI->nowMicroseconds - state->drop.springSince < Prog_SpringMicroseconds) {
-        UI_WakeAt(state->drop.springSince + Prog_SpringMicroseconds);
+    if (UI->nowMicroseconds - state->drop.springSince < Prog_Microseconds(Prog_Wait_DragOpen)) {
+        UI_WakeAt(state->drop.springSince + Prog_Microseconds(Prog_Wait_DragOpen));
         return false;
     }
     state->drop.springFired = true;

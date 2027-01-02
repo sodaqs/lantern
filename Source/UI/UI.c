@@ -189,6 +189,8 @@ function u64 UI_TimeSince(UI_Key key)
     return animation ? UI->nowMicroseconds - animation->startMicroseconds : 0;
 }
 
+function u64 UI_Since(u64 start) { return UI->nowMicroseconds - Min(start, UI->nowMicroseconds); }
+function f32 UI_Eased(u64 microseconds) { return 1 - expf(-UI_AnimationRate * ((f32)microseconds / 1e6f)); }
 function void UI_KeepAnimating(void) { if (UI->animate) UI->animating = true; }
 function void UI_WakeAt(u64 microseconds) { UI->wakeAt = UI->wakeAt ? Min(UI->wakeAt, microseconds) : microseconds; }
 

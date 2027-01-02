@@ -352,6 +352,6 @@ function b32 Prog_FilesSettle(Prog_State *state)
     // Transfers and the measuring of folders redraw while they run, for their progress and questions, as often as a number can be read.
     b32 running = Prog_AnyMeasuring(state);
     for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->files.transfers[i].job != NULL;
-    if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_ProgressMicroseconds);
+    if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_Microseconds(Prog_Wait_ProgressFrame));
     return result;
 }

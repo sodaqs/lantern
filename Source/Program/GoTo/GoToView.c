@@ -81,7 +81,7 @@ function void Prog__GoToEase(Prog_State *state, Prog__GoToLayout *layout, const 
 {
     layout->easeFrom = UINT32_MAX;
     if (state->goTo.easeStart) {
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->goTo.easeStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
+        f32 eased = UI_Eased(UI_Since(state->goTo.easeStart));
         u32 section = state->goTo.easeSection, title = UINT32_MAX;
         for (u32 r = 0; r < layout->rowCount && title == UINT32_MAX; ++r) if (layout->rows[r].item < 0 && (u32)layout->rows[r].section == section) title = r;
         if (!UI->animate || !layout->sections || eased > 0.999f || title == UINT32_MAX) {

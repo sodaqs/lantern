@@ -353,10 +353,10 @@ function void Prog_StartupWindow(String configDirectory, PlatformWindowDesc *des
 }
 
 // How much of its glass a see-through window shows at `now`, 0 to 1. While the system eases it in, it draws no blur behind it, so that the window
-// would be clear; it is as good as opaque instead until `backdropAt`, and turns to glass over a fifth of a second from then.
+// would be clear; it is as good as opaque instead until `backdropAt`, and turns to glass from then.
 function f32 Prog_OpeningGlass(u64 backdropAt, u64 now, b32 animate)
 {
     if (now < backdropAt) return 0;
-    f32 t = backdropAt && animate ? MinF32((f32)(now - backdropAt) / 200000.0f, 1) : 1;
+    f32 t = backdropAt && animate ? MinF32((f32)(now - backdropAt) / (f32)Prog_Microseconds(Prog_Motion_GlassClear), 1) : 1;
     return t * t * (3 - 2 * t);
 }

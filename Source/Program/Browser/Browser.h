@@ -183,8 +183,6 @@ typedef enum Prog_View {
 typedef struct Prog_SeenFiles { MapHeader header; struct { P_FileId key; u64 value; } *v; } Prog_SeenFiles;
 typedef struct Prog_Seen { P_Mutex mutex; Arena arena; Prog_SeenFiles *trees; } Prog_Seen;
 
-// How long a closed split's panel takes to slide out.
-#define Prog_ClosingMicroseconds 160000
 // How often the folders pinned to Explorer's Quick access are read again while the bookmarks show them.
 #define Prog_PinnedMicroseconds 30000000
 

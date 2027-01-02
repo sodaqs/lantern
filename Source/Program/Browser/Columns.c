@@ -324,7 +324,7 @@ function void Prog__HeaderDrag(Prog_State *state, Prog__HeaderLayout *layout, co
     if (UI->activeKey != state->panel.columnDragKey) {
         if (at != layout->dragged) Prog_QueueCommand(state, Prog_CommandKind_ColumnMove, layout->dragged, 0, 0)->target = at;
         state->panel.columnDrag = 0;
-        state->panel.columnSlideUntil = UI->nowMicroseconds + 400000;
+        state->panel.columnSlideUntil = UI->nowMicroseconds + Prog_Microseconds(Prog_Motion_ColumnSlide);
         layout->dragX = layout->target[layout->dragged];
         layout->dropped = true;
     }

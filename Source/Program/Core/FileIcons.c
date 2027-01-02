@@ -513,12 +513,12 @@ function void Prog__DrawSpinners(Prog_State *state)
     state->icons.spinnerSize = size;
 }
 
-// The spinner frame for this moment: a full turn every 1.2 seconds.
+// The spinner frame for this moment.
 function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicroseconds)
 {
     if (state->icons.size <= 0) return NULL;
     if (state->icons.spinnerSize != state->icons.size) Prog__DrawSpinners(state);
-    u64 period = 1200000 / 8;
+    u64 period = Prog_Microseconds(Prog_Motion_SpinnerTurn) / 8;
     const Prog_Icon *icon = &state->icons.spinner[nowMicroseconds % period * Prog_SpinnerFrames / period];
     return icon->state == Prog_IconState_Loaded ? icon : NULL;
 }

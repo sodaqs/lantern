@@ -28,6 +28,7 @@
 #include "Formats/Model/Draw.c"
 #include "Widgets/Theme.c"
 #include "Widgets/Metrics.c"
+#include "Widgets/Motion.c"
 #include "Widgets/Icon.c"
 #include "Widgets/Label.c"
 #include "Widgets/Popup.c"

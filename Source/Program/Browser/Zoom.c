@@ -44,8 +44,7 @@ function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     // Up while the pointer is over the view button or the popup, while the slider is dragged, and for a moment after each Ctrl+wheel step, Ctrl
     // held or not; then it fades out.
     b32 over = UI_Contains(anchor, UI->mouse) || (state->browser.zoomShown && UI_Contains(state->browser.zoomBox, UI->mouse));
-    u64 sinceWheel = UI->nowMicroseconds - Min(state->browser.zoomWheelTime, UI->nowMicroseconds);
-    b32 wheeled = state->browser.zoomWheelTime && sinceWheel < 450000;
+    b32 wheeled = state->browser.zoomWheelTime && UI_Since(state->browser.zoomWheelTime) < Prog_Microseconds(Prog_Wait_ZoomPopup);
     // A timer rather than an animation, so it runs with animations off too.
     if (wheeled) UI->animating = true;
     // A drag passing over it, of a tab or of files, does not open it.

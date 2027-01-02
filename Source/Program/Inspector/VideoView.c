@@ -188,8 +188,8 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
         return;
     }
     if (!strip->atSince || strip->at != at) strip->at = at, strip->atSince = now;
-    if (now - strip->atSince < 80000) {
-        Prog_WakeAt(state, strip->atSince + 80000);
+    if (now - strip->atSince < Prog_Microseconds(Prog_Wait_VideoPeek)) {
+        Prog_WakeAt(state, strip->atSince + Prog_Microseconds(Prog_Wait_VideoPeek));
         return;
     }
     if (strip->exact) {
@@ -580,8 +580,8 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     if ((moved || strip->hash == hash) && state->preview.seconds > 0 && !Prog_Distant(state)) Prog__AskForStrip(state, hash, pointing ? tile : UINT32_MAX, now);
     if (strip->hash == hash) strip->frame = UI->frameIndex;
     UI_Key key = UI_KeyFromStr(0, S("VideoControls"));
-    b32 wanted = below || !layout->playing || state->player.scrubbing || volumeOpen || (over && now - Min(state->player.videoPointerAt, now) < 2000000);
-    layout->opacity = UI_Steady(key, wanted ? 1.0f : 0.0f, 0.18f);
+    b32 wanted = below || !layout->playing || state->player.scrubbing || volumeOpen || (over && now - Min(state->player.videoPointerAt, now) < Prog_Microseconds(Prog_Wait_VideoControls));
+    layout->opacity = Prog_Steady(key, wanted ? 1.0f : 0.0f, Prog_Motion_VideoControls);
     if (layout->opacity <= 0) return;
     // The box over the bar where the pointer is on it, with what is there in the video and the time; the time alone, as a tip, where there is no
     // room for it over the bar or nothing to show.
@@ -602,7 +602,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     if (layout->notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)(layout->level ? layout->level : 0) + layout->notches * 5, 100));
     if (layout->opacity < 1) UI_KeepAnimating();
     // Hidden once the pointer has rested a while, which needs a frame then though nothing else moves.
-    if (!below && layout->playing && over) Prog_WakeAt(state, state->player.videoPointerAt + 2000000);
+    if (!below && layout->playing && over) Prog_WakeAt(state, state->player.videoPointerAt + Prog_Microseconds(Prog_Wait_VideoControls));
 }
 
 // The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late

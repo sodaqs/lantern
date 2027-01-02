@@ -128,7 +128,7 @@ function void Prog__UsageSummary(Prog_State *state, const Prog_Usage *usage, b32
             u64 folders = atomic_load(&scanning->found.folders), files = atomic_load(&scanning->found.files), bytes = atomic_load(&scanning->found.bytes);
             text = StrFormat(frame, TrF("Scanning... %S, %S, %S"), StrFormat(frame, TrN(files, "%S file", "%S files"), Prog_FormatCount(frame, files)),
                              StrFormat(frame, TrN(folders, "%S folder", "%S folders"), Prog_FormatCount(frame, folders)), Prog_FormatSize(frame, bytes));
-            Prog_WakeAt(state, UI->nowMicroseconds + 100000);
+            Prog_WakeAt(state, UI->nowMicroseconds + Prog_Microseconds(Prog_Wait_ClockFrame));
         } else if (shown) {
             const Prog_UsageFolder *root = &usage->folders[0];
             text = StrFormat(frame, TrF("%S in %S and %S, scanned in %S"), Prog_FormatSize(frame, root->bytes),

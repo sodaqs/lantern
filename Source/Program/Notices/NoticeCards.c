@@ -58,14 +58,11 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
 }
 
 // Copies and moves that take a while, in cards at the bottom right: what goes where, the file being copied, how far it is, and a question when a name is taken.
-// How long a warning and an info show, from when they came or were last under the pointer, and how long they take to fade.
-enum { Prog_NoticeInfoMicroseconds = 3000000, Prog_NoticeWarningMicroseconds = 6000000, Prog_NoticeFadeMicroseconds = 300000 };
-
 // How long `notice` has left before it is gone, or UINT64_MAX for an error or one made to stay, which stays until closed.
 function u64 Prog_NoticeLeft(const Prog_Notice *notice, u64 now)
 {
     if (notice->kind == Prog_NoticeKind_Error || notice->action || notice->stays) return UINT64_MAX;
-    u64 lasts = notice->kind == Prog_NoticeKind_Warning ? Prog_NoticeWarningMicroseconds : Prog_NoticeInfoMicroseconds, gone = now - Min(notice->since, now);
+    u64 lasts = Prog_Microseconds(notice->kind == Prog_NoticeKind_Warning ? Prog_Wait_NoticeWarning : Prog_Wait_NoticeInfo), gone = now - Min(notice->since, now);
     return gone < lasts ? lasts - gone : 0;
 }
 
@@ -124,7 +121,7 @@ function void Prog_Notices(Prog_State *state, Prog_CardStack stack, const Prog_M
         bottom -= height + m->gap;
         UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Notice/%" PRIu64, notice->id));
         // It fades in its last moment, and comes in as the menus do.
-        f32 opacity = MinF32(Prog_FadeIn(key), left < Prog_NoticeFadeMicroseconds ? (f32)left / (f32)Prog_NoticeFadeMicroseconds : 1);
+        f32 opacity = MinF32(Prog_FadeIn(key), left < Prog_Microseconds(Prog_Motion_NoticeGo) ? (f32)left / (f32)Prog_Microseconds(Prog_Motion_NoticeGo) : 1);
         // Over a shadow, as the dialogs are, which sets it apart from the see-through window under it.
         Prog_CardShadow(stack.corner, view, stack.corner.x1 - view.x0 - width - stack.margin, floorf(bottom), width, height, opacity, m);
         UI_SetNextPrefWidth(UI_Pixels(width));

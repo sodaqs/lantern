@@ -147,7 +147,7 @@ function void Prog__ImagePicture(Prog_State *state, const Prog__ImagePlace *plac
         UI_SetNextColors((UI_Colors){ .background = theme->text });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         // Thirty times a second is as smooth as a playhead this slow can look.
-        if (played && !atomic_load(&progress->paused)) UI_WakeAt(now + 33000);
+        if (played && !atomic_load(&progress->paused)) UI_WakeAt(now + Prog_Microseconds(Prog_Wait_PlayingFrame));
     }
     if (place->audio) Prog__WaveformPointer(state, place, pointed, across, m);
 }
