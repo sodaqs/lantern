@@ -33,8 +33,6 @@ long Prog_GoToMatches
 long Prog__PaletteBody
 long Prog__GoTo
 long Prog_Transfers
-long Prog_OpenProgramMenu
-long Prog__MenuPanel
 long Prog_ApplySettings
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.

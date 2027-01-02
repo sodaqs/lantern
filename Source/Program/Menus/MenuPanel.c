@@ -316,147 +316,172 @@ function Prog_CommandKind Prog__VerbCommand(String verb)
     return Prog_CommandKind_None;
 }
 
-// One menu level as a floating panel, kept inside the window.
-// Sets `child` when one of its items has its submenu open.
-function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place, const Prog_Metrics *m, Prog_MenuPlace *child, Prog_MenuBorder *border,
-                             Prog_MenuBorder *parentBorder)
+// A menu level as it is put together: its rows, what their columns and the bands over them take, and the panel's place.
+typedef struct Prog__MenuOpenLevel {
+    u32 index;
+    Prog_MenuPlace place;
+    b32 search;       // the system menu's top level, with its search field over the items and a star on the highlighted one, which pins it to the top
+    b32 quick;        // under the field is a row of buttons for the selection's commonest commands
+    b32 flat;         // with inline submenus, the top level holds the open submenus' items too
+    b32 opened;       // from an item in sight, which its panel may join
+    // The rows by their items' places in the menu, how deep each is in the open submenus, and the chips of its hotkeys, up to three each.
+    u32 *visible;
+    u32 shown;
+    u8 *depths;
+    Prog_HotkeyChip *chips;
+    u32 *chipCounts;
+    u16 *chipKinds;   // the command the chips are of
+    f32 rowWidth;     // the widest row's label and its chips
+    f32 itemHeight, line, pad, indent, iconLeft, iconColumn, chipGap, box, star, arrow;
+    f32 fieldInset, fieldHeight, searchHeight, quickButton, quickHeight;
+    // The panel, and its outline where it is joined to its opener's.
+    f32 x, y, width, height, gutter, radius, opacity;
+    b32 scrolls, joined;
+    Prog_MenuJoin join;
+    // Each row's key, its place in the list and where it is on its way there, and inline, the row whose submenu it is in, the row before it
+    // that is less deep, or UINT32_MAX.
+    UI_Key *keys;
+    f32 *placed, *slid;
+    u32 *owners;
+    f32 rowsHeight, across;
+} Prog__MenuOpenLevel;
+
+// Measures the rows of `level` and the bands over them, and finds the rows' hotkeys.
+function void Prog__MenuMeasure(Prog_State *state, Prog__MenuOpenLevel *level, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    // With inline submenus, the top level holds the open submenus' items too, each as deep as `depths` says.
-    b32 flat = level == 0 && Prog_MenuInline(state);
-    u32 room = flat ? Prog_MenuInlineRoom(state) : Max(place.count, 1u);
-    u32 *visible = ArenaPushArray(&state->frameArena, room, u32);
-    u8 *depths = ArenaPushArray(&state->frameArena, room, u8);
-    String filter = Prog_MenuFilter(state, level);
-    u32 shown = flat ? Prog_MenuInlineVisible(state, visible, depths) : Prog_MenuVisible(&state->menu.content, place.first, place.count, filter, visible);
-    f32 indent = floorf(24.0f * m->scale + 0.5f);
-    // The system menu's top level has its search field over the items, and stays open with nothing found.
-    b32 search = level == 0 && !state->menu.commands;
-    if (!shown && !search) {
-        if (parentBorder) Prog__MenuBorderDraw(parentBorder, m);
-        if (level > 0 && level - 1 < CArrayCount(state->menu.square)) state->menu.square[level - 1] = 0;
-        return false;
-    }
     // Rows inset from the panel edge, an icon column that every label lines up after, and hairline separators that lie on the boundary
     // between two rows rather than taking room of their own.
-    f32 itemHeight = m->row, line = m->separator, separatorHeight = 0, pad = floorf(6.0f * m->scale + 0.5f);
+    level->indent = floorf(24.0f * m->scale + 0.5f);
+    level->itemHeight = m->row;
+    level->line = m->separator;
+    level->pad = floorf(6.0f * m->scale + 0.5f);
     // Lantern's own menus show each hotkey in a chip and toggles as a box at the end.
-    f32 chipGap = floorf(3.2f * m->scale + 0.5f);
-    f32 box = floorf(16.0f * m->scale + 0.5f);
-    Prog_HotkeyChip *chips = ArenaPushArray(&state->frameArena, Max(shown, 1u) * 3, Prog_HotkeyChip);
-    u32 *chipCounts = ArenaPushArray(&state->frameArena, Max(shown, 1u), u32);
-    u16 *chipKinds = ArenaPushArray(&state->frameArena, Max(shown, 1u), u16);
-    f32 iconLeft = floorf(7.0f * m->scale + 0.5f), iconColumn = (f32)state->icons.size + floorf(8.0f * m->scale + 0.5f);
+    level->chipGap = floorf(3.2f * m->scale + 0.5f);
+    level->box = floorf(16.0f * m->scale + 0.5f);
+    level->chips = ArenaPushArray(&state->frameArena, Max(level->shown, 1u) * 3, Prog_HotkeyChip);
+    level->chipCounts = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), u32);
+    level->chipKinds = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), u16);
+    level->iconLeft = floorf(7.0f * m->scale + 0.5f);
+    level->iconColumn = (f32)state->icons.size + floorf(8.0f * m->scale + 0.5f);
     // The search field is a band across the top in the inner color, over a line and a little room before the items.
-    f32 fieldInset = floorf(2.4f * m->scale + 0.5f), fieldHeight = floorf(30.4f * m->scale + 0.5f);
-    f32 searchHeight = search ? fieldInset + fieldHeight + line + floorf(4.0f * m->scale + 0.5f) - pad : 0;
-    // The selection's menu can have a row of buttons for its commonest commands, at its edge by the pointer, over a line.
-    b32 quick = search && state->menu.quick && state->options.quickCount;
-    f32 quickButton = Prog_ToolbarButtonHeight(m) + floorf(4.0f * m->scale + 0.5f), quickHeight = quick ? quickButton + line + floorf(4.0f * m->scale + 0.5f) : 0;
+    level->fieldInset = floorf(2.4f * m->scale + 0.5f), level->fieldHeight = floorf(30.4f * m->scale + 0.5f);
+    level->searchHeight = level->search ? level->fieldInset + level->fieldHeight + level->line + floorf(4.0f * m->scale + 0.5f) - level->pad : 0;
+    level->quickButton = Prog_ToolbarButtonHeight(m) + floorf(4.0f * m->scale + 0.5f);
+    level->quickHeight = level->quick ? level->quickButton + level->line + floorf(4.0f * m->scale + 0.5f) : 0;
     // The widest row's label and its chips together, rather than the longest label and the most chips of any rows.
-    f32 rowWidth = 0, height = 2 * pad + searchHeight + quickHeight;
+    level->rowWidth = 0, level->height = 2 * level->pad + level->searchHeight + level->quickHeight;
     b32 anySubmenu = false;
-    for (u32 i = 0; i < shown; ++i) {
-        const P_MenuItem *item = Prog_MenuItemAt(state, visible[i]);
-        height += item->separator ? separatorHeight : itemHeight;
-        f32 labelWidth = R_TextWidth(m->font, item->label) + depths[i] * indent, hotkeyWidth = 0;
+    for (u32 i = 0; i < level->shown; ++i) {
+        const P_MenuItem *item = Prog_MenuItemAt(state, level->visible[i]);
+        level->height += item->separator ? 0 : level->itemHeight;
+        f32 labelWidth = R_TextWidth(m->font, item->label) + level->depths[i] * level->indent, hotkeyWidth = 0;
         anySubmenu |= item->childCount != 0;
         if (!item->separator) {
             // A system item shows the hotkeys of the Lantern command that does the same.
             Prog_MenuCommand own;
-            const Prog_MenuCommand *command = state->menu.commands ? &state->menu.commands[visible[i]] : Prog__OwnMenuCommand(item, &own);
+            const Prog_MenuCommand *command = state->menu.commands ? &state->menu.commands[level->visible[i]] : Prog__OwnMenuCommand(item, &own);
             u32 mouse = command && command->mouse.length ? 1 : 0;
-            if (mouse) chips[i * 3] = (Prog_HotkeyChip){ .text = command->mouse, .slot = UINT8_MAX };
+            if (mouse) level->chips[i * 3] = (Prog_HotkeyChip){ .text = command->mouse, .slot = UINT8_MAX };
             Prog_CommandKind kind = command ? (Prog_CommandKind)(command->hotkeysOf ? command->hotkeysOf : command->kind) : Prog__VerbCommand(item->verb);
-            chipKinds[i] = (u16)kind;
-            chipCounts[i] = mouse + (kind ? Prog_HotkeyChips(&state->frameArena, state, kind, chips + i * 3 + mouse, 3 - mouse) : 0);
-            f32 end = command && command->toggle ? box + m->gap : 0;
-            for (u32 c = 0; c < chipCounts[i]; ++c) end += Prog_HotkeyChipWidth(&chips[i * 3 + c], m) + chipGap;
+            level->chipKinds[i] = (u16)kind;
+            level->chipCounts[i] = mouse + (kind ? Prog_HotkeyChips(&state->frameArena, state, kind, level->chips + i * 3 + mouse, 3 - mouse) : 0);
+            f32 end = command && command->toggle ? level->box + m->gap : 0;
+            for (u32 c = 0; c < level->chipCounts[i]; ++c) end += Prog_HotkeyChipWidth(&level->chips[i * 3 + c], m) + level->chipGap;
             if (end > 0) hotkeyWidth = end + m->inset - floorf(5.6f * m->scale + 0.5f);
         }
-        rowWidth = MaxF32(rowWidth, labelWidth + hotkeyWidth);
+        level->rowWidth = MaxF32(level->rowWidth, labelWidth + hotkeyWidth);
     }
-    f32 arrow = anySubmenu ? m->line * 1.5f : 0;
-    // A system menu's top level has a star on its highlighted row, for pinning the item to the top.
-    b32 pins = level == 0 && !state->menu.commands;
-    f32 star = pins ? floorf(24.0f * m->scale + 0.5f) : 0;
+    level->arrow = anySubmenu ? m->line * 1.5f : 0;
+    level->star = level->search ? floorf(24.0f * m->scale + 0.5f) : 0;
+}
+
+// Finds where the panel of `level` goes, inside the window, and how large it is as it opens.
+function void Prog__MenuPlacePanel(Prog_State *state, Prog__MenuOpenLevel *level, const Prog_Metrics *m)
+{
     R_Rect view = UI->root->rect;
     // A menu taller than the window fits it and scrolls, with a bar in a gutter on the right; one with inline submenus keeps where it opened, below which
     // it has the room.
-    b32 placedBefore = flat && state->menu.topSerial == state->menu.serial + 1;
+    b32 placedBefore = level->flat && state->menu.topSerial == state->menu.serial + 1;
     f32 limit = placedBefore ? view.y1 - state->menu.top : view.y1 - view.y0;
     // The top level of a menu at the pointer opens to its left where it has no room to the right, and up from it where it has none below,
     // so that its first items stay by the pointer; where neither side has the room, it takes the side with more, which it fills and scrolls.
-    b32 flips = level == 0 && state->menu.flips && state->menu.right <= 0 && !flat, upward = false;
+    b32 flips = level->index == 0 && state->menu.flips && state->menu.right <= 0 && !level->flat, upward = false;
     if (flips) {
-        f32 roomBelow = view.y1 - place.y, roomAbove = state->menu.above - view.y0;
-        upward = height > roomBelow && roomAbove > roomBelow;
+        f32 roomBelow = view.y1 - level->place.y, roomAbove = state->menu.above - view.y0;
+        upward = level->height > roomBelow && roomAbove > roomBelow;
         limit = MinF32(limit, upward ? roomAbove : roomBelow);
     }
-    b32 scrolls = height > limit;
-    if (flips) height = MinF32(height, limit);
-    f32 gutter = scrolls ? Prog_ScrollGutter(m) : 0;
+    level->scrolls = level->height > limit;
+    if (flips) level->height = MinF32(level->height, limit);
+    level->gutter = level->scrolls ? Prog_ScrollGutter(m) : 0;
     // Wide enough for the search field's hint beside its two buttons, a little apart from them.
-    f32 fieldWidth = search ? iconLeft + iconColumn + R_TextWidth(m->font, Tr("Select a system command...")) + floorf(8.0f * m->scale + 0.5f) + 2 * Prog_ToolbarButtonWidth(m) + 2 * pad : 0;
-    f32 width = floorf(MinF32(MaxF32(MaxF32(rowWidth + iconLeft + iconColumn + m->inset + arrow + star + 2 * pad, fieldWidth), m->line * 12), m->line * 36)) + gutter;
-    if (flat) width = floorf(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuWidth/%u", state->menu.serial)), width, width) + 0.5f);
-    f32 x = level == 0 && state->menu.right > 0 ? state->menu.right - width : place.x, y = place.y;
+    f32 hintWidth = level->search ? R_TextWidth(m->font, Tr("Select a system command...")) : 0;
+    f32 fieldWidth = level->search ? level->iconLeft + level->iconColumn + hintWidth + floorf(8.0f * m->scale + 0.5f) + 2 * Prog_ToolbarButtonWidth(m) + 2 * level->pad : 0;
+    level->width = floorf(MinF32(MaxF32(MaxF32(level->rowWidth + level->iconLeft + level->iconColumn + m->inset + level->arrow + level->star + 2 * level->pad, fieldWidth), m->line * 12),
+                                 m->line * 36)) + level->gutter;
+    if (level->flat) level->width = floorf(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuWidth/%u", state->menu.serial)), level->width, level->width) + 0.5f);
+    level->x = level->index == 0 && state->menu.right > 0 ? state->menu.right - level->width : level->place.x;
+    level->y = level->place.y;
     // Submenus open to the right of their item, or to the left when there is no room; a menu pushed in from the right edge keeps a margin.
     // A submenu sits against its opener's panel, on the side the menus have been opening to while there is room, so that it does not cover the
     // panel before.
-    if (flips && x + width > view.x1 && x - width >= view.x0) x = MinF32(x - width, view.x1 - width);
-    else if (place.leftward && x - place.openerWidth - width >= view.x0) x -= place.openerWidth + width;
-    else if (x + width > view.x1) x = place.openerWidth > 0 ? x - place.openerWidth - width : view.x1 - width - floorf(4.0f * m->scale + 0.5f);
-    if (upward) y = state->menu.above - MinF32(height, limit);
+    if (flips && level->x + level->width > view.x1 && level->x - level->width >= view.x0) level->x = MinF32(level->x - level->width, view.x1 - level->width);
+    else if (level->place.leftward && level->x - level->place.openerWidth - level->width >= view.x0) level->x -= level->place.openerWidth + level->width;
+    else if (level->x + level->width > view.x1) level->x = level->place.openerWidth > 0 ? level->x - level->place.openerWidth - level->width : view.x1 - level->width - floorf(4.0f * m->scale + 0.5f);
+    if (upward) level->y = state->menu.above - MinF32(level->height, limit);
     // An end of a submenu near the same end of its opener's panel goes level with it, rather than leave a step too short to curve into.
-    R_Rect parent = place.openerPanel;
-    b32 opened = level > 0 && place.opener.y1 > place.opener.y0;
+    R_Rect parent = level->place.openerPanel;
     f32 snap = floorf(10.0f * m->scale + 0.5f) + Prog__MenuFlare(m);
-    if (opened && y > parent.y0 && y - parent.y0 < snap) y = parent.y0;
-    f32 bottomStep = parent.y1 - (y + height);
-    if (opened && fabsf(bottomStep) > 0 && fabsf(bottomStep) < snap && y + bottomStep <= place.opener.y0 && y + bottomStep >= view.y0) y += bottomStep;
-    if (y + height > view.y1) y = view.y1 - height;
-    x = floorf(MaxF32(view.x0, x));
-    y = floorf(MaxF32(view.y0, y));
+    if (level->opened && level->y > parent.y0 && level->y - parent.y0 < snap) level->y = parent.y0;
+    f32 bottomStep = parent.y1 - (level->y + level->height);
+    if (level->opened && fabsf(bottomStep) > 0 && fabsf(bottomStep) < snap && level->y + bottomStep <= level->place.opener.y0 && level->y + bottomStep >= view.y0) level->y += bottomStep;
+    if (level->y + level->height > view.y1) level->y = view.y1 - level->height;
+    level->x = floorf(MaxF32(view.x0, level->x));
+    level->y = floorf(MaxF32(view.y0, level->y));
     // A new panel fades in while its rows spread from a little closer together to their place.
-    UI_Key revealKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuReveal/%u/%u", level, place.first));
+    UI_Key revealKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuReveal/%u/%u", level->index, level->place.first));
     f32 reveal = Prog_PopupReveal(revealKey);
-    itemHeight *= 0.9f + 0.1f * reveal;
-    height = 2 * pad + searchHeight + quickHeight;
-    for (u32 i = 0; i < shown; ++i) height += Prog_MenuItemAt(state, visible[i])->separator ? separatorHeight : itemHeight;
+    level->itemHeight *= 0.9f + 0.1f * reveal;
+    level->height = 2 * level->pad + level->searchHeight + level->quickHeight;
+    for (u32 i = 0; i < level->shown; ++i) level->height += Prog_MenuItemAt(state, level->visible[i])->separator ? 0 : level->itemHeight;
     // On whole pixels, for a joined submenu's lines to meet its edges exactly.
-    height = floorf(MinF32(height, flips ? limit : view.y1 - view.y0) + 0.5f);
-    if (upward) y = floorf(MaxF32(view.y0, MinF32(state->menu.above - height, view.y1 - height)));
+    level->height = floorf(MinF32(level->height, flips ? limit : view.y1 - view.y0) + 0.5f);
+    if (upward) level->y = floorf(MaxF32(view.y0, MinF32(state->menu.above - level->height, view.y1 - level->height)));
     // Inline, the menu grows and shrinks with the submenus opening in it, as its rows slide.
-    if (flat) {
+    if (level->flat) {
         // It stays where it opened, and once it reaches the window's bottom its rows scroll.
         if (state->menu.topSerial != state->menu.serial + 1) {
-            state->menu.top = y;
+            state->menu.top = level->y;
             state->menu.topSerial = state->menu.serial + 1;
         }
-        y = state->menu.top;
-        height = floorf(MinF32(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuHeight/%u", state->menu.serial)), height, height), view.y1 - y) + 0.5f);
+        level->y = state->menu.top;
+        level->height = floorf(MinF32(UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuHeight/%u", state->menu.serial)), level->height, level->height), view.y1 - level->y) + 0.5f);
     }
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(revealKey, S("Fade")));
+    level->opacity = Prog_FadeIn(UI_KeyFromStr(revealKey, S("Fade")));
+}
 
-    f32 radius = floorf(10.0f * m->scale + 0.5f);
-    b32 joinRight = opened && fabsf(x - parent.x1) < 0.5f;
-    b32 joinLeft = opened && fabsf(x + width - parent.x0) < 0.5f;
-    if (level < CArrayCount(state->menu.apart)) state->menu.apart[level] = !joinRight && !joinLeft;
-    Prog_MenuJoin join = {0};
-    R_Rect rect = { x, y, x + width, y + height };
-    *border = (Prog_MenuBorder){ .rect = rect, .radius = radius, .opacity = opacity };
+// Joins the panel of `level` to its opener's where the two meet, and casts its shadow. `border` is its border, which those it joins leave gaps in.
+function void Prog__MenuJoinOpener(Prog_State *state, Prog__MenuOpenLevel *level, Prog_MenuBorder *border, Prog_MenuBorder *parentBorder, const Prog_Metrics *m)
+{
+    level->radius = floorf(10.0f * m->scale + 0.5f);
+    R_Rect parent = level->place.openerPanel, view = UI->root->rect;
+    b32 joinRight = level->opened && fabsf(level->x - parent.x1) < 0.5f;
+    b32 joinLeft = level->opened && fabsf(level->x + level->width - parent.x0) < 0.5f;
+    if (level->index < CArrayCount(state->menu.apart)) state->menu.apart[level->index] = !joinRight && !joinLeft;
+    level->joined = joinRight || joinLeft;
+    R_Rect rect = { level->x, level->y, level->x + level->width, level->y + level->height };
+    *border = (Prog_MenuBorder){ .rect = rect, .radius = level->radius, .opacity = level->opacity };
     // The corners a joined submenu squares off on this panel, as it found them in the last build: the panel is drawn before its submenu is placed.
-    u32 squared = level < CArrayCount(state->menu.square) ? state->menu.square[level] : 0;
-    if (joinRight || joinLeft) {
-        join = Prog__MenuJoinShape(place.opener, parent, rect, joinLeft, radius, m);
-        Prog__MenuBorderGap(border, join.childGap);
-        Prog__MenuBorderGap(parentBorder, join.parentGap);
-        parentBorder->gapOpacity = 1 - opacity;
+    u32 squared = level->index < CArrayCount(state->menu.square) ? state->menu.square[level->index] : 0;
+    if (level->joined) {
+        level->join = Prog__MenuJoinShape(level->place.opener, parent, rect, joinLeft, level->radius, m);
+        Prog__MenuBorderGap(border, level->join.childGap);
+        Prog__MenuBorderGap(parentBorder, level->join.parentGap);
+        parentBorder->gapOpacity = 1 - level->opacity;
     }
-    border->shape = join.childShape | squared;
-    if (level > 0 && level - 1 < CArrayCount(state->menu.square)) state->menu.square[level - 1] = join.parentShape;
-    if (parentBorder && !joinRight && !joinLeft) {
+    border->shape = level->join.childShape | squared;
+    if (level->index > 0 && level->index - 1 < CArrayCount(state->menu.square)) state->menu.square[level->index - 1] = level->join.parentShape;
+    if (parentBorder && !level->joined) {
         // Apart from its opener's panel, a submenu covers that panel's border.
         Prog__MenuBorderDraw(parentBorder, m);
     }
@@ -470,302 +495,382 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
             UI_SetNextPrefWidth(UI_Pixels(parts[p].x1 - parts[p].x0));
             UI_SetNextPrefHeight(UI_Pixels(parts[p].y1 - parts[p].y0));
             UI_Block *shade = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-            UI_Parent(shade) Prog_DropShadow(x - parts[p].x0, y - parts[p].y0, width, height, radius, opacity, m);
+            UI_Parent(shade) Prog_DropShadow(level->x - parts[p].x0, level->y - parts[p].y0, level->width, level->height, level->radius, level->opacity, m);
         }
     } else {
-        Prog_DropShadow(x - view.x0, y - view.y0, width, height, radius, opacity, m);
+        Prog_DropShadow(level->x - view.x0, level->y - view.y0, level->width, level->height, level->radius, level->opacity, m);
     }
-    if (joinRight || joinLeft) Prog__MenuJoinFills(&join, parentBorder->shape, opacity, radius, m);
-    UI_SetNextPrefWidth(UI_Pixels(width));
-    UI_SetNextPrefHeight(UI_Pixels(height));
-    UI_SetNextOpacity(opacity);
-    UI_SetNextFloatingOffset((UI_Vec2){ x - view.x0, y - view.y0 });
+    if (level->joined) Prog__MenuJoinFills(&level->join, parentBorder->shape, level->opacity, level->radius, m);
+}
+
+// The search field over the system menu's items, with the menu editor's button and the one that closes the menu. `squared` are the panel's corners
+// that are square.
+function void Prog__MenuSearchField(Prog_State *state, const Prog__MenuOpenLevel *level, u32 squared, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    // Inside the border, round at the top along the box's corners and square where it meets the line.
+    // One box, so that a translucent tint is not laid twice; its top corners follow the panel's, squared where a submenu squares those.
+    f32 bandX = level->fieldInset - level->pad, bandY = level->fieldInset - level->pad, bandWidth = level->width - 2 * level->fieldInset;
+    UI_SetNextFloatingOffset((UI_Vec2){ bandX, bandY });
+    UI_SetNextPrefWidth(UI_Pixels(bandWidth));
+    UI_SetNextPrefHeight(UI_Pixels(level->fieldHeight));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ level->pad - level->fieldInset, 0, level->pad - level->fieldInset, 0 });
+    UI_SetNextCornerRadius(MaxF32(0, level->radius - level->fieldInset));
+    UI_SetNextShape(R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight | (squared & (R_Shape_SquareTopLeft | R_Shape_SquareTopRight)));
+    UI_SetNextColors((UI_Colors){ .background = theme->inner });
+    UI_Block *field = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    UI_Parent(field) {
+        Prog_Spacer(UI_Pixels(level->iconLeft), UI_Pixels(level->fieldHeight));
+        Prog_SearchIcon(level->iconColumn, level->fieldHeight, theme->textDim, 0, 0, m);
+        UI_SetNextPrefWidth(UI_Flex());
+        UI_SetNextPrefHeight(UI_Pixels(level->fieldHeight));
+        UI_Block *text = UI_AddBlock(UI_Flag_Clip);
+        UI_Parent(text) {
+            if (!state->menu.search.length) {
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((level->fieldHeight - m->line) * 0.5f) });
+                UI_SetNextPrefHeight(UI_Pixels(m->line));
+                UI_SetNextColors((UI_Colors){ .text = theme->textDim });
+                UI_SetNextText(Tr("Select a system command..."));
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+            }
+            Prog_EditContents(&state->menu.search, 0, floorf((level->fieldHeight - m->line) * 0.5f), true, m);
+        }
+        // A pencil opens the menu editor in its place, a little apart from the text; a little smaller than the icons, as it fills more of
+        // its square than the cross beside it.
+        Prog_Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(level->fieldHeight));
+        UI_Interaction pencil = Prog_TextButton(S("MenuEditOpen"), Icon_Pencil, m->iconsMedium, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text,
+                                                theme->iconDisabled, true, m);
+        if (pencil.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditOpen, 0, 0, pencil.clickOrder);
+        Prog_PopupTooltip(state, Tr("Edit menu: hide items and change their order"));
+        // A button at its end closes the menu, in the middle of the field's height and as far from its end as from its top.
+        UI_Interaction close = Prog_CloseButton(S("MenuSearchClose"), m);
+        if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, close.clickOrder);
+        Prog_Spacer(UI_Pixels(MaxF32(0, floorf((level->fieldHeight - Prog_ToolbarButtonHeight(m)) * 0.5f) - (level->pad - level->fieldInset))), UI_Pixels(level->fieldHeight));
+    }
+    UI_SetNextFloatingOffset((UI_Vec2){ bandX, bandY + level->fieldHeight });
+    UI_SetNextPrefWidth(UI_Pixels(bandWidth));
+    UI_SetNextPrefHeight(UI_Pixels(level->line));
+    UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
+    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    Prog_Spacer(UI_Flex(), UI_Pixels(level->searchHeight));
+}
+
+// Finds where each row goes in the list and where it is on its way there.
+// Rows are keyed by their item rather than their place and each slides to where it now is, so that one pinned to the top travels up over
+// the others while they move down to make room for it.
+function void Prog__MenuSlideRows(Prog_State *state, Prog__MenuOpenLevel *level)
+{
+    level->keys = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), UI_Key);
+    level->placed = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), f32);
+    level->slid = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), f32);
+    // Inline, each row of an open submenu goes by the item it opened under, the row before it one less deep.
+    level->owners = ArenaPushArray(&state->frameArena, Max(level->shown, 1u), u32);
+    level->rowsHeight = 0, level->across = level->width - 2 * level->pad - level->gutter;
+    for (u32 i = 0; i < level->shown; ++i) {
+        const P_MenuItem *item = Prog_MenuItemAt(state, level->visible[i]);
+        level->owners[i] = UINT32_MAX;
+        for (u32 j = i; level->depths[i] && j-- > 0;) if (level->depths[j] < level->depths[i]) { level->owners[i] = j; break; }
+        // A line goes by the row above it; a menu may hold one command twice, so each copy has a number of its own.
+        u32 copy = 0;
+        for (u32 j = 0; j < i; ++j) {
+            const P_MenuItem *other = Prog_MenuItemAt(state, level->visible[j]);
+            copy += other->id == item->id && StrIsEqual(other->label, item->label);
+        }
+        String identity = StrFormat(&state->frameArena, "Menu/%u/%u/%S/%u", level->index, item->id, item->label, copy);
+        level->keys[i] = item->separator && i ? UI_KeyFromStr(level->keys[i - 1], S("Line")) : UI_KeyFromStr(0, identity);
+        level->placed[i] = level->rowsHeight;
+        level->rowsHeight += item->separator ? 0 : level->itemHeight;
+    }
+    for (u32 i = 0; i < level->shown; ++i) {
+        // The rows of a submenu that opens start drawn up under its item by all their height, and slide down with the rows after them.
+        f32 start = level->placed[i];
+        if (level->owners[i] != UINT32_MAX) {
+            u32 owner = level->owners[i], end = owner + 1;
+            while (end < level->shown && level->depths[end] > level->depths[owner]) ++end;
+            start -= (end < level->shown ? level->placed[end] : level->rowsHeight) - level->placed[owner] - level->itemHeight;
+        }
+        level->slid[i] = UI_Animate(UI_KeyFromStr(level->keys[i], S("Y")), level->placed[i], start);
+    }
+}
+
+// The line that row `i` is, on the boundary of the rows around it, left out next to a row its submenu joins, whose outline takes its place.
+function void Prog__MenuRowLine(Prog_State *state, const Prog__MenuOpenLevel *level, u32 i, f32 rowY)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    b32 joinedNext = false;
+    for (u32 side = 0; side < 2; ++side) {
+        if (side ? i + 1 >= level->shown : i == 0) continue;
+        u32 next = level->visible[side ? i + 1 : i - 1];
+        joinedNext |= level->index < state->menu.depth && state->menu.path[level->index] == next && level->index + 1 < CArrayCount(state->menu.apart) && !state->menu.apart[level->index + 1];
+    }
+    if (joinedNext) return;
+    UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY - floorf(level->line * 0.5f) });
+    UI_SetNextPrefWidth(UI_Pixels(level->across));
+    UI_SetNextPrefHeight(UI_Pixels(level->line));
+    UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
+    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+}
+
+// What shows at a row's end whether a toggle is on: a check box, or a ring for one of a few choices.
+function void Prog__MenuRowToggle(const Prog__MenuOpenLevel *level, b32 radio, b32 checked, b32 enabled, b32 highlighted, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    UI_SetNextPrefWidth(UI_Pixels(level->box));
+    UI_SetNextPrefHeight(UI_Pixels(level->itemHeight));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_Block *slot = UI_AddBlock(0);
+    UI_Parent(slot) if (radio) {
+        // One of a few choices: a ring, with a dot in the one chosen.
+        R_Color ring = checked || highlighted ? theme->text : theme->tabBorder, dot = theme->text;
+        if (!enabled) { ring.a *= 0.5f; dot.a *= 0.5f; }
+        UI_SetNextPrefWidth(UI_Pixels(level->box));
+        UI_SetNextPrefHeight(UI_Pixels(level->box));
+        UI_SetNextCornerRadius(level->box * 0.5f);
+        UI_SetNextBorderThickness(m->stroke);
+        UI_SetNextColors((UI_Colors){ .border = ring });
+        UI_Block *circle = UI_AddBlock(UI_Flag_DrawBorder);
+        f32 inner = floorf(level->box * 0.45f + 0.5f);
+        if (checked) UI_Parent(circle) {
+            UI_SetNextFloatingOffset((UI_Vec2){ floorf((level->box - inner) * 0.5f), floorf((level->box - inner) * 0.5f) });
+            UI_SetNextPrefWidth(UI_Pixels(inner));
+            UI_SetNextPrefHeight(UI_Pixels(inner));
+            UI_SetNextCornerRadius(inner * 0.5f);
+            UI_SetNextColors((UI_Colors){ .background = dot });
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+        }
+    } else {
+        UI_SetNextPrefWidth(UI_Pixels(level->box));
+        UI_SetNextPrefHeight(UI_Pixels(level->box));
+        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+        UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
+        UI_SetNextBorderThickness(m->stroke);
+        UI_SetNextFont(m->iconsSmall);
+        // A box that cannot be changed shows dimmed.
+        R_Color fill = theme->selection, mark = theme->text;
+        if (!enabled) { fill.a *= 0.4f; mark.a *= 0.5f; }
+        UI_SetNextColors((UI_Colors){ .background = fill, .border = highlighted ? theme->text : theme->tabBorder, .text = mark });
+        UI_SetNextText(Icon_Check);
+        UI_AddBlock(checked ? UI_Flag_DrawBackground | UI_Flag_DrawText | (highlighted ? UI_Flag_DrawBorder : 0) : UI_Flag_DrawBorder);
+    }
+}
+
+// What row `i` shows, from its icon to the arrow of its submenu.
+function void Prog__MenuRowContents(Prog_State *state, const Prog__MenuOpenLevel *level, u32 i, b32 enabled, b32 highlighted, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 index = level->visible[i];
+    const P_MenuItem *item = Prog_MenuItemAt(state, index);
+    // Looked up as it is drawn, as a full icon atlas can give its cell to another.
+    const Prog_Icon *icon = Prog_ImageIcon(state, item->icon);
+    Prog_MenuCommand own;
+    const Prog_MenuCommand *command = state->menu.commands ? &state->menu.commands[index] : Prog__OwnMenuCommand(item, &own);
+    R_Color color = !enabled ? theme->textDim : command && command->danger ? theme->danger : theme->text;
+    // An open submenu's items sit in from its item's.
+    if (level->depths[i]) Prog_Spacer(UI_Pixels(level->depths[i] * level->indent), UI_Pixels(level->itemHeight));
+    UI_SetNextPrefWidth(UI_Pixels(level->iconColumn));
+    UI_SetNextPrefHeight(UI_Pixels(level->itemHeight));
+    UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
+    if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, enabled ? (R_Color){ 1, 1, 1, 1 } : (R_Color){ 1, 1, 1, 0.4f });
+    // A glyph of its own, or a check for the chosen one of a set.
+    String glyph = command && command->icon.length ? command->icon : command && item->isDefault && !command->toggle ? Icon_Check : (String){0};
+    if (!icon && glyph.length) {
+        UI_SetNextFont(m->icons);
+        UI_SetNextColors((UI_Colors){ .text = !enabled ? theme->iconDisabled : command->danger ? color : highlighted || !command->icon.length ? theme->text : theme->icon });
+        UI_SetNextText(glyph);
+    }
+    UI_AddBlock(icon ? UI_Flag_DrawImage : glyph.length ? UI_Flag_DrawText : 0);
+    Prog_Label(item->label, UI_Flex(), level->itemHeight, 0, color, 0);
+    // The star pins the item to the top of the system's menus, or unpins it; a pinned one shows it lit.
+    b32 pinned = level->search && Prog_MenuPinned(state, item->label);
+    if (level->search && !item->childCount && (highlighted || pinned)) {
+        UI_Interaction pin = Prog_TextButton(StrFormat(&state->frameArena, "MenuPin/%u/%u", item->id ? item->id : index, i), Icon_Star, m->icons, UI_Pixels(level->star), level->itemHeight, 0,
+                                             pinned && !highlighted ? theme->textMatch : theme->text, pinned && !highlighted ? theme->textMatch : theme->text, theme->iconDisabled, true, m);
+        if (pin.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuPinToggle, index, 0, pin.clickOrder);
+    } else if (level->search) {
+        Prog_Spacer(UI_Pixels(level->star), UI_Pixels(level->itemHeight));
+    }
+    for (u32 c = 0; c < level->chipCounts[i]; ++c) {
+        Prog_HotkeyChipButton(state, StrFormat(&state->frameArena, "Menu/%u", index), (Prog_CommandKind)level->chipKinds[i], &level->chips[i * 3 + c], level->itemHeight, highlighted, m);
+        Prog_Spacer(UI_Pixels(level->chipGap), UI_Pixels(level->itemHeight));
+    }
+    if (command && command->toggle) {
+        Prog_Spacer(UI_Pixels(m->gap - level->chipGap), UI_Pixels(level->itemHeight));
+        Prog__MenuRowToggle(level, command->radio, item->isDefault, enabled, highlighted, m);
+    }
+    if (command || level->chipCounts[i]) Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(level->itemHeight));
+    if (item->childCount) {
+        b32 expanded = level->flat && Prog_MenuIsExpanded(state, index);
+        Prog_IconBlock(Prog_FoldGlyph(level->keys[i], expanded), level->arrow, level->itemHeight, highlighted ? theme->text : theme->icon, 0.5f, m);
+    }
+}
+
+// Row `i` at `rowY` in `list`, an item to choose. True while it has its submenu open, whose place goes to `child`.
+function b32 Prog__MenuRow(Prog_State *state, const Prog__MenuOpenLevel *level, UI_Block *list, u32 i, f32 rowY, b32 moving, Prog_MenuPlace *child, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 index = level->visible[i];
+    const P_MenuItem *item = Prog_MenuItemAt(state, index);
+    b32 enabled = !item->disabled || item->childCount;
+    UI_Key key = level->keys[i];
+    // Moving the mouse onto an item decides the highlight and which submenu is open, as in native menus; the keyboard takes over until the mouse
+    // moves to another item.
+    // Rows sliding under a still pointer do not take the highlight from the keyboard's or the pinned row's.
+    // Inline, pointing only lights an item; a click opens its submenu.
+    if (enabled && UI->hotKey == key && state->menu.pointerMoved) {
+        state->menu.highlight = index;
+        state->menu.depth = level->index;
+        if (item->childCount && level->index < CArrayCount(state->menu.path) && !level->flat) {
+            state->menu.path[level->index] = index;
+            state->menu.depth = level->index + 1;
+        }
+    }
+    b32 open = !level->flat && level->index < state->menu.depth && state->menu.path[level->index] == index;
+    // The row on its way covers those it passes in the menu's own color, unlit until it is in place.
+    b32 highlighted = enabled && !moving && (open || state->menu.highlight == index);
+    // The row whose submenu joins it is outlined by the submenu rather than lit.
+    b32 outlined = open && level->index + 1 < CArrayCount(state->menu.apart) && !state->menu.apart[level->index + 1];
+    UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY });
+    UI_SetNextPrefWidth(UI_Pixels(level->across));
+    UI_SetNextPrefHeight(UI_Pixels(level->itemHeight));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextChildrenPadding((UI_Padding){ level->iconLeft, 0, 0, 0 });
+    UI_SetNextCornerRadius(m->radius * 2);
+    UI_SetNextColors((UI_Colors){ .background = moving ? Prog_ReadableFill() : theme->selection });
+    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_Floating | ((highlighted && !outlined) || moving ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
+    // A highlight the keyboard moved scrolls into sight; the rows' places are the last layout's, in the list's content.
+    // A first frame has no layout yet to go by, so it waits for the next.
+    if (level->scrolls && state->menu.reveal && state->menu.highlight == index && state->menu.depth == level->index && row->rect.y1 > row->rect.y0 && list->rect.y1 > list->rect.y0) {
+        f32 top = row->rect.y0 - list->rect.y0 + list->scrollShown.y, room = list->rect.y1 - list->rect.y0;
+        if (top < list->scrollOffset.y) list->scrollOffset.y = top;
+        if (top + level->itemHeight > list->scrollOffset.y + room) list->scrollOffset.y = top + level->itemHeight - room;
+        state->menu.reveal = false;
+    }
+    UI_Interaction interaction = UI_InteractionFromBlock(row);
+    if (interaction.clicked && !item->childCount) {
+        Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, index, 0, interaction.clickOrder);
+    } else if (interaction.clicked && level->flat) {
+        Prog_QueueCommand(state, Prog_CommandKind_ContextMenuExpand, index, 0, interaction.clickOrder);
+    }
+    UI_Parent(row) {
+        Prog__MenuRowContents(state, level, i, enabled, highlighted, m);
+    }
+    if (open) {
+        // The submenu starts level with its row, the row's top line running on as its own.
+        b32 laidOut = row->rect.y1 > row->rect.y0, inSight = laidOut && row->rect.y0 >= list->rect.y0 - 0.5f && row->rect.y1 <= list->rect.y1 + 0.5f;
+        f32 top = laidOut ? row->rect.y0 : level->y + level->pad + level->searchHeight + level->quickHeight + level->placed[i];
+        *child = (Prog_MenuPlace){ item->firstChild, item->childCount, level->x + level->width, floorf(top), level->width, inSight ? row->rect : (R_Rect){0},
+                                   (R_Rect){ level->x, level->y, level->x + level->width, level->y + level->height }, level->opened && level->x + level->width <= level->place.openerPanel.x0 + 0.5f };
+    }
+    return open;
+}
+
+// The rows of `level`, in a list of their own under the search field, which scrolls when they do not fit. True when one has its submenu open, whose place
+// goes to `child`.
+function b32 Prog__MenuRows(Prog_State *state, Prog__MenuOpenLevel *level, Prog_MenuPlace *child, const Prog_Metrics *m)
+{
+    b32 result = false;
+    String listName = StrFormat(&state->frameArena, "MenuList/%u/%u/%u", state->menu.serial, level->index, level->place.first);
+    UI_SetNextPrefWidth(UI_Flex());
+    UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, level->height - 2 * level->pad - level->searchHeight - level->quickHeight)));
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
-    UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-    UI_SetNextCornerRadius(radius);
+    UI_SetNextChildrenPadding((UI_Padding){ 0, 0, level->gutter, 0 });
+    UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, listName), UI_Flag_Clip | (level->scrolls ? UI_Flag_Scrollable : 0));
+    Prog__MenuSlideRows(state, level);
+    UI_Parent(list) for (u32 pass = 0; pass < 2; ++pass) for (u32 i = 0; i < level->shown; ++i) {
+        // The row just pinned or unpinned is drawn last, over those it passes on its way.
+        // Each row goes in the list again, out of the clip the one before may have gone in.
+        UI_PopParent(list);
+        u32 index = level->visible[i];
+        const P_MenuItem *item = Prog_MenuItemAt(state, index);
+        b32 moving = level->index == 0 && state->menu.moved.length && StrIsEqual(item->label, state->menu.moved) && fabsf(level->slid[i] - level->placed[i]) > 0.5f;
+        if (moving != (pass == 1)) continue;
+        // Rounded rather than floored, or a row easing down sits a pixel short through the tail of the ease and then jumps.
+        f32 rowY = floorf(level->slid[i] - list->scrollShown.y + 0.5f);
+        // A submenu's rows show only below the item they opened under, out of which they slide; each is drawn in a clip from there down.
+        if (level->owners[i] != UINT32_MAX) {
+            // A line on the item's bottom edge shows whole, half of it above the edge.
+            f32 from = floorf(level->slid[level->owners[i]] - list->scrollShown.y + 0.5f) + level->itemHeight - (item->separator ? ceilf(level->line * 0.5f) : 0);
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, from });
+            UI_SetNextPrefWidth(UI_Pixels(level->across));
+            UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, level->height - from)));
+            UI_Block *below = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
+            UI_PushParent(below);
+            rowY -= from;
+        }
+        if (item->separator) {
+            Prog__MenuRowLine(state, level, i, rowY);
+            continue;
+        }
+        result |= Prog__MenuRow(state, level, list, i, rowY, moving, child, m);
+    }
+    // The rows float, so the list scrolls by a stand-in as tall as they are.
+    UI_Parent(list) Prog_Spacer(UI_Pixels(level->across), UI_Pixels(level->rowsHeight));
+    // Faded out while a submenu is open, which may join the panel across it.
+    f32 bar = level->scrolls ? UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "%S/Bar", listName)), result ? 0.0f : 1.0f, 1) : 0;
+    if (bar > 0.01f) Prog_ScrollBar(list, level->itemHeight, listName, bar, m);
+    return result;
+}
+
+// One menu level as a floating panel, kept inside the window.
+// Sets `child` when one of its items has its submenu open.
+function b32 Prog__MenuPanel(Prog_State *state, u32 index, Prog_MenuPlace place, const Prog_Metrics *m, Prog_MenuPlace *child, Prog_MenuBorder *border,
+                             Prog_MenuBorder *parentBorder)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    // The system menu's top level has its search field over the items, and stays open with nothing found.
+    b32 search = index == 0 && !state->menu.commands;
+    Prog__MenuOpenLevel made = { .index = index, .place = place, .search = search, .quick = search && state->menu.quick && state->options.quickCount,
+                                 .flat = index == 0 && Prog_MenuInline(state), .opened = index > 0 && place.opener.y1 > place.opener.y0 }, *level = &made;
+    u32 room = level->flat ? Prog_MenuInlineRoom(state) : Max(level->place.count, 1u);
+    level->visible = ArenaPushArray(&state->frameArena, room, u32);
+    level->depths = ArenaPushArray(&state->frameArena, room, u8);
+    String filter = Prog_MenuFilter(state, level->index);
+    level->shown = level->flat ? Prog_MenuInlineVisible(state, level->visible, level->depths) : Prog_MenuVisible(&state->menu.content, level->place.first, level->place.count, filter, level->visible);
+    if (!level->shown && !level->search) {
+        if (parentBorder) Prog__MenuBorderDraw(parentBorder, m);
+        if (level->index > 0 && level->index - 1 < CArrayCount(state->menu.square)) state->menu.square[level->index - 1] = 0;
+        return false;
+    }
+    Prog__MenuMeasure(state, level, m);
+    Prog__MenuPlacePanel(state, level, m);
+    Prog__MenuJoinOpener(state, level, border, parentBorder, m);
+    UI_SetNextPrefWidth(UI_Pixels(level->width));
+    UI_SetNextPrefHeight(UI_Pixels(level->height));
+    UI_SetNextOpacity(level->opacity);
+    UI_SetNextFloatingOffset((UI_Vec2){ level->x - UI->root->rect.x0, level->y - UI->root->rect.y0 });
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ level->pad, level->pad, level->pad, level->pad });
+    UI_SetNextCornerRadius(level->radius);
     UI_SetNextShape(border->shape);
     UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu });
     // Clickable so that clicks on the padding do not reach the catcher behind it, nor right clicks what is under it.
     // A submenu is not clipped, for its join to reach into its opener's panel. The border is drawn after whatever joins the panel.
-    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuPanel/%u", level)),
-                                         UI_Flag_Floating | UI_Flag_DrawBackground | (level ? 0 : UI_Flag_Clip) | UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable);
-    if (level < CArrayCount(state->menu.rects)) {
-        state->menu.rects[level] = panel->rect;
-        if (level + 1 < CArrayCount(state->menu.rects)) state->menu.rects[level + 1] = (R_Rect){0};
+    UI_Block *panel = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "MenuPanel/%u", level->index)),
+                                         UI_Flag_Floating | UI_Flag_DrawBackground | (level->index ? 0 : UI_Flag_Clip) | UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable);
+    if (level->index < CArrayCount(state->menu.rects)) {
+        state->menu.rects[level->index] = panel->rect;
+        if (level->index + 1 < CArrayCount(state->menu.rects)) state->menu.rects[level->index + 1] = (R_Rect){0};
     }
     b32 result = false;
-    f32 itemY = y + pad;
     UI_Parent(panel) {
-        if (joinRight || joinLeft) Prog__MenuJoinLines(&join, (UI_Vec2){ x + pad, y + pad }, 1, radius, m);
-        if (search) {
-            // Inside the border, round at the top along the box's corners and square where it meets the line.
-            // One box, so that a translucent tint is not laid twice; its top corners follow the panel's, squared where a submenu squares those.
-            f32 bandX = fieldInset - pad, bandY = fieldInset - pad, bandWidth = width - 2 * fieldInset;
-            UI_SetNextFloatingOffset((UI_Vec2){ bandX, bandY });
-            UI_SetNextPrefWidth(UI_Pixels(bandWidth));
-            UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ pad - fieldInset, 0, pad - fieldInset, 0 });
-            UI_SetNextCornerRadius(MaxF32(0, radius - fieldInset));
-            UI_SetNextShape(R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight | (border->shape & (R_Shape_SquareTopLeft | R_Shape_SquareTopRight)));
-            UI_SetNextColors((UI_Colors){ .background = theme->inner });
-            UI_Block *field = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            UI_Parent(field) {
-                Prog_Spacer(UI_Pixels(iconLeft), UI_Pixels(fieldHeight));
-                Prog_SearchIcon(iconColumn, fieldHeight, theme->textDim, 0, 0, m);
-                UI_SetNextPrefWidth(UI_Flex());
-                UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
-                UI_Block *text = UI_AddBlock(UI_Flag_Clip);
-                UI_Parent(text) {
-                    if (!state->menu.search.length) {
-                        UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((fieldHeight - m->line) * 0.5f) });
-                        UI_SetNextPrefHeight(UI_Pixels(m->line));
-                        UI_SetNextColors((UI_Colors){ .text = theme->textDim });
-                        UI_SetNextText(Tr("Select a system command..."));
-                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-                    }
-                    Prog_EditContents(&state->menu.search, 0, floorf((fieldHeight - m->line) * 0.5f), true, m);
-                }
-                // A pencil opens the menu editor in its place, a little apart from the text; a little smaller than the icons, as it fills more of
-                // its square than the cross beside it.
-                Prog_Spacer(UI_Pixels(floorf(8.0f * m->scale + 0.5f)), UI_Pixels(fieldHeight));
-                UI_Interaction pencil = Prog_TextButton(S("MenuEditOpen"), Icon_Pencil, m->iconsMedium, UI_Pixels(Prog_ToolbarButtonWidth(m)), Prog_ToolbarButtonHeight(m), 0, theme->icon, theme->text,
-                                                        theme->iconDisabled, true, m);
-                if (pencil.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditOpen, 0, 0, pencil.clickOrder);
-                Prog_PopupTooltip(state, Tr("Edit menu: hide items and change their order"));
-                // A button at its end closes the menu, in the middle of the field's height and as far from its end as from its top.
-                UI_Interaction close = Prog_CloseButton(S("MenuSearchClose"), m);
-                if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, close.clickOrder);
-                Prog_Spacer(UI_Pixels(MaxF32(0, floorf((fieldHeight - Prog_ToolbarButtonHeight(m)) * 0.5f) - (pad - fieldInset))), UI_Pixels(fieldHeight));
-            }
-            UI_SetNextFloatingOffset((UI_Vec2){ bandX, bandY + fieldHeight });
-            UI_SetNextPrefWidth(UI_Pixels(bandWidth));
-            UI_SetNextPrefHeight(UI_Pixels(line));
-            UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            Prog_Spacer(UI_Flex(), UI_Pixels(searchHeight));
-            itemY += searchHeight;
+        if (level->joined) Prog__MenuJoinLines(&level->join, (UI_Vec2){ level->x + level->pad, level->y + level->pad }, 1, level->radius, m);
+        if (level->search) {
+            Prog__MenuSearchField(state, level, border->shape, m);
         }
         // Always under the search field, whichever way the menu opened, so that the buttons are where the hand expects them.
-        if (quick) {
-            Prog__QuickActions(state, searchHeight, width - 2 * pad, quickButton, m);
-            Prog_Spacer(UI_Flex(), UI_Pixels(quickHeight));
-            itemY += quickHeight;
+        if (level->quick) {
+            Prog__QuickActions(state, level->searchHeight, level->width - 2 * level->pad, level->quickButton, m);
+            Prog_Spacer(UI_Flex(), UI_Pixels(level->quickHeight));
         }
-        // The rows, in a list of their own under the search field, which scrolls when they do not fit.
-        String listName = StrFormat(&state->frameArena, "MenuList/%u/%u/%u", state->menu.serial, level, place.first);
-        UI_SetNextPrefWidth(UI_Flex());
-        UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, height - 2 * pad - searchHeight - quickHeight)));
-        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-        UI_SetNextChildrenPadding((UI_Padding){ 0, 0, gutter, 0 });
-        UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, listName), UI_Flag_Clip | (scrolls ? UI_Flag_Scrollable : 0));
-        // Rows are keyed by their item rather than their place and each slides to where it now is, so that one pinned to the top travels up over
-        // the others while they move down to make room for it.
-        UI_Key *keys = ArenaPushArray(&state->frameArena, Max(shown, 1u), UI_Key);
-        f32 *placed = ArenaPushArray(&state->frameArena, Max(shown, 1u), f32), *slid = ArenaPushArray(&state->frameArena, Max(shown, 1u), f32);
-        // Inline, each row of an open submenu goes by the item it opened under, the row before it one less deep.
-        u32 *owners = ArenaPushArray(&state->frameArena, Max(shown, 1u), u32);
-        f32 rowsHeight = 0, rowWidth = width - 2 * pad - gutter;
-        for (u32 i = 0; i < shown; ++i) {
-            const P_MenuItem *item = Prog_MenuItemAt(state, visible[i]);
-            owners[i] = UINT32_MAX;
-            for (u32 j = i; depths[i] && j-- > 0;) if (depths[j] < depths[i]) { owners[i] = j; break; }
-            // A line goes by the row above it; a menu may hold one command twice, so each copy has a number of its own.
-            u32 copy = 0;
-            for (u32 j = 0; j < i; ++j) {
-                const P_MenuItem *other = Prog_MenuItemAt(state, visible[j]);
-                copy += other->id == item->id && StrIsEqual(other->label, item->label);
-            }
-            String identity = StrFormat(&state->frameArena, "Menu/%u/%u/%S/%u", level, item->id, item->label, copy);
-            keys[i] = item->separator && i ? UI_KeyFromStr(keys[i - 1], S("Line")) : UI_KeyFromStr(0, identity);
-            placed[i] = rowsHeight;
-            rowsHeight += item->separator ? separatorHeight : itemHeight;
-        }
-        for (u32 i = 0; i < shown; ++i) {
-            // The rows of a submenu that opens start drawn up under its item by all their height, and slide down with the rows after them.
-            f32 start = placed[i];
-            if (owners[i] != UINT32_MAX) {
-                u32 owner = owners[i], end = owner + 1;
-                while (end < shown && depths[end] > depths[owner]) ++end;
-                start -= (end < shown ? placed[end] : rowsHeight) - placed[owner] - itemHeight;
-            }
-            slid[i] = UI_Animate(UI_KeyFromStr(keys[i], S("Y")), placed[i], start);
-        }
-        UI_Parent(list) for (u32 pass = 0; pass < 2; ++pass) for (u32 i = 0; i < shown; ++i) {
-            // The row just pinned or unpinned is drawn last, over those it passes on its way.
-            // Each row goes in the list again, out of the clip the one before may have gone in.
-            UI_PopParent(list);
-            u32 index = visible[i];
-            const P_MenuItem *item = Prog_MenuItemAt(state, index);
-            b32 moving = level == 0 && state->menu.moved.length && StrIsEqual(item->label, state->menu.moved) && fabsf(slid[i] - placed[i]) > 0.5f;
-            if (moving != (pass == 1)) continue;
-            // Rounded rather than floored, or a row easing down sits a pixel short through the tail of the ease and then jumps.
-            f32 rowY = floorf(slid[i] - list->scrollShown.y + 0.5f);
-            // A submenu's rows show only below the item they opened under, out of which they slide; each is drawn in a clip from there down.
-            if (owners[i] != UINT32_MAX) {
-                // A line on the item's bottom edge shows whole, half of it above the edge.
-                f32 from = floorf(slid[owners[i]] - list->scrollShown.y + 0.5f) + itemHeight - (item->separator ? ceilf(line * 0.5f) : 0);
-                UI_SetNextFloatingOffset((UI_Vec2){ 0, from });
-                UI_SetNextPrefWidth(UI_Pixels(rowWidth));
-                UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, height - from)));
-                UI_Block *below = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-                UI_PushParent(below);
-                rowY -= from;
-            }
-            if (item->separator) {
-                // A line on the boundary of the rows around it, left out next to a row its submenu joins, whose outline takes its place.
-                b32 joinedNext = false;
-                for (u32 side = 0; side < 2; ++side) {
-                    if (side ? i + 1 >= shown : i == 0) continue;
-                    u32 next = visible[side ? i + 1 : i - 1];
-                    joinedNext |= level < state->menu.depth && state->menu.path[level] == next && level + 1 < CArrayCount(state->menu.apart) && !state->menu.apart[level + 1];
-                }
-                if (joinedNext) continue;
-                UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY - floorf(line * 0.5f) });
-                UI_SetNextPrefWidth(UI_Pixels(rowWidth));
-                UI_SetNextPrefHeight(UI_Pixels(line));
-                UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                continue;
-            }
-            b32 enabled = !item->disabled || item->childCount;
-            UI_Key key = keys[i];
-            // Moving the mouse onto an item decides the highlight and which submenu is open, as in native menus; the keyboard takes over until the mouse moves to another item.
-            // Rows sliding under a still pointer do not take the highlight from the keyboard's or the pinned row's.
-            // Inline, pointing only lights an item; a click opens its submenu.
-            if (enabled && UI->hotKey == key && state->menu.pointerMoved) {
-                state->menu.highlight = index;
-                state->menu.depth = level;
-                if (item->childCount && level < CArrayCount(state->menu.path) && !flat) {
-                    state->menu.path[level] = index;
-                    state->menu.depth = level + 1;
-                }
-            }
-            b32 open = !flat && level < state->menu.depth && state->menu.path[level] == index;
-            b32 expanded = flat && item->childCount && Prog_MenuIsExpanded(state, index);
-            // The row on its way covers those it passes in the menu's own color, unlit until it is in place.
-            b32 highlighted = enabled && !moving && (open || state->menu.highlight == index);
-            // The row whose submenu joins it is outlined by the submenu rather than lit.
-            b32 joined = open && level + 1 < CArrayCount(state->menu.apart) && !state->menu.apart[level + 1];
-            UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY });
-            UI_SetNextPrefWidth(UI_Pixels(rowWidth));
-            UI_SetNextPrefHeight(UI_Pixels(itemHeight));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ iconLeft, 0, 0, 0 });
-            UI_SetNextCornerRadius(m->radius * 2);
-            UI_SetNextColors((UI_Colors){ .background = moving ? Prog_ReadableFill() : theme->selection });
-            UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_Floating | ((highlighted && !joined) || moving ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
-            // A highlight the keyboard moved scrolls into sight; the rows' places are the last layout's, in the list's content.
-            // A first frame has no layout yet to go by, so it waits for the next.
-            if (scrolls && state->menu.reveal && state->menu.highlight == index && state->menu.depth == level && row->rect.y1 > row->rect.y0 && list->rect.y1 > list->rect.y0) {
-                f32 top = row->rect.y0 - list->rect.y0 + list->scrollShown.y, room = list->rect.y1 - list->rect.y0;
-                if (top < list->scrollOffset.y) list->scrollOffset.y = top;
-                if (top + itemHeight > list->scrollOffset.y + room) list->scrollOffset.y = top + itemHeight - room;
-                state->menu.reveal = false;
-            }
-            UI_Interaction interaction = UI_InteractionFromBlock(row);
-            if (interaction.clicked && !item->childCount) {
-                Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, index, 0, interaction.clickOrder);
-            } else if (interaction.clicked && flat) {
-                Prog_QueueCommand(state, Prog_CommandKind_ContextMenuExpand, index, 0, interaction.clickOrder);
-            }
-            UI_Parent(row) {
-                // Looked up as it is drawn, as a full icon atlas can give its cell to another.
-                const Prog_Icon *icon = Prog_ImageIcon(state, item->icon);
-                Prog_MenuCommand own;
-                const Prog_MenuCommand *command = state->menu.commands ? &state->menu.commands[index] : Prog__OwnMenuCommand(item, &own);
-                R_Color color = !enabled ? theme->textDim : command && command->danger ? theme->danger : theme->text;
-                // An open submenu's items sit in from its item's.
-                if (depths[i]) Prog_Spacer(UI_Pixels(depths[i] * indent), UI_Pixels(itemHeight));
-                UI_SetNextPrefWidth(UI_Pixels(iconColumn));
-                UI_SetNextPrefHeight(UI_Pixels(itemHeight));
-                UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, enabled ? (R_Color){ 1, 1, 1, 1 } : (R_Color){ 1, 1, 1, 0.4f });
-                // A glyph of its own, or a check for the chosen one of a set.
-                String glyph = command && command->icon.length ? command->icon : command && item->isDefault && !command->toggle ? Icon_Check : (String){0};
-                if (!icon && glyph.length) {
-                    UI_SetNextFont(m->icons);
-                    UI_SetNextColors((UI_Colors){ .text = !enabled ? theme->iconDisabled : command->danger ? color : highlighted || !command->icon.length ? theme->text : theme->icon });
-                    UI_SetNextText(glyph);
-                }
-                UI_AddBlock(icon ? UI_Flag_DrawImage : glyph.length ? UI_Flag_DrawText : 0);
-                Prog_Label(item->label, UI_Flex(), itemHeight, 0, color, 0);
-                // The star pins the item to the top of the system's menus, or unpins it; a pinned one shows it lit.
-                b32 pinned = pins && Prog_MenuPinned(state, item->label);
-                if (pins && !item->childCount && (highlighted || pinned)) {
-                    UI_Interaction pin = Prog_TextButton(StrFormat(&state->frameArena, "MenuPin/%u/%u", item->id ? item->id : index, i), Icon_Star, m->icons, UI_Pixels(star), itemHeight, 0,
-                                                         pinned && !highlighted ? theme->textMatch : theme->text, pinned && !highlighted ? theme->textMatch : theme->text, theme->iconDisabled, true, m);
-                    if (pin.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuPinToggle, index, 0, pin.clickOrder);
-                } else if (pins) {
-                    Prog_Spacer(UI_Pixels(star), UI_Pixels(itemHeight));
-                }
-                for (u32 c = 0; c < chipCounts[i]; ++c) {
-                    Prog_HotkeyChipButton(state, StrFormat(&state->frameArena, "Menu/%u", index), (Prog_CommandKind)chipKinds[i], &chips[i * 3 + c], itemHeight, highlighted, m);
-                    Prog_Spacer(UI_Pixels(chipGap), UI_Pixels(itemHeight));
-                }
-                if (command && command->toggle) {
-                    Prog_Spacer(UI_Pixels(m->gap - chipGap), UI_Pixels(itemHeight));
-                    UI_SetNextPrefWidth(UI_Pixels(box));
-                    UI_SetNextPrefHeight(UI_Pixels(itemHeight));
-                    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-                    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                    UI_Block *slot = UI_AddBlock(0);
-                    UI_Parent(slot) if (command->radio) {
-                        // One of a few choices: a ring, with a dot in the one chosen.
-                        R_Color ring = item->isDefault || highlighted ? theme->text : theme->tabBorder, dot = theme->text;
-                        if (!enabled) { ring.a *= 0.5f; dot.a *= 0.5f; }
-                        UI_SetNextPrefWidth(UI_Pixels(box));
-                        UI_SetNextPrefHeight(UI_Pixels(box));
-                        UI_SetNextCornerRadius(box * 0.5f);
-                        UI_SetNextBorderThickness(m->stroke);
-                        UI_SetNextColors((UI_Colors){ .border = ring });
-                        UI_Block *circle = UI_AddBlock(UI_Flag_DrawBorder);
-                        f32 inner = floorf(box * 0.45f + 0.5f);
-                        if (item->isDefault) UI_Parent(circle) {
-                            UI_SetNextFloatingOffset((UI_Vec2){ floorf((box - inner) * 0.5f), floorf((box - inner) * 0.5f) });
-                            UI_SetNextPrefWidth(UI_Pixels(inner));
-                            UI_SetNextPrefHeight(UI_Pixels(inner));
-                            UI_SetNextCornerRadius(inner * 0.5f);
-                            UI_SetNextColors((UI_Colors){ .background = dot });
-                            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                        }
-                    } else {
-                        UI_SetNextPrefWidth(UI_Pixels(box));
-                        UI_SetNextPrefHeight(UI_Pixels(box));
-                        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                        UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
-                        UI_SetNextBorderThickness(m->stroke);
-                        UI_SetNextFont(m->iconsSmall);
-                        // A box that cannot be changed shows dimmed.
-                        R_Color fill = theme->selection, mark = theme->text;
-                        if (!enabled) { fill.a *= 0.4f; mark.a *= 0.5f; }
-                        UI_SetNextColors((UI_Colors){ .background = fill, .border = highlighted ? theme->text : theme->tabBorder, .text = mark });
-                        UI_SetNextText(Icon_Check);
-                        UI_AddBlock(item->isDefault ? UI_Flag_DrawBackground | UI_Flag_DrawText | (highlighted ? UI_Flag_DrawBorder : 0) : UI_Flag_DrawBorder);
-                    }
-                }
-                if (command || chipCounts[i]) Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(itemHeight));
-                if (item->childCount) Prog_IconBlock(Prog_FoldGlyph(key, expanded), arrow, itemHeight, highlighted ? theme->text : theme->icon, 0.5f, m);
-            }
-            if (open) {
-                // The submenu starts level with its row, the row's top line running on as its own.
-                b32 laidOut = row->rect.y1 > row->rect.y0, inSight = laidOut && row->rect.y0 >= list->rect.y0 - 0.5f && row->rect.y1 <= list->rect.y1 + 0.5f;
-                *child = (Prog_MenuPlace){ item->firstChild, item->childCount, x + width, floorf(laidOut ? row->rect.y0 : itemY + placed[i]), width,
-                                           inSight ? row->rect : (R_Rect){0}, (R_Rect){ x, y, x + width, y + height }, opened && x + width <= parent.x0 + 0.5f };
-                result = true;
-            }
-        }
-        // The rows float, so the list scrolls by a stand-in as tall as they are.
-        UI_Parent(list) Prog_Spacer(UI_Pixels(rowWidth), UI_Pixels(rowsHeight));
-        // Faded out while a submenu is open, which may join the panel across it.
-        f32 bar = scrolls ? UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "%S/Bar", listName)), result ? 0.0f : 1.0f, 1) : 0;
-        if (bar > 0.01f) Prog_ScrollBar(list, itemHeight, listName, bar, m);
+        result = Prog__MenuRows(state, level, child, m);
     }
     // Over this panel, where the two borders lie on one another.
-    if (joinRight || joinLeft) Prog__MenuBorderDraw(parentBorder, m);
+    if (level->joined) Prog__MenuBorderDraw(parentBorder, m);
     return result;
 }
 

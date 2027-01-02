@@ -64,257 +64,300 @@ function String Prog_CrumbTarget(Prog_State *state, u64 row)
     return StrFromTo(path, 0, (i64)(path.value[row - 1] == ':' ? row + 1 : row));
 }
 
+// The items of one of Lantern's menus as they are added, as many as there is room for.
+typedef struct Prog__MenuItems {
+    Prog_MenuCommand *v;
+    u32 count, capacity;
+} Prog__MenuItems;
+#define Prog__Item(...) (items->count < items->capacity ? (void)(items->v[items->count++] = (Prog_MenuCommand){ __VA_ARGS__ }) : (void)0)
+
+// The view menu's: the views, the groupings the folder has, and zooming.
+function void Prog__ViewItems(Prog_State *state, Prog__MenuItems *items)
+{
+    u16 kinds[] = { Prog_CommandKind_ViewDetails, Prog_CommandKind_ViewList, Prog_CommandKind_ViewColumns, Prog_CommandKind_ViewMediumIcons, Prog_CommandKind_ViewLargeIcons,
+                    Prog_CommandKind_ViewXLIcons, Prog_CommandKind_None, Prog_CommandKind_ToggleMillerColumns, Prog_CommandKind_ToggleTreeView, Prog_CommandKind_None };
+    for (u32 i = 0; i < CArrayCount(kinds); ++i) Prog__Item(.kind = kinds[i], .checked = Prog_CommandChecked(state, (Prog_CommandKind)kinds[i]));
+    u16 groupings[Prog_GroupBy_Count];
+    u32 groupingCount = Prog_GroupingCommands(state, groupings);
+    for (u32 i = 0; i < groupingCount; ++i) Prog__Item(.kind = groupings[i], .checked = Prog_CommandChecked(state, (Prog_CommandKind)groupings[i]));
+    if (state->tab.groupCount) {
+        Prog__Item(.kind = Prog_CommandKind_GroupCollapseAll);
+        Prog__Item(.kind = Prog_CommandKind_GroupExpandAll);
+    }
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_ZoomIn);
+    Prog__Item(.kind = Prog_CommandKind_ZoomOut);
+}
+
+// The shown tab's: moving it, copies of it, and closing tabs.
+function void Prog__TabItems(Prog_State *state, Prog__MenuItems *items)
+{
+    Prog__Item(.kind = Prog_CommandKind_TabShiftLeft, .icon = Icon_ChevronsLeft, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftLeft));
+    Prog__Item(.kind = Prog_CommandKind_TabShiftRight, .icon = Icon_ChevronsRight, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftRight));
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_TabDuplicate, .icon = Icon_Copy);
+    Prog__Item(.kind = Prog_CommandKind_NewWindow, .icon = Icon_AppWindow, .label = Tr("Duplicate Tab To New Window"));
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
+    u16 closers[] = { Prog_CommandKind_TabCloseOthers, Prog_CommandKind_TabCloseLeftTabs, Prog_CommandKind_TabCloseRightTabs, Prog_CommandKind_TabCloseAll };
+    for (u32 i = 0; i < CArrayCount(closers); ++i) Prog__Item(.kind = closers[i], .icon = Icon_SquareX, .disabled = !Prog_CommandAvailable(state, (Prog_CommandKind)closers[i]));
+}
+
+// The path bar's crumbs left out for room, the nearest last, as they read.
+function void Prog__CrumbItems(Prog_State *state, const Prog_Command *command, Prog__MenuItems *items)
+{
+    String path;
+    u64 shownEnd, *ends;
+    u32 total = Prog_CrumbEnds(state, &state->frameArena, &path, &shownEnd, &ends);
+    b32 drive;
+    Prog_CrumbStart(state, path, &drive);
+    if (drive || StrIsEqual(state->tab.directory.path, Prog_ThisPC)) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = 0, .label = Tr("This PC"), .icon = Icon_Monitor);
+    if (Prog_PathServer(path).length && P_NetworkFolder().length) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = Prog_NetworkCrumb, .label = Tr("Network"), .icon = Icon_FolderFilled);
+    for (u32 i = 0; i < total && i < command->row; ++i) {
+        Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = ends[i], .label = Prog_CrumbLabel(state, path, ends[i], drive, i == 0), .icon = Icon_FolderFilled);
+    }
+}
+
+// The folders the shown tab went through, newest first, as browsers list them.
+function void Prog__HistoryItems(Prog_State *state, Prog__MenuItems *items)
+{
+    for (u64 i = state->tab.history.header.count; i-- > 0;) Prog__Item(.kind = Prog_CommandKind_HistoryGo, .row = i, .label = state->tab.history.v[i], .checked = i == state->tab.historyAt);
+}
+
+// How a folder's view is kept, `scope`, chosen as a radio button; a kept view takes in what is changed in it. Without a `folder` none can be chosen.
+// They act on the panel `panel`, or the active one for 0.
+function void Prog__ScopeItems(Prog__MenuItems *items, Prog_ViewScope scope, b32 folder, u64 panel)
+{
+    Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
+    Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
+               .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!folder || scope == Prog_ViewScope_Inherited), .panel = panel);
+    Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
+               .checked = scope == Prog_ViewScope_Folder, .disabled = (b8)!folder, .panel = panel);
+    Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true, .radio = true,
+               .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!folder, .panel = panel);
+}
+
+// Where the inspector goes: by the room there is, or always to the right or below.
+function void Prog__InspectorLayoutItems(Prog_State *state, Prog__MenuItems *items)
+{
+    const String labels[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
+    const String icons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
+    for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
+        Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = labels[i], .icon = icons[i], .toggle = true, .radio = true, .checked = i == (u32)state->inspector.layout);
+    }
+}
+
+// The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
+// act on the inspector's own panel for that folder.
+function void Prog__InspectorItems(Prog_State *state, Prog__MenuItems *items)
+{
+    const Prog_Entry *entry = !state->panel.loading && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count ? &state->tab.directory.entries[state->tab.focusedRow] : NULL;
+    b32 archive = entry && Prog_PreviewsArchive(state, entry);
+    b32 measurable = entry && !archive && (entry->file.kind == P_FileKind_Directory || entry->file.kind == P_FileKind_Drive);
+    b32 folder = entry && (entry->file.kind == P_FileKind_Directory || archive);
+    if (entry) Prog__Item(.kind = Prog_CommandKind_InspectorToggleDetails, .icon = Icon_Info, .toggle = true, .checked = state->preview.details);
+    if (measurable) Prog__Item(.kind = Prog_CommandKind_InspectorToggleUsage, .icon = Icon_LayoutDashboard, .toggle = true, .checked = state->usage.shown);
+    if (entry) Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_InspectorMenu, .label = Tr("Inspector Layout"), .disabled = true);
+    Prog__InspectorLayoutItems(state, items);
+    // A folder's list shows in the inspector's own panel, whose folder its bookmark and kept view are; not while its disk usage shows.
+    u32 owner = state->currentPanel, inner = folder && !(state->usage.shown && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
+    if (inner != UINT32_MAX) {
+        u64 id = state->panels[inner].id;
+        Prog_UsePanel(state, inner);
+        String path = state->tab.directory.path;
+        b32 bookmarked = Prog_IsBookmarked(state, path);
+        Prog_ViewSettings kept;
+        Prog_ViewScope scope = path.length ? Prog_FolderViewScope(state, path, &kept, NULL) : Prog_ViewScope_None;
+        Prog_UsePanel(state, owner);
+        Prog__Item(.kind = Prog_CommandKind_None);
+        Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = bookmarked, .disabled = (b8)!path.length, .panel = id);
+        Prog__ScopeItems(items, scope, path.length != 0, id);
+    }
+}
+
+// The panel's views, its splits, its tabs, the app, then what the listing shows.
+function void Prog__PanelItems(Prog_State *state, Prog__MenuItems *items)
+{
+    Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->tab.directory.expanded);
+    Prog__Item(.kind = Prog_CommandKind_TogglePreview, .icon = Icon_ScanEye, .toggle = true, .checked = state->preview.shown);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_SplitRight, .icon = Icon_UnfoldHorizontal);
+    Prog__Item(.kind = Prog_CommandKind_SplitBottom, .icon = Icon_UnfoldVertical);
+    Prog__Item(.kind = Prog_CommandKind_TogglePanelZoom, .icon = Icon_Maximize2, .toggle = true, .checked = state->browser.zoomedPanel != 0);
+    Prog__Item(.kind = Prog_CommandKind_ToggleHideUI, .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.uiHidden);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_TabNew, .icon = Icon_SquarePlus);
+    Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_OpenOptions, .icon = Icon_Settings);
+    Prog__Item(.kind = Prog_CommandKind_CopyAsPath, .icon = Icon_Copy);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->tab.showHidden);
+    Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebar.hidden);
+    // The shown folder's bookmark and how its view is kept, which the toolbar no longer has buttons for.
+    b32 folder = state->tab.directory.path.length != 0;
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->tab.directory.path), .disabled = (b8)!folder);
+    Prog_ViewSettings kept;
+    Prog_ViewScope scope = folder ? Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL) : Prog_ViewScope_None;
+    Prog__ScopeItems(items, scope, folder, 0);
+}
+
+// A server's in the sidebar.
+function void Prog__ServerItems(Prog_State *state, const Prog_Command *command, Prog__MenuItems *items)
+{
+    const Prog_Server *server = Prog_SavedServer(state, command->row);
+    if (!server) return;
+    u64 at = command->row;
+    b32 off = Prog_ServerStateOf(state, server) == P_ServerState_Off;
+    Prog__Item(.kind = Prog_CommandKind_ServerOpen, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled);
+    Prog__Item(.kind = Prog_CommandKind_ServerOpenInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .mouse = Tr("Middle Click"));
+    Prog__Item(.kind = Prog_CommandKind_ServerCopyAddress, .row = at, .label = Tr("Copy Address"), .icon = Icon_Copy);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_ServerEdit, .row = at, .label = Tr("Edit..."), .icon = Icon_Pencil);
+    Prog__Item(.kind = Prog_CommandKind_ServerDisconnect, .row = at, .label = Tr("Disconnect"), .icon = Icon_CircleMinus, .disabled = (b8)off);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_ServerRemove, .row = at, .label = Tr("Remove from List"), .icon = Icon_X, .danger = true);
+}
+
+// The sidebar's empty space's: a new group, and putting the places and the groups back as they were.
+function void Prog__SidebarItems(Prog_State *state, Prog__MenuItems *items)
+{
+    Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
+               .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
+    Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
+}
+
+// A sidebar group's: its own commands, then a new group and the groups' order put back; a group moves by dragging its title.
+function void Prog__GroupItems(Prog_State *state, const Prog_Command *command, Prog__MenuItems *items)
+{
+    u32 groups = Prog_SidebarGroupCount(state), group = (u32)Min(command->row, (u64)groups - 1);
+    if (group >= Prog_Group_Count) {
+        Prog__Item(.kind = Prog_CommandKind_GroupRename, .row = group, .label = Tr("Rename Group"), .icon = Icon_Pencil);
+        Prog__Item(.kind = Prog_CommandKind_GroupDelete, .row = group, .label = Tr("Delete Group"), .icon = Icon_X);
+    }
+    if (group == Prog_Group_Places) {
+        Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
+                   .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
+        Prog__Item(.kind = Prog_CommandKind_PlacesRestore, .icon = Icon_RotateCcw, .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesOrder.header.count));
+    }
+    if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->sidebar.bookmarks.header.count);
+    if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->browser.recents.header.count);
+    if (group == Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_ConnectToServer, .icon = Icon_Server);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
+    Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
+}
+
+// The path bar's, for the crumb right-clicked or the shown folder: opening it elsewhere, its path, and how paths show.
+function void Prog__PathItems(Prog_State *state, const Prog_Command *command, Prog__MenuItems *items)
+{
+    u64 at = command->row;
+    String target = Prog_CrumbTarget(state, at);
+    b32 folder = target.length && !StrIsEqual(target, Prog_ThisPC);
+    Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled, .disabled = (b8)(!target.length || StrIsEqual(target, state->tab.directory.path)));
+    Prog__Item(.kind = Prog_CommandKind_PanelHeaderDirInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .disabled = (b8)!target.length, .mouse = Tr("Middle Click"));
+    Prog__Item(.kind = Prog_CommandKind_PathOpenInWindow, .row = at, .label = Tr("Open in New Window"), .icon = Icon_AppWindow, .disabled = (b8)!target.length);
+    Prog__Item(.kind = Prog_CommandKind_PathOpenInRightSplit, .row = at, .label = Tr("Open in Right Split"), .icon = Icon_UnfoldHorizontal, .disabled = (b8)!target.length);
+    Prog__Item(.kind = Prog_CommandKind_PathOpenInBottomSplit, .row = at, .label = Tr("Open in Bottom Split"), .icon = Icon_UnfoldVertical, .disabled = (b8)!target.length);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_EditPath, .icon = Icon_Pencil);
+    // Copy As Path's hotkey copies the shown folder's path while nothing is selected, so it shows for that one then.
+    b32 copies = folder && !state->tab.selectedCount && StrIsEqual(target, state->tab.directory.path);
+    Prog__Item(.kind = Prog_CommandKind_PathCopy, .row = at, .label = Tr("Copy Path"), .icon = Icon_Copy, .disabled = (b8)!folder,
+               .hotkeysOf = copies ? Prog_CommandKind_CopyAsPath : Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_ToggleCompactPath, .label = Tr("Compact Path"), .toggle = true, .checked = !state->options.fullPaths);
+    Prog__Item(.kind = Prog_CommandKind_ToggleBreadcrumbs, .label = Tr("Path Breadcrumbs"), .toggle = true, .checked = !state->options.noTrail);
+}
+
+// The lock button's: how the shown folder's view is kept.
+function void Prog__FolderViewItems(Prog_State *state, Prog__MenuItems *items)
+{
+    Prog_ViewSettings kept;
+    Prog_ViewScope scope = Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL);
+    Prog__ScopeItems(items, scope, true, 0);
+}
+
+// Convert Audio's formats, the one chosen checked; the one the files are all in already cannot be chosen.
+function void Prog__AudioFormatItems(Prog_State *state, Prog__MenuItems *items)
+{
+    const String *paths = state->inspector.bulk.count ? state->inspector.bulk.paths : &state->preview.path;
+    u64 files = state->inspector.bulk.count ? state->inspector.bulk.count : 1;
+    u32 chosen = Prog_ConvertFormat(state->options.audioFormat, paths, files);
+    for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) {
+        Prog__Item(.kind = Prog_CommandKind_InspectorAudioFormat, .row = i, .label = Prog_AudioFormatLabels[i], .toggle = true, .radio = true, .checked = i == chosen,
+                   .disabled = (b8)(Prog_ConvertFormat(i, paths, files) != i));
+    }
+}
+
+// The disk usage's, for the item chosen.
+function void Prog__UsageItems(Prog_State *state, Prog__MenuItems *items)
+{
+    b32 none = !Prog_UsageHasChoice(state);
+    Prog__Item(.kind = Prog_CommandKind_InspectorUsageShowInFolder, .icon = Icon_FolderSearch, .disabled = (b8)none);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    // Delete sends it to the bin, as Explorer's does, and Delete Permanently removes it for good.
+    Prog__Item(.kind = Prog_CommandKind_InspectorUsageTrash, .label = Tr("Delete"), .hotkeysOf = Prog_CommandKind_Trash, .disabled = (b8)none);
+    Prog__Item(.kind = Prog_CommandKind_InspectorUsageDelete, .label = Tr("Delete Permanently"), .hotkeysOf = Prog_CommandKind_SelectionDelete, .disabled = (b8)none);
+}
+
+// The header's, for the column right-clicked: moving it, its width, then which columns there are.
+function void Prog__ColumnItems(Prog_State *state, const Prog_Command *command, Prog__MenuItems *items)
+{
+    Prog_ColumnSet set = Prog_PanelColumns(state);
+    u64 at = command->row;
+    // Name stays first and cannot be closed, and the last column has nowhere to go right.
+    b32 name = at < set.count && set.kinds[at] == Prog_ColumnKind_Name;
+    Prog__Item(.kind = Prog_CommandKind_ColumnShiftLeft, .row = at, .label = Tr("Shift Column Left"), .icon = Icon_ChevronsLeft);
+    Prog__Item(.kind = Prog_CommandKind_ColumnShiftRight, .row = at, .label = Tr("Shift Column Right"), .icon = Icon_ChevronsRight, .disabled = (b8)(name || at + 1 >= set.count));
+    Prog__Item(.kind = Prog_CommandKind_ColumnFit, .row = at, .label = Tr("Size Column To Fit"), .icon = Icon_MoveHorizontal);
+    Prog__Item(.kind = Prog_CommandKind_ColumnClose, .row = at, .label = Tr("Close Column"), .icon = Icon_X, .disabled = (b8)name, .mouse = Tr("Middle Click"));
+    Prog__Item(.kind = Prog_CommandKind_None);
+    Prog__Item(.kind = Prog_CommandKind_SizeAllColumnsToFit, .icon = Icon_MoveHorizontal);
+    Prog__Item(.kind = Prog_CommandKind_ColumnsRestore, .label = Tr("Restore Default Columns"), .icon = Icon_RotateCcw);
+    Prog__Item(.kind = Prog_CommandKind_None);
+    local_persist const String names[Prog_FolderColumnKinds] = {
+        TrInit("Name"), TrInit("Type"), TrInit("Size"), TrInit("Total Items"), TrInit("Date Created"), TrInit("Date Modified"), TrInit("Date Accessed"), TrInit("Volume Usage"), TrInit("Folder Usage"), TrInit("Git"),
+    };
+    for (u32 kind = 0; kind < Prog_FolderColumnKinds; ++kind) {
+        b32 shown = false;
+        for (u32 i = 0; i < set.count; ++i) shown |= set.kinds[i] == kind;
+        Prog__Item(.kind = Prog_CommandKind_ColumnToggle, .row = kind, .label = Prog_Tr(names[kind]), .toggle = true, .checked = shown, .disabled = kind == Prog_ColumnKind_Name);
+    }
+}
+
+#undef Prog__Item
+
 // Lantern's menus beside the views and tabs: the view, the folder's history, the tabs and everything else.
 function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *command)
 {
     Scratch scratch = GetScratch();
     u32 crumbs = command->kind == Prog_CommandKind_CrumbsMenu ? (u32)Min(command->row, (u64)UINT32_MAX - 64) : 0;
-    u32 capacity = Max(Max(Prog_MaxTabs, (u32)state->tab.history.header.count), crumbs) + 32, count = 0;
-    Prog_MenuCommand *items = ArenaPushArray(scratch.arena, capacity, Prog_MenuCommand);
-#define Prog__Item(...) (count < capacity ? (void)(items[count++] = (Prog_MenuCommand){ __VA_ARGS__ }) : (void)0)
+    u32 capacity = Max(Max(Prog_MaxTabs, (u32)state->tab.history.header.count), crumbs) + 32;
+    Prog__MenuItems items = { .v = ArenaPushArray(scratch.arena, capacity, Prog_MenuCommand), .capacity = capacity };
     switch (command->kind) {
-        case Prog_CommandKind_ViewMenu: {
-            u16 kinds[] = { Prog_CommandKind_ViewDetails, Prog_CommandKind_ViewList, Prog_CommandKind_ViewColumns, Prog_CommandKind_ViewMediumIcons, Prog_CommandKind_ViewLargeIcons,
-                            Prog_CommandKind_ViewXLIcons, Prog_CommandKind_None, Prog_CommandKind_ToggleMillerColumns, Prog_CommandKind_ToggleTreeView, Prog_CommandKind_None };
-            for (u32 i = 0; i < CArrayCount(kinds); ++i) Prog__Item(.kind = kinds[i], .checked = Prog_CommandChecked(state, (Prog_CommandKind)kinds[i]));
-            u16 groupings[Prog_GroupBy_Count];
-            u32 groupingCount = Prog_GroupingCommands(state, groupings);
-            for (u32 i = 0; i < groupingCount; ++i) Prog__Item(.kind = groupings[i], .checked = Prog_CommandChecked(state, (Prog_CommandKind)groupings[i]));
-            if (state->tab.groupCount) {
-                Prog__Item(.kind = Prog_CommandKind_GroupCollapseAll);
-                Prog__Item(.kind = Prog_CommandKind_GroupExpandAll);
-            }
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ZoomIn);
-            Prog__Item(.kind = Prog_CommandKind_ZoomOut);
-        } break;
-        // The shown tab's: moving it, copies of it, and closing tabs.
-        case Prog_CommandKind_TabMenu: {
-            Prog__Item(.kind = Prog_CommandKind_TabShiftLeft, .icon = Icon_ChevronsLeft, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftLeft));
-            Prog__Item(.kind = Prog_CommandKind_TabShiftRight, .icon = Icon_ChevronsRight, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftRight));
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_TabDuplicate, .icon = Icon_Copy);
-            Prog__Item(.kind = Prog_CommandKind_NewWindow, .icon = Icon_AppWindow, .label = Tr("Duplicate Tab To New Window"));
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
-            u16 closers[] = { Prog_CommandKind_TabCloseOthers, Prog_CommandKind_TabCloseLeftTabs, Prog_CommandKind_TabCloseRightTabs, Prog_CommandKind_TabCloseAll };
-            for (u32 i = 0; i < CArrayCount(closers); ++i) Prog__Item(.kind = closers[i], .icon = Icon_SquareX, .disabled = !Prog_CommandAvailable(state, (Prog_CommandKind)closers[i]));
-        } break;
-        // The path bar's crumbs left out for room, the nearest last, as they read.
-        case Prog_CommandKind_CrumbsMenu: {
-            String path;
-            u64 shownEnd, *ends;
-            u32 total = Prog_CrumbEnds(state, scratch.arena, &path, &shownEnd, &ends);
-            b32 drive;
-            Prog_CrumbStart(state, path, &drive);
-            if (drive || StrIsEqual(state->tab.directory.path, Prog_ThisPC)) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = 0, .label = Tr("This PC"), .icon = Icon_Monitor);
-            if (Prog_PathServer(path).length && P_NetworkFolder().length) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = Prog_NetworkCrumb, .label = Tr("Network"), .icon = Icon_FolderFilled);
-            for (u32 i = 0; i < total && i < command->row; ++i) {
-                Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = ends[i], .label = Prog_CrumbLabel(state, path, ends[i], drive, i == 0), .icon = Icon_FolderFilled);
-            }
-        } break;
-        case Prog_CommandKind_HistoryMenu: {
-            // Newest first, as browsers list it.
-            for (u64 i = state->tab.history.header.count; i-- > 0;) Prog__Item(.kind = Prog_CommandKind_HistoryGo, .row = i, .label = state->tab.history.v[i], .checked = i == state->tab.historyAt);
-        } break;
-        // The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
-        // act on the inspector's own panel for that folder.
-        case Prog_CommandKind_InspectorMenu: {
-            const Prog_Entry *entry = !state->panel.loading && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count ? &state->tab.directory.entries[state->tab.focusedRow] : NULL;
-            b32 archive = entry && Prog_PreviewsArchive(state, entry);
-            b32 measurable = entry && !archive && (entry->file.kind == P_FileKind_Directory || entry->file.kind == P_FileKind_Drive);
-            b32 folder = entry && (entry->file.kind == P_FileKind_Directory || archive);
-            if (entry) Prog__Item(.kind = Prog_CommandKind_InspectorToggleDetails, .icon = Icon_Info, .toggle = true, .checked = state->preview.details);
-            if (measurable) Prog__Item(.kind = Prog_CommandKind_InspectorToggleUsage, .icon = Icon_LayoutDashboard, .toggle = true, .checked = state->usage.shown);
-            if (entry) Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_InspectorMenu, .label = Tr("Inspector Layout"), .disabled = true);
-            const String layouts[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
-            const String layoutIcons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
-            for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
-                Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = layouts[i], .icon = layoutIcons[i], .toggle = true, .radio = true,
-                           .checked = i == (u32)state->inspector.layout);
-            }
-            // A folder's list shows in the inspector's own panel, whose folder its bookmark and kept view are; not while its disk usage shows.
-            u32 owner = state->currentPanel, inner = folder && !(state->usage.shown && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
-            if (inner != UINT32_MAX) {
-                u64 id = state->panels[inner].id;
-                Prog_UsePanel(state, inner);
-                String path = state->tab.directory.path;
-                b32 bookmarked = Prog_IsBookmarked(state, path);
-                Prog_ViewSettings kept;
-                Prog_ViewScope scope = path.length ? Prog_FolderViewScope(state, path, &kept, NULL) : Prog_ViewScope_None;
-                Prog_UsePanel(state, owner);
-                Prog__Item(.kind = Prog_CommandKind_None);
-                Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = bookmarked, .disabled = (b8)!path.length, .panel = id);
-                Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
-                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
-                           .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!path.length || scope == Prog_ViewScope_Inherited), .panel = id);
-                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
-                           .checked = scope == Prog_ViewScope_Folder, .disabled = (b8)!path.length, .panel = id);
-                Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true,
-                           .radio = true, .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!path.length, .panel = id);
-            }
-        } break;
-        // The panel's views, its splits, its tabs, the app, then what the listing shows.
-        case Prog_CommandKind_PanelMenu: {
-            Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->tab.directory.expanded);
-            Prog__Item(.kind = Prog_CommandKind_TogglePreview, .icon = Icon_ScanEye, .toggle = true, .checked = state->preview.shown);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_SplitRight, .icon = Icon_UnfoldHorizontal);
-            Prog__Item(.kind = Prog_CommandKind_SplitBottom, .icon = Icon_UnfoldVertical);
-            Prog__Item(.kind = Prog_CommandKind_TogglePanelZoom, .icon = Icon_Maximize2, .toggle = true, .checked = state->browser.zoomedPanel != 0);
-            Prog__Item(.kind = Prog_CommandKind_ToggleHideUI, .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.uiHidden);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_TabNew, .icon = Icon_SquarePlus);
-            Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_OpenOptions, .icon = Icon_Settings);
-            Prog__Item(.kind = Prog_CommandKind_CopyAsPath, .icon = Icon_Copy);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->tab.showHidden);
-            Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebar.hidden);
-            // The shown folder's bookmark and how its view is kept, which the toolbar no longer has buttons for.
-            b32 folder = state->tab.directory.path.length != 0;
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->tab.directory.path), .disabled = (b8)!folder);
-            Prog_ViewSettings kept;
-            Prog_ViewScope scope = folder ? Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL) : Prog_ViewScope_None;
-            Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!folder || scope == Prog_ViewScope_Inherited));
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_Folder, .disabled = (b8)!folder);
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited, .disabled = (b8)!folder);
-        } break;
-        // A server's in the sidebar.
-        case Prog_CommandKind_ServerMenu: {
-            const Prog_Server *server = Prog_SavedServer(state, command->row);
-            if (!server) break;
-            u64 at = command->row;
-            b32 off = Prog_ServerStateOf(state, server) == P_ServerState_Off;
-            Prog__Item(.kind = Prog_CommandKind_ServerOpen, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled);
-            Prog__Item(.kind = Prog_CommandKind_ServerOpenInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .mouse = Tr("Middle Click"));
-            Prog__Item(.kind = Prog_CommandKind_ServerCopyAddress, .row = at, .label = Tr("Copy Address"), .icon = Icon_Copy);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ServerEdit, .row = at, .label = Tr("Edit..."), .icon = Icon_Pencil);
-            Prog__Item(.kind = Prog_CommandKind_ServerDisconnect, .row = at, .label = Tr("Disconnect"), .icon = Icon_CircleMinus, .disabled = (b8)off);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ServerRemove, .row = at, .label = Tr("Remove from List"), .icon = Icon_X, .danger = true);
-        } break;
-        // The sidebar's empty space's: a new group, and putting the places and the groups back as they were.
-        case Prog_CommandKind_SidebarBackgroundMenu: {
-            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
-                       .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
-            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
-        } break;
-        // A sidebar group's: its own commands, then a new group and the groups' order put back; a group moves by dragging its title.
-        case Prog_CommandKind_GroupMenu: {
-            u32 groups = Prog_SidebarGroupCount(state), group = (u32)Min(command->row, (u64)groups - 1);
-            if (group >= Prog_Group_Count) {
-                Prog__Item(.kind = Prog_CommandKind_GroupRename, .row = group, .label = Tr("Rename Group"), .icon = Icon_Pencil);
-                Prog__Item(.kind = Prog_CommandKind_GroupDelete, .row = group, .label = Tr("Delete Group"), .icon = Icon_X);
-            }
-            if (group == Prog_Group_Places) {
-                Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
-                           .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
-                Prog__Item(.kind = Prog_CommandKind_PlacesRestore, .icon = Icon_RotateCcw, .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesOrder.header.count));
-            }
-            if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->sidebar.bookmarks.header.count);
-            if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->browser.recents.header.count);
-            if (group == Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_ConnectToServer, .icon = Icon_Server);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
-            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
-        } break;
-        // The path bar's, for the crumb right-clicked or the shown folder: opening it elsewhere, its path, and how paths show.
-        case Prog_CommandKind_PathMenu: {
-            u64 at = command->row;
-            String target = Prog_CrumbTarget(state, at);
-            b32 folder = target.length && !StrIsEqual(target, Prog_ThisPC);
-            Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled, .disabled = (b8)(!target.length || StrIsEqual(target, state->tab.directory.path)));
-            Prog__Item(.kind = Prog_CommandKind_PanelHeaderDirInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .disabled = (b8)!target.length, .mouse = Tr("Middle Click"));
-            Prog__Item(.kind = Prog_CommandKind_PathOpenInWindow, .row = at, .label = Tr("Open in New Window"), .icon = Icon_AppWindow, .disabled = (b8)!target.length);
-            Prog__Item(.kind = Prog_CommandKind_PathOpenInRightSplit, .row = at, .label = Tr("Open in Right Split"), .icon = Icon_UnfoldHorizontal, .disabled = (b8)!target.length);
-            Prog__Item(.kind = Prog_CommandKind_PathOpenInBottomSplit, .row = at, .label = Tr("Open in Bottom Split"), .icon = Icon_UnfoldVertical, .disabled = (b8)!target.length);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_EditPath, .icon = Icon_Pencil);
-            // Copy As Path's hotkey copies the shown folder's path while nothing is selected, so it shows for that one then.
-            b32 copies = folder && !state->tab.selectedCount && StrIsEqual(target, state->tab.directory.path);
-            Prog__Item(.kind = Prog_CommandKind_PathCopy, .row = at, .label = Tr("Copy Path"), .icon = Icon_Copy, .disabled = (b8)!folder,
-                       .hotkeysOf = copies ? Prog_CommandKind_CopyAsPath : Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ToggleCompactPath, .label = Tr("Compact Path"), .toggle = true, .checked = !state->options.fullPaths);
-            Prog__Item(.kind = Prog_CommandKind_ToggleBreadcrumbs, .label = Tr("Path Breadcrumbs"), .toggle = true, .checked = !state->options.noTrail);
-        } break;
-        // The lock button's: how the shown folder's view is kept, chosen as a radio button; a kept view takes in what is changed in it.
-        case Prog_CommandKind_FolderViewMenu: {
-            Prog_ViewSettings kept;
-            Prog_ViewScope scope = Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL);
-            Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_None, .disabled = (b8)(scope == Prog_ViewScope_Inherited));
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Folder, .label = Tr("This folder"), .icon = Icon_LockKeyhole, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_Folder);
-            Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_Tree, .label = Tr("This folder and subfolders"), .icon = Icon_FolderTree, .toggle = true, .radio = true,
-                       .checked = scope == Prog_ViewScope_Tree || scope == Prog_ViewScope_Inherited);
-        } break;
-        // Where the inspector goes: by the room there is, or always to the right or below.
-        case Prog_CommandKind_InspectorLayoutMenu: {
-            const String labels[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
-            const String icons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
-            for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
-                Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = labels[i], .icon = icons[i], .toggle = true, .radio = true, .checked = i == (u32)state->inspector.layout);
-            }
-        } break;
-        // Convert Audio's formats, the one chosen checked; the one the files are all in already cannot be chosen.
-        case Prog_CommandKind_InspectorAudioFormatMenu: {
-            const String *paths = state->inspector.bulk.count ? state->inspector.bulk.paths : &state->preview.path;
-            u64 files = state->inspector.bulk.count ? state->inspector.bulk.count : 1;
-            u32 chosen = Prog_ConvertFormat(state->options.audioFormat, paths, files);
-            for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) {
-                Prog__Item(.kind = Prog_CommandKind_InspectorAudioFormat, .row = i, .label = Prog_AudioFormatLabels[i], .toggle = true, .radio = true, .checked = i == chosen,
-                           .disabled = (b8)(Prog_ConvertFormat(i, paths, files) != i));
-            }
-        } break;
-        // The disk usage's, for the item chosen.
-        case Prog_CommandKind_InspectorUsageMenu: {
-            b32 none = !Prog_UsageHasChoice(state);
-            Prog__Item(.kind = Prog_CommandKind_InspectorUsageShowInFolder, .icon = Icon_FolderSearch, .disabled = (b8)none);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            // Delete sends it to the bin, as Explorer's does, and Delete Permanently removes it for good.
-            Prog__Item(.kind = Prog_CommandKind_InspectorUsageTrash, .label = Tr("Delete"), .hotkeysOf = Prog_CommandKind_Trash, .disabled = (b8)none);
-            Prog__Item(.kind = Prog_CommandKind_InspectorUsageDelete, .label = Tr("Delete Permanently"), .hotkeysOf = Prog_CommandKind_SelectionDelete, .disabled = (b8)none);
-        } break;
-        // The header's, for the column right-clicked: moving it, its width, then which columns there are.
-        case Prog_CommandKind_ColumnMenu: {
-            Prog_ColumnSet set = Prog_PanelColumns(state);
-            u64 at = command->row;
-            // Name stays first and cannot be closed, and the last column has nowhere to go right.
-            b32 name = at < set.count && set.kinds[at] == Prog_ColumnKind_Name;
-            Prog__Item(.kind = Prog_CommandKind_ColumnShiftLeft, .row = at, .label = Tr("Shift Column Left"), .icon = Icon_ChevronsLeft);
-            Prog__Item(.kind = Prog_CommandKind_ColumnShiftRight, .row = at, .label = Tr("Shift Column Right"), .icon = Icon_ChevronsRight, .disabled = (b8)(name || at + 1 >= set.count));
-            Prog__Item(.kind = Prog_CommandKind_ColumnFit, .row = at, .label = Tr("Size Column To Fit"), .icon = Icon_MoveHorizontal);
-            Prog__Item(.kind = Prog_CommandKind_ColumnClose, .row = at, .label = Tr("Close Column"), .icon = Icon_X, .disabled = (b8)name, .mouse = Tr("Middle Click"));
-            Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_SizeAllColumnsToFit, .icon = Icon_MoveHorizontal);
-            Prog__Item(.kind = Prog_CommandKind_ColumnsRestore, .label = Tr("Restore Default Columns"), .icon = Icon_RotateCcw);
-            Prog__Item(.kind = Prog_CommandKind_None);
-            local_persist const String names[Prog_FolderColumnKinds] = {
-                TrInit("Name"), TrInit("Type"), TrInit("Size"), TrInit("Total Items"), TrInit("Date Created"), TrInit("Date Modified"), TrInit("Date Accessed"), TrInit("Volume Usage"), TrInit("Folder Usage"), TrInit("Git"),
-            };
-            for (u32 kind = 0; kind < Prog_FolderColumnKinds; ++kind) {
-                b32 shown = false;
-                for (u32 i = 0; i < set.count; ++i) shown |= set.kinds[i] == kind;
-                Prog__Item(.kind = Prog_CommandKind_ColumnToggle, .row = kind, .label = Prog_Tr(names[kind]), .toggle = true, .checked = shown, .disabled = kind == Prog_ColumnKind_Name);
-            }
-        } break;
+        case Prog_CommandKind_ViewMenu: Prog__ViewItems(state, &items); break;
+        case Prog_CommandKind_TabMenu: Prog__TabItems(state, &items); break;
+        case Prog_CommandKind_CrumbsMenu: Prog__CrumbItems(state, command, &items); break;
+        case Prog_CommandKind_HistoryMenu: Prog__HistoryItems(state, &items); break;
+        case Prog_CommandKind_InspectorMenu: Prog__InspectorItems(state, &items); break;
+        case Prog_CommandKind_PanelMenu: Prog__PanelItems(state, &items); break;
+        case Prog_CommandKind_ServerMenu: Prog__ServerItems(state, command, &items); break;
+        case Prog_CommandKind_SidebarBackgroundMenu: Prog__SidebarItems(state, &items); break;
+        case Prog_CommandKind_GroupMenu: Prog__GroupItems(state, command, &items); break;
+        case Prog_CommandKind_PathMenu: Prog__PathItems(state, command, &items); break;
+        case Prog_CommandKind_FolderViewMenu: Prog__FolderViewItems(state, &items); break;
+        case Prog_CommandKind_InspectorLayoutMenu: Prog__InspectorLayoutItems(state, &items); break;
+        case Prog_CommandKind_InspectorAudioFormatMenu: Prog__AudioFormatItems(state, &items); break;
+        case Prog_CommandKind_InspectorUsageMenu: Prog__UsageItems(state, &items); break;
+        case Prog_CommandKind_ColumnMenu: Prog__ColumnItems(state, command, &items); break;
         default: break;
     }
-#undef Prog__Item
-    Prog_OpenCommandMenu(state, items, count, command->at);
+    Prog_OpenCommandMenu(state, items.v, items.count, command->at);
     if (state->menu.open) {
         state->menu.opener = command->kind;
         state->menu.right = command->atRight;
