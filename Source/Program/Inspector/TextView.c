@@ -494,7 +494,7 @@ function void Prog__TextRow(Prog_State *state, Prog__TextLayout *layout, u32 row
                 UI_SetNextFloatingOffset((UI_Vec2){ layout->left + x0, 0 });
                 UI_SetNextPrefWidth(UI_Pixels(x1 - x0));
                 UI_SetNextPrefHeight(UI_Pixels(layout->pitch));
-                UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                UI_SetNextColors((UI_Colors){ .background = Prog_TextSelection() });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
         }

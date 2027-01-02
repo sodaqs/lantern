@@ -5,16 +5,16 @@
 // The built-in schemes' colors, popular themes' palettes and Lantern's own dark one, in Prog_OptionSchemes' order, each by Prog_Option_ColorClear's
 // order of the groups.
 global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = {
-    { 0x191919, 0x1F1F1F, 0x191919, 0x1F1F1F, 0x383C3D, 0x191919, 0x383838, 0x1F1F1F, 0x1C1C1C, 0x1C1C1C, 0x9A9A9A, 0xDDDEE0, 0x6B7078, 0x999999, 0xDDDEE0, 0xDDDEE0, 0xFF6358, 0x0079A6, 0x505050, 0x00ADEE, 0x00AAFF, 0x595959, 0x595959, 0x595959, 0xDDDEE0, 0xDDDEE0, 0xA4A5A6, 0x757C80, 0xA5AEB3, 0x464A4D, 0x00B9FF, 0x00AAFF, 0x44B8E3, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
-    { 0x232634, 0x232634, 0x303446, 0x292C3C, 0x414559, 0x303446, 0x414559, 0x414559, 0x232634, 0x34384A, 0x949CBB, 0xC6D0F5, 0x838BA7, 0xA5ADCE, 0xC6D0F5, 0xC6D0F5, 0xE78284, 0x8CAAEE, 0x475270, 0x8CAAEE, 0x99D1DB, 0x595959, 0x595959, 0x595959, 0xC6D0F5, 0xC6D0F5, 0xA1A9C9, 0x737994, 0x949CBB, 0x626880, 0x99D1DB, 0x99D1DB, 0x7AA2AE, 0xCA9EE6, 0xA6D189, 0xEF9F76, 0x8CAAEE },
-    { 0xDCE0E8, 0xDCE0E8, 0xEFF1F5, 0xE6E9EF, 0xCCD0DA, 0xEFF1F5, 0xCCD0DA, 0xCCD0DA, 0xDCE0E8, 0xE7EAEF, 0x7C7F93, 0x4C4F69, 0x8C8FA1, 0x6C6F85, 0x4C4F69, 0x4C4F69, 0xD20F39, 0x1E66F5, 0xC1D2F5, 0x1E66F5, 0x04A5E5, 0x808080, 0x666666, 0x666666, 0x4C4F69, 0x4C4F69, 0x75788C, 0x9CA0B0, 0x7C7F93, 0xACB0BE, 0x04A5E5, 0x04A5E5, 0x4BBCEA, 0x8839EF, 0x40A02B, 0xFE640B, 0x1E66F5 },
-    { 0x242933, 0x242933, 0x2E3440, 0x292E39, 0x3B4252, 0x2E3440, 0x3B4252, 0x3B4252, 0x242933, 0x313744, 0x8A93A5, 0xD8DEE9, 0x616E88, 0xB8C0CE, 0xD8DEE9, 0xD8DEE9, 0xBF616A, 0x81A1C1, 0x434F60, 0x81A1C1, 0x88C0D0, 0x595959, 0x595959, 0x595959, 0xD8DEE9, 0xD8DEE9, 0xAEB4BF, 0x4C566A, 0x8A93A5, 0x4C566A, 0x88C0D0, 0x88C0D0, 0x6D96A5, 0x81A1C1, 0xA3BE8C, 0xB48EAD, 0x88C0D0 },
-    { 0x1D2021, 0x1D2021, 0x282828, 0x222424, 0x3C3836, 0x282828, 0x3C3836, 0x3C3836, 0x1D2021, 0x2C2C2B, 0xA89984, 0xEBDBB2, 0x928374, 0xBDAE93, 0xEBDBB2, 0xEBDBB2, 0xFB4934, 0x83A598, 0x3F4744, 0x83A598, 0xFABD2F, 0x595959, 0x595959, 0x595959, 0xEBDBB2, 0xEBDBB2, 0xBAAE90, 0x7C6F64, 0xA89984, 0x665C54, 0xFABD2F, 0xFABD2F, 0xBB902D, 0xFB4934, 0xB8BB26, 0xD3869B, 0xFABD2F },
-    { 0x13141C, 0x16161E, 0x1A1B26, 0x16161E, 0x292E42, 0x1A1B26, 0x292E42, 0x292E42, 0x13141C, 0x1D1F2C, 0x8F96BC, 0xC0CAF5, 0x737AA2, 0xA9B1D6, 0xC0CAF5, 0xC0CAF5, 0xF7768E, 0x7AA2F7, 0x323D5A, 0x7AA2F7, 0x7DCFFF, 0x595959, 0x595959, 0x595959, 0xC0CAF5, 0xC0CAF5, 0x979EC1, 0x545C7E, 0x8F96BC, 0x414868, 0x7DCFFF, 0x7DCFFF, 0x5F99BE, 0xBB9AF7, 0x9ECE6A, 0xFF9E64, 0x7AA2F7 },
-    { 0x1E2227, 0x21252B, 0x282C34, 0x21252B, 0x31353F, 0x282C34, 0x31353F, 0x31353F, 0x1E2227, 0x2A2E36, 0x9DA5B4, 0xD7DAE0, 0x7F848E, 0xABB2BF, 0xD7DAE0, 0xD7DAE0, 0xE06C75, 0x61AFEF, 0x364D63, 0x61AFEF, 0x56B6C2, 0x595959, 0x595959, 0x595959, 0xD7DAE0, 0xD7DAE0, 0xABAFB5, 0x5C6370, 0x9DA5B4, 0x4B5263, 0x56B6C2, 0x56B6C2, 0x488D97, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
+    { 0x191919, 0x1F1F1F, 0x191919, 0x1F1F1F, 0x383C3D, 0x191919, 0x383838, 0x343535, 0x1C1C1C, 0x1C1C1C, 0x9A9A9A, 0xDDDEE0, 0x868A92, 0x999999, 0xDDDEE0, 0xDDDEE0, 0xFF6358, 0x0079A6, 0x3A3A3D, 0x00ADEE, 0x00AAFF, 0x595959, 0x595959, 0x595959, 0xDDDEE0, 0xDDDEE0, 0xA4A5A6, 0x5C5C5D, 0x0079A6, 0x464A4D, 0x00B9FF, 0x00AAFF, 0x44B8E3, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
+    { 0x232634, 0x232634, 0x303446, 0x292C3C, 0x414559, 0x303446, 0x414559, 0x454A5E, 0x232634, 0x34384A, 0x949CBB, 0xC6D0F5, 0x838BA7, 0xA5ADCE, 0xC6D0F5, 0xC6D0F5, 0xE78284, 0x8CAAEE, 0x475270, 0x8CAAEE, 0x99D1DB, 0x595959, 0x595959, 0x595959, 0xC6D0F5, 0xC6D0F5, 0xA1A9C9, 0x636982, 0x8CAAEE, 0x626880, 0x99D1DB, 0x99D1DB, 0x7AA2AE, 0xCA9EE6, 0xA6D189, 0xEF9F76, 0x8CAAEE },
+    { 0xDCE0E8, 0xDCE0E8, 0xEFF1F5, 0xE6E9EF, 0xCCD0DA, 0xEFF1F5, 0xCCD0DA, 0xCCD0DA, 0xDCE0E8, 0xE7EAEF, 0x7C7F93, 0x4C4F69, 0x8C8FA1, 0x6C6F85, 0x4C4F69, 0x4C4F69, 0xD20F39, 0x1E66F5, 0xC1D2F5, 0x1E66F5, 0x04A5E5, 0x808080, 0x666666, 0x666666, 0x4C4F69, 0x4C4F69, 0x75788C, 0xB8BAC5, 0x1E66F5, 0xACB0BE, 0x04A5E5, 0x04A5E5, 0x4BBCEA, 0x8839EF, 0x40A02B, 0xFE640B, 0x1E66F5 },
+    { 0x242933, 0x242933, 0x2E3440, 0x292E39, 0x3B4252, 0x2E3440, 0x3B4252, 0x464C58, 0x242933, 0x313744, 0x8A93A5, 0xD8DEE9, 0x616E88, 0xB8C0CE, 0xD8DEE9, 0xD8DEE9, 0xBF616A, 0x81A1C1, 0x434F60, 0x81A1C1, 0x88C0D0, 0x595959, 0x595959, 0x595959, 0xD8DEE9, 0xD8DEE9, 0xAEB4BF, 0x686E79, 0x81A1C1, 0x4C566A, 0x88C0D0, 0x88C0D0, 0x6D96A5, 0x81A1C1, 0xA3BE8C, 0xB48EAD, 0x88C0D0 },
+    { 0x1D2021, 0x1D2021, 0x282828, 0x222424, 0x3C3836, 0x282828, 0x3C3836, 0x43413B, 0x1D2021, 0x2C2C2B, 0xA89984, 0xEBDBB2, 0x928374, 0xBDAE93, 0xEBDBB2, 0xEBDBB2, 0xFB4934, 0x83A598, 0x3F4744, 0x83A598, 0xFABD2F, 0x595959, 0x595959, 0x595959, 0xEBDBB2, 0xEBDBB2, 0xBAAE90, 0x6A6557, 0x83A598, 0x665C54, 0xFABD2F, 0xFABD2F, 0xBB902D, 0xFB4934, 0xB8BB26, 0xD3869B, 0xFABD2F },
+    { 0x13141C, 0x16161E, 0x1A1B26, 0x16161E, 0x292E42, 0x1A1B26, 0x292E42, 0x313443, 0x13141C, 0x1D1F2C, 0x8F96BC, 0xC0CAF5, 0x737AA2, 0xA9B1D6, 0xC0CAF5, 0xC0CAF5, 0xF7768E, 0x7AA2F7, 0x323D5A, 0x7AA2F7, 0x7DCFFF, 0x595959, 0x595959, 0x595959, 0xC0CAF5, 0xC0CAF5, 0x979EC1, 0x52566C, 0x7AA2F7, 0x414868, 0x7DCFFF, 0x7DCFFF, 0x5F99BE, 0xBB9AF7, 0x9ECE6A, 0xFF9E64, 0x7AA2F7 },
+    { 0x1E2227, 0x21252B, 0x282C34, 0x21252B, 0x31353F, 0x282C34, 0x31353F, 0x40444C, 0x1E2227, 0x2A2E36, 0x9DA5B4, 0xD7DAE0, 0x7F848E, 0xABB2BF, 0xD7DAE0, 0xD7DAE0, 0xE06C75, 0x61AFEF, 0x364D63, 0x61AFEF, 0x56B6C2, 0x595959, 0x595959, 0x595959, 0xD7DAE0, 0xD7DAE0, 0xABAFB5, 0x64676E, 0x61AFEF, 0x4B5263, 0x56B6C2, 0x56B6C2, 0x488D97, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
     // Sonora's Dark theme: its chrome, its page's sheet and the sheet's edge, its see-through colors laid over the page, and its rows lit gray
     // as its sidebar's are rather than blue.
-    { 0x070707, 0x070707, 0x0B0B0B, 0x141414, 0x262626, 0x171717, 0x181818, 0x272727, 0x1E1E1E, 0x0F0F0F, 0x919191, 0xFAFAFA, 0x919191, 0x8A8A8A, 0xFAFAFA, 0xFAFAFA, 0x7F1D1D, 0xF5F5F5, 0x262626, 0xA3A3A3, 0x60A5FA, 0x707070, 0x8C8C8C, 0x5E5E5E, 0xFAFAFA, 0xFAFAFA, 0xA3A3A3, 0x505050, 0x3A3A3A, 0x262626, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
+    { 0x070707, 0x070707, 0x0B0B0B, 0x141414, 0x262626, 0x171717, 0x181818, 0x2C2C2C, 0x1E1E1E, 0x0F0F0F, 0x919191, 0xFAFAFA, 0x919191, 0x8A8A8A, 0xFAFAFA, 0xFAFAFA, 0x7F1D1D, 0xF5F5F5, 0x262626, 0xA3A3A3, 0x60A5FA, 0x707070, 0x8C8C8C, 0x5E5E5E, 0xFAFAFA, 0xFAFAFA, 0xA3A3A3, 0x5C5C5C, 0xF5F5F5, 0x262626, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
 };
 
 function R_Color Prog_HexColor(u32 hex) { return (R_Color){ (f32)((hex >> 16) & 255) / 255.0f, (f32)((hex >> 8) & 255) / 255.0f, (f32)(hex & 255) / 255.0f, 1 }; }
@@ -48,7 +48,7 @@ function Prog_Theme Prog__ThemeFromScheme(const u32 *groups)
     Prog_Theme theme = {
         .window = Prog__GroupColor(Clear), .background = Prog__GroupColor(Background), .inner = Prog__GroupColor(Inner), .caption = Prog__GroupColor(Caption),
         .menu = Prog__GroupColor(Surface), .panel = Prog__GroupColor(Surface), .alternateRow = Prog__GroupColor(AlternatingRow), .separator = Prog__GroupColor(Separator),
-        .hover = Prog__GroupColor(Hover), .selection = Prog__GroupColor(Selection), .focus = Prog__GroupColor(Selection), .tabBorder = Prog__GroupColor(Border),
+        .selection = Prog__GroupColor(Selection), .focus = Prog__GroupColor(Selection), .tabBorder = Prog__GroupColor(Border),
         .text = Prog__GroupColor(Text), .textDim = Prog__GroupColor(Secondary), .textHeading = Prog_HexColor(Prog__RaiseHex(Prog__Group(Group), 8)),
         .textMatch = Prog__GroupColor(Match), .marquee = Prog__GroupColor(RectSelection), .accent = Prog__GroupColor(Progress), .track = Prog__GroupColor(Foreground),
         .outline = Prog__GroupColor(Outline), .danger = Prog__GroupColor(Warning), .icon = Prog__GroupColor(IconTint),
@@ -294,14 +294,12 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
     const String *names = Prog_OptionChoices(state, option, frame, &count);
     u32 shown = (u32)Prog_OptionValue(state, option);
     b32 schemes = option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme;
-    f32 s = m->scale, row = floorf(25.6f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f), circle = floorf(16.0f * s + 0.5f);
-    f32 slot = floorf(24.8f * s + 0.5f), ring = floorf(1.6f * s + 0.5f), line = MaxF32(1, floorf(0.8f * s + 0.5f)), parting = floorf(1.6f * s + 0.5f);
-    f32 lead = floorf((schemes ? 16.0f : 14.4f) * s + 0.5f) - inset, trail = floorf(10.0f * s + 0.5f) + circle + floorf(7.2f * s + 0.5f);
+    f32 s = m->scale, row = floorf(32.0f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), inset = pad, circle = floorf(16.0f * s + 0.5f);
+    f32 slot = floorf(26.0f * s + 0.5f), line = MaxF32(1, floorf(0.8f * s + 0.5f)), parting = line + 2 * floorf(4.0f * s + 0.5f);
+    f32 lead = floorf(10.0f * s + 0.5f), trail = floorf(10.0f * s + 0.5f) + circle + floorf(7.2f * s + 0.5f);
     b32 parted = schemes && count > Prog_BuiltInSchemes;
-    // It opens as the menus do, fading in while its rows spread into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("SchemesReveal")));
-    row = floorf(row * look.scale + 0.5f);
-    // The schemes' is as wide as their names and buttons need; another a little wider than its button, or than its longest name.
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("SchemesReveal")), m);
+    // As wide as its button, or as its longest name needs; the schemes' as their names and buttons do.
     f32 width = floorf(205.6f * s + 0.5f);
     // A name longer than that, as Catppuccin Frappé, widens it rather than being cut, past the swatch and the copy and choice buttons the row keeps room for.
     for (u32 i = 0; schemes && i < count; ++i) width = MaxF32(width, 2 * inset + 4 * slot + R_TextWidth(m->font, Prog__OptionName(frame, option, names[i])));
@@ -309,13 +307,15 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
         width = floorf(170.4f * s + 0.5f);
         for (u32 i = 0; i < count; ++i) width = MaxF32(width, 2 * inset + lead + R_TextWidth(m->font, Prog__OptionName(frame, option, names[i])) + trail);
     }
-    f32 height = 2 * pad + (f32)count * row + (parted ? parting : 0), radius = floorf(6.4f * s + 0.5f);
+    width = MaxF32(width, button->rect.x1 - button->rect.x0);
+    f32 height = 2 * pad + (f32)count * row + (parted ? parting : 0);
     // Under the button, or over it where the window has no room below.
-    f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(0.8f * s + 0.5f);
-    if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(0.8f * s + 0.5f) - height);
+    f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(4.0f * s + 0.5f);
+    if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(4.0f * s + 0.5f) - height);
     // A press anywhere else closes it, going no further.
     Prog_CloseOutside(state, S("SchemesCatcher"), Prog_CommandKind_SchemesOpen, (u64)option);
-    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .padding = { 0, pad, 0, pad }, .fill = theme->menu };
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift, .edge = m->stroke,
+                         .padding = { 0, pad, 0, pad }, .fill = theme->menu };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Schemes")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         // The pointer's row is the highlighted one, else the keyboard's.
@@ -327,13 +327,13 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
         for (u32 place = 0; place < count; ++place) {
             u32 i = Prog_ChoiceAt(option, place);
             if (parted && i == Prog_BuiltInSchemes) {
-                UI_SetNextPrefWidth(UI_Flex());
-                UI_SetNextPrefHeight(UI_Pixels(parting));
-                UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
-                UI_AddBlock(UI_Flag_DrawBackground);
+                Prog_Spacer(UI_Flex(), UI_Pixels(floorf((parting - line) * 0.5f)));
+                Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, Prog_PopupLine(), 0);
+                Prog_Spacer(UI_Flex(), UI_Pixels(floorf((parting - line) * 0.5f)));
             }
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Scheme/%u", i));
             b32 lit = pointed == UINT32_MAX ? i == state->settings.schemesHighlight : i == pointed, picked = i == shown;
+            R_Color wash = Prog_RowWash(key, lit, false);
             UI_Block *slotBox = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(slotBox) {
                 UI_SetNextFloatingOffset((UI_Vec2){ inset, 0 });
@@ -341,9 +341,9 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextPrefHeight(UI_Pixels(row));
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = theme->selection });
-                UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
+                UI_SetNextCornerRadius(m->radius);
+                UI_SetNextColors((UI_Colors){ .background = wash });
+                UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
                 UI_Interaction interaction = UI_InteractionFromBlock(entry);
                 if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_SchemesPick, i, 0, interaction.clickOrder);
                 UI_Parent(entry) {
@@ -359,7 +359,7 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                         UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder);
                         Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(row));
                     }
-                    R_Color ink = lit ? theme->contentSelection : theme->text;
+                    R_Color ink = theme->text;
                     String label = Prog__OptionName(frame, option, names[i]);
                     Prog_Label(schemes ? Prog_Ellipsize(frame, m->font, label, width - 2 * inset - 4 * slot) : label, UI_Flex(), row, 0, ink, 0);
                     if (lit && schemes) {
@@ -373,22 +373,8 @@ function void Prog_SchemesDropdown(Prog_State *state, const Prog_Metrics *m)
                         }
                     }
                     Prog_Spacer(UI_Pixels(floorf(10.0f * s + 0.5f)), UI_Pixels(row));
-                    // The ring, filled with the selection color around a dot for the scheme shown; on the highlight it keeps only its ring.
-                    UI_SetNextPrefWidth(UI_Pixels(circle));
-                    UI_SetNextPrefHeight(UI_Pixels(circle));
-                    UI_SetNextCornerRadius(circle * 0.5f);
-                    UI_SetNextBorderThickness(ring);
-                    UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
-                    UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = lit ? theme->outlineSelection : theme->tabBorder });
-                    UI_Block *radio = UI_AddBlock((picked && !lit ? UI_Flag_DrawBackground : UI_Flag_DrawBorder));
-                    if (picked) UI_Parent(radio) {
-                        f32 dot = floorf(5.6f * s + 0.5f);
-                        UI_SetNextPrefWidth(UI_Pixels(dot));
-                        UI_SetNextPrefHeight(UI_Pixels(dot));
-                        UI_SetNextCornerRadius(dot * 0.5f);
-                        UI_SetNextColors((UI_Colors){ .background = theme->contentSelection });
-                        UI_AddBlock(UI_Flag_DrawBackground);
-                    }
+                    // The one shown has a check.
+                    Prog_IconBlock(picked ? Icon_Check : (String){0}, circle, row, ink, 0.5f, m);
                     Prog_Spacer(UI_Pixels(floorf(7.2f * s + 0.5f)), UI_Pixels(row));
                 }
             }

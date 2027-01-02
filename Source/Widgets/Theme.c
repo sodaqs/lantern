@@ -12,18 +12,17 @@ global const Prog_Theme Prog_ThemeCustom = {
     .panel                    = Prog_Hex(0x1F1F1F),
     .alternateRow             = Prog_Hex(0x1C1C1C),
     .separator                = Prog_Hex(0x1C1C1C),
-    .hover                    = Prog_Hex(0x595959),
-    .selection                = Prog_Hex(0x505050),
-    .focus                    = Prog_Hex(0x505050),
+    .selection                = Prog_Hex(0x3A3A3D),
+    .focus                    = Prog_Hex(0x3A3A3D),
     .tabBorder                = Prog_Hex(0x383838),
     .text                     = Prog_Hex(0xDDDEE0),
-    .textDim                  = Prog_Hex(0x6B7078),
+    .textDim                  = Prog_Hex(0x868A92),
     .textHeading              = Prog_Hex(0xA1A1A1),
     .textMatch                = Prog_Hex(0x00AAFF),
     .marquee                  = Prog_Hex(0x00ADEE),
     .accent                   = Prog_Hex(0x0079A6),
     .track                    = Prog_Hex(0x383C3D),
-    .outline                  = Prog_Hex(0x1F1F1F),
+    .outline                  = Prog_Hex(0x343535),
     .danger                   = Prog_Hex(0xFF6358),
     .icon                     = Prog_Hex(0x9A9A9A),
     .iconDisabled             = Prog_Hex(0x464646),
@@ -32,8 +31,8 @@ global const Prog_Theme Prog_ThemeCustom = {
     .contentHover             = Prog_Hex(0xDDDEE0),
     .contentSelection         = Prog_Hex(0xDDDEE0),
     .contentDisabledSelection = Prog_Hex(0xA4A5A6),
-    .outlineHover             = Prog_Hex(0x757C80),
-    .outlineSelection         = Prog_Hex(0xA5AEB3),
+    .outlineHover             = Prog_Hex(0x5C5C5D),
+    .outlineSelection         = Prog_Hex(0x0079A6),
     .outlineDisabledSelection = Prog_Hex(0x464A4D),
     .matchHover               = Prog_Hex(0x00B9FF),
     .matchSelection           = Prog_Hex(0x00AAFF),
@@ -86,12 +85,10 @@ function Prog_Theme Prog__GlassTheme(const Prog_Theme *scheme)
     result.inner = Prog__Tint(0.02f);
     result.panel = Prog__Tint(0.025f);
     result.alternateRow = Prog__Tint(0.012f);
-    result.separator = Prog__Tint(0.03f);
-    result.tabBorder = Prog__Tint(0.04f);
-    result.hover = Prog__Tint(0.2f);
-    result.outline = Prog__Tint(0.08f);
-    result.outlineHover = Prog__Tint(0.3f);
-    result.outlineSelection = Prog__Tint(0.5f);
+    result.separator = Prog__Tint(0.04f);
+    result.tabBorder = Prog__Tint(0.08f);
+    result.outline = Prog__Tint(Prog_Ink_Edge);
+    result.outlineHover = Prog__Tint(Prog_Ink_EdgeHover);
     result.outlineDisabledSelection = Prog__Tint(0.15f);
     // The selection keeps the scheme's color, a little see-through.
     result.selection.a = result.focus.a = 0.8f;
@@ -119,10 +116,43 @@ function void Prog_ApplyTheme(UI_Context *ui, b32 transparent)
     ui->defaultColors = (UI_Colors){ .background = Prog_Theme_->background, .border = Prog_Theme_->separator, .text = Prog_Theme_->text };
 }
 
-// Text over the accent color: white over a dark accent, a near black over a light one, as a scheme's text may be neither.
-function R_Color Prog_OnAccent(void)
+function f32 Prog__Luminance(R_Color color) { return 0.2126f * color.r + 0.7152f * color.g + 0.0722f * color.b; }
+
+// What is written on `fill`: white on a dark color and a near black on a light one, as a scheme's text may be neither.
+function R_Color Prog_InkOn(R_Color fill) { return Prog__Luminance(fill) > 0.45f ? (R_Color){ 0.08f, 0.08f, 0.1f, 1 } : (R_Color){ 1, 1, 1, 1 }; }
+function R_Color Prog_OnAccent(void) { return Prog_InkOn(Prog_CurrentTheme()->accent); }
+
+// Whether the theme is a dark one, by its text, as a see-through window's background is clear whatever the theme.
+function b32 Prog_DarkTheme(void) { return Prog__Luminance(Prog_CurrentTheme()->text) > 0.5f; }
+
+// `from` taken `amount` of the way to `to`.
+function R_Color Prog_Mix(R_Color from, R_Color to, f32 amount)
 {
-    R_Color accent = Prog_CurrentTheme()->accent;
-    f32 light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
-    return light > 0.45f ? (R_Color){ 0.08f, 0.08f, 0.1f, 1 } : (R_Color){ 1, 1, 1, 1 };
+    return (R_Color){ from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount, from.b + (to.b - from.b) * amount, from.a + (to.a - from.a) * amount };
 }
+
+// A faint layer of the text's color, which is what the controls are made of: it works on any scheme, a light one or a dark one, and over a
+// see-through window. Prog_Ink_* says how strong it is for what.
+function R_Color Prog_Ink(f32 amount)
+{
+    R_Color result = Prog_CurrentTheme()->text;
+    result.a *= amount;
+    return result;
+}
+
+// The layer under the pointer, as strong as the scheme has its hover.
+function R_Color Prog_HoverInk(f32 amount) { return Prog_Ink(Prog_Ink_Hover * amount * Prog_CurrentTheme()->hoverAmount.r / 0.35f); }
+
+// What is under text that is selected.
+function R_Color Prog_TextSelection(void)
+{
+    R_Color result = Prog_CurrentTheme()->accent;
+    result.a *= 0.35f;
+    return result;
+}
+
+// The hairline around what floats: a layer of the text's color on a dark theme, where a shadow hardly shows, and a touch of black on a light one.
+function R_Color Prog_PopupLine(void) { return Prog_DarkTheme() ? Prog_Ink(0.13f) : (R_Color){ 0, 0, 0, 0.1f }; }
+
+// The edge of a control, stronger the more the pointer is on it.
+function R_Color Prog_ControlEdge(f32 hover) { return Prog_Mix(Prog_CurrentTheme()->outline, Prog_CurrentTheme()->outlineHover, hover); }

@@ -89,8 +89,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = Premier plan
 
-Background color for scrollbar, dropdowns and other buttons.
-= Couleur de fond des barres de défilement, des listes déroulantes et des autres boutons.
+Color of scroll bars and of the bars that show how far a file has played.
+= Couleur des barres de défilement et des barres qui montrent l'avancement de la lecture d'un fichier.
 
 Inner
 = Champ de saisie
@@ -101,8 +101,8 @@ Background color for text field.
 Border
 = Bordure
 
-Border color for panels, windows, and popups.
-= Couleur des bordures des panneaux, des fenêtres et des fenêtres contextuelles.
+Border color for panels and windows.
+= Couleur des bordures des panneaux et des fenêtres.
 
 Outline
 = Contour
@@ -113,8 +113,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = Séparateur
 
-Color for line separators between item rows.
-= Couleur des lignes de séparation entre les rangées d'éléments.
+Color of the lines between groups of settings.
+= Couleur des lignes entre les groupes de paramètres.
 
 Alternating Row
 = Ligne alternée
@@ -197,8 +197,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = Opacité du survol
 
-Blends the selection with the background when hovering using the brightness value.
-= Mélange la sélection avec le fond au survol, selon la luminosité.
+Controls how strongly items light up when hovered using the brightness value.
+= Règle l'intensité avec laquelle les éléments survolés s'éclairent, selon la luminosité.
 
 Disabled Opacity
 = Opacité des éléments désactivés
@@ -233,8 +233,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = Contour sélectionné
 
-Color of the outlines when items are selected.
-= Couleur des contours des éléments sélectionnés.
+Color of the outline of the box being typed in and of the chosen theme.
+= Couleur du contour du champ en cours de saisie et du thème choisi.
 
 Outline Disabled Selection
 = Contour sélectionné désactivé
@@ -818,9 +818,6 @@ Subfiles:
 Size:
 = Taille :
 
-Cmd:
-= Commande :
-
 Open In New Tab
 = Ouvrir dans un nouvel onglet
 
@@ -977,11 +974,8 @@ Keep Both
 Skip
 = Ignorer
 
-For all: on
-= Pour tous : oui
-
-For all: off
-= Pour tous : non
+For all
+= Pour tous
 
 Paused at %u%%
 = En pause à %u%%
@@ -2840,9 +2834,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = La version actuelle va être supprimée de votre PC, avec ses raccourcis, ses entrées du clic droit, son inscription comme programme par défaut et ses modifications du PATH.
-
-Blank
-= Vide
 
 Video
 = Vidéo

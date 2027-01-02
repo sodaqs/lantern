@@ -19,8 +19,12 @@ function String Prog_TakeDrag(Prog_State *state, Arena *arena)
 // Has what is dropped now go into the folder `path`, which the view being drawn found under the pointer.
 function void Prog_DropInto(Prog_State *state, String path) { state->drop.place = StrCopy(&state->drop.placeArena, path); }
 
-// The panel whose own folder would take a drag, which its list shows; 0 for none.
-function void Prog_DropOverPanel(Prog_State *state, u64 panel) { state->drop.panel = panel; }
+// What in a list would take a drag, which shows there: the folder of `panel` itself, 0 for none, or the item under the pointer.
+function void Prog_DropOverPanel(Prog_State *state, u64 panel, b32 ontoItem)
+{
+    state->drop.panel = panel;
+    state->drop.ontoItem = ontoItem;
+}
 
 // Whether the drag held over `folder`, or over none, has been for long enough to open it: once only, until the drag moves to another.
 function b32 Prog_DropSpring(Prog_State *state, String folder)

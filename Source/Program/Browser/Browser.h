@@ -426,10 +426,9 @@ typedef struct Prog_Columns {
     Prog_Column v[Prog_ColumnKind_Count + 1];
 } Prog_Columns;
 
-// How an item's box shows: filled with the selection color when selected and the keyboard's item or pointed at, washed with it when selected otherwise or under the pointer,
-// outlined under the pointer, and outlined as the keyboard's item.
-// `wash` takes the line under the item toward the selection color with the list, as under a drag into its folder.
-typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; } Prog_ItemLook;
+// How an item's box shows: filled with the selection color while it is selected, a faint layer of the text's color under the pointer, outlined as
+// the keyboard's item, and in the accent while it would take a drag.
+typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; } Prog_ItemLook;
 
 // How many lines a name takes in the icon views at most.
 #define Prog_IconNameLines 2
@@ -456,7 +455,7 @@ typedef struct Prog_BrowserState {
     Arena closedArena;        // paths of closed tabs, for Reopen Closed Tab
     ArrayStr closedTabs;
     b8 closedLastTab;         // the window closes with its last tab, which the session saves as a new tab, as the settings open one
-    f32 listWash;             // how far the list being built is washed toward the selection color, as under a drag into its folder
+    f32 listWash;             // how far the list being built is washed toward the accent, as under a drag into its folder
     b32 hasHoverRow;
     u64 hoverRow;             // row under the pointer in the last build
     u64 gridMoveTime;         // when the grid's layout last changed, which its items glide from for a moment
@@ -892,7 +891,9 @@ function String Prog_EntryName(const Prog_State *state, const Prog_Entry *entry)
 function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, String *values);
 function R_Color Prog_GitInk(Prog_GitMark mark);
 function R_Color Prog__ItemInk(const Prog_State *state, const Prog_Entry *entry, b32 hot, b32 name);
-function Prog_ItemLook Prog_ItemLookOf(b32 selected, b32 hot, b32 focused);
+function Prog_ItemLook Prog_ItemLookOf(UI_Key key, b32 selected, b32 hot, b32 focused);
+function Prog_ItemLook Prog_DropLook(void);
+function Prog_ItemLook Prog__EntryLook(const Prog_State *state, const Prog_Entry *entry, UI_Key key, b32 hot, b32 focused);
 function void Prog__ItemBox(Prog_ItemLook look, UI_Size width, const Prog_Metrics *m);
 function f32 Prog__PencilRoom(Prog_State *state, const Prog_Entry *entry, const Prog_Metrics *m);
 function void Prog__Pencil(Prog_State *state, const Prog_Entry *entry, f32 at, f32 height, const Prog_Metrics *m);
@@ -972,7 +973,6 @@ function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m);
 
 // LayoutViews.c
 function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m);
-function b32 Prog_LayoutButton(Prog_State *state, String key, String label, b32 able, const Prog_Metrics *m);
 function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m);
 function void Prog_LayoutQuestion(Prog_State *state, const Prog_Metrics *m);
 

@@ -189,7 +189,7 @@ function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(m->pill));
             UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset, 0 });
             UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextCornerRadius(m->radius * 2);
+            UI_SetNextCornerRadius(m->control);
             UI_SetNextColors((UI_Colors){ .background = theme->panel, .text = state->panel.error.length ? theme->textHeading : theme->text });
             UI_SetNextText(status);
             UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawText);

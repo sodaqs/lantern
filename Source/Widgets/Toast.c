@@ -23,7 +23,7 @@ function f32 Prog__ToastPad(const Prog_Metrics *m) { return Prog__ToastPixels(14
 function f32 Prog__ToastLeft(const Prog_Metrics *m) { return Prog__ToastPixels(44, m); }
 function f32 Prog__ToastTitleLine(const Prog_Metrics *m) { return MaxF32(Prog__ToastPixels(20, m), m->font->lineHeight); }
 function f32 Prog__ToastTextLine(const Prog_Metrics *m) { return MaxF32(Prog__ToastPixels(18, m), m->detail->lineHeight); }
-function f32 Prog__ToastButtonHeight(const Prog_Metrics *m) { return floorf(m->bar * 0.9f); }
+function f32 Prog__ToastButtonHeight(const Prog_Metrics *m) { return Prog_Roomy(m->detail, 28.0f, 2.0f, m->scale); }
 
 function String Prog__ToastTimes(Arena *frame, const Prog_Toast *toast) { return toast->count > 1 ? StrFormat(frame, "\u00D7%u", toast->count) : (String){0}; }
 
@@ -48,7 +48,7 @@ function Prog__ToastLaid Prog__LayToast(Arena *frame, const Prog_Toast *toast, f
     f32 clear = width - Prog__ToastLeft(m) - Prog__ToastPixels(24, m) - button, room = clear - (toast->mutes ? 2 : 1) * button;
     result.narrow = room < Prog__ToastPixels(140, m);
     if (result.narrow) room = clear;
-    f32 own = toast->action.length ? Prog_DialogButtonWidth(toast->action, m) + Prog__ToastPixels(8, m) : 0;
+    f32 own = toast->action.length ? Prog_WordButtonWidth(toast->action, (String){0}, Prog__ToastButtonHeight(m), m) + Prog__ToastPixels(8, m) : 0;
     result.room = MaxF32(least, room - own);
     result.whole = Prog__BreakToast(frame, toast, result.room, false, UINT32_MAX, UINT32_MAX, m);
     // Its own button is beside a text of a line or two, and under a longer one, which has the whole width then.
@@ -80,9 +80,8 @@ function void Prog__ToastIconButton(Arena *frame, Prog_ToastsShown *shown, const
 
 function void Prog__ToastOwnButton(Arena *frame, Prog_ToastsShown *shown, const Prog_Toast *toast, const Prog_Metrics *m)
 {
-    R_Color ink = Prog_CurrentTheme()->text;
-    Prog__ToastPressed(shown, toast, Prog_ToastPart_Action,
-                       Prog_DialogButton(UI_KeyFromStr(0, StrFormat(frame, "ToastAction/%" PRIu64, toast->id)), toast->action, ink, Prog_Fade(ink, 0.08f), m));
+    Prog__ToastPressed(shown, toast, Prog_ToastPart_Action, Prog_WordButton(UI_KeyFromStr(0, StrFormat(frame, "ToastAction/%" PRIu64, toast->id)), toast->action, (String){0},
+                                                                            Prog_ButtonKind_Soft, Prog__ToastButtonHeight(m), true, m));
 }
 
 // A box of a toast's, at `x`, `y` from its corner.
@@ -127,7 +126,7 @@ function void Prog__ToastContents(Arena *frame, Prog_ToastsShown *shown, const P
     }
     f32 muting = laid->narrow ? 0 : (toast->mutes ? 2 : 1) * button;
     b32 beside = toast->action.length && !laid->under;
-    f32 across = muting + (beside ? Prog_DialogButtonWidth(toast->action, m) + Prog__ToastPixels(8, m) : 0) + button, tall = MaxF32(button, own);
+    f32 across = muting + (beside ? Prog_WordButtonWidth(toast->action, (String){0}, Prog__ToastButtonHeight(m), m) + Prog__ToastPixels(8, m) : 0) + button, tall = MaxF32(button, own);
     // In the middle of the text, as it is while closed.
     f32 middle = foot + (laid->closed.height - foot - pad) * 0.5f;
     UI_Parent(Prog__ToastBox(width - Prog__ToastPixels(12, m) - across, height - floorf(middle + tall * 0.5f), across, tall, UI_Layout_Horizontal)) {
@@ -149,7 +148,7 @@ function void Prog__ToastContents(Arena *frame, Prog_ToastsShown *shown, const P
         Prog__ToastIconButton(frame, shown, toast, Prog_ToastPart_Close, "Close", Icon_X, m->icons, 0.5f + 0.5f * tools, m);
     }
     // Under the text, or further left where it is too wide for that.
-    f32 under = MaxF32(edge, MinF32(left, width - edge - Prog_DialogButtonWidth(toast->action, m)));
+    f32 under = MaxF32(edge, MinF32(left, width - edge - Prog_WordButtonWidth(toast->action, (String){0}, Prog__ToastButtonHeight(m), m)));
     if (laid->under) UI_Parent(Prog__ToastBox(under, height - pad - own, width - under - edge, own, UI_Layout_Horizontal)) Prog__ToastOwnButton(frame, shown, toast, m);
 }
 
@@ -237,7 +236,7 @@ function Prog_ToastsShown Prog_Toasts(Arena *frame, const Prog_Toast *toasts, u3
             if (opacity <= 0.004f) continue;
             Prog_Popup box = {
                 .x = 0, .y = floorf(height - up - tall + (1 - come) * Prog__ToastPixels(24, m) + 0.5f), .width = place.width, .height = tall,
-                .radius = Prog__ToastPixels(10, m), .opacity = opacity, .scale = scale, .edge = m->stroke, .fill = Prog_CurrentTheme()->menu,
+                .radius = m->panel, .opacity = opacity, .scale = scale, .stays = true, .edge = m->stroke, .fill = Prog_CurrentTheme()->menu,
             };
             UI_Block *card = Prog_PopupBox(own, &box, 0, m);
             if (ink <= 0.01f) continue;

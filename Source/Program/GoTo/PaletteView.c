@@ -13,34 +13,34 @@ function f32 Prog_PaletteWidth(f32 view, f32 margin, f32 s)
     return MinF32(view - 2 * margin, UI_Clamp(view * 0.5f, 720.0f * s, 960.0f * s));
 }
 
-// The keys that work a palette, in its footer: each key's chip, then what it does.
-function void Prog_PaletteHints(const char *const *keys, const String *words, u32 count, f32 height, R_Color background, f32 radius, const Prog_Metrics *m)
+// The keys that work a palette, in its footer, `width` wide: each key's chip, then what it does. What has no room is left out from the end.
+function void Prog_PaletteHints(const char *const *keys, const String *words, u32 count, f32 width, f32 height, R_Color background, f32 radius, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale;
+    f32 s = m->scale, gap = floorf(4.0f * s + 0.5f), before = floorf(2.0f * s + 0.5f), after = floorf(12.0f * s + 0.5f), taken = after;
+    u32 fits = 0;
+    for (u32 i = 0; i < count && taken <= width; ++i) {
+        if (keys[i]) {
+            taken += Prog_ChipWidth(StrFromCStr(keys[i]), m) + gap;
+            continue;
+        }
+        taken += before + ceilf(R_TextWidth(m->detail, Prog_Tr(words[i]))) + after;
+        // The last words need no room after them.
+        if (taken - after <= width) fits = i + 1;
+    }
     UI_Block *hints = Prog_Box(UI_Flex(), UI_Pixels(height), UI_Layout_Horizontal, background, 0);
     hints->props.childrenAlignment = (UI_Vec2){ 0.5f, 0.5f };
     // At the box's bottom, round along its corners, which its clip alone would leave square.
     hints->props.cornerRadius = radius;
     hints->props.shape = R_Shape_SquareTopLeft | R_Shape_SquareTopRight;
-    // The keys sit in quiet chips, flatter than the menus' hotkey chips.
-    f32 chipPad = floorf(7.2f * s + 0.5f), chipHeight = floorf(16.0f * s + 0.5f);
-    UI_Parent(hints) for (u32 i = 0; i < count; ++i) {
+    UI_Parent(hints) for (u32 i = 0; i < fits; ++i) {
         if (keys[i]) {
             String key = StrFromCStr(keys[i]);
-            UI_SetNextPrefWidth(UI_Pixels(MaxF32(R_TextWidth(m->detail, key) + 2 * chipPad, floorf(31.2f * s + 0.5f))));
-            UI_SetNextPrefHeight(UI_Pixels(chipHeight));
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextCornerRadius(floorf(6.4f * s + 0.5f));
-            UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * s + 0.5f)));
-            UI_SetNextFont(m->detail);
-            UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->tabBorder, .text = theme->textDim });
-            UI_SetNextText(key);
-            UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_DrawText);
-            Prog_Spacer(UI_Pixels(floorf(1.6f * s + 0.5f)), UI_Pixels(height));
+            Prog_Chip(key, height, false, false, m);
+            Prog_Spacer(UI_Pixels(gap), UI_Pixels(height));
         } else {
             UI_SetNextFont(m->detail);
-            Prog_LabelPadded(Prog_Tr(words[i]), UI_TextContent(), height, floorf(2.4f * s + 0.5f), floorf(12.8f * s + 0.5f), theme->textDim, 0);
+            Prog_LabelPadded(Prog_Tr(words[i]), UI_TextContent(), height, before, i + 1 < fits ? after : 0, theme->textDim, 0);
         }
     }
 }
@@ -83,7 +83,7 @@ typedef struct Prog__PaletteLayout {
     u32 easeRows, easeFirst;
     f32 easeShown, easeBody, easeHidden;
     f32 field, pad, width, radius;
-    f32 row;               // a row's height, with the line under it
+    f32 row;               // a row's height, with the gap under it
     u32 visible;           // the rows that fit
     u32 first, shown;
     // The rows are `total` tall, of which `inner` shows, from `pixel` on, `most` at most, `lag` past where the first row drawn starts.
@@ -123,11 +123,8 @@ function void Prog__PaletteField(Prog_State *state, const Prog__PaletteLayout *l
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale;
-    UI_SetNextChildrenPadding((UI_Padding){ floorf(12.8f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
-    UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(layout->field), UI_Layout_Horizontal, theme->inner, 0);
-    // Round along the box's top corners, which its clip alone would leave square.
-    box->props.cornerRadius = layout->radius;
-    box->props.shape = R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight;
+    UI_SetNextChildrenPadding((UI_Padding){ floorf(14.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
+    UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(layout->field), UI_Layout_Horizontal, (R_Color){0}, 0);
     UI_Parent(box) {
         Prog_SearchIcon(floorf(22.4f * s + 0.5f), layout->field, theme->textDim, 0, 0, m);
         UI_SetNextPrefWidth(UI_Flex());
@@ -146,17 +143,18 @@ function void Prog__PaletteField(Prog_State *state, const Prog__PaletteLayout *l
         }
         // The descriptions' switch, lit while they are hidden, then a line before the close button.
         UI_Key detailsKey = UI_KeyFromStr(0, S("PaletteDetailsButton"));
+        Prog_Feel feel = Prog_FeelOf(detailsKey, UI->hotKey == detailsKey, UI->activeKey == detailsKey);
         b32 lit = state->palette.compact || UI->hotKey == detailsKey;
-        R_Color wash = theme->selection;
-        wash.a *= theme->hoverAmount.r;
+        R_Color wash = state->palette.compact ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
         UI_SetNextPrefWidth(UI_Pixels(Prog_ToolbarButtonWidth(m)));
         UI_SetNextPrefHeight(UI_Pixels(Prog_ToolbarButtonHeight(m)));
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
+        UI_SetNextCornerRadius(Prog_ButtonRadius(m));
+        Prog_SetNextGive(feel);
         UI_SetNextColors((UI_Colors){ .background = wash, .text = lit ? theme->text : theme->icon });
         UI_SetNextFont(m->icons);
         UI_SetNextText(state->palette.compact ? Icon_FileX : Icon_FileText);
-        UI_Block *details = UI_AddBlockFromKey(detailsKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
+        UI_Block *details = UI_AddBlockFromKey(detailsKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
         Prog_NoteTooltip(state, Prog_CommandKind_PaletteToggleDetails, Tr("Toggle Extra Details"));
         // Over the palette, which keeps the window's other tips out.
         Prog_TooltipAbove(state);
@@ -225,7 +223,7 @@ function void Prog__PaletteCommand(Prog_State *state, const Prog__PaletteLayout 
             Prog_Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
             R_Color described = theme->textDim;
             if (!able && !highlighted) described.a *= 0.6f;
-            Prog_MarkedText(tooltip, tooltipMarks, m->detail, m->detail->lineHeight, highlighted ? theme->text : described);
+            Prog_MarkedText(tooltip, tooltipMarks, m->detail, m->detail->lineHeight, described);
         }
     }
     if (highlighted) Prog__PaletteButtons(state, (Prog_CommandKind)at.kind, slot, face, m);
@@ -247,24 +245,20 @@ function void Prog__PaletteEntry(Prog_State *state, const Prog__PaletteLayout *l
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Palette/%u/%u", (u32)at.group, (u32)at.kind));
     b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;
     f32 face = layout->row - m->separator, slot = floorf(21.6f * s + 0.5f);
-    // The pointer's row is the highlight's color washed out, inside its outline; a command that would do nothing now is dimmed,
-    // and highlighted in that washed-out color.
-    R_Color washed = theme->selection;
-    washed.a *= theme->hoverAmount.r;
+    // A command that would do nothing now is dimmed, and lit as weakly as the pointer's row is.
     b32 able = at.kind == Prog_CommandKind_None || Prog_CommandAvailable(state, (Prog_CommandKind)at.kind);
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(face));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ floorf(8.0f * s + 0.5f), 0, floorf(12.0f * s + 0.5f), 0 });
-    UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = highlighted && able ? theme->selection : washed, .border = theme->selection });
-    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (highlighted || hot ? UI_Flag_DrawBackground : 0) | (hot ? UI_Flag_DrawBorder : 0));
+    R_Color wash = Prog_RowWash(key, highlighted && able, hot || highlighted);
+    UI_SetNextCornerRadius(m->radius);
+    UI_SetNextColors((UI_Colors){ .background = wash });
+    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(entry);
     if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder);
     UI_Parent(entry) {
-        // The highlight shows a row that would do nothing in full, on its washed-out color.
         R_Color icon = highlighted ? theme->text : able ? theme->icon : theme->iconDisabled;
         if (at.kind == Prog_CommandKind_None) {
             // A group's title, which opens and closes it.
@@ -296,13 +290,12 @@ function void Prog__PaletteScrollBar(Prog_State *state, const Prog__PaletteLayou
 // The rows in sight, and the scroll bar at their side.
 function void Prog__PaletteList(Prog_State *state, Prog__PaletteLayout *layout, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, line = m->separator;
     // The groups in front of found commands are as wide as the widest name, as some languages' are long.
     layout->groupWidth = floorf(63.2f * s + 0.5f);
     for (u32 g = 0; g < Prog_CommandGroup_Count; ++g) layout->groupWidth = MaxF32(layout->groupWidth, ceilf(R_TextWidth(m->font, Prog_Tr(Prog_CommandGroupNames[g])) + m->gap));
     // Room on the right for the scroll bar while there is one.
-    f32 side = floorf(6.4f * s + 0.5f), gutter = layout->most > 0.5f ? floorf(19.2f * s + 0.5f) : side;
+    f32 side = layout->pad, gutter = layout->most > 0.5f ? floorf(19.2f * s + 0.5f) : side;
     UI_SetNextChildrenPadding((UI_Padding){ side, layout->pad - floorf(layout->lag), gutter, layout->pad + floorf(layout->lag) });
     UI_Block *list = Prog_Box(UI_Flex(), UI_Pixels(layout->listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
     UI_Parent(list) {
@@ -320,7 +313,7 @@ function void Prog__PaletteList(Prog_State *state, Prog__PaletteLayout *layout, 
                 easeBlock = NULL;
             }
             Prog__PaletteEntry(state, layout, i, m);
-            if (i + 1 < layout->first + layout->shown) Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
+            if (i + 1 < layout->first + layout->shown) Prog_Spacer(UI_Flex(), UI_Pixels(line));
         }
         if (easeBlock) UI_PopParent(easeParent);
         if (layout->most > 0.5f) Prog__PaletteScrollBar(state, layout, side, gutter, m);
@@ -343,9 +336,9 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         Prog_LayoutsPicker(state, m);
         return;
     }
-    // The font dropdown opens over the Settings screen, under its button.
+    // The font dropdown opens over the Settings screen, under its button, and fades as every popup does.
     if (state->palette.mode == Prog_PaletteMode_Fonts) {
-        Prog_FontsDropdown(state, m);
+        if (state->palette.open) Prog_FontsDropdown(state, m);
         return;
     }
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -361,8 +354,8 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     layout->searching = layout->typed.length > 0;
     Prog__PaletteEase(state, layout);
     f32 s = m->scale, line = m->separator;
-    f32 footer = floorf(31.2f * s + 0.5f);
-    layout->field = floorf(39.2f * s + 0.5f), layout->pad = floorf(4.0f * s + 0.5f);
+    f32 footer = floorf(34.0f * s + 0.5f);
+    layout->field = floorf(44.0f * s + 0.5f), layout->pad = floorf(6.0f * s + 0.5f);
     layout->row = floorf((state->palette.compact ? 24.0f : 40.8f) * s + 0.5f) + line;
     // A font taller than the reference's grows the rows rather than cutting off the description under the label.
     if (!state->palette.compact) layout->row = MaxF32(layout->row, floorf(4.8f * s + 0.5f) + m->line + floorf(2.4f * s + 0.5f) + m->detail->lineHeight + line);
@@ -389,9 +382,10 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     f32 height = layout->field + line + layout->listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout.
     Prog_PopupLook look = Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("PaletteReveal")));
-    layout->radius = floorf(8.0f * s + 0.5f);
+    layout->radius = m->panel;
     f32 x = floorf((view.x1 - view.x0 - layout->width) * 0.5f);
-    Prog_Popup popup = { .x = x, .y = top, .width = layout->width, .height = height, .radius = layout->radius, .opacity = look.opacity, .scale = look.scale, .fill = Prog_FloatingFill() };
+    Prog_Popup popup = { .x = x, .y = top, .width = layout->width, .height = height, .radius = layout->radius, .opacity = look.opacity, .scale = look.scale, .stays = true,
+                         .fill = Prog_FloatingFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Palette")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         Prog__PaletteField(state, layout, m);
@@ -399,11 +393,10 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
         Prog__PaletteList(state, layout, m);
         // The keys that work the palette.
         Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        local_persist const char *const keys[] = { "Up", "Down", 0, "Enter", 0, "Escape", 0 };
+        local_persist const char *const keys[] = { "\u2191", "\u2193", 0, "Enter", 0, "Escape", 0 };
         local_persist const String words[] = { {0}, {0}, TrInit("to navigate"), {0}, TrInit("to use"), {0}, TrInit("to dismiss") };
-        // In its own band, unless the box is already in the menus' color, which a second coat would darken.
-        Prog_PaletteHints(keys, words, CArrayCount(keys), footer, theme->background.a < 1 ? (R_Color){0} : theme->menu, layout->radius, m);
+        Prog_PaletteHints(keys, words, CArrayCount(keys), layout->width, footer, (R_Color){0}, layout->radius, m);
     }
     // The outline over everything inside, so that rows do not cover it.
-    Prog_PopupEdge(&popup, m);
+    Prog_PopupEdge(UI_KeyFromStr(0, S("Palette")), &popup, m);
 }

@@ -139,14 +139,6 @@ function f32 UI_Steady(UI_Key key, f32 target, f32 seconds)
     return animation->value;
 }
 
-function f32 UI_Fall(UI_Key key, f32 target)
-{
-    UI_Animation *animation = UI_AnimationOf(key, target);
-    if (!animation) return target;
-    animation->value = target >= animation->value ? target : UI_Approach(animation->value, target, 0.001f);
-    return animation->value;
-}
-
 function f32 UI_ScrollBarShown(UI_Key key, f32 at, f32 content, b32 held)
 {
     // The place keeps the content's length as its velocity, 0 before the first frame, and what shows keeps when it was last scrolled.

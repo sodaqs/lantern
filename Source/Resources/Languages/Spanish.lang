@@ -88,8 +88,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = Primer plano
 
-Background color for scrollbar, dropdowns and other buttons.
-= Color de fondo de barras de desplazamiento, listas desplegables y otros botones.
+Color of scroll bars and of the bars that show how far a file has played.
+= Color de las barras de desplazamiento y de las que muestran cuánto se ha reproducido de un archivo.
 
 Inner
 = Campo de texto
@@ -100,8 +100,8 @@ Background color for text field.
 Border
 = Borde
 
-Border color for panels, windows, and popups.
-= Color del borde de paneles, ventanas y ventanas emergentes.
+Border color for panels and windows.
+= Color del borde de paneles y ventanas.
 
 Outline
 = Contorno
@@ -112,8 +112,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = Separador
 
-Color for line separators between item rows.
-= Color de las líneas que separan las filas de elementos.
+Color of the lines between groups of settings.
+= Color de las líneas entre los grupos de ajustes.
 
 Alternating Row
 = Fila alterna
@@ -196,8 +196,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = Opacidad al pasar el puntero
 
-Blends the selection with the background when hovering using the brightness value.
-= Mezcla la selección con el fondo al pasar el puntero, según el valor de brillo.
+Controls how strongly items light up when hovered using the brightness value.
+= Controla, según el valor de brillo, cuánto se iluminan los elementos al pasar el puntero.
 
 Disabled Opacity
 = Opacidad de deshabilitados
@@ -232,8 +232,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = Contorno de la selección
 
-Color of the outlines when items are selected.
-= Color de los contornos de los elementos seleccionados.
+Color of the outline of the box being typed in and of the chosen theme.
+= Color del contorno del campo en el que se escribe y del tema elegido.
 
 Outline Disabled Selection
 = Contorno de la selección deshabilitada
@@ -817,9 +817,6 @@ Subfiles:
 Size:
 = Tamaño:
 
-Cmd:
-= Comando:
-
 Open In New Tab
 = Abrir en una nueva pestaña
 
@@ -976,11 +973,8 @@ Keep Both
 Skip
 = Omitir
 
-For all: on
-= Para todos: sí
-
-For all: off
-= Para todos: no
+For all
+= Para todos
 
 Paused at %u%%
 = En pausa al %u%%
@@ -2839,9 +2833,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = Se quitará la versión actual de su equipo, incluidos sus accesos directos, las entradas del menú contextual, su registro como programa predeterminado y los cambios en PATH.
-
-Blank
-= Ninguno
 
 Video
 = Vídeo

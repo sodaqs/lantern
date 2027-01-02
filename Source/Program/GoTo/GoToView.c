@@ -2,7 +2,7 @@
 
 // The heights of Go To's parts: the field typed in, the footer and what is left between its rows and their edges.
 typedef struct Prog__GoToParts { f32 field, footer, pad; } Prog__GoToParts;
-function Prog__GoToParts Prog__GoToSizes(f32 s) { return (Prog__GoToParts){ floorf(39.2f * s + 0.5f), floorf(31.2f * s + 0.5f), floorf(4.0f * s + 0.5f) }; }
+function Prog__GoToParts Prog__GoToSizes(f32 s) { return (Prog__GoToParts){ floorf(44.0f * s + 0.5f), floorf(34.0f * s + 0.5f), floorf(6.0f * s + 0.5f) }; }
 
 // A row of Go To: an item, by its place in those found, or, where that is -1, the title of its section.
 typedef struct Prog__GoToRow {
@@ -131,19 +131,7 @@ function void Prog__GoToField(Prog_State *state, const Prog__GoToLayout *layout,
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale;
-    UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-    UI_SetNextPrefWidth(UI_Pixels(layout->width));
-    UI_SetNextPrefHeight(UI_Pixels(layout->field));
-    UI_Block *fieldClip = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-    UI_Parent(fieldClip) {
-        UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-        UI_SetNextPrefWidth(UI_Pixels(layout->width));
-        UI_SetNextPrefHeight(UI_Pixels(layout->field + layout->radius));
-        UI_SetNextCornerRadius(layout->radius);
-        UI_SetNextColors((UI_Colors){ .background = theme->inner });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-    }
-    UI_SetNextChildrenPadding((UI_Padding){ floorf(12.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
+    UI_SetNextChildrenPadding((UI_Padding){ floorf(14.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
     UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(layout->field), UI_Layout_Horizontal, (R_Color){0}, 0);
     UI_Parent(box) {
         // The folder typed shows its own icon where the search glass is.
@@ -205,6 +193,10 @@ function void Prog__GoToTitle(Prog_State *state, i32 section, const Prog_Metrics
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, floorf(12.0f * s + 0.5f), 0 });
     UI_Block *title = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
+    R_Color wash = Prog_RowWash(key, false, UI->hotKey == key);
+    title->props.cornerRadius = m->radius;
+    title->props.colors.background = wash;
+    if (wash.a > 0) title->flags |= UI_Flag_DrawBackground;
     UI_Interaction interaction = UI_InteractionFromBlock(title);
     if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_GoToFold, (u64)section, 0, interaction.clickOrder);
     UI_Parent(title) {
@@ -219,7 +211,7 @@ function void Prog__GoToTitle(Prog_State *state, i32 section, const Prog_Metrics
 }
 
 // A drive's `name`, with its fill under it as in the sidebar.
-function void Prog__GoToDrive(const P_Place *drive, String name, f32 face, b32 highlighted, const Prog_Metrics *m)
+function void Prog__GoToDrive(const P_Place *drive, String name, f32 face, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale;
@@ -238,11 +230,13 @@ function void Prog__GoToDrive(const P_Place *drive, String name, f32 face, b32 h
         UI_SetNextFloatingOffset((UI_Vec2){ 0, textTop + m->line + fill });
         UI_SetNextPrefWidth(UI_Pixels(nameWidth));
         UI_SetNextPrefHeight(UI_Pixels(fill));
-        UI_SetNextColors((UI_Colors){ .background = highlighted ? theme->text : theme->track });
+        UI_SetNextCornerRadius(fill * 0.5f);
+        UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         UI_SetNextFloatingOffset((UI_Vec2){ 0, textTop + m->line + fill });
         UI_SetNextPrefWidth(UI_Pixels(used));
         UI_SetNextPrefHeight(UI_Pixels(fill));
+        UI_SetNextCornerRadius(fill * 0.5f);
         UI_SetNextColors((UI_Colors){ .background = theme->accent });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
     }
@@ -262,10 +256,10 @@ function void Prog__GoToEntry(Prog_State *state, const Prog__GoToLayout *layout,
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     // Section items sit in from their title; a folder's items do not.
     UI_SetNextChildrenPadding((UI_Padding){ floorf((layout->sections ? 32.8f : 8.8f) * s + 0.5f), 0, layout->pad, 0 });
-    UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = theme->selection });
-    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (highlighted ? UI_Flag_DrawBackground : 0) | (hot && !highlighted ? UI_Flag_DrawBorder : 0));
+    R_Color wash = Prog_RowWash(key, highlighted, hot);
+    UI_SetNextCornerRadius(m->radius);
+    UI_SetNextColors((UI_Colors){ .background = wash });
+    UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(entry);
     if (interaction.clicked && !at.ghost) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, (u64)at.item, 0, interaction.clickOrder);
     UI_Parent(entry) {
@@ -285,16 +279,16 @@ function void Prog__GoToEntry(Prog_State *state, const Prog__GoToLayout *layout,
         // What was searched for shows in the match color, in the name and in the path.
         String name = item.name.length ? item.name : Prog_PathName(state, item.path);
         String where = item.server ? Prog_ServerShown(item.path) : Prog_GoToWhere(state, item.path), typed = Prog_EditText(&state->palette.text);
-        R_Color dim = highlighted ? theme->text : theme->textDim;
+        R_Color dim = theme->textDim;
         if (item.drive && item.drive->totalBytes) {
-            Prog__GoToDrive(item.drive, name, face, highlighted, m);
+            Prog__GoToDrive(item.drive, name, face, m);
         } else {
-            Prog_MarkedLabel(&state->frameArena, name, layout->searching ? typed : (String){0}, m->font, face, faded ? theme->textDim : theme->text, faded, highlighted, m);
+            Prog_MarkedLabel(&state->frameArena, name, layout->searching ? typed : (String){0}, m->font, face, faded ? theme->textDim : theme->text, faded, m);
         }
         if (layout->sections || layout->searching) {
             Prog_Spacer(UI_Pixels(floorf(5.6f * s + 0.5f)), UI_Pixels(face));
             Prog_IconBlock(Icon_ChevronRight, R_TextWidth(m->icons, Icon_ChevronRight) + floorf(4.0f * s + 0.5f), face, dim, 0, m);
-            Prog_MarkedLabel(&state->frameArena, where, layout->searching ? typed : (String){0}, m->detail, face, dim, faded, highlighted, m);
+            Prog_MarkedLabel(&state->frameArena, where, layout->searching ? typed : (String){0}, m->detail, face, dim, faded, m);
         }
     }
 }
@@ -316,7 +310,6 @@ function void Prog__GoToScrollBar(Prog_State *state, const Prog__GoToLayout *lay
 // The rows, as many as fit, and the scroll bar at their side.
 function void Prog__GoToList(Prog_State *state, const Prog__GoToLayout *layout, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, line = m->separator;
     // Room on the right for the scroll bar while there is one.
     // A section easing counts for as much as it shows, so that the scroll bar comes and goes with it.
@@ -335,11 +328,11 @@ function void Prog__GoToList(Prog_State *state, const Prog__GoToLayout *layout, 
             }
             if (at.item < 0) {
                 Prog__GoToTitle(state, at.section, m);
-                Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
+                Prog_Spacer(UI_Flex(), UI_Pixels(line));
                 continue;
             }
             Prog__GoToEntry(state, layout, at, m);
-            if (r + 1 < layout->first + layout->shown) Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->separator, 0);
+            if (r + 1 < layout->first + layout->shown) Prog_Spacer(UI_Flex(), UI_Pixels(line));
         }
         if (outside) UI_PopParent(outside);
         if (layout->most > 0.5f) Prog__GoToScrollBar(state, layout, gutter, m);
@@ -349,14 +342,14 @@ function void Prog__GoToList(Prog_State *state, const Prog__GoToLayout *layout, 
 // The keys that work it, in the footer.
 function void Prog__GoToHints(Prog_State *state, const Prog__GoToLayout *layout, const Prog_Metrics *m)
 {
-    local_persist const char *const keys[] = { "Up", "Down", 0, "Tab", 0, "Enter", 0, "Right", 0, "Alt+E", 0, "Ctrl+Enter", 0, "Escape", 0 };
+    local_persist const char *const keys[] = { "\u2191", "\u2193", 0, "Tab", 0, "Enter", 0, "\u2192", 0, "Alt+E", 0, "Ctrl+Enter", 0, "Escape", 0 };
     // Shorter than the other footers' words, as Go To has more keys to name.
     local_persist const String words[] = { {0}, {0}, TrInit("navigate"), {0}, TrInit("next folder"), {0}, TrInit("open"), {0}, TrInit("expand"), {0}, TrInit("all drives"), {0},
                                            TrInit("in panel"), {0}, TrInit("dismiss") };
     local_persist const String wordsDrives[] = { {0}, {0}, TrInit("navigate"), {0}, TrInit("next folder"), {0}, TrInit("open"), {0}, TrInit("expand"), {0}, TrInit("places only"), {0},
                                                  TrInit("in panel"), {0}, TrInit("dismiss") };
     if (state->goTo.searching) UI_KeepAnimating();
-    Prog_PaletteHints(keys, state->goTo.drives ? wordsDrives : words, CArrayCount(keys), layout->footer, Prog_CurrentTheme()->background, layout->radius, m);
+    Prog_PaletteHints(keys, state->goTo.drives ? wordsDrives : words, CArrayCount(keys), layout->width, layout->footer, (R_Color){0}, layout->radius, m);
 }
 
 // The palette's Go To mode: the path typed in a field with buttons that step back, forward and up through what was typed,
@@ -394,10 +387,10 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     layout->listHeight = (layout->apart ? layout->room : layout->inner) + 2 * layout->pad;
     f32 height = layout->field + line + layout->listHeight + line + layout->footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout. A window of its own is there at once, whole.
-    Prog_PopupLook look = layout->apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("GoToReveal")));
-    layout->radius = layout->apart ? 0 : floorf(8.0f * s + 0.5f);
-    Prog_Popup popup = { .x = x, .y = top, .width = layout->width, .height = height, .radius = layout->radius, .opacity = look.opacity, .scale = look.scale, .noShadow = layout->apart,
-                         .noBlur = layout->apart, .fill = Prog_FloatingFill() };
+    Prog_PopupLook look = layout->apart ? (Prog_PopupLook){ .scale = 1, .opacity = 1 } : Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("GoToReveal")));
+    layout->radius = layout->apart ? 0 : m->panel;
+    Prog_Popup popup = { .x = x, .y = top, .width = layout->width, .height = height, .radius = layout->radius, .opacity = look.opacity, .scale = look.scale, .stays = true,
+                         .noShadow = layout->apart, .noBlur = layout->apart, .fill = Prog_FloatingFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("GoTo")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         Prog__GoToField(state, layout, m);
@@ -407,7 +400,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
         Prog__GoToHints(state, layout, m);
     }
     if (layout->apart && !PlatformPanelNeedsBorder()) return;
-    Prog_PopupEdge(&popup, m);
+    Prog_PopupEdge(UI_KeyFromStr(0, S("GoTo")), &popup, m);
 }
 
 // Go To in its own window, which it fills.

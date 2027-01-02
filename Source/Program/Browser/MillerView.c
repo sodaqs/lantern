@@ -133,7 +133,7 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
             b32 dropping = folder && P_DropPending() && UI_Contains(line->rect, UI->mouse);
             if (dropping) Prog_DropInto(state, path);
             UI_Parent(line) {
-                Prog__ItemBox(Prog_ItemLookOf(row == litRow || dropping, hot, false), UI_Percent(1), m);
+                Prog__ItemBox(dropping ? Prog_DropLook() : Prog_ItemLookOf(key, row == litRow, hot, false), UI_Percent(1), m);
                 const Prog_Icon *icon = entry->file.ownIcon ? Prog_FolderIcon(state, path) : Prog_PathIcon(state, path, entry->file.kind);
                 f32 size = (f32)state->icons.size;
                 if (icon) {

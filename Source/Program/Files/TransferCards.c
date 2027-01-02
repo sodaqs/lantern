@@ -71,7 +71,7 @@ typedef struct Prog__TransferCard {
     String percent;
 } Prog__TransferCard;
 
-// A card `width` by `height` at the bottom of the stack `at`, which goes up by as much, over a shadow and outlined as the dialogs are, which sets it
+// A card `width` by `height` at the bottom of the stack `at`, which goes up by as much, over a shadow and outlined as the popups are, which sets it
 // apart from the see-through window under it.
 function UI_Block *Prog__CardBox(Prog_CardStack *at, UI_Key key, f32 width, f32 height, f32 pad, R_Color border, const Prog_Metrics *m)
 {
@@ -84,7 +84,7 @@ function UI_Block *Prog__CardBox(Prog_CardStack *at, UI_Key key, f32 width, f32 
     UI_SetNextFloatingOffset((UI_Vec2){ at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom) });
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-    UI_SetNextCornerRadius(m->radius * 2);
+    UI_SetNextCornerRadius(m->panel);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextBlur(Prog_FloatingBlur(m));
     UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = border });
@@ -120,6 +120,8 @@ function void Prog__TransferQuestion(Prog_State *state, const Prog__TransferCard
     const Prog_Theme *theme = Prog_CurrentTheme();
     String name = StrFromCStr(card->transfer->progress.conflictName);
     Prog_Label(StrFormat(&state->frameArena, TrF("\"%S\" is already in %S"), name, card->target), UI_Flex(), m->row, 0, theme->textHeading, 0);
+    f32 tall = floorf(28.0f * m->scale + 0.5f);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
     UI_Parent(buttons) {
         struct { String label; P_Conflict answer; b32 shown; } choices[] = {
@@ -129,18 +131,25 @@ function void Prog__TransferQuestion(Prog_State *state, const Prog__TransferCard
         };
         for (u32 c = 0; c < CArrayCount(choices); ++c) {
             if (!choices[c].shown) continue;
-            UI_Interaction choice = Prog_TextButton(StrFormat(&state->frameArena, "TransferAnswer/%u/%u", card->slot, c), choices[c].label, NULL, UI_TextContent(),
-                                                    m->bar * 0.8f, m->inset * 0.75f,
-                                                    c == 0 ? theme->danger : theme->text, theme->textHeading, theme->textDim, true, m);
+            UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TransferAnswer/%u/%u", card->slot, c));
+            UI_Interaction choice = Prog_WordButton(key, choices[c].label, (String){0}, c == 0 ? Prog_ButtonKind_Danger : Prog_ButtonKind_Outline, tall, true, m);
             if (choice.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswer, card->slot, 0, choice.clickOrder)->target = (u64)choices[c].answer;
-            Prog_Spacer(UI_Pixels(m->gap * 0.5f), UI_Pixels(m->bar));
+            Prog_Spacer(UI_Pixels(floorf(6.0f * m->scale + 0.5f)), UI_Pixels(m->bar));
         }
         Prog_Spacer(UI_Flex(), UI_Pixels(m->bar));
         // Only where more names may be taken.
         if (card->items > 1) {
-            UI_Interaction all = Prog_TextButton(StrFormat(&state->frameArena, "TransferAll/%u", card->slot), card->transfer->answerAll ? Tr("For all: on") : Tr("For all: off"), NULL,
-                                                 UI_TextContent(), m->bar * 0.8f, m->inset * 0.75f,
-                                                 card->transfer->answerAll ? theme->textMatch : theme->textDim, theme->text, theme->textDim, true, m);
+            UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TransferAll/%u", card->slot));
+            UI_SetNextPrefWidth(UI_Fill());
+            UI_SetNextPrefHeight(UI_Pixels(tall));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_Block *every = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
+            UI_Interaction all = UI_InteractionFromBlock(every);
+            UI_Parent(every) {
+                Prog_CheckBox(UI_KeyFromStr(key, S("Box")), card->transfer->answerAll, false, UI->hotKey == key, 0, m);
+                Prog_Label(Tr("For all"), UI_TextContent(), tall, floorf(7.0f * m->scale + 0.5f), theme->text, 0);
+            }
             if (all.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswerAll, card->slot, 0, all.clickOrder);
         }
     }
@@ -190,7 +199,7 @@ function void Prog__TransferBar(Prog_State *state, const Prog__TransferCard *car
             UI_SetNextPrefWidth(UI_Pixels(barWidth));
             UI_SetNextPrefHeight(UI_Pixels(barHeight));
             UI_SetNextCornerRadius(barHeight * 0.5f);
-            UI_SetNextColors((UI_Colors){ .background = theme->track });
+            UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
             UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_Clip);
             UI_Parent(track) {
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
@@ -232,7 +241,7 @@ function void Prog__TransferCardShow(Prog_State *state, Prog__TransferCard *card
     card->percent = StrFormat(&state->frameArena, card->paused ? TrF("Paused at %u%%") : "%u%%", (u32)(UI_Clamp(card->done, 0, 1) * 100));
     f32 height = 2 * card->pad + m->row * 3 + (card->asking ? m->bar : 0) + (card->narrow ? m->gap + (card->details.length && !card->asking ? m->row : 0) : 0);
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Transfer/%u", card->slot));
-    UI_Block *box = Prog__CardBox(at, key, card->width, height, card->pad, card->asking ? theme->accent : theme->hover, m);
+    UI_Block *box = Prog__CardBox(at, key, card->width, height, card->pad, card->asking ? theme->accent : Prog_PopupLine(), m);
     // A click shows where it goes, whichever panel has the keyboard.
     UI_Interaction picked = UI_InteractionFromBlock(box);
     if (picked.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferReveal, card->slot, 0, picked.clickOrder)->panel = 0;
@@ -258,7 +267,7 @@ function void Prog__TorrentsWaiting(Prog_State *state, Prog_CardStack *at, const
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 pad = m->inset * 0.75f, height = 2 * pad + m->row * (f32)(1 + listed + (waiting > listed));
-    UI_Block *card = Prog__CardBox(at, UI_KeyFromStr(0, S("TorrentsWaiting")), Prog__CardWidth(at, m), height, pad, theme->hover, m);
+    UI_Block *card = Prog__CardBox(at, UI_KeyFromStr(0, S("TorrentsWaiting")), Prog__CardWidth(at, m), height, pad, Prog_PopupLine(), m);
     UI_Parent(card) {
         Prog_Label(StrFormat(&state->frameArena, TrN(waiting, "%u torrent waiting to start", "%u torrents waiting to start"), waiting), UI_Flex(), m->row, 0, theme->text, 0);
         for (u32 k = 0; k < listed; ++k) {

@@ -23,6 +23,38 @@ function f32 Prog__CaretOpacity(const Prog_TextEdit *edit)
 function UI_Key Prog__EditScrollKey(const Prog_TextEdit *edit) { return UI_KeyFromStr(1, StrFormat(UI->frameArena, "EditScroll/%p", (const void *)edit)); }
 function f32 Prog__EditScroll(const Prog_TextEdit *edit) { return UI_Kept(Prog__EditScrollKey(edit)); }
 
+// A field's box, outlined, its edge stronger under the pointer, in the accent while it is `typing`, and in the danger color while what is in it
+// is `wrong`. What it holds is put in it after this.
+function f32 Prog_FieldHeight(const Prog_Metrics *m) { return Prog_Roomy(m->font, 34.0f, 2.3f, m->scale); }
+function f32 Prog_FieldInset(const Prog_Metrics *m) { return floorf(11.0f * m->scale + 0.5f); }
+function UI_Block *Prog_FieldBox(UI_Key key, UI_Size width, f32 height, b32 typing, b32 wrong, UI_Flags flags, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 hover = Prog_Lit(UI_KeyFromStr(key, S("Hover")), UI->hotKey == key, Prog_Motion_Hover), here = Prog_Lit(UI_KeyFromStr(key, S("Typing")), typing, Prog_Motion_Hover);
+    UI_SetNextPrefWidth(width);
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    UI_SetNextCornerRadius(height < 30.0f * m->scale ? m->radius : m->control);
+    UI_SetNextBorderThickness(MaxF32(1, floorf(m->scale + 0.5f)));
+    UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = wrong ? theme->danger : Prog_Mix(Prog_ControlEdge(hover), theme->outlineSelection, here) });
+    return UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | flags);
+}
+
+// What is typed in a field `height` tall, or `hint` while there is nothing.
+function void Prog_FieldText(const Prog_TextEdit *edit, String hint, f32 height, b32 caret, const Prog_Metrics *m)
+{
+    f32 inset = Prog_FieldInset(m), top = floorf((height - m->line) * 0.5f + 0.5f);
+    if (!edit->length) {
+        UI_SetNextFloatingOffset((UI_Vec2){ inset, top });
+        UI_SetNextPrefHeight(UI_Pixels(m->line));
+        UI_SetNextColors((UI_Colors){ .text = Prog_CurrentTheme()->textDim });
+        UI_SetNextText(hint);
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
+    }
+    Prog_EditContents(edit, inset, top, caret, m);
+}
+
 // The text of `edit` with its selection and, when `caret` is set, its caret, floating at `x`, `y` in the current parent.
 function void Prog_EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m)
 {
@@ -65,7 +97,7 @@ function void Prog_EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 car
         UI_SetNextFloatingOffset((UI_Vec2){ x0, y });
         UI_SetNextPrefWidth(UI_Pixels(x1 - x0));
         UI_SetNextPrefHeight(UI_Pixels(m->line));
-        UI_SetNextColors((UI_Colors){ .background = theme->selection });
+        UI_SetNextColors((UI_Colors){ .background = Prog_TextSelection() });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
     }
     UI_SetNextFloatingOffset((UI_Vec2){ x, y });

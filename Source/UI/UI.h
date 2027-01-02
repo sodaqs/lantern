@@ -132,7 +132,7 @@ typedef struct UI_Leaving {
     u64 cameAt, leftAt;         // when it was first built, and when it no longer was, 0 until then
     u64 lastFrameTouched, lastFrameDrawn;
 } UI_Leaving;
-#define UI_MaxLeaving 12
+#define UI_MaxLeaving 24
 
 #define UI_HashSlotCount 1024
 typedef struct UI_Context {
@@ -262,8 +262,6 @@ function f32 UI_Steady(UI_Key key, f32 target, f32 seconds);
 // Moves `animation` a frame along a spring towards `target`, as Apple's interface springs move: `response` seconds for a swing, and
 // `damping` 1 to come to rest without going past the target, less to go a little past it and settle back. False once at rest on it.
 function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f32 damping);
-// The value kept under `key`, which rises to `target` at once and eases only on the way down, as hover washes fade.
-function f32 UI_Fall(UI_Key key, f32 target);
 // How much of a scroll bar shows, from 0 to 1: it comes as its view scrolls or while it is `held`, stays for UI_ScrollBarHold microseconds
 // after, and fades. `at` is where the view is scrolled to and `content` how long it is: a place that changes with the content, as another
 // folder's does, is no scroll, and neither is the place it is first seen at.

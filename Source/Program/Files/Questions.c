@@ -20,59 +20,16 @@ function const Prog_TextEdit *Prog_SecretEdit(Prog_State *state, const Prog_Text
     return shown;
 }
 
-// The box asking for an encrypted archive's password: its title, the password typed shown as dots, a line when the last one tried was
-// wrong, and Open and Cancel.
+// The dialog asking for an encrypted archive's password, the one typed shown as dots, with a line when the last one tried was wrong.
 function void Prog_PasswordBox(Prog_State *state, const Prog_Metrics *m)
 {
     if (!state->files.passwordArchive.length) return;
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Rect view = UI->root->rect;
-    Prog_CloseOutside(state, S("PasswordCatcher"), Prog_CommandKind_ArchivePasswordButton, 1);
-    f32 s = m->scale, line = m->separator;
-    f32 head = floorf(32.0f * s + 0.5f), field = floorf(36.8f * s + 0.5f), band = floorf(43.2f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
-    f32 note = state->files.passwordWrong ? m->row : 0;
-    // It opens as the menus do, growing into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("PasswordReveal")));
-    head = floorf(head * look.scale + 0.5f), field = floorf(field * look.scale + 0.5f), band = floorf(band * look.scale + 0.5f);
-    f32 width = floorf(MinF32(view.x1 - view.x0 - 2 * m->inset, 400.0f * s) * look.scale), height = head + line + field + note + line + band;
-    f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
-    const Prog_TextEdit *typed = &state->files.password, *shown = Prog_SecretEdit(state, typed);
-    Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noBlur = true, .fill = theme->background.a < 1 ? Prog_ReadableFill() : theme->background };
-    UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Password")), &popup, UI_Flag_LeftMouseClickable, m);
-    UI_Parent(panel) {
-        UI_Block *title = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog_ReadableFill(), 0);
-        UI_Parent(title) Prog_Label(StrFormat(&state->frameArena, TrF("Password for %S"), Prog_FolderName(state->files.passwordArchive)), UI_Flex(), head, 0, theme->text, 0.5f);
-        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, floorf(8.8f * s + 0.5f), 0 });
-        UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
-        f32 textTop = floorf((field - m->line) * 0.5f + 0.5f);
-        UI_Parent(box) {
-            if (!shown->length) {
-                UI_SetNextFloatingOffset((UI_Vec2){ 0, textTop });
-                UI_SetNextPrefHeight(UI_Pixels(m->line));
-                UI_SetNextColors((UI_Colors){ .text = theme->textDim });
-                UI_SetNextText(Tr("Type the archive's password..."));
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-            }
-            Prog_EditContents(shown, 0, textTop, !state->files.passwordTrying, m);
-        }
-        if (note > 0) {
-            UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, 0, 0 });
-            UI_Block *wrong = Prog_Box(UI_Flex(), UI_Pixels(note), UI_Layout_Horizontal, theme->inner, 0);
-            UI_Parent(wrong) Prog_Label(Tr("That password does not open it."), UI_Flex(), note, 0, theme->danger, 0);
-        }
-        Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
-        UI_SetNextChildrenPadding((UI_Padding){ 0, 0, floorf(11.2f * s + 0.5f), 0 });
-        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-        UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(band), UI_Layout_Horizontal, theme->background, 0);
-        UI_Parent(buttons) {
-            Prog_Spacer(UI_Flex(), UI_Pixels(band));
-            if (Prog_LayoutButton(state, S("PasswordOpen"), Tr("Open"), typed->length && !state->files.passwordTrying, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, 0);
-            Prog_Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(band));
-            if (Prog_LayoutButton(state, S("PasswordCancel"), Tr("Cancel"), true, m)) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, 0);
-        }
-    }
-    Prog_PopupEdge(&popup, m);
+    const Prog_TextEdit *typed = &state->files.password;
+    String title = StrFormat(&state->frameArena, TrF("Password for %S"), Prog_FolderName(state->files.passwordArchive));
+    const Prog_DialogChoice choices[] = { { Tr("Cancel"), Prog_ButtonKind_Outline, false }, { Tr("Open"), Prog_ButtonKind_Primary, !typed->length || state->files.passwordTrying } };
+    Prog_Choice choice = Prog_AskText(S("PasswordQuestion"), title, Prog_SecretEdit(state, typed), Tr("Type the archive's password..."),
+                                      state->files.passwordWrong ? Tr("That password does not open it.") : (String){0}, !state->files.passwordTrying, choices, CArrayCount(choices), m);
+    if (choice.clicked) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, choice.index ? 0 : 1, 0, choice.order);
 }
 
 // Asks before a permanent delete, counting the items it deletes and naming the first few.
@@ -108,7 +65,7 @@ function void Prog_DeleteConfirmation(Prog_State *state, const Prog_Metrics *m)
     }
     Prog_Answer answer = Prog_Question(S("DeletePanel"), Icon_TriangleAlert, title, details, detailCount,
                                        P_IsServerPath(state->files.confirmPaths[0]) ? Tr("The server has no bin, so this cannot be undone.") : Tr("This cannot be undone."), (String){0}, (String){0},
-                                       Tr("Delete"), Prog_CurrentTheme()->danger, m);
+                                       Tr("Delete"), Prog_ButtonKind_Danger, m);
     if (answer.answered) Prog_QueueCommand(state, answer.confirmed ? Prog_CommandKind_DeleteConfirm : Prog_CommandKind_DeleteCancel, 0, 0, answer.order);
 }
 

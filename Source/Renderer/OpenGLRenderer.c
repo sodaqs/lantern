@@ -461,7 +461,7 @@ global const char GL_FragmentShader[] =
     "    float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;\n"
     "    if ((vShape & 16) != 0) distance = -distance;\n"
     "    float alpha = clamp(0.5 - distance, 0.0, 1.0);\n"
-    "    if (vStyle.w > 0.0) alpha = clamp(-distance / vStyle.w, 0.0, 1.0);\n"
+    "    if (vStyle.w > 0.0) alpha = smoothstep(0.0, 1.0, -distance / vStyle.w);\n"
     "    if (vStyle.y > 0.0) {\n"
     "        alpha *= clamp(0.5 + distance + vStyle.y, 0.0, 1.0);\n"
     "    }\n"

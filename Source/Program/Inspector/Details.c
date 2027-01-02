@@ -30,12 +30,12 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
             b32 hot = UI->hotKey == key;
             UI_SetNextPrefWidth(UI_Pixels(cell));
             UI_SetNextPrefHeight(UI_Pixels(cell));
-            UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
+            UI_SetNextCornerRadius(floorf(5.0f * s + 0.5f));
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextFont(m->detail);
             // As ls and eza color them: read in yellow, write in red and run in green, the scheme's own.
             R_Color ink = bit % 3 == 0 ? theme->codeNumber : bit % 3 == 1 ? theme->danger : theme->codeString;
-            UI_SetNextColors((UI_Colors){ .background = hot ? theme->hover : theme->track, .text = on ? ink : theme->textDim });
+            UI_SetNextColors((UI_Colors){ .background = Prog_Ink(hot ? Prog_Ink_Active + 0.05f : Prog_Ink_Well), .text = on ? ink : theme->textDim });
             UI_SetNextText(on ? StrMake(&letters[bit % 3], 1) : S("-"));
             UI_Block *letter = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawText | UI_Flag_LeftMouseClickable);
             UI_Interaction toggle = UI_InteractionFromBlock(letter);
@@ -66,9 +66,9 @@ function void Prog__TagField(Prog_State *state, u32 field, String value, b32 dim
     UI_SetNextFont(m->detail);
     UI_SetNextTextAlignment((UI_Vec2){ alignX, 0.5f });
     if (boxed && !typing) UI_SetNextChildrenPadding((UI_Padding){ inset, 0, inset, 0 });
-    UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
+    UI_SetNextCornerRadius(floorf(5.0f * s + 0.5f));
     UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : hot ? theme->hover : (R_Color){0}, .border = typing ? theme->outlineSelection : theme->tabBorder,
+    UI_SetNextColors((UI_Colors){ .background = typing ? theme->inner : hot ? Prog_Ink(Prog_Ink_Active) : (R_Color){0}, .border = typing ? theme->outlineSelection : Prog_ControlEdge(hot ? 1.0f : 0.0f),
                                   .text = dim ? theme->textDim : theme->text });
     if (!typing) UI_SetNextText(Prog_Ellipsize(&state->frameArena, m->detail, value, room - (boxed ? 2 * inset : 0)));
     UI_Block *box = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | (locked ? 0 : UI_Flag_LeftMouseClickable) | UI_Flag_Clip | (typing || boxed ? UI_Flag_DrawBorder : 0) |
@@ -92,14 +92,16 @@ function f32 Prog__ConvertFormatButton(Prog_State *state, u32 format, f32 row, c
     UI_Key formatKey = UI_KeyFromStr(0, S("InspectorAudioFormat"));
     // Lit while its menu is open, as the other dropdowns' buttons are.
     b32 listed = state->menu.open && state->menu.opener == Prog_CommandKind_InspectorAudioFormatMenu;
-    R_Color wash = listed ? theme->selection : Prog_ButtonWash(formatKey, UI->hotKey == formatKey, UI->activeKey == formatKey, theme->selection);
+    Prog_Feel feel = Prog_FeelOf(formatKey, UI->hotKey == formatKey, UI->activeKey == formatKey);
+    R_Color wash = listed ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ apart, 0, apart, 0 });
-    UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
+    UI_SetNextCornerRadius(m->radius);
     UI_SetNextColors((UI_Colors){ .background = wash });
+    Prog_SetNextGive(feel);
     UI_Block *button = UI_AddBlockFromKey(formatKey, UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction pick = UI_InteractionFromBlock(button);
     UI_Parent(button) {
@@ -155,13 +157,12 @@ function void Prog__ConvertLine(Prog_State *state, f32 room, f32 height, const P
 function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry, f32 paneWidth, f32 paneHeight, f32 under, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    // It opens under the toolbar, whose name and button stay in sight over it, as a menu does: fading in while its rows spread from a little closer together.
+    // It opens under the toolbar, whose name and button stay in sight over it, as a menu does.
     if (!state->preview.details) return;
-    UI_Key reveal = UI_KeyFromStr(0, S("InspectorDetailsReveal"));
-    Prog_PopupLook look = Prog_PopupOpening(reveal);
-    f32 s = m->scale, row = floorf(20.8f * s * look.scale + 0.5f), margin = floorf(9.6f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("InspectorDetailsReveal")), m);
+    f32 s = m->scale, row = floorf(22.0f * s + 0.5f), margin = floorf(9.6f * s + 0.5f);
     f32 width = floorf(MinF32(MaxF32(paneWidth - 2 * margin, 244.0f * s), 358.4f * s) + 0.5f);
-    f32 top = floorf(3.2f * s + 0.5f), bottom = floorf(6.4f * s + 0.5f), left = floorf(13.6f * s + 0.5f), right = floorf(12.8f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
+    f32 top = floorf(8.0f * s + 0.5f), bottom = top, left = floorf(14.0f * s + 0.5f), right = left;
     Arena *frame = &state->frameArena;
     b32 folder = entry->file.kind == P_FileKind_Directory;
     String path = P_NativePath(frame, Prog_JoinPath(frame, state->tab.directory.path, entry->file.name));
@@ -217,7 +218,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     // In a pane too short for all of it, it stops short of the pane's bottom and scrolls.
     f32 whole = (f32)count * row + extra + top + bottom, height = MinF32(whole, MaxF32(row, paneHeight - under - margin));
     b32 scrolls = height < whole;
-    Prog_Popup popup = { .x = paneWidth - width - margin, .y = under, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noShadow = true, .fill = Prog_FloatingFill() };
+    Prog_Popup popup = { .x = paneWidth - width - margin, .y = under, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift,
+                         .fill = Prog_FloatingFill() };
     UI_Block *card = Prog_PopupBox(UI_KeyFromStr(0, S("InspectorDetails")), &popup, UI_Flag_LeftMouseClickable | (scrolls ? UI_Flag_Scrollable : 0), m);
     UI_Parent(card) {
         {
@@ -248,8 +250,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                         UI_SetNextChildrenPadding((UI_Padding){ pad, 0, 0, 0 });
                         UI_SetNextFont(m->detail);
                         UI_SetNextTextAlignment((UI_Vec2){ 1, 0.5f });
-                        UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
-                        UI_SetNextColors((UI_Colors){ .background = lit ? theme->hover : (R_Color){0}, .text = lit ? theme->text : theme->textDim });
+                        UI_SetNextCornerRadius(floorf(5.0f * s + 0.5f));
+                        UI_SetNextColors((UI_Colors){ .background = lit ? Prog_Ink(Prog_Ink_Active) : (R_Color){0}, .text = lit ? theme->text : theme->textDim });
                         UI_SetNextText(shown);
                         UI_Interaction copy = UI_InteractionFromBlock(UI_AddBlockFromKey(valueKey, UI_Flag_DrawText | UI_Flag_DrawBackground | (copies ? UI_Flag_LeftMouseClickable : 0)));
                         if (copy.clicked && copies) {
@@ -289,7 +291,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
             }
         }
     }
-    Prog_PopupEdge(&popup, m);
+    Prog_PopupEdge(UI_KeyFromStr(0, S("InspectorDetails")), &popup, m);
 }
 
 // An item's type and size, and a folder's counts once measured, the line under its name in the inspector.

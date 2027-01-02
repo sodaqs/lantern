@@ -19,7 +19,7 @@ function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics
     Prog_DescribeTooltip(state, Prog_CommandKind_TypesPopupOpen, Prog_Commands[Prog_CommandKind_TypesPopupOpen].tooltip);
 }
 
-// Toolbar button that opens one of Lantern's menus below it, lit in the selection color while that menu is open, `height` tall or the
+// Toolbar button that opens one of Lantern's menus below it, lit while that menu is open, `height` tall or the
 // toolbar's at 0. A button in the window's right half lines its menu up with its right edge.
 function void Prog_MenuButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 enabled, f32 height, const Prog_Metrics *m)
 {
@@ -28,7 +28,7 @@ function void Prog_MenuButton(Prog_State *state, String identity, String icon, P
     b32 lit = tabs ? state->palette.open && state->palette.mode == Prog_PaletteMode_Tabs : state->menu.open && state->menu.opener == kind;
     UI_Key key = UI_KeyFromStr(0, identity);
     b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
-    R_Color wash = Prog_ButtonWash(key, hot, pressed, theme->selection);
+    Prog_Feel feel = Prog_FeelOf(key, hot, pressed);
     // The tab list's, in the title bar, is a square with rounded corners, washed in a square of its own in the middle of its height, which in
     // a maximized window reaches the screen's edge to take presses there.
     b32 square = tabs;
@@ -36,8 +36,8 @@ function void Prog_MenuButton(Prog_State *state, String identity, String icon, P
     f32 side = MinF32(height, Prog_ToolbarButtonHeight(m));
     f32 width = square ? side : Prog_ToolbarButtonWidth(m);
     R_Color ink = !enabled ? theme->iconDisabled : hot || lit || pressed ? theme->text : square ? Prog_CaptionInk(theme) : theme->icon;
-    R_Color face = lit ? theme->selection : wash;
-    b32 washed = lit || wash.a > 0;
+    R_Color face = lit ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
+    b32 washed = face.a > 0;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
@@ -45,6 +45,7 @@ function void Prog_MenuButton(Prog_State *state, String identity, String icon, P
     UI_SetNextColors((UI_Colors){ .background = face, .text = ink });
     UI_SetNextText(icon);
     UI_SetNextFont(m->icons);
+    Prog_SetNextGive(feel);
     UI_Block *block = UI_AddBlockFromKey(key, (square ? 0 : UI_Flag_DrawText) | (washed && !square ? UI_Flag_DrawBackground : 0) | (enabled ? UI_Flag_LeftMouseClickable : 0));
     // A square's wash goes under its glyph, so the glyph is a child drawn after it.
     if (square) UI_Parent(block) {
@@ -198,17 +199,18 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
     b32 open = state->git.branchesOpen && state->git.branchesPanel == Prog_PanelId(state), hot = UI->hotKey == key;
     // The panel's keys are its own, so the dropdown, built over everything, finds the button by the key it had.
     if (open) Prog_HangBranches(state, key);
-    R_Color washed = theme->selection;
-    washed.a *= theme->hoverAmount.r;
+    Prog_Feel feel = Prog_FeelOf(key, hot, UI->activeKey == key);
+    R_Color wash = open ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
     Prog_Spacer(UI_Pixels(m->gap - pad), UI_Pixels(bar));
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(Prog_ToolbarButtonHeight(m)));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
-    UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
-    UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : washed });
-    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | ((open || hot) ? UI_Flag_DrawBackground : 0));
+    UI_SetNextCornerRadius(Prog_ButtonRadius(m));
+    UI_SetNextColors((UI_Colors){ .background = wash });
+    Prog_SetNextGive(feel);
+    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction press = UI_InteractionFromBlock(button);
     if (press.clicked) Prog_QueueCommand(state, Prog_CommandKind_GitBranchesOpen, 0, 0, press.clickOrder);
     Prog_PopupTooltip(state, Tr("Switch branch."));
@@ -216,7 +218,7 @@ function void Prog__GitStatus(Prog_State *state, const Prog_Metrics *m)
         f32 inner = Prog_ToolbarButtonHeight(m);
         Prog_IconBlock(Icon_GitBranch, 0, inner, theme->icon, 0.5f, m);
         Prog_Spacer(UI_Pixels(close), UI_Pixels(inner));
-        Prog_Label(state->gitPanel.status.branch, UI_TextContent(), inner, 0, open ? theme->contentSelection : theme->text, 0);
+        Prog_Label(state->gitPanel.status.branch, UI_TextContent(), inner, 0, theme->text, 0);
         for (u32 side = 0; side < 2; ++side) {
             if (!counts[side].length) continue;
             Prog_Spacer(UI_Pixels(gap), UI_Pixels(inner));
@@ -305,7 +307,7 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
             // A path copied flashes the path bar.
             if (crumbs->rect.x1 > crumbs->rect.x0) {
                 f32 inset = floorf(3.2f * m->scale + 0.5f);
-                Prog_CopyFlash(state->panel.pathFlashTime, theme->selection, 0.45f, (UI_Vec2){ 0, inset }, UI_Pixels(crumbs->rect.x1 - crumbs->rect.x0), UI_Pixels(bar - 2 * inset), floorf(4.0f * m->scale + 0.5f));
+                Prog_CopyFlash(state->panel.pathFlashTime, theme->accent, 0.35f, (UI_Vec2){ 0, inset }, UI_Pixels(crumbs->rect.x1 - crumbs->rect.x0), UI_Pixels(bar - 2 * inset), m->radius);
             }
         }
         if (strip.pressed && strip.button == MouseButton_Right) {

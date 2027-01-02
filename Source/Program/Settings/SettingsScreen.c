@@ -59,14 +59,15 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    f32 s = m->scale, pad = floorf(5.0f * s + 0.5f), rowHeight = Prog_Roomy(m->font, 34.0f, 2.3f, s), radius = floorf(10.0f * s + 0.5f);
+    f32 s = m->scale, pad = floorf(6.0f * s + 0.5f), rowHeight = Prog_Roomy(m->font, 34.0f, 2.3f, s);
     u32 found[6];
     u32 count = Prog_SettingsFind(state, found, CArrayCount(found));
     state->settings.highlight = count ? Min(state->settings.highlight, count - 1) : 0;
     f32 height = 2 * pad + (count ? (f32)count * rowHeight : rowHeight);
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("SettingsResults")));
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("SettingsResultsReveal")), m);
     // In the page, which its offsets are from.
-    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = opacity, .edge = m->stroke, .padding = { pad, pad, pad, pad }, .fill = theme->menu };
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift, .edge = m->stroke,
+                         .padding = { pad, pad, pad, pad }, .fill = theme->menu };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("SettingsResults")), &popup, UI_Flag_LeftMouseClickable, m);
     state->settings.searchRect.y1 = MaxF32(state->settings.searchRect.y1, box->rect.y1);
     UI_Parent(box) {
@@ -75,15 +76,16 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
         for (u32 i = 0; i < count; ++i) {
             u32 row = found[i], group = 0, tab = Prog_SettingsRowTab(row, &group);
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SettingsResult/%u", row));
-            b32 lit = i == state->settings.highlight || UI->hotKey == key;
+            b32 chosen = i == state->settings.highlight, hot = UI->hotKey == key, lit = chosen || hot;
+            R_Color wash = Prog_RowWash(key, chosen, hot);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(rowHeight));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextChildrenPadding((UI_Padding){ floorf(10.0f * s + 0.5f), 0, floorf(10.0f * s + 0.5f), 0 });
-            UI_SetNextCornerRadius(floorf(6.0f * s + 0.5f));
-            UI_SetNextColors((UI_Colors){ .background = theme->selection });
-            UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (lit ? UI_Flag_DrawBackground : 0));
+            UI_SetNextCornerRadius(m->radius);
+            UI_SetNextColors((UI_Colors){ .background = wash });
+            UI_Block *entry = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
             UI_Interaction go = UI_InteractionFromBlock(entry);
             if (go.clicked) Prog_QueueCommand(state, Prog_CommandKind_SettingsGo, row, 0, go.clickOrder);
             UI_Parent(entry) {
@@ -98,7 +100,7 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
                 UI_SetNextPrefHeight(UI_Pixels(rowHeight));
                 UI_SetNextChildrenLayout(UI_Layout_Vertical);
                 UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((rowHeight - m->line) * 0.5f), 0, 0 });
-                UI_Parent(UI_AddBlock(UI_Flag_Clip)) Prog_MarkedText(label, marks, m->font, m->line, lit ? theme->contentSelection : theme->text);
+                UI_Parent(UI_AddBlock(UI_Flag_Clip)) Prog_MarkedText(label, marks, m->font, m->line, theme->text);
                 UI_SetNextFont(m->detail);
                 Prog_Label(Prog_Ellipsize(frame, m->detail, where, whereWidth), UI_Pixels(whereWidth), rowHeight, 0, lit ? theme->text : theme->textDim, 1);
             }
@@ -226,15 +228,8 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
             f32 boxWidth = layout.column, boxX = layout.x;
             UI_Key boxKey = UI_KeyFromStr(0, S("SettingsSearch"));
             UI_SetNextFloatingOffset((UI_Vec2){ boxX, headTop });
-            UI_SetNextPrefWidth(UI_Pixels(boxWidth));
-            UI_SetNextPrefHeight(UI_Pixels(field));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ floorf(10.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
-            UI_SetNextCornerRadius(floorf(8.0f * s + 0.5f));
-            UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = state->settings.typing ? theme->outlineSelection : UI->hotKey == boxKey ? theme->textDim : theme->outline });
-            UI_Block *box = UI_AddBlockFromKey(boxKey, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+            UI_SetNextChildrenPadding((UI_Padding){ floorf(12.0f * s + 0.5f), 0, floorf(8.0f * s + 0.5f), 0 });
+            UI_Block *box = Prog_FieldBox(boxKey, UI_Pixels(boxWidth), field, state->settings.typing, false, UI_Flag_Floating | UI_Flag_LeftMouseClickable, m);
             state->settings.searchRect = box->rect;
             UI_Interaction typeIn = UI_InteractionFromBlock(box);
             if (typeIn.pressed) Prog_QueueCommand(state, Prog_CommandKind_SettingsType, 1, 0, typeIn.pressOrder);
@@ -255,11 +250,11 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
                 Prog_Chip(NoTr("Ctrl F"), field, false, false, m);
             }
             // The tabs, each its icon and name, the shown one lit; where they do not fit, the others keep only their icons.
-            f32 iconWidth = floorf(22.0f * s + 0.5f), tabPad = floorf(11.0f * s + 0.5f), gap = floorf(2.0f * s + 0.5f);
+            f32 iconWidth = floorf(22.0f * s + 0.5f), tabPad = floorf(12.0f * s + 0.5f), gap = 0;
             f32 widths[Prog_SettingsTab_Count], total = 0;
             for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) widths[t] = iconWidth + ceilf(R_TextWidth(m->detail, Prog_Tr(Prog_SettingsTabNames[t]))) + 2 * tabPad;
             for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) total += widths[t] + (t ? gap : 0);
-            b32 compact = total + 2 * (pillPad + line) > width - 2 * floorf(12.0f * s + 0.5f);
+            b32 compact = total + 2 * pillPad > width - 2 * floorf(12.0f * s + 0.5f);
             if (compact) {
                 total = 0;
                 for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) {
@@ -267,17 +262,19 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
                     total += widths[t] + (t ? gap : 0);
                 }
             }
-            f32 pillWidth = total + 2 * (pillPad + line);
+            f32 pillWidth = total + 2 * pillPad;
             UI_SetNextFloatingOffset((UI_Vec2){ floorf((width - pillWidth) * 0.5f), headTop + field + headGap });
             UI_SetNextPrefWidth(UI_Pixels(pillWidth));
             UI_SetNextPrefHeight(UI_Pixels(pill));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ pillPad + line, 0, pillPad + line, 0 });
-            UI_SetNextCornerRadius(floorf(10.0f * s + 0.5f));
-            UI_SetNextBorderThickness(line);
-            UI_SetNextColors((UI_Colors){ .background = theme->caption, .border = theme->outline });
-            UI_Block *tabs = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
+            UI_SetNextChildrenPadding((UI_Padding){ pillPad, 0, pillPad, 0 });
+            UI_SetNextCornerRadius(m->control);
+            UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Well) });
+            UI_Block *tabs = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            f32 bed = 0;
+            for (u32 t = 0; t < state->settings.tab; ++t) bed += widths[t] + gap;
+            UI_Parent(tabs) Prog_ChoiceBed(UI_KeyFromStr(0, S("SettingsTabs")), bed, pillPad, widths[state->settings.tab], tabHeight, MaxF32(0, m->control - pillPad), m);
             UI_Parent(tabs) for (u32 t = 0; t < Prog_SettingsTab_Count; ++t) {
                 if (t) Prog_Spacer(UI_Pixels(gap), UI_Pixels(tabHeight));
                 UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SettingsTab/%u", t));
@@ -287,12 +284,10 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_SetNextChildrenPadding((UI_Padding){ compact && !shown ? floorf(6.0f * s + 0.5f) : tabPad - floorf(2.0f * s + 0.5f), 0, 0, 0 });
-                UI_SetNextCornerRadius(floorf(7.0f * s + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = theme->selection });
-                UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (shown ? UI_Flag_DrawBackground : 0));
+                UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip);
                 UI_Interaction pick = UI_InteractionFromBlock(button);
                 if (pick.clicked && !shown) Prog_QueueCommand(state, Prog_CommandKind_SettingsTab, t, 0, pick.clickOrder);
-                R_Color ink = shown ? theme->contentSelection : hot ? theme->text : theme->textDim;
+                R_Color ink = Prog_Mix(theme->textDim, theme->text, shown ? 1 : 0.7f * Prog_Lit(UI_KeyFromStr(key, S("Hover")), hot, Prog_Motion_Hover));
                 UI_Parent(button) {
                     UI_SetNextFont(m->iconsMedium);
                     Prog_Label(Prog_SettingsTabIcon(t), UI_Pixels(iconWidth), tabHeight, 0, ink, 0);

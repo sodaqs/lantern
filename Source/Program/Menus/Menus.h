@@ -41,8 +41,6 @@ typedef struct Prog_MenuState {
     u64 sidebarIndex;
     u32 path[8];          // the open submenu item at each level
     R_Rect rects[9];      // each open level's panel in the last build, empty past the last one
-    b32 apart[9];         // each submenu that could not sit against its opener's panel in the last build, whose opener is then lit
-    u32 square[9];        // each level's corners that the submenu joined to it squared off in the last build, as R_Shape flags
     b32 quick;            // it shows the row of quick actions
     u32 quickDrag;        // with the menu editor open, the shown quick action dragged by its dots, plus one; 0 for none
     u32 expanded[32];     // with the menuInline option, the items whose submenus are open, in the order they were opened
@@ -132,7 +130,6 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index);
 function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m);
 
 // MenuPanel.c
-function UI_Block *Prog_JoinPiece(R_Rect rect, f32 mirror, UI_Vec2 origin, R_Color background, UI_Flags flags);
 function String Prog_QuickActionIcon(u32 action);
 function void Prog_ContextMenu(Prog_State *state, const Prog_Metrics *m);
 

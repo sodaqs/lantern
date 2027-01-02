@@ -89,8 +89,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = Pierwszy plan
 
-Background color for scrollbar, dropdowns and other buttons.
-= Kolor tła pasków przewijania, list rozwijanych i innych przycisków.
+Color of scroll bars and of the bars that show how far a file has played.
+= Kolor pasków przewijania i pasków pokazujących postęp odtwarzania pliku.
 
 Inner
 = Pole tekstowe
@@ -101,8 +101,8 @@ Background color for text field.
 Border
 = Obramowanie
 
-Border color for panels, windows, and popups.
-= Kolor obramowań paneli, okien i okienek.
+Border color for panels and windows.
+= Kolor obramowań paneli i okien.
 
 Outline
 = Kontur
@@ -113,8 +113,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = Separator
 
-Color for line separators between item rows.
-= Kolor linii oddzielających wiersze elementów.
+Color of the lines between groups of settings.
+= Kolor linii między grupami ustawień.
 
 Alternating Row
 = Naprzemienny wiersz
@@ -197,8 +197,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = Krycie po wskazaniu
 
-Blends the selection with the background when hovering using the brightness value.
-= Miesza zaznaczenie z tłem po wskazaniu, według wartości jasności.
+Controls how strongly items light up when hovered using the brightness value.
+= Określa, według wartości jasności, jak mocno podświetlają się wskazane elementy.
 
 Disabled Opacity
 = Krycie niedostępnych
@@ -233,8 +233,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = Kontur zaznaczenia
 
-Color of the outlines when items are selected.
-= Kolor konturów zaznaczonych elementów.
+Color of the outline of the box being typed in and of the chosen theme.
+= Kolor konturu pola, w którym się pisze, i wybranego motywu.
 
 Outline Disabled Selection
 = Kontur niedostępnego zaznaczenia
@@ -818,9 +818,6 @@ Subfiles:
 Size:
 = Rozmiar:
 
-Cmd:
-= Polecenie:
-
 Open In New Tab
 = Otwórz w nowej karcie
 
@@ -977,11 +974,8 @@ Keep Both
 Skip
 = Pomiń
 
-For all: on
-= Dla wszystkich: wł.
-
-For all: off
-= Dla wszystkich: wył.
+For all
+= Dla wszystkich
 
 Paused at %u%%
 = Wstrzymano przy %u%%
@@ -2840,9 +2834,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = Bieżąca wersja zostanie usunięta z komputera wraz ze skrótami, pozycjami menu kontekstowego, rejestracją jako program domyślny i zmianami PATH.
-
-Blank
-= Brak
 
 Video
 = Wideo

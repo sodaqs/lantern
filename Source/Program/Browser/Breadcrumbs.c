@@ -275,8 +275,8 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
         UI_SetNextChildrenPadding((UI_Padding){ m->gap * 0.5f, 0, 0, 0 });
-        UI_SetNextCornerRadius(floorf(6.4f * m->scale + 0.5f));
-        UI_SetNextColors((UI_Colors){ .background = theme->selection });
+        UI_SetNextCornerRadius(m->radius);
+        UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active) });
         UI_Block *lit = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Crumb/ThisPC")), UI_Flag_DrawBackground);
         UI_Parent(lit) {
             Prog_Label(name, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
@@ -333,8 +333,8 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_SetNextChildrenPadding((UI_Padding){ m->gap * 0.5f, 0, more ? 0 : m->gap * 0.5f, 0 });
-                UI_SetNextCornerRadius(floorf(6.4f * m->scale + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                UI_SetNextCornerRadius(m->radius);
+                UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active) });
                 UI_Block *lit = UI_AddBlockFromKey(UI_KeyFromStr(0, identity), UI_Flag_DrawBackground);
                 UI_Parent(lit) {
                     Prog_Label(segment, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
@@ -352,7 +352,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                 // Under a drag, a folder up the path takes it, lit, and opens if it is held there.
                 if (!current && P_DropPending() && UI_Contains(crumb->rect, UI->mouse)) {
                     Prog_DropInto(state, Prog_CrumbFolder(path, end));
-                    crumb->props.colors.background = theme->selection;
+                    crumb->props.colors.background = Prog_Fade(theme->accent, 0.24f);
                     crumb->flags |= UI_Flag_DrawBackground;
                 }
             }
@@ -380,11 +380,9 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
         state->browser.filesWidest = 1;
         for (u64 i = 0; i < state->browser.filesCount; ++i) state->browser.filesWidest = MaxF32(state->browser.filesWidest, R_TextWidth(m->font, Prog_FilesItemName(&state->browser.filesItems[i])));
     }
-    f32 pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f), line = MaxF32(1, floorf(1.6f * s + 0.5f));
-    // It opens as the menus do, fading in while its rows spread into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("FilesPopupReveal")));
-    pitch = floorf(pitch * look.scale + 0.5f);
-    f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->icons.size;
+    f32 pad = floorf(6.0f * s + 0.5f), fieldHeight = floorf(38.0f * s + 0.5f), line = m->separator, pitch = floorf(30.0f * s + 0.5f) + line;
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("FilesPopupReveal")), m);
+    f32 above = pad, iconSize = (f32)state->icons.size;
     // Under its crumb; before the first layout has placed the crumb, under the top of the window.
     R_Rect anchor = state->browser.filesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : view.x0 + m->bar * 4, y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(2.4f * s + 0.5f) : view.y0 + m->bar * 2;
@@ -392,12 +390,13 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad));
     u32 fits = (u32)MaxF32(1, floorf((view.y1 - pad - y - fieldHeight - line - above - pad) / pitch)), visible = Min(Max(count, 1u), fits);
     f32 listHeight = (f32)visible * pitch, height = fieldHeight + line + above + listHeight + pad;
-    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = Prog_FloatingFill() };
+    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift,
+                         .edge = m->stroke, .fill = Prog_FloatingFill() };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("FilesPopup")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
         UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {
-            Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_Spacer(UI_Pixels(pad + floorf(6.4f * s + 0.5f)), UI_Pixels(fieldHeight));
             Prog_SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
@@ -443,29 +442,22 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
             for (u32 i = first; i < last; ++i) {
                 const Prog_Entry *entry = &state->browser.filesItems[rows[i]];
                 f32 rowY = (f32)i * pitch - shown;
-                // Rows are parted by a line, and lit between the lines.
-                if (i) {
-                    UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY });
-                    UI_SetNextPrefWidth(UI_Pixels(rowWidth));
-                    UI_SetNextPrefHeight(UI_Pixels(line));
-                    UI_SetNextColors((UI_Colors){ .background = theme->separator });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                }
                 UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Files/%S", entry->file.name));
                 if (UI->hotKey == rowKey && moved && UI_Contains(list->rect, UI->mouse)) {
                     state->browser.filesHighlight = i;
                     state->browser.filesLit = true;
                 }
                 b32 lit = state->browser.filesLit && i == state->browser.filesHighlight;
-                UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY + line });
+                R_Color wash = Prog_RowWash(rowKey, lit, false);
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY });
                 UI_SetNextPrefWidth(UI_Pixels(rowWidth));
                 UI_SetNextPrefHeight(UI_Pixels(pitch - line));
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_SetNextChildrenPadding((UI_Padding){ floorf(6.4f * s + 0.5f), 0, floorf(10.4f * s + 0.5f), 0 });
-                UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = theme->selection });
-                UI_Block *row = UI_AddBlockFromKey(rowKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
+                UI_SetNextCornerRadius(m->radius);
+                UI_SetNextColors((UI_Colors){ .background = wash });
+                UI_Block *row = UI_AddBlockFromKey(rowKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
                 UI_Interaction pick = UI_InteractionFromBlock(row);
                 if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupActivate, rows[i], 0, pick.clickOrder);
                 UI_Parent(row) {

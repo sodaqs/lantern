@@ -309,8 +309,7 @@ typedef struct Prog_TooltipState {
     R_Rect rect;
     enum16(Prog_CommandKind) kind;
     String label;      // the command's label when empty
-    String detail;     // a line over the command, such as the folder a history button goes to
-    b32 describes;     // that line says what the button does, and the command's hotkeys stay
+    String detail;     // a line under the command, such as the folder a history button goes to
     String path;       // a sidebar folder, whose tip shows what it holds instead
 } Prog_TooltipState;
 
@@ -367,6 +366,7 @@ typedef struct Prog_DropState {
     String place;
     String from;
     u64 panel;                // the panel whose own folder a drag over the window would drop into, which its list shows; 0 for none
+    b32 ontoItem;             // the item under the pointer would take it instead, which shows on it
     // The folder a drag has been held over since springSince, in springArena, which opens once it is held there for Prog_Wait_DragOpen.
     Arena springArena;
     String springPath;
@@ -429,7 +429,7 @@ function Prog_Command *Prog_CloseOutside(Prog_State *state, String identity, Pro
 function void Prog_AskDrag(Prog_State *state, String path);
 function String Prog_TakeDrag(Prog_State *state, Arena *arena);
 function void Prog_DropInto(Prog_State *state, String path);
-function void Prog_DropOverPanel(Prog_State *state, u64 panel);
+function void Prog_DropOverPanel(Prog_State *state, u64 panel, b32 ontoItem);
 function b32 Prog_DropSpring(Prog_State *state, String folder);
 function void Prog_DragFrameBegin(Prog_State *state);
 

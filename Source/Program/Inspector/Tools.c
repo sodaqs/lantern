@@ -9,8 +9,8 @@ function void Prog__ToolbarRowButton(Prog_State *state, String identity, String 
     if (interaction.clicked) Prog_QueueCommand(state, kind, row, 0, interaction.clickOrder);
 }
 
-// A choice of a few in the toolbar, as Prog_ChoiceGroup draws it, which runs `kind` with the chosen one's place; each one's tip says what it
-// does over the command `tipKind`.
+// A choice of a few in the toolbar, as Prog_ChoiceGroup draws it, which runs `kind` with the chosen one's place; each one's tip names
+// the command `tipKind` and says what it does.
 function void Prog__InspectorChoice(Prog_State *state, const String *keys, const String *labels, const R_Font *const *fonts, const String *tips, u32 count, u32 chosen,
                                     Prog_CommandKind kind, Prog_CommandKind tipKind, const Prog_Metrics *m)
 {
@@ -69,10 +69,11 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         u32 volume = state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0 : state->options.audioVolume;
         String speaker = !volume ? Icon_VolumeX : volume < 34 ? Icon_Volume : volume < 67 ? Icon_Volume1 : Icon_Volume2;
         Prog__ToolbarRowButton(state, S("InspectorMute"), speaker, Prog_CommandKind_InspectorMute, 0, (String){0}, m);
-        f32 track = floorf(64.0f * s + 0.5f), thick = MaxF32(2, floorf(3.2f * s + 0.5f)), knob = floorf(11.2f * s + 0.5f);
+        f32 track = floorf(64.0f * s + 0.5f), knob = Prog_SliderKnob(m);
         UI_SetNextPrefWidth(UI_Pixels(track + knob));
         UI_SetNextPrefHeight(UI_Pixels(bar));
-        UI_Block *slider = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorVolume")), UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
+        UI_Key sliderKey = UI_KeyFromStr(0, S("InspectorVolume"));
+        UI_Block *slider = UI_AddBlockFromKey(sliderKey, UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
         UI_Interaction drag = UI_InteractionFromBlock(slider);
         if (drag.pressed) state->player.volumeDragging = true;
         if (state->player.volumeDragging) state->player.volumeDragged = (u8)(UI_Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / track, 0, 1) * 100 + 0.5f);
@@ -83,23 +84,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         }
         i32 notches = Prog_WheelNotches(slider);
         if (notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)volume + notches * 5, 100));
-        UI_Parent(slider) {
-            f32 y = floorf((bar - thick) * 0.5f), filled = floorf(track * (f32)volume / 100.0f + 0.5f);
-            for (u32 layer = 0; layer < 2; ++layer) {
-                UI_SetNextFloatingOffset((UI_Vec2){ floorf(knob * 0.5f), y });
-                UI_SetNextPrefWidth(UI_Pixels(layer ? filled : track));
-                UI_SetNextPrefHeight(UI_Pixels(thick));
-                UI_SetNextCornerRadius(thick * 0.5f);
-                UI_SetNextColors((UI_Colors){ .background = layer ? theme->accent : theme->track });
-                if (!layer || filled > 0) UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            }
-            UI_SetNextFloatingOffset((UI_Vec2){ filled, floorf((bar - knob) * 0.5f) });
-            UI_SetNextPrefWidth(UI_Pixels(knob));
-            UI_SetNextPrefHeight(UI_Pixels(knob));
-            UI_SetNextCornerRadius(knob * 0.5f);
-            UI_SetNextColors((UI_Colors){ .background = theme->text });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
+        UI_Parent(slider) Prog_SliderBar(floorf(knob * 0.5f), track, bar, (f32)volume / 100.0f, Prog_FeelOf(sliderKey, UI->hotKey == sliderKey, drag.active), m);
         // Its percent, in room for 100% so that nothing after it moves.
         UI_SetNextFont(m->detail);
         Prog_LabelPadded(StrFormat(frame, "%u%%", volume), UI_Pixels(R_TextWidth(m->detail, S("100%")) + 2 * apart), bar, apart, apart, theme->textDim, 0);

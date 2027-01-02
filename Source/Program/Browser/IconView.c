@@ -26,8 +26,8 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0 });
     UI_SetNextChildrenPadding((UI_Padding){ 0, floorf(9.0f * m->scale) + floorf(8.0f * m->scale) - floorf(4.8f * m->scale + 0.5f), 0, 0 });
-    UI_SetNextCornerRadius(m->radius * 2);
-    Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
+    UI_SetNextCornerRadius(m->control);
+    Prog_ItemLook look = Prog__EntryLook(state, entry, key, hot, focused);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
     UI_Block *cell = UI_AddBlockFromKey(key, look.flags | (!state->panel.loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
@@ -40,10 +40,10 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
     UI_Parent(cell) {
         // Over the whole cell, as its light is, rather than inside its padding, from its last layout; a cell new this frame has none yet.
         if (entry->selected && cell->rect.x1 > cell->rect.x0) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -cell->props.childrenPadding.left, -cell->props.childrenPadding.top },
-                                             UI_Pixels(cell->rect.x1 - cell->rect.x0), UI_Pixels(cell->rect.y1 - cell->rect.y0), m->radius * 2);
+                                             UI_Pixels(cell->rect.x1 - cell->rect.x0), UI_Pixels(cell->rect.y1 - cell->rect.y0), m->control);
         Prog__ItemIcon(state, entry, iconSize, width, iconSize, 0.5f, 0, highlighted, m);
         // While several are selected, when asked, a checked box in the cell's corner takes it out of the selection, as the rows' does.
-        f32 box = floorf(16.0f * m->scale + 0.5f), corner = floorf(6.4f * m->scale + 0.5f);
+        f32 box = Prog_CheckSize(m), corner = floorf(6.4f * m->scale + 0.5f);
         UI_SetNextFloatingOffset((UI_Vec2){ corner, corner });
         UI_SetNextPrefWidth(UI_Pixels(box));
         UI_SetNextPrefHeight(UI_Pixels(box));
@@ -61,21 +61,21 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
         } else if (entry->drive) {
             u64 total = entry->file.size;
             Prog_Spacer(UI_Pixels(width), UI_Pixels(floorf(5.6f * m->scale + 0.5f)));
-            Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, Prog_EntryName(state, entry), text), UI_Pixels(width), m->line, 0, entry->selected ? theme->contentSelection : hot ? theme->contentHover : theme->text, 0.5f);
+            Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, Prog_EntryName(state, entry), text), UI_Pixels(width), m->line, 0, entry->selected ? theme->contentSelection : theme->text, 0.5f);
             if (total) {
                 Prog_Spacer(UI_Pixels(width), UI_Pixels(floorf(4.8f * m->scale + 0.5f)));
                 f32 bar = MaxF32(0, width - 2 * floorf(12.8f * m->scale + 0.5f)), tall = Prog__DriveBarHeight(iconSize, m);
                 UI_SetNextPrefWidth(UI_Pixels(bar));
                 UI_SetNextPrefHeight(UI_Pixels(tall));
-                UI_SetNextBorderThickness(m->stroke);
-                UI_SetNextCornerRadius(floorf(1.6f * m->scale + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = theme->track, .border = theme->outline });
-                UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
+                UI_SetNextCornerRadius(floorf(5.0f * m->scale + 0.5f));
+                UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
+                UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_Clip);
                 UI_Parent(track) {
                     u64 used = total - Min(entry->freeBytes, total);
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
                     UI_SetNextPrefWidth(UI_Pixels(floorf(bar * (f32)((f64)used / (f64)total))));
                     UI_SetNextPrefHeight(UI_Pixels(tall));
+                    UI_SetNextCornerRadius(floorf(5.0f * m->scale + 0.5f));
                     UI_SetNextColors((UI_Colors){ .background = theme->accent });
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                 }

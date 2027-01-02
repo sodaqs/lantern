@@ -194,9 +194,9 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextFloatingOffset((UI_Vec2){ boxLeft, boxTop });
         UI_SetNextPrefWidth(UI_Pixels(boxWidth));
         UI_SetNextPrefHeight(UI_Pixels(boxHeight));
-        UI_SetNextCornerRadius(floorf(2.4f * s + 0.5f));
+        UI_SetNextCornerRadius(m->control);
         UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * s + 0.5f)));
-        UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = theme->tabBorder });
+        UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = Prog_ControlEdge(0) });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
         String folder = Prog_Ellipsize(frame, fine, P_NativePath(frame, setup->folder), boxWidth - floorf(17.6f * s + 0.5f));
         Prog__SetupText(folder, fine, theme->textDim, boxLeft + floorf(8.8f * s + 0.5f), boxTop + floorf(boxHeight * 0.5f));
@@ -208,7 +208,9 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
                                                 TrInit("Adds Lantern to Explorer's right-click menus: Show in Lantern on files, Open in Lantern on folders and Open Lantern here inside one.") };
         b32 values[4] = { state->setup.desktop, state->setup.onPath, state->setup.asDefault, state->setup.menu };
         u32 columns[4] = { 0, 1, 1, 0 }, rows[4] = { 0, 1, 0, 1 };
-        f32 wide = floorf(45.6f * s + 0.5f), tall = floorf(28.8f * s + 0.5f);
+        Prog_Metrics bigger = *m;
+        bigger.scale *= 1.25f;
+        f32 wide = Prog_SwitchWidth(&bigger), tall = floorf(25.0f * s + 0.5f);
         f32 labels[2] = { middle - floorf(225.6f * s + 0.5f), middle + floorf(18.4f * s + 0.5f) }, switches[2] = { middle - floorf(64.0f * s + 0.5f), middle + floorf(142.4f * s + 0.5f) };
         for (u32 i = 0; i < CArrayCount(values); ++i) {
             f32 row = floorf((484.4f + 43.2f * (f32)rows[i]) * s + 0.5f);
@@ -218,7 +220,7 @@ function void Prog_SetupPage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(tall));
             UI_Block *holder = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(holder) {
-                UI_Interaction flip = Prog_Switch(UI_KeyFromStr(0, StrFormat(frame, "SetupSwitch/%u", i)), values[i], wide, tall, floorf(2.4f * s + 0.5f), m);
+                UI_Interaction flip = Prog_Switch(UI_KeyFromStr(0, StrFormat(frame, "SetupSwitch/%u", i)), values[i], &bigger);
                 if (flip.clicked) Prog_QueueCommand(state, Prog_CommandKind_SetupToggle, i, 0, flip.clickOrder);
                 Prog_PopupTooltip(state, tips[i]);
             }

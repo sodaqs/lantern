@@ -111,7 +111,10 @@ function R_Color GL__SoftShade(const GL_Instance *instance, const GL_Kept *textu
     f32 distance = sqrtf(ox * ox + oy * oy) + MinF32(MaxF32(qx, qy), 0) - radius;
     if (shape & R_Shape_Inverted) distance = -distance;
     f32 alpha = GL__SoftClamp(0.5f - distance);
-    if (instance->softness > 0) alpha = GL__SoftClamp(-distance / instance->softness);
+    if (instance->softness > 0) {
+        f32 into = GL__SoftClamp(-distance / instance->softness);
+        alpha = into * into * (3 - 2 * into);
+    }
     if (instance->thickness > 0) alpha *= GL__SoftClamp(0.5f + distance + instance->thickness);
     if (kind && texture && alpha > 0) {
         R_Color picture = GL__SoftSample(texture, instance->uv.x0 + (instance->uv.x1 - instance->uv.x0) * acrossX, instance->uv.y0 + (instance->uv.y1 - instance->uv.y0) * acrossY);

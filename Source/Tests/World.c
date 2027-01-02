@@ -439,6 +439,9 @@ function String TestWorld_RunFolder(Arena *arena) { return TestWorldOn ? S(TestW
 function b32 TestWorld_PrefersDarkColors(void) { return TestWorldOn || P_PrefersDarkColors(); }
 function b32 TestWorld_LongPathsEnabled(void) { return TestWorldOn || P_LongPathsEnabled(); }
 function b32 TestWorld_DeleteAsks(String folder) { return !TestWorldOn && P_DeleteAsks(folder); }
+// Whether files are dragged over the window.
+global b32 TestWorldDragged;
+function b32 TestWorld_DropPending(void) { return TestWorldOn ? TestWorldDragged : P_DropPending(); }
 function b32 TestWorld_WinEKeyWaits(void) { return !TestWorldOn && P_WinEKeyWaits(); }
 function b32 TestWorld_IconThemeChanged(void) { return !TestWorldOn && P_IconThemeChanged(); }
 function b32 TestWorld_OpensInApp(String path) { return !TestWorldOn && P_OpensInApp(path); }
@@ -786,6 +789,7 @@ function u64 TestRealNow(void) { return PlatformNowMicroseconds(); }
 #define P_PrefersDarkColors TestWorld_PrefersDarkColors
 #define P_LongPathsEnabled TestWorld_LongPathsEnabled
 #define P_DeleteAsks TestWorld_DeleteAsks
+#define P_DropPending TestWorld_DropPending
 #define P_WinEKeyWaits TestWorld_WinEKeyWaits
 #define P_IconThemeChanged TestWorld_IconThemeChanged
 #define P_OpensInApp TestWorld_OpensInApp

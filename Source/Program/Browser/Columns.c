@@ -333,22 +333,10 @@ function void Prog__HeaderDrag(Prog_State *state, Prog__HeaderLayout *layout, co
 // The box over the icons' column, which selects everything and is checked once everything is.
 function void Prog__HeaderSelectAll(Prog_State *state, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 box = floorf(16.0f * m->scale + 0.5f);
     b32 all = state->tab.viewCount && state->tab.selectedCount == state->tab.viewCount;
     UI_Key boxKey = UI_KeyFromStr(0, S("Header/SelectAll"));
-    b32 boxHot = UI->hotKey == boxKey;
-    UI_SetNextFloatingOffset((UI_Vec2){ floorf(7.2f * m->scale + 0.5f), floorf((m->row - box) * 0.5f) });
-    UI_SetNextPrefWidth(UI_Pixels(box));
-    UI_SetNextPrefHeight(UI_Pixels(box));
-    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-    UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
-    UI_SetNextBorderThickness(m->stroke);
-    UI_SetNextFont(m->icons);
-    UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = all ? theme->text : boxHot ? theme->textDim : theme->tabBorder, .text = theme->text });
-    UI_SetNextText(Icon_Check);
-    UI_Block *selectAll = UI_AddBlockFromKey(boxKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | (all ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
-    UI_Interaction toggle = UI_InteractionFromBlock(selectAll);
+    UI_SetNextFloatingOffset((UI_Vec2){ floorf(7.2f * m->scale + 0.5f), floorf((m->row - Prog_CheckSize(m)) * 0.5f) });
+    UI_Interaction toggle = Prog_CheckBox(boxKey, all, false, UI->hotKey == boxKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable, m);
     if (toggle.clicked && !state->panel.loading) Prog_QueueCommand(state, Prog_CommandKind_ToggleSelectAll, 0, 0, toggle.clickOrder);
 }
 
@@ -429,12 +417,11 @@ function void Prog__HeaderCell(Prog_State *state, Prog__HeaderLayout *layout, u3
         layout->inside[column->place] += column->width;
     }
     if (held) {
-        // Washed as a hovered tab, but solid, so that the titles it passes over do not show through.
-        R_Color under = theme->background, wash = theme->selection;
-        f32 a = wash.a * theme->hoverAmount.r;
-        R_Color solid = { under.r + (wash.r - under.r) * a, under.g + (wash.g - under.g) * a, under.b + (wash.b - under.b) * a, 1 };
-        UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
-        UI_SetNextColors((UI_Colors){ .background = under.a >= 1 ? solid : wash });
+        // Washed as a pressed button, but solid, so that the titles it passes over do not show through.
+        R_Color solid = Prog_Mix(Prog_ReadableFill(), theme->text, Prog_Ink_Active);
+        solid.a = 1;
+        UI_SetNextCornerRadius(m->radius);
+        UI_SetNextColors((UI_Colors){ .background = solid });
     }
     UI_Block *cell = UI_AddBlockFromKey(key, UI_Flag_RightMouseClickable | UI_Flag_MiddleMouseClickable | (sortable || movable ? UI_Flag_LeftMouseClickable : 0) |
                                                  (layout->sliding ? UI_Flag_Floating : 0) | (held ? UI_Flag_DrawBackground : 0));

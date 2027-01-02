@@ -13,8 +13,9 @@ function void Prog__GroupHeading(Prog_State *state, UI_Key seed, u32 index, f32 
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
     UI_SetNextChildrenPadding((UI_Padding){ 0, 0, m->gap, 0 });
     UI_SetNextCornerRadius(m->radius);
-    UI_SetNextColors((UI_Colors){ .background = theme->alternateRow });
-    UI_Block *heading = UI_AddBlockFromKey(key, (!state->panel.loading ? UI_Flag_LeftMouseClickable : 0) | (hot ? UI_Flag_DrawBackground : 0));
+    R_Color wash = Prog_RowWash(key, false, hot);
+    UI_SetNextColors((UI_Colors){ .background = wash });
+    UI_Block *heading = UI_AddBlockFromKey(key, (!state->panel.loading ? UI_Flag_LeftMouseClickable : 0) | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(heading);
     if (interaction.clicked && interaction.button == MouseButton_Left) Prog_QueueCommand(state, Prog_CommandKind_GroupToggle, index, 0, interaction.clickOrder);
     UI_Parent(heading) {
@@ -399,10 +400,10 @@ function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Pr
     UI_SetNextPrefHeight(UI_Flex());
     // While the items run past the bottom, the rows leave room on the right for the scroll bar.
     UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset + (state->panel.listScrolls ? Prog_ScrollGutter(m) : 0), 0 });
-    // While a drag over the window would drop into the panel's folder, the list fades into the selection color's wash, as a hovered row's.
+    // While a drag over the window would drop into the panel's folder, the list fades into a wash of the accent.
     f32 dropping = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "DropWash/%" PRIu64, Prog_PanelId(state))), state->drop.panel == Prog_PanelId(state) ? 1.0f : 0.0f, 0);
     // The tinted rows take the same wash, so that they stay a shade off the list rather than show as dark bands over it.
-    state->browser.listWash = theme->hoverAmount.r * theme->selection.a * dropping;
+    state->browser.listWash = 0.12f * dropping;
     R_Color background = Prog_DropWashed(theme->background, state->browser.listWash);
     UI_SetNextColors((UI_Colors){ .background = background });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));

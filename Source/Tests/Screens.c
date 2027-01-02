@@ -340,6 +340,16 @@ function void TestScreensFolders(TestStage *t)
     TestScreenShot(t, S("folder/tree-open"));
     TestScreenClose(t);
 
+    // Files dragged over a folder in the list, and over the list itself.
+    TestScreenOpen(t, S(TestWorldHome), S(""));
+    TestWorldDragged = true;
+    TestScreenPoint(t, 500, 150, 100);
+    TestScreenShot(t, S("folder/dragged-onto"));
+    TestScreenPoint(t, 700, 700, 300);
+    TestScreenShot(t, S("folder/dragged-over"));
+    TestWorldDragged = false;
+    TestScreenClose(t);
+
     // Every column there is, and the ones of its own each of the computer's listings has.
     TestScreenOpen(t, S(TestWorldHome "/Projects/site"), S(""));
     for (u32 kind = Prog_ColumnKind_Type; kind < Prog_ColumnKind_Count; ++kind) TestScreenRun(t, Prog_CommandKind_ColumnToggle, kind, 50);

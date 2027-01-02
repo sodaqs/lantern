@@ -18,7 +18,7 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
         UI_SetNextPrefWidth(UI_Pixels(room > pad ? MinF32(wide, room) : wide));
         UI_SetNextPrefHeight(UI_Pixels(tall));
         UI_SetNextCornerRadius(m->radius);
-        UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->focus });
+        UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->outlineSelection });
         UI_Block *box = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
         UI_Parent(box) Prog_EditContents(&state->browser.layoutName, pad, above, true, m);
     }
@@ -66,8 +66,9 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, floorf(4.0f * m->scale + 0.5f), 0 });
     UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // The keyboard's row is lit as the items' are.
-    UI_SetNextColors((UI_Colors){ .background = keyed ? theme->selection : theme->alternateRow });
-    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | (hot ? UI_Flag_DrawBackground : 0));
+    R_Color wash = Prog_RowWash(key, keyed, hot);
+    UI_SetNextColors((UI_Colors){ .background = wash });
+    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(row);
     Prog__SidebarStop(state, (Prog_SidebarStop){ .group = (u32)group, .title = true, .node = UINT32_MAX }, row, m);
     if ((u32)group < Prog_SidebarGroupMax) state->sidebar.groupTops[group] = row->rect.y0;
@@ -223,10 +224,9 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, Prog_SidebarIndent(m) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
     UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // While the keyboard is in the sidebar, the row it is on is lit fully and the folder shown dimly, as the list lights its focus and its selection.
-    R_Color fill = theme->selection;
-    if (state->sidebar.keys && !hot) fill.a *= theme->hoverAmount.r;
+    R_Color fill = Prog_RowWash(key, keyed || (current && !state->sidebar.keys), hot || current);
     UI_SetNextColors((UI_Colors){ .background = fill });
-    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_MiddleMouseClickable | UI_Flag_RightMouseClickable | (hot || current ? UI_Flag_DrawBackground : 0));
+    UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_MiddleMouseClickable | UI_Flag_RightMouseClickable | (fill.a > 0 ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(row);
     Prog__SidebarStop(state, (Prog_SidebarStop){ .group = (u32)group, .index = index, .node = node, .depth = 1 + depth, .path = path }, row, m);
     // The folder the tree unfolded down to scrolls into sight once it is laid out.
@@ -245,6 +245,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         f32 edge = group == Prog_Group_Bookmarks || own ? (row->rect.y1 - row->rect.y0) * 0.25f : 0;
         if (UI->mouse.y >= row->rect.y0 + edge && UI->mouse.y < row->rect.y1 - edge) {
             Prog_DropInto(state, path);
+            row->props.colors.background = Prog_Fade(theme->accent, 0.24f);
             row->flags |= UI_Flag_DrawBackground;
         }
     }
@@ -313,10 +314,10 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         } else {
             Prog_IconBlock(server ? Icon_Server : drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);
         }
-        // Names are dim, as Sonora's sidebar has them, under the pointer too, and in the text's color only for the folder shown; one whose
+        // Names are dim, as Sonora's sidebar has them, brighter under the pointer, and in the text's color for the folder shown; one whose
         // folder is gone, or a recent the list fades, is dimmer still. What the sidebar's filter found is in the match color.
         b32 here = StrIsEqual(path, state->tab.directory.path) || onServer;
-        R_Color color = here ? theme->text : theme->textDim;
+        R_Color color = Prog_Mix(theme->textDim, theme->text, here ? 1 : 0.6f * Prog_Lit(UI_KeyFromStr(key, S("Ink")), hot, Prog_Motion_Hover));
         if (faded && !here) color.a *= 0.6f;
         u8 *marks = state->sidebar.filter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
         if (marks && !Prog_FilterMatchEither(name, Prog_EditText(&state->sidebar.filter), marks)) marks = NULL;
@@ -338,11 +339,13 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, top + m->line + bar });
                 UI_SetNextPrefWidth(UI_Pixels(width));
                 UI_SetNextPrefHeight(UI_Pixels(bar));
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
+                UI_SetNextCornerRadius(bar * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, top + m->line + bar });
                 UI_SetNextPrefWidth(UI_Pixels(used));
                 UI_SetNextPrefHeight(UI_Pixels(bar));
+                UI_SetNextCornerRadius(bar * 0.5f);
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
@@ -366,7 +369,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextCornerRadius(m->radius);
             UI_SetNextFont(m->icons);
-            UI_SetNextColors((UI_Colors){ .background = theme->hover, .text = removeHot ? theme->text : theme->icon });
+            UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active), .text = removeHot ? theme->text : theme->icon });
             // An x, as everything that removes or deletes something from a list has.
             UI_SetNextText(group != Prog_Group_Places ? Icon_X : faded ? Icon_Eye : Icon_EyeOff);
             UI_Block *remove = UI_AddBlockFromKey(removeKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (removeHot ? UI_Flag_DrawBackground : 0));

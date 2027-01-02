@@ -294,7 +294,7 @@ function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 ord
 
 // PaletteView.c
 function f32 Prog_PaletteWidth(f32 view, f32 margin, f32 s);
-function void Prog_PaletteHints(const char *const *keys, const String *words, u32 count, f32 height, R_Color background, f32 radius, const Prog_Metrics *m);
+function void Prog_PaletteHints(const char *const *keys, const String *words, u32 count, f32 width, f32 height, R_Color background, f32 radius, const Prog_Metrics *m);
 function void Prog_Palette(Prog_State *state, const Prog_Metrics *m);
 
 // GoToView.c

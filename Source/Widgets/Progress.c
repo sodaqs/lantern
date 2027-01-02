@@ -4,7 +4,7 @@
 function void Prog_FillBar(String label, f32 fraction, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 barWidth = floorf(40.8f * m->scale + 0.5f), barHeight = floorf(m->line * 1.2f), radius = floorf(4.0f * m->scale + 0.5f);
+    f32 barWidth = floorf(40.8f * m->scale + 0.5f), barHeight = floorf(m->line * 1.2f), radius = floorf(5.0f * m->scale + 0.5f);
     f32 filled = floorf(barWidth * fraction);
     UI_SetNextPrefWidth(UI_Pixels(barWidth));
     UI_SetNextPrefHeight(UI_Pixels(barHeight));
@@ -13,7 +13,7 @@ function void Prog_FillBar(String label, f32 fraction, const Prog_Metrics *m)
         // The fill and the track are each the bar's rounded shape cut off where the fill ends, so that the fill's end is straight and
         // neither one's smoothed corners show through the other's.
         f32 from[2] = { 0, filled }, to[2] = { filled, barWidth };
-        R_Color colors[2] = { theme->accent, theme->track };
+        R_Color colors[2] = { theme->accent, Prog_Ink(Prog_Ink_Track) };
         for (u32 i = 0; i < 2; ++i) {
             if (to[i] <= from[i]) continue;
             UI_SetNextFloatingOffset((UI_Vec2){ from[i], 0 });

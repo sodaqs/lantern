@@ -63,7 +63,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
             UI_SetNextFloatingOffset((UI_Vec2){ pad + grip, (f32)landing * row - floorf(m->stroke) });
             UI_SetNextPrefWidth(UI_Pixels(width - 2 * pad - grip - gutter));
             UI_SetNextPrefHeight(UI_Pixels(MaxF32(2, floorf(1.6f * m->scale + 0.5f))));
-            UI_SetNextColors((UI_Colors){ .background = theme->selection });
+            UI_SetNextColors((UI_Colors){ .background = theme->accent });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
     }
@@ -108,10 +108,8 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
         else shown[shownCount++] = (u32)i;
         widest = MaxF32(widest, R_TextWidth(m->font, label));
     }
-    f32 pad = floorf(6.4f * s + 0.5f), head = floorf(35.2f * s + 0.5f), row = floorf(24.0f * s + 0.5f), grip = floorf(20.8f * s + 0.5f), radius = floorf(10.0f * s + 0.5f);
-    // It opens as the menus do, fading in while its rows spread into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MenuEditorReveal")));
-    row = floorf(row * look.scale + 0.5f);
+    f32 pad = floorf(6.0f * s + 0.5f), head = floorf(44.0f * s + 0.5f), row = floorf(30.0f * s + 0.5f), grip = floorf(20.8f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MenuEditorReveal")), m);
     f32 button = Prog_ToolbarButtonHeight(m), title = floorf(24.0f * s + 0.5f), chevron = floorf(16.0f * s + 0.5f);
     f32 width = MaxF32(state->menu.editAt.x1 - state->menu.editAt.x0, widest + grip + chevron + button + 4 * pad + m->gap);
     width = floorf(MinF32(MaxF32(width, 260.0f * s), view.x1 - view.x0 - 2 * pad));
@@ -126,7 +124,8 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
     f32 gutter = scrolls ? Prog_ScrollGutter(m) : 0;
     f32 height = head + m->separator + bodyHeight;
     f32 x = floorf(MaxF32(view.x0, MinF32(state->menu.editAt.x0, view.x1 - width))), y = floorf(MaxF32(view.y0, MinF32(state->menu.editAt.y0, view.y1 - height)));
-    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = theme->menu };
+    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift, .edge = m->stroke,
+                         .fill = theme->menu };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("MenuEditor")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
         UI_SetNextChildrenPadding((UI_Padding){ 2 * pad, 0, pad, 0 });
@@ -136,13 +135,11 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
             Prog_IconBlock(Icon_Pencil, grip, head, theme->icon, 0, m);
             Prog_Label(Tr("Edit Menu"), UI_Flex(), head, 0, theme->text, 0);
             b32 changed = state->menu.hidden.header.count || state->menu.order.header.count || (state->options.menuQuickActions && !Prog_QuickActionsDefault(state));
-            UI_Interaction reset = Prog_TextButton(S("MenuEditReset"), Tr("Reset"), NULL, UI_TextContent(), button, m->inset, theme->text, theme->text, theme->iconDisabled, changed, m);
+            UI_Interaction reset = Prog_WordButton(UI_KeyFromStr(0, S("MenuEditReset")), Tr("Reset"), (String){0}, Prog_ButtonKind_Ghost, button, changed, m);
             if (reset.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditReset, 0, 0, reset.clickOrder);
             Prog_PopupTooltip(state, Tr("Bring back the system's own order and every item"));
             Prog_Spacer(UI_Pixels(floorf(pad * 0.5f)), UI_Pixels(head));
-            UI_Interaction done = Prog_TextButton(S("MenuEditDone"), Tr("Done"), NULL, UI_TextContent(), button, m->inset, theme->contentSelection, theme->contentSelection, theme->iconDisabled, true, m);
-            UI->parent->last->props.colors.background = theme->selection;
-            UI->parent->last->flags |= UI_Flag_DrawBackground;
+            UI_Interaction done = Prog_WordButton(UI_KeyFromStr(0, S("MenuEditDone")), Tr("Done"), (String){0}, Prog_ButtonKind_Primary, button, true, m);
             if (done.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditClose, 0, 0, done.clickOrder);
         }
         Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -196,7 +193,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextFloatingOffset((UI_Vec2){ pad + grip, (f32)landing * row - floorf(m->stroke) });
                     UI_SetNextPrefWidth(UI_Pixels(width - 2 * pad - grip - gutter));
                     UI_SetNextPrefHeight(UI_Pixels(MaxF32(2, floorf(1.6f * s + 0.5f))));
-                    UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                    UI_SetNextColors((UI_Colors){ .background = theme->accent });
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                 }
                 f32 carried = MinF32(MaxF32(UI->mouse.y - list->rect.y0 - row * 0.5f, -row * 0.5f), listHeight - row * 0.5f);
@@ -206,9 +203,9 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
                 UI_SetNextChildrenPadding((UI_Padding){ floorf(pad * 0.5f), 0, pad, 0 });
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_SetNextCornerRadius(floorf(5.0f * s + 0.5f));
+                UI_SetNextCornerRadius(m->radius);
                 UI_SetNextBorderThickness(m->stroke);
-                UI_SetNextColors((UI_Colors){ .background = theme->track, .border = theme->selection });
+                UI_SetNextColors((UI_Colors){ .background = theme->track, .border = Prog_PopupLine() });
                 UI_Block *lifted = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
                 UI_Parent(lifted) {
                     Prog_IconBlock(Icon_GripVertical, grip, row, theme->text, 0.5f, m);

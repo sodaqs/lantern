@@ -103,39 +103,3 @@ function void Prog_IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, 
     UI_SetNextColors((UI_Colors){ .background = color, .border = color });
     UI_AddBlock(UI_Flag_Floating | (border > 0 ? UI_Flag_DrawBorder : UI_Flag_DrawBackground));
 }
-
-// A dashed outline with round corners, `width` by `height` at `x`, `y` in the parent: the corners are cut from a rounded outline,
-// and the edges between them dashes of `dash` with gaps of `gap`.
-function void Prog__RoundDashedOutline(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 thick, f32 dash, f32 gap, R_Color color)
-{
-    for (u32 corner = 0; corner < 4; ++corner) {
-        b32 right = (b32)(corner & 1), lower = (b32)(corner >> 1);
-        UI_SetNextFloatingOffset((UI_Vec2){ x + (right ? width - radius : 0), y + (lower ? height - radius : 0) });
-        UI_SetNextPrefWidth(UI_Pixels(radius));
-        UI_SetNextPrefHeight(UI_Pixels(radius));
-        UI_Block *clip = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
-        UI_Parent(clip) {
-            UI_SetNextFloatingOffset((UI_Vec2){ right ? -radius : 0, lower ? -radius : 0 });
-            UI_SetNextPrefWidth(UI_Pixels(2 * radius));
-            UI_SetNextPrefHeight(UI_Pixels(2 * radius));
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextBorderThickness(thick);
-            UI_SetNextColors((UI_Colors){ .border = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBorder);
-        }
-    }
-    for (u32 side = 0; side < 4; ++side) {
-        b32 across = side < 2;
-        f32 length = (across ? width : height) - 2 * radius;
-        for (f32 at = 0; at < length; at += dash + gap) {
-            f32 piece = MinF32(dash, length - at);
-            f32 px = across ? x + radius + at : (side == 2 ? x : x + width - thick);
-            f32 py = across ? (side == 0 ? y : y + height - thick) : y + radius + at;
-            UI_SetNextFloatingOffset((UI_Vec2){ px, py });
-            UI_SetNextPrefWidth(UI_Pixels(across ? piece : thick));
-            UI_SetNextPrefHeight(UI_Pixels(across ? thick : piece));
-            UI_SetNextColors((UI_Colors){ .background = color });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-        }
-    }
-}

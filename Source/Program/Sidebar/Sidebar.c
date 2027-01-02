@@ -463,22 +463,23 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
         b32 open = state->settings.open, hot = UI->hotKey == key;
-        R_Color wash = Prog_ButtonWash(key, hot, UI->activeKey == key, theme->selection);
+        Prog_Feel feel = Prog_FeelOf(key, hot, UI->activeKey == key);
+        R_Color wash = open ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
         UI_SetNextPrefWidth(UI_Flex());
         UI_SetNextPrefHeight(UI_Pixels(row));
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
         UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, 0, 0 });
         UI_SetNextCornerRadius(Prog_ButtonRadius(m));
-        UI_SetNextColors((UI_Colors){ .background = open ? theme->selection : wash });
-        UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawBackground | UI_Flag_Clip);
+        UI_SetNextColors((UI_Colors){ .background = wash });
+        UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_Clip | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
         UI_Interaction click = UI_InteractionFromBlock(button);
         if (click.clicked) Prog_QueueCommand(state, Prog_CommandKind_OpenOptions, 0, 0, click.clickOrder);
         Prog_NoteTooltip(state, Prog_CommandKind_OpenOptions, (String){0});
         UI_Parent(button) {
             f32 glyph = floorf(16.0f * s + 0.5f);
-            R_Color ink = open ? theme->contentSelection : hot ? theme->text : theme->textDim;
-            Prog_IconBlock(Icon_Settings, glyph, row, open ? theme->contentSelection : hot ? theme->text : theme->icon, 0.5f, m);
+            R_Color ink = Prog_Mix(theme->textDim, theme->text, open ? 1 : 0.7f * feel.hover);
+            Prog_IconBlock(Icon_Settings, glyph, row, Prog_Mix(theme->icon, theme->text, open ? 1 : feel.hover), 0.5f, m);
             // A dot in the accent color over the gear's corner while a newer version waits, which the About page offers.
             if (state->updates.latest.version.length) {
                 f32 dot = floorf(6.0f * s + 0.5f);
@@ -554,9 +555,8 @@ function void Prog_SidebarEdge(Prog_State *state, f32 left, f32 x, f32 y0, f32 y
     if (hot || active) state->cursor = PlatformCursor_ResizeHorizontal;
     f32 reach = floorf(1.6f * scale + 0.5f), glow = floorf(0.8f * scale + 0.5f), line = x - m->separator;
     if (hot || active) {
-        // The dim light is opaque, the selection at 35% over the list's background, so that the line does not show through it.
-        R_Color color = theme->selection, under = theme->background;
-        if (!active) color = (R_Color){ under.r + (color.r - under.r) * 0.35f, under.g + (color.g - under.g) * 0.35f, under.b + (color.b - under.b) * 0.35f, 1 };
+        // The dim light is opaque, so that the line does not show through it.
+        R_Color under = Prog_ReadableFill(), color = Prog_Mix((R_Color){ under.r, under.g, under.b, 1 }, theme->accent, active ? 1 : 0.55f);
         UI_SetNextFloatingOffset((UI_Vec2){ line - glow - UI->root->rect.x0, y0 - UI->root->rect.y0 });
         UI_SetNextPrefWidth(UI_Pixels(m->separator + 2 * glow));
         UI_SetNextPrefHeight(UI_Pixels(y1 - y0));

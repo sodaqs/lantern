@@ -31,7 +31,6 @@ typedef struct Prog_Theme {
     R_Color panel;         // sidebar and bottom pills
     R_Color alternateRow;
     R_Color separator;
-    R_Color hover;
     R_Color selection;
     R_Color focus;         // outline of the focused row
     R_Color tabBorder;     // outline of the shown tab, which the strip's bottom line and the sidebar's edge continue
@@ -40,9 +39,9 @@ typedef struct Prog_Theme {
     R_Color textHeading;   // sidebar section titles
     R_Color textMatch;     // letters a filter matched
     R_Color marquee;       // the box drawn by dragging across rows
-    R_Color accent;        // the filled part of the zoom bar
-    R_Color track;         // the zoom bar behind its fill, and hotkey chips
-    R_Color outline;       // the edge of hotkey chips
+    R_Color accent;        // what is on, chosen or to be done, and how far something is
+    R_Color track;         // scroll bars, and the bar behind how far a file has played
+    R_Color outline;       // the edge of a control
     R_Color danger;        // actions that cannot be undone
     R_Color icon;
     R_Color iconDisabled;
@@ -51,8 +50,8 @@ typedef struct Prog_Theme {
     R_Color contentHover;  // the text of an item under the pointer
     R_Color contentSelection;
     R_Color contentDisabledSelection;  // of a selected item that would do nothing now
-    R_Color outlineHover;  // the edge of a control under the pointer
-    R_Color outlineSelection;          // of one on a selected row
+    R_Color outlineHover;  // of one under the pointer
+    R_Color outlineSelection;          // of a box typed in, and of the one chosen of several
     R_Color outlineDisabledSelection;
     R_Color matchHover;    // letters a filter matched, in an item under the pointer
     R_Color matchSelection;
@@ -61,7 +60,7 @@ typedef struct Prog_Theme {
     R_Color codeString;
     R_Color codeNumber;
     R_Color codeHeading;
-    // Grays whose brightness is an amount: how much of the selection color washes an item under the pointer, and how much shows of a
+    // Grays whose brightness is an amount: how strongly an item under the pointer lights up, and how much shows of a
     // hidden item and of one that would do nothing now.
     R_Color hoverAmount;
     R_Color hiddenAmount;
@@ -76,6 +75,15 @@ typedef struct Prog_Theme {
 #define Prog_DefaultPopupOpacity 0.6f
 #define Prog_DefaultGlassBlur 8
 
+// How strong a layer of the text's color each part of a control is, Prog_Ink's amounts.
+#define Prog_Ink_Hover 0.055f     // what the pointer is over
+#define Prog_Ink_Active 0.09f     // what is pressed, and the one chosen of several
+#define Prog_Ink_Well 0.06f       // the bed the choices of a segmented control lie in, and a box not ticked
+#define Prog_Ink_Soft 0.075f      // a button that is filled at rest
+#define Prog_Ink_Track 0.16f      // what a slider's knob runs on, and a switch that is off
+#define Prog_Ink_Edge 0.14f       // a control's edge
+#define Prog_Ink_EdgeHover 0.34f
+
 typedef struct Prog_Metrics {
     f32 line;        // font line height
     f32 row;         // list rows and the column header
@@ -87,7 +95,11 @@ typedef struct Prog_Metrics {
     f32 inset;       // list rows to the list edges
     f32 gap;         // text padding inside cells and buttons
     f32 iconSlot;    // reserved for file icons
-    f32 radius;
+    // How round the corners are, by what it is, so that one thing lies in another with the same room between their curves.
+    f32 radius;      // rows, small buttons and what lies in a popup
+    f32 control;     // buttons with words, fields and pickers
+    f32 panel;       // what floats: menus, popups and cards
+    f32 surface;     // dialogs
     f32 scale;
     const R_Font *font;
     const R_Font *detail;  // the details columns beside the names
@@ -101,11 +113,25 @@ typedef struct Prog_Metrics {
 // The sidebar's width before its edge is dragged, in logical pixels.
 #define Prog_SidebarDefault 195.0f
 
-// How a popup that rises into place looks: how large, from its center, and how opaque.
+// How a popup that comes into place looks: how large, from its center, how opaque and how far below its place.
 typedef struct Prog_PopupLook {
     f32 scale;
     f32 opacity;
+    f32 lift;
 } Prog_PopupLook;
+
+// How a button is filled.
+typedef enum Prog_ButtonKind {
+    Prog_ButtonKind_Ghost,    // nothing until the pointer is over it, as a toolbar's
+    Prog_ButtonKind_Outline,  // an edge, for one of several things to do
+    Prog_ButtonKind_Soft,     // a faint fill, for the one thing to do on a line
+    Prog_ButtonKind_Primary,  // the accent, for the answer that goes ahead
+    Prog_ButtonKind_Danger,   // and the one that cannot be undone
+    Prog_ButtonKind_Count,
+} Prog_ButtonKind;
+
+// How far a button is lit by the pointer and how far it gives under a press, each from 0 to 1.
+typedef struct Prog_Feel { f32 hover, press; } Prog_Feel;
 
 // A popup's box: where it is, from the corner of the block it is built in, which is the window for most, and how it looks.
 typedef struct Prog_Popup {
@@ -113,6 +139,8 @@ typedef struct Prog_Popup {
     f32 radius;
     f32 opacity;
     f32 scale;          // how large it is drawn, from its center; 0 for its own size
+    f32 lift;           // how far below its place it is drawn
+    b32 stays;          // it is not faded away once it is no longer built, as what goes by an animation of its own
     f32 edge;           // its outline's thickness; 0 for none, as where Prog_PopupEdge draws it over the rows
     R_Color fill;
     UI_Padding padding;
@@ -147,6 +175,9 @@ typedef struct Prog_Choice {
 // How a question was answered this frame: `answered` when it was, `confirmed` for the answer that goes ahead rather than Cancel or a press
 // outside it, `other` for the one between them, and `order`, the click's order among this frame's.
 typedef struct Prog_Answer { b32 answered, confirmed, other; u64 order; } Prog_Answer;
+
+// A button of a question answered by typing; `unable` while it would do nothing.
+typedef struct Prog_DialogChoice { String text; Prog_ButtonKind kind; b32 unable; } Prog_DialogChoice;
 
 // Where a stack of cards goes: the box from whose bottom right corner it rises, `margin` in from it, and the top of the stack so far.
 typedef struct Prog_CardStack {
@@ -195,6 +226,14 @@ function R_Color Prog_CaptionInk(const Prog_Theme *theme);
 function R_Color Prog_SheetTint(b32 transparent);
 function void Prog_ApplyTheme(UI_Context *ui, b32 transparent);
 function R_Color Prog_OnAccent(void);
+function R_Color Prog_InkOn(R_Color fill);
+function b32 Prog_DarkTheme(void);
+function R_Color Prog_Mix(R_Color from, R_Color to, f32 amount);
+function R_Color Prog_Ink(f32 amount);
+function R_Color Prog_HoverInk(f32 amount);
+function R_Color Prog_TextSelection(void);
+function R_Color Prog_ControlEdge(f32 hover);
+function R_Color Prog_PopupLine(void);
 
 // Metrics.c
 function f32 Prog_RowHeight(const R_Font *font, f32 scale);
@@ -218,31 +257,31 @@ function void Prog_SearchIcon(f32 width, f32 height, R_Color color, f32 alignX, 
 function void Prog_DashedOutline(f32 width, f32 height, f32 inset, R_Color color, const Prog_Metrics *m);
 function void Prog_StatusIcon(String icon, f32 width, f32 height, R_Color color, const Prog_Metrics *m);
 function void Prog_IconRect(f32 x, f32 y, f32 width, f32 height, R_Color color, f32 border, f32 radius);
-function void Prog__RoundDashedOutline(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 thick, f32 dash, f32 gap, R_Color color);
 
 // Label.c
 function u32 Prog_WrapName(Arena *arena, const R_Font *font, String text, f32 width, String *lines, u32 most);
 function String Prog_Ellipsize(Arena *arena, const R_Font *font, String text, f32 width);
 function String Prog_EllipsizeMiddle(Arena *arena, const R_Font *font, String text, f32 width);
 function void Prog_MarkedText(String text, const u8 *marks, const R_Font *font, f32 height, R_Color color);
-function void Prog_MarkedLabel(Arena *frame, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, b32 lit, const Prog_Metrics *m);
+function void Prog_MarkedLabel(Arena *frame, String text, String search, const R_Font *font, f32 height, R_Color color, b32 faded, const Prog_Metrics *m);
 function u32 Prog_WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most);
 
 // Popup.c
 function i32 Prog_WheelNotches(const UI_Block *block);
-function f32 Prog_FadeIn(UI_Key key);
-function f32 Prog_PopupReveal(UI_Key key);
-function f32 Prog_PopupGrow(UI_Key key);
 function Prog_PopupLook Prog_PaletteLook(f32 fade, UI_Key key);
-function Prog_PopupLook Prog_PopupOpening(UI_Key key);
+function Prog_PopupLook Prog_PopupOpening(UI_Key key, const Prog_Metrics *m);
+function Prog_PopupLook Prog_DialogOpening(UI_Key key, const Prog_Metrics *m);
+function UI_Leave Prog_PopupLeave(const Prog_Metrics *m);
 function f32 Prog_SlideCap(const Prog_Metrics *m);
 function UI_Interaction Prog_Backdrop(UI_Key key, UI_Flags flags);
 function UI_Block *Prog_PopupBox(UI_Key key, const Prog_Popup *popup, UI_Flags flags, const Prog_Metrics *m);
-function void Prog_PopupEdge(const Prog_Popup *popup, const Prog_Metrics *m);
-function void Prog_DropShadow(f32 x, f32 y, f32 width, f32 height, f32 radius, f32 opacity, const Prog_Metrics *m);
+function void Prog_PopupEdge(UI_Key key, const Prog_Popup *popup, const Prog_Metrics *m);
+function void Prog_DropShadow(UI_Key key, f32 x, f32 y, f32 width, f32 height, f32 radius, Prog_PopupLook look, UI_Leave leave, const Prog_Metrics *m);
 function void Prog_CardShadow(R_Rect corner, R_Rect view, f32 x, f32 y, f32 width, f32 height, f32 opacity, const Prog_Metrics *m);
 
 // Button.c
+// How much of a control that cannot be used now shows.
+#define Prog_DisabledOpacity 0.45f
 function f32 Prog_ToolbarButtonWidth(const Prog_Metrics *m);
 function f32 Prog_ButtonRadius(const Prog_Metrics *m);
 function f32 Prog_ToolbarButtonHeight(const Prog_Metrics *m);
@@ -251,13 +290,19 @@ function f32 Prog_SidebarIndent(const Prog_Metrics *m);
 function f32 Prog_SidebarFooterHeight(const Prog_Metrics *m);
 function f32 Prog_SidebarIconGap(const Prog_Metrics *m);
 function f32 Prog_ToggleRoom(const Prog_Metrics *m);
-function R_Color Prog_ButtonWash(UI_Key key, b32 hot, b32 pressed, R_Color wash);
+function Prog_Feel Prog_FeelOf(UI_Key key, b32 hot, b32 pressed);
+function R_Color Prog_Wash(Prog_Feel feel);
+function R_Color Prog_RowWash(UI_Key key, b32 chosen, b32 hot);
+function void Prog_SetNextGive(Prog_Feel feel);
 function UI_Interaction Prog_TextButton(String identity, String text, const R_Font *font, UI_Size width, f32 height, f32 padding,
                                         R_Color color, R_Color hotColor, R_Color disabledColor, b32 enabled, const Prog_Metrics *m);
 function R_Color Prog_Fade(R_Color color, f32 opacity);
 function R_Color Prog_DropWashed(R_Color color, f32 into);
 function f32 Prog_DialogButtonWidth(String text, const Prog_Metrics *m);
-function UI_Interaction Prog_DialogButton(UI_Key key, String text, R_Color color, R_Color fill, const Prog_Metrics *m);
+function UI_Interaction Prog_WordButton(UI_Key key, String text, String icon, Prog_ButtonKind kind, f32 height, b32 enabled, const Prog_Metrics *m);
+function f32 Prog_WordButtonWidth(String text, String icon, f32 height, const Prog_Metrics *m);
+function f32 Prog_DialogButtonHeight(const Prog_Metrics *m);
+function UI_Interaction Prog_DialogButton(UI_Key key, String text, Prog_ButtonKind kind, b32 enabled, const Prog_Metrics *m);
 function f32 Prog_ActionButtonWidth(String text, const Prog_Metrics *m);
 function UI_Interaction Prog_ActionButton(String identity, String text, b32 enabled, const Prog_Metrics *m);
 function f32 Prog_StripHeight(const Prog_Metrics *m);
@@ -266,11 +311,21 @@ function UI_Interaction Prog_IconButton(String identity, String icon, R_Color co
 function UI_Interaction Prog_CloseButton(String identity, const Prog_Metrics *m);
 function UI_Vec2 Prog_CloseCrossMiddle(f32 width, f32 height, const Prog_Metrics *m);
 function void Prog_CloseCross(f32 width, f32 height, R_Color color, const Prog_Metrics *m);
+function f32 Prog_ChipHeight(const Prog_Metrics *m);
+function f32 Prog_ChipWidth(String text, const Prog_Metrics *m);
 function void Prog_Chip(String text, f32 slotHeight, b32 lit, b32 idle, const Prog_Metrics *m);
 function UI_Interaction Prog_SettingsButton(String identity, String label, String icon, b32 enabled, const Prog_Metrics *m);
 
 // Toggle.c
-function UI_Interaction Prog_Switch(UI_Key key, b32 on, f32 wide, f32 tall, f32 inset, const Prog_Metrics *m);
+function f32 Prog_SwitchWidth(const Prog_Metrics *m);
+function UI_Interaction Prog_Switch(UI_Key key, b32 on, const Prog_Metrics *m);
+function f32 Prog_CheckSize(const Prog_Metrics *m);
+function UI_Interaction Prog_CheckBox(UI_Key key, b32 on, b32 partly, b32 hot, UI_Flags flags, const Prog_Metrics *m);
+function void Prog_RadioMark(UI_Key key, b32 on, b32 hot, const Prog_Metrics *m);
+function f32 Prog_SliderKnob(const Prog_Metrics *m);
+function void Prog_Knob(f32 x, f32 y, f32 width, f32 height, R_Color color, const Prog_Metrics *m);
+function void Prog_SliderBar(f32 x, f32 width, f32 height, f32 at, Prog_Feel feel, const Prog_Metrics *m);
+function void Prog_ChoiceBed(UI_Key key, f32 x, f32 y, f32 width, f32 height, f32 radius, const Prog_Metrics *m);
 function Prog_Choice Prog_ChoiceGroup(const String *keys, const String *labels, const R_Font *const *fonts, u32 count, u32 chosen, const Prog_Metrics *m);
 
 // Edit.c
@@ -285,6 +340,10 @@ function void Prog_EditPaste(Prog_TextEdit *edit);
 function u32 Prog_EditWordStep(const Prog_TextEdit *edit, u32 at, i32 step);
 
 // Field.c
+function f32 Prog_FieldHeight(const Prog_Metrics *m);
+function f32 Prog_FieldInset(const Prog_Metrics *m);
+function UI_Block *Prog_FieldBox(UI_Key key, UI_Size width, f32 height, b32 typing, b32 wrong, UI_Flags flags, const Prog_Metrics *m);
+function void Prog_FieldText(const Prog_TextEdit *edit, String hint, f32 height, b32 caret, const Prog_Metrics *m);
 function void Prog_EditContents(const Prog_TextEdit *edit, f32 x, f32 y, b32 caret, const Prog_Metrics *m);
 function Prog_EditPress Prog_EditPressIn(UI_Block *block, const Prog_TextEdit *edit, f32 x, const Prog_Metrics *m);
 
@@ -302,10 +361,16 @@ function f32 Prog_ScrollGutter(const Prog_Metrics *m);
 function void Prog_FillBar(String label, f32 fraction, const Prog_Metrics *m);
 
 // Dialog.c
+function f32 Prog_DialogPad(const Prog_Metrics *m);
 function UI_Interaction Prog_DialogBackdrop(UI_Key key, f32 opacity);
 function UI_Block *Prog_DialogBox(UI_Key key, f32 width, f32 height, f32 top, Prog_PopupLook look, const Prog_Metrics *m);
-function Prog_Answer Prog_Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
-                                      const Prog_Metrics *m);
+function UI_Block *Prog_DialogFoot(const Prog_Metrics *m);
+function f32 Prog_DialogButtonGap(const Prog_Metrics *m);
+function Prog_Answer Prog_Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer,
+                                   Prog_ButtonKind kind, const Prog_Metrics *m);
+function Prog_Choice Prog_AskText(String identity, String title, const Prog_TextEdit *edit, String hint, String wrong, b32 caret, const Prog_DialogChoice *choices, u32 count,
+                                  const Prog_Metrics *m);
 
 // Toast.c
 function Prog_ToastsShown Prog_Toasts(Arena *frame, const Prog_Toast *toasts, u32 count, Prog_ToastsPlace place, b32 mayOpen, const Prog_Metrics *m);
+

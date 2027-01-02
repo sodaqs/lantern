@@ -9,7 +9,7 @@ function void Prog_AimDrop(Prog_State *state)
     u32 dropPanel = Prog_PanelIndex(state, state->browser.hasHoverRow ? state->browser.hoverPanel : state->browser.pointerPanel);
     if (dropPanel != UINT32_MAX) Prog_UsePanel(state, dropPanel);
     String drop = state->panel.loading ? (String){0} : state->tab.directory.path;
-    b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false;
+    b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false, ontoItem = false;
     if (!state->panel.loading && state->browser.hasHoverRow && state->browser.hoverRow < state->tab.directory.count) {
         const Prog_Entry *entry = &state->tab.directory.entries[state->browser.hoverRow];
         // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
@@ -18,11 +18,12 @@ function void Prog_AimDrop(Prog_State *state)
         if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog_Dragged(state, path)) {
             drop = path;
             intoPanel = false;
+            ontoItem = true;
             onFile = runs;
         }
     }
     Prog_UsePanel(state, state->activePanel);
-    if (state->drop.place.length) drop = state->drop.place, intoPanel = false, onFile = false;
+    if (state->drop.place.length) drop = state->drop.place, intoPanel = ontoItem = false, onFile = false;
     // Nothing goes into what is being dragged, nor into a folder inside it.
     for (u64 i = 0; state->files.dragging && drop.length && i < state->files.draggedCount; ++i) {
         if (Prog_EqualFolded(drop, state->files.draggedPaths[i]) || Prog_IsUnder(drop, state->files.draggedPaths[i])) drop = (String){0}, intoPanel = false;
@@ -38,7 +39,7 @@ function void Prog_AimDrop(Prog_State *state)
     if (Prog_ArchiveSplit(drop, &archive, &inner) && (!P_ArchiveWritable(archive) || Prog_ArchiveNested(drop))) drop = (String){0}, intoPanel = false;
     P_SetDropOnFile(onFile);
     P_SetDropDirectory(drop);
-    Prog_DropOverPanel(state, intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0);
+    Prog_DropOverPanel(state, intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0, ontoItem && drop.length && P_DropPending());
 }
 
 // Takes what was dropped since the last time, and tells the system which drops over the bookmarks, the user's groups and the covers are

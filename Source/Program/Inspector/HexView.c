@@ -356,7 +356,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
                         UI_SetNextFloatingOffset((UI_Vec2){ left + (f32)spans[part][0] * cell, 0 });
                         UI_SetNextPrefWidth(UI_Pixels((f32)(spans[part][1] - spans[part][0]) * cell));
                         UI_SetNextPrefHeight(UI_Pixels(pitch));
-                        UI_SetNextColors((UI_Colors){ .background = theme->selection });
+                        UI_SetNextColors((UI_Colors){ .background = Prog_TextSelection() });
                         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
                     }
                 }

@@ -66,6 +66,11 @@ function void Prog_CloseColorPicker(Prog_State *state)
     }
     state->settings.colorPicking = false;
     state->settings.pickerField = 0;
+}
+
+function void Prog_ReleasePickerPictures(Prog_State *state)
+{
+    if (!state->settings.pickerSquare.u64[0] && !state->settings.pickerStrip.u64[0]) return;
     R_TextureRelease(state->settings.pickerSquare);
     R_TextureRelease(state->settings.pickerStrip);
     state->settings.pickerSquare = state->settings.pickerStrip = (R_TextureHandle){0};
@@ -130,14 +135,13 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("ColorPickerCatcher"), Prog_CommandKind_ColorPickerClose, 0);
     f32 s = m->scale, line = m->stroke;
     // A good deal smaller than the reference's 588 by 396, which is big for picking one color.
-    f32 width = floorf(440.0f * s + 0.5f), height = floorf(320.0f * s + 0.5f), radius = floorf(6.4f * s + 0.5f), bevel = floorf(4.0f * s + 0.5f);
-    // It fades in as the menus do.
-    f32 opacity = Prog_FadeIn(UI_KeyFromStr(0, S("ColorPickerReveal")));
-    f32 head = floorf(26.4f * s + 0.5f), pad = floorf(8.0f * s + 0.5f), gap = floorf(8.0f * s + 0.5f), strip = floorf(18.0f * s + 0.5f);
-    f32 apart = floorf(8.0f * s + 0.5f), column = floorf(140.0f * s + 0.5f), box = floorf(24.0f * s + 0.5f), rowGap = floorf(5.6f * s + 0.5f);
+    f32 width = floorf(456.0f * s + 0.5f), height = floorf(346.0f * s + 0.5f), bevel = m->radius;
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("ColorPickerReveal")), m);
+    f32 head = floorf(34.0f * s + 0.5f), pad = floorf(12.0f * s + 0.5f), gap = floorf(8.0f * s + 0.5f), strip = floorf(18.0f * s + 0.5f);
+    f32 apart = floorf(8.0f * s + 0.5f), column = floorf(140.0f * s + 0.5f), box = floorf(26.0f * s + 0.5f), rowGap = floorf(5.0f * s + 0.5f);
     f32 below = floorf(8.0f * s + 0.5f), label = floorf(18.4f * s + 0.5f), field = floorf(48.0f * s + 0.5f), slash = floorf(22.4f * s + 0.5f);
-    f32 button = floorf(24.0f * s + 0.5f), margin = floorf(4.0f * s + 0.5f), ring = floorf(9.0f * s + 0.5f);
-    f32 squareWidth = width - 2 * pad - gap - strip - apart - column, squareHeight = height - head - 2 * pad;
+    f32 button = floorf(30.0f * s + 0.5f), margin = floorf(4.0f * s + 0.5f), ring = floorf(9.0f * s + 0.5f);
+    f32 squareWidth = width - 2 * pad - gap - strip - apart - column, squareHeight = height - head - pad;
     f32 x = UI_Clamp(floorf(state->settings.pickerAt.x - view.x0), margin, MaxF32(margin, view.x1 - view.x0 - width - margin));
     f32 y = UI_Clamp(floorf(state->settings.pickerAt.y - view.y0), margin, MaxF32(margin, view.y1 - view.y0 - height - margin));
     R_Color color = Prog_OptionColor(state, (Prog_Option)state->settings.colorOption);
@@ -170,27 +174,12 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
         }
         ReleaseScratch(scratch);
     }
-    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = opacity, .edge = line, .noBlur = true, .fill = Prog_ReadableFill() };
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift, .edge = line,
+                         .noBlur = true, .fill = Prog_ReadableFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("ColorPicker")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
-        // The heading follows the box's rounded top: rounded at all four corners and a radius taller, its lower corners cut off.
-        UI_Block *heading = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, (R_Color){0}, UI_Flag_Clip);
-        UI_Parent(heading) {
-            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-            UI_SetNextPrefWidth(UI_Pixels(width));
-            UI_SetNextPrefHeight(UI_Pixels(head + radius));
-            UI_SetNextCornerRadius(radius);
-            UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-            UI_SetNextPrefWidth(UI_Pixels(width));
-            UI_SetNextPrefHeight(UI_Pixels(head));
-            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-            UI_SetNextColors((UI_Colors){ .text = theme->text });
-            UI_SetNextText(StrFormat(&state->frameArena, TrF("%S color"), Prog_Tr(Prog_Options[state->settings.colorOption].label)));
-            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
-        }
-        UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
+        Prog_Label(StrFormat(&state->frameArena, TrF("%S color"), Prog_Tr(Prog_Options[state->settings.colorOption].label)), UI_Flex(), head, pad, theme->text, 0);
+        UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, pad });
         UI_Block *body = Prog_Box(UI_Flex(), UI_Flex(), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(body) {
             // Across the square saturation rises, and up it brightness.
@@ -263,15 +252,9 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                     UI_Parent(row) {
                         Prog_Label(labels[f - 1], UI_Pixels(label), box, 0, theme->text, 0);
                         b32 typing = state->settings.pickerField == f;
-                        UI_SetNextPrefWidth(f == 7 ? UI_Flex() : UI_Pixels(field));
-                        UI_SetNextPrefHeight(UI_Pixels(box));
-                        UI_SetNextCornerRadius(bevel);
-                        UI_SetNextBorderThickness(line);
-                        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                        UI_SetNextColors((UI_Colors){ .background = theme->inner, .border = typing ? theme->selection : theme->tabBorder, .text = theme->text });
-                        if (!typing) UI_SetNextText(Prog_PickerFieldText(state, &state->frameArena, f));
-                        UI_Block *number = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "ColorPickerField/%u", f)),
-                                                              UI_Flag_DrawBorder | UI_Flag_LeftMouseClickable | UI_Flag_Clip | (typing ? UI_Flag_DrawBackground : UI_Flag_DrawText));
+                        UI_Block *number = Prog_FieldBox(UI_KeyFromStr(0, StrFormat(&state->frameArena, "ColorPickerField/%u", f)), f == 7 ? UI_Flex() : UI_Pixels(field), box, typing, false,
+                                                         UI_Flag_LeftMouseClickable, m);
+                        if (!typing) UI_Parent(number) Prog_Label(Prog_PickerFieldText(state, &state->frameArena, f), UI_Flex(), box, 0, theme->text, 0.5f);
                         UI_Interaction press = UI_InteractionFromBlock(number);
                         if (press.pressed && !typing) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerEdit, f, 0, press.pressOrder);
                         if (typing) {
@@ -281,14 +264,7 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                         }
                         if (f < 7) {
                             Prog_Label(S("/"), UI_Pixels(slash), box, 0, theme->text, 0.5f);
-                            UI_SetNextPrefWidth(UI_Flex());
-                            UI_SetNextPrefHeight(UI_Pixels(box));
-                            UI_SetNextCornerRadius(bevel);
-                            UI_SetNextBorderThickness(line);
-                            UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                            UI_SetNextColors((UI_Colors){ .border = theme->separator, .text = theme->textDim });
-                            UI_SetNextText(greatest[f - 1]);
-                            UI_AddBlock(UI_Flag_DrawBorder | UI_Flag_DrawText);
+                            Prog_Label(greatest[f - 1], UI_Flex(), box, 0, theme->textDim, 0.5f);
                         }
                     }
                     Prog_Spacer(UI_Flex(), UI_Pixels(rowGap));
@@ -296,20 +272,12 @@ function void Prog_ColorPicker(Prog_State *state, const Prog_Metrics *m)
                 Prog_Spacer(UI_Flex(), UI_Flex());
                 UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(button), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(buttons) {
-                    for (u32 b = 0; b < 2; ++b) {
-                        UI_Key key = UI_KeyFromStr(0, b ? S("ColorPickerCancel") : S("ColorPickerOk"));
-                        b32 hot = UI->hotKey == key;
-                        UI_SetNextPrefWidth(UI_Flex());
-                        UI_SetNextPrefHeight(UI_Pixels(button));
-                        UI_SetNextCornerRadius(bevel);
-                        UI_SetNextBorderThickness(line);
-                        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                        UI_SetNextColors((UI_Colors){ .background = theme->track, .border = hot ? theme->outlineHover : theme->tabBorder, .text = theme->text });
-                        UI_SetNextText(b ? Tr("Cancel") : Tr("Ok"));
-                        UI_Interaction click = UI_InteractionFromBlock(UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
-                        if (click.clicked) Prog_QueueCommand(state, b ? Prog_CommandKind_ColorPickerCancel : Prog_CommandKind_ColorPickerClose, 0, 0, click.clickOrder);
-                        if (!b) Prog_Spacer(UI_Pixels(floorf(6.4f * s + 0.5f)), UI_Pixels(button));
-                    }
+                    // Cancel first, as in the dialogs, with the answer at the corner.
+                    UI_Interaction cancel = Prog_WordButton(UI_KeyFromStr(0, S("ColorPickerCancel")), Tr("Cancel"), (String){0}, Prog_ButtonKind_Ghost, button, true, m);
+                    if (cancel.clicked) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerCancel, 0, 0, cancel.clickOrder);
+                    Prog_Spacer(UI_Flex(), UI_Pixels(button));
+                    UI_Interaction ok = Prog_WordButton(UI_KeyFromStr(0, S("ColorPickerOk")), Tr("Ok"), (String){0}, Prog_ButtonKind_Primary, button, true, m);
+                    if (ok.clicked) Prog_QueueCommand(state, Prog_CommandKind_ColorPickerClose, 0, 0, ok.clickOrder);
                 }
             }
         }

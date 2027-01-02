@@ -12,7 +12,7 @@ function void Prog__NameRuns(String name, u64 start, u64 end, const u8 *marks, R
 }
 
 // A name whose first `prefix` bytes are the folder it is in, in an expanded listing: the item's own name, then a chevron and that folder, smaller and dimmed.
-// It is the row's `height`, without the line under it, so that the name sits where the other columns' text does.
+// It is the row's `height`, without the gap under it, so that the name sits where the other columns' text does.
 function void Prog__NameLabel(String name, u64 prefix, const u8 *marks, UI_Size width, f32 height, R_Color color, R_Color dim, R_Color matched, const Prog_Metrics *m)
 {
     UI_SetNextPrefWidth(width);
@@ -134,18 +134,18 @@ function R_Color Prog_GitInk(Prog_GitMark mark)
 function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry);
 function b32 Prog__EntryFaded(const Prog_Entry *entry);
 
-// The color of an item's text: the content colors while it is selected or under the pointer, else its name's by its kind, and the
-// secondary one for its other values and a hidden item's name; and the color of the letters a filter matched in it.
+// The color of an item's text: the selection's while it is selected, else its name's by git's mark, its kind or the pointer, and the secondary
+// one, brighter under the pointer, for its other values and a hidden item's name; and the color of the letters a filter matched in it.
 function R_Color Prog__ItemInk(const Prog_State *state, const Prog_Entry *entry, b32 hot, b32 name)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     if (entry->selected) return theme->contentSelection;
-    if (hot) return theme->contentHover;
-    if (!name || Prog__EntryFaded(entry) || Prog__EntryCut(state, entry)) return theme->textDim;
+    if (!name || Prog__EntryFaded(entry) || Prog__EntryCut(state, entry)) return Prog_Mix(theme->textDim, theme->contentHover, hot ? 0.5f : 0);
     Prog_GitMark mark = state->gitPanel.status.marks.header.count ? (Prog_GitMark)MapsGet(state->gitPanel.status.marks, u8, entry->file.name) : Prog_GitMark_None;
     if (mark) return Prog_GitInk(mark);
     // A file anyone may run, where the system says, in the scheme's green, its code strings' color, as terminals color them.
     if (entry->file.kind == P_FileKind_File && (entry->file.mode & 0111)) return theme->codeString;
+    if (hot) return theme->contentHover;
     return entry->file.kind == P_FileKind_Directory ? theme->folder : theme->file;
 }
 
@@ -155,37 +155,46 @@ function R_Color Prog__ItemMatch(const Prog_Entry *entry, b32 hot)
     return entry->selected ? theme->matchSelection : hot ? theme->matchHover : theme->textMatch;
 }
 
-function Prog_ItemLook Prog_ItemLookOf(b32 selected, b32 hot, b32 focused)
+// How the item of `key` is lit: in the selection's color while it is selected, a little fainter where the pointer and the keyboard are not, with a
+// faint layer that comes and goes under the pointer, and outlined where only the keyboard is.
+function Prog_ItemLook Prog_ItemLookOf(UI_Key key, b32 selected, b32 hot, b32 focused)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Prog_ItemLook result = { .fill = theme->selection, .border = hot ? theme->selection : theme->focus };
-    if (!selected || !(focused || hot)) result.fill.a *= theme->hoverAmount.r;
-    if (selected || hot) result.flags |= UI_Flag_DrawBackground;
-    if (!selected && (hot || focused)) result.flags |= UI_Flag_DrawBorder;
+    f32 over = Prog_Lit(UI_KeyFromStr(key, S("Over")), hot, Prog_Motion_Row);
+    Prog_ItemLook result = { .fill = selected ? theme->selection : Prog_HoverInk(over), .border = Prog_Mix(theme->focus, theme->text, 0.3f) };
+    if (selected) result.fill.a *= focused ? 1 : 0.75f + 0.25f * over;
+    if (selected || over > 0) result.flags |= UI_Flag_DrawBackground;
+    if (!selected && focused) result.flags |= UI_Flag_DrawBorder;
     return result;
 }
 
-// The line under each row of the list.
+// The look of a list's folder that would take a drag.
+function Prog_ItemLook Prog_DropLook(void)
+{
+    R_Color accent = Prog_CurrentTheme()->accent;
+    return (Prog_ItemLook){ .fill = Prog_Fade(accent, 0.2f), .border = Prog_Fade(accent, 0.6f), .flags = UI_Flag_DrawBackground | UI_Flag_DrawBorder };
+}
+
+// How `entry`, whose block is `key`, is lit in the lists.
+function Prog_ItemLook Prog__EntryLook(const Prog_State *state, const Prog_Entry *entry, UI_Key key, b32 hot, b32 focused)
+{
+    return hot && state->drop.ontoItem ? Prog_DropLook() : Prog_ItemLookOf(key, entry->selected, hot, focused);
+}
+
+// The gap between one row of the list and the next, which is the upper row's to press.
 function f32 Prog__RowLine(const Prog_Metrics *m) { return m->separator; }
 
-// A line-height item's box behind what comes after it in the current block, `width` wide, with the line under it.
+// A line-height item's box behind what comes after it in the current block, `width` wide.
 function void Prog__ItemBox(Prog_ItemLook look, UI_Size width, const Prog_Metrics *m)
 {
-    f32 line = Prog__RowLine(m);
-    if (look.flags) {
-        UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-        UI_SetNextPrefWidth(width);
-        UI_SetNextPrefHeight(UI_Pixels(m->row - line));
-        UI_SetNextCornerRadius(m->radius);
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
-        UI_AddBlock(UI_Flag_Floating | look.flags);
-    }
-    UI_SetNextFloatingOffset((UI_Vec2){ 0, m->row - line });
+    if (!look.flags) return;
+    UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
     UI_SetNextPrefWidth(width);
-    UI_SetNextPrefHeight(UI_Pixels(line));
-    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(Prog_CurrentTheme()->separator, look.wash) });
-    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    UI_SetNextPrefHeight(UI_Pixels(m->row - Prog__RowLine(m)));
+    UI_SetNextCornerRadius(m->radius);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
+    UI_AddBlock(UI_Flag_Floating | look.flags);
 }
 
 // Whether the item is among the files cut to the clipboard, which are dimmed as hidden ones are until they are pasted.
@@ -390,7 +399,7 @@ function void Prog_UsageBarCell(String value, f32 width, f32 height, f32 left, f
             UI_SetNextPrefWidth(UI_Pixels(bar));
             UI_SetNextPrefHeight(UI_Pixels(thick));
             UI_SetNextCornerRadius(thick * 0.5f);
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
+            UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
             UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground);
             UI_Parent(track) {
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
@@ -407,7 +416,7 @@ function void Prog_UsageBarCell(String value, f32 width, f32 height, f32 left, f
     }
 }
 
-// A drive's fullness in This PC: an outlined bar as wide as the column, filled to the percent `value` holds, with the percent at the fill's end.
+// A drive's fullness in This PC: a bar as wide as the column, filled to the percent `value` holds, with the percent at the fill's end.
 function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
@@ -429,13 +438,12 @@ function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, c
     if (!value.length) return;
     UI_Parent(cell) {
         // Rounded as the status bar's zoom bar is; the fill is the bar's rounded shape cut off where it ends, so that its end is straight.
-        f32 radius = floorf(4.0f * m->scale + 0.5f), fill = floorf(bar * MinF32(percent, 100) / 100.0f);
+        f32 radius = floorf(5.0f * m->scale + 0.5f), fill = floorf(bar * MinF32(percent, 100) / 100.0f);
         UI_SetNextPrefWidth(UI_Pixels(bar));
         UI_SetNextPrefHeight(UI_Pixels(tall));
         UI_SetNextCornerRadius(radius);
-        UI_SetNextBorderThickness(MaxF32(1, floorf(0.8f * m->scale + 0.5f)));
-        UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->outline });
-        UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
+        UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Track) });
+        UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_Clip);
         UI_Parent(track) {
             UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
             UI_SetNextPrefWidth(UI_Pixels(fill));
@@ -472,23 +480,12 @@ function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 hei
 {
     const Prog_Entry *entry = &state->tab.directory.entries[index];
     if (!state->options.showCheckboxes || !entry->selected || state->tab.selectedCount < 2 || state->panels[state->currentPanel].inspectorOf) return false;
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 box = floorf(16.0f * m->scale + 0.5f);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenAlignment((UI_Vec2){ 1, 0.5f });
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Check/%S", entry->file.name));
-        UI_SetNextPrefWidth(UI_Pixels(box));
-        UI_SetNextPrefHeight(UI_Pixels(box));
-        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextFont(m->icons);
-        UI_SetNextColors((UI_Colors){ .border = theme->text, .text = theme->text });
-        UI_SetNextText(Icon_Check);
-        UI_Block *check = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | UI_Flag_DrawText);
-        UI_Interaction toggle = UI_InteractionFromBlock(check);
+        UI_Interaction toggle = Prog_CheckBox(key, true, false, UI->hotKey == key, UI_Flag_LeftMouseClickable, m);
         if (toggle.clicked && !state->panel.loading) Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 1, toggle.clickOrder)->mods = KeyMod_Control;
     }
     return true;
@@ -527,9 +524,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     P_DirectoryTotals live;
     b32 counting = entry->file.kind == P_FileKind_Directory && !entry->measured && Prog__LiveTotals(state, entry, &live) && !live.complete;
     UI_Parent(row) {
-        Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
-        look.wash = state->browser.listWash;
-        Prog__ItemBox(look, UI_Percent(1), m);
+        Prog__ItemBox(Prog__EntryLook(state, entry, key, hot, focused), UI_Percent(1), m);
         // Paths copied flash the items they came from.
         if (entry->selected) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Percent(1), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
         if (Prog__MarksRecents(state) && entry->recent) Prog_IconBlock(Icon_Clock, Prog__RecentGutter(m->scale), height, theme->text, 0.5f, m);
@@ -666,9 +661,7 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
     b32 onName = UI->pressOrigin.x < cell->rect.x0 + m->iconSlot + R_TextWidth(m->font, entry->file.name) + m->gap;
     b32 result = Prog__ItemInput(state, index, cell, key, onName, renaming);
     UI_Parent(cell) {
-        Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
-        look.wash = state->browser.listWash;
-        Prog__ItemBox(look, UI_Pixels(width), m);
+        Prog__ItemBox(Prog__EntryLook(state, entry, key, hot, focused), UI_Pixels(width), m);
         if (entry->selected) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
         if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->icons.size, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
         if (renaming) Prog_RenameBox(state, UI_Flex(), false, m);

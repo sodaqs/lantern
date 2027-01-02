@@ -88,8 +88,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = 前景
 
-Background color for scrollbar, dropdowns and other buttons.
-= 滚动条、下拉列表和其他按钮的背景色。
+Color of scroll bars and of the bars that show how far a file has played.
+= 滚动条以及显示文件播放进度的进度条的颜色。
 
 Inner
 = 输入框
@@ -100,8 +100,8 @@ Background color for text field.
 Border
 = 边框
 
-Border color for panels, windows, and popups.
-= 窗格、窗口和弹出窗口的边框颜色。
+Border color for panels and windows.
+= 窗格和窗口的边框颜色。
 
 Outline
 = 轮廓
@@ -112,8 +112,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = 分隔线
 
-Color for line separators between item rows.
-= 项目行之间分隔线的颜色。
+Color of the lines between groups of settings.
+= 各组设置之间分隔线的颜色。
 
 Alternating Row
 = 交替行
@@ -196,8 +196,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = 悬停不透明度
 
-Blends the selection with the background when hovering using the brightness value.
-= 悬停时按亮度值将选中色与背景混合。
+Controls how strongly items light up when hovered using the brightness value.
+= 按亮度值控制悬停时项目变亮的程度。
 
 Disabled Opacity
 = 禁用项不透明度
@@ -232,8 +232,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = 选中轮廓
 
-Color of the outlines when items are selected.
-= 项目被选中时轮廓的颜色。
+Color of the outline of the box being typed in and of the chosen theme.
+= 正在输入的文本框和所选主题的轮廓颜色。
 
 Outline Disabled Selection
 = 禁用选中轮廓
@@ -817,9 +817,6 @@ Subfiles:
 Size:
 = 大小：
 
-Cmd:
-= 命令：
-
 Open In New Tab
 = 在新标签页中打开
 
@@ -976,11 +973,8 @@ Keep Both
 Skip
 = 跳过
 
-For all: on
-= 全部应用：开
-
-For all: off
-= 全部应用：关
+For all
+= 全部应用
 
 Paused at %u%%
 = 已暂停于 %u%%
@@ -2839,9 +2833,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = 这将从你的电脑中删除当前版本，包括其快捷方式、右键菜单项、默认程序注册和 PATH 更改。
-
-Blank
-= 空白
 
 Video
 = 视频

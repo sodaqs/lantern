@@ -9,19 +9,17 @@ function void Prog__NoteTooltipOf(Prog_State *state, const UI_Block *block, Prog
     state->tooltip.kind = (u16)kind;
     state->tooltip.label = label;
     state->tooltip.detail = (String){0};
-    state->tooltip.describes = false;
 }
 
 // The same for the block added last, with `label` for the command's own where there is one.
 function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String label) { Prog__NoteTooltipOf(state, UI->parent->last, kind, label); }
 
-// Gives the tip of `block`, when it is under the pointer, `words` over its command `kind`, a line each; with kind None only the words.
+// Gives the tip of `block`, when it is under the pointer, `words` under its command `kind`, a line each; with kind None only the words.
 function void Prog_DescribeTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String words)
 {
     Prog__NoteTooltipOf(state, block, kind, (String){0});
     if (!block || state->tooltip.key != block->key) return;
     state->tooltip.detail = words;
-    state->tooltip.describes = true;
 }
 
 // The same for the button just added.
@@ -41,7 +39,7 @@ function void Prog_PopupTooltip(Prog_State *state, String words)
     Prog_TooltipAbove(state);
 }
 
-// Puts `detail` over the command in the tip of the button just added, as the folder a history button goes to.
+// Puts `detail` under the command in the tip of the button just added, as the folder a history button goes to.
 function void Prog_DetailTooltip(Prog_State *state, String detail)
 {
     const UI_Block *button = UI->parent->last;

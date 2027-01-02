@@ -551,6 +551,7 @@ function void Prog_HotkeyQuestion(Prog_State *state, const Prog_Metrics *m);
 // ColorPicker.c
 function void Prog_PickColor(Prog_State *state, u32 channel, f32 value);
 function void Prog_CloseColorPicker(Prog_State *state);
+function void Prog_ReleasePickerPictures(Prog_State *state);
 function void Prog_PickHex(Prog_State *state, u32 rgb);
 function String Prog_PickerFieldText(Prog_State *state, Arena *arena, u32 field);
 function void Prog_EndHexEdit(Prog_State *state, b32 keep);

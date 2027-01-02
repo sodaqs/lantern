@@ -173,8 +173,8 @@ function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const 
     UI_Parent(cell) {
         UI_SetNextPrefWidth(UI_Pixels(boxWidth));
         UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextCornerRadius(m->radius);
-        UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->focus });
+        UI_SetNextCornerRadius(floorf(6.0f * m->scale + 0.5f));
+        UI_SetNextColors((UI_Colors){ .background = theme->background.a < 1 ? Prog_ReadableFill() : theme->background, .border = theme->outlineSelection });
         UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("RenameBox")), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
         state->files.renameRect = box->rect;
         Prog_EditMouse(state, box, &state->files.rename, pad, Prog_CommandKind_RenameCaret, m);

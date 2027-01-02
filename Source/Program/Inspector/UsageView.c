@@ -400,11 +400,11 @@ function void Prog__UsageList(Prog_State *state, const Prog_Usage *usage, const 
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextCornerRadius(m->radius);
-            // Lit and outlined as the list's rows are, with their text in the colors that read on that: the selection's while chosen, the pointer's under it.
+            // Lit as the list's rows are, with their text in the color that reads on the selection while chosen.
             b32 hot = UI->hotKey == at->key;
-            Prog_ItemLook look = Prog_ItemLookOf(at->picked, hot, false);
-            at->ink = at->picked ? theme->contentSelection : hot ? theme->contentHover : theme->text;
-            at->dim = at->picked || hot ? at->ink : theme->textDim;
+            Prog_ItemLook look = Prog_ItemLookOf(at->key, at->picked, hot, false);
+            at->ink = at->picked ? theme->contentSelection : theme->text;
+            at->dim = at->picked ? at->ink : Prog_Mix(theme->textDim, theme->text, hot ? 0.5f : 0);
             UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
             at->block = UI_AddBlockFromKey(at->key, UI_Flag_Floating | UI_Flag_LeftMouseClickable | (types ? 0 : UI_Flag_RightMouseClickable) |
                                                  look.flags);

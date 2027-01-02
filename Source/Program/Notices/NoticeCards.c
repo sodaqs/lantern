@@ -12,19 +12,18 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     // Taller than the choices' rows, so that an x's hover keeps clear of the line under it.
-    f32 s = m->scale, row = floorf(30.4f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f), line = MaxF32(1, floorf(0.8f * s + 0.5f));
-    f32 slot = floorf(24.8f * s + 0.5f), lead = floorf(14.4f * s + 0.5f) - inset, radius = floorf(6.4f * s + 0.5f);
-    // It opens as the menus do, fading in while its rows spread into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MutedReveal")));
-    row = floorf(row * look.scale + 0.5f);
+    f32 s = m->scale, row = floorf(32.0f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), inset = pad, line = MaxF32(1, floorf(0.8f * s + 0.5f));
+    f32 slot = floorf(24.8f * s + 0.5f), lead = floorf(10.0f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MutedReveal")), m);
     f32 width = floorf(240.0f * s + 0.5f);
     for (u64 i = 0; i < count; ++i) width = MaxF32(width, 2 * inset + lead + R_TextWidth(m->font, Prog_NoticeKindName(frame, state->muted.kinds.v[i])) + slot + inset);
     f32 height = 2 * pad + (f32)(count + 1) * row + line;
-    f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(0.8f * s + 0.5f);
-    if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(0.8f * s + 0.5f) - height);
+    f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(4.0f * s + 0.5f);
+    if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(4.0f * s + 0.5f) - height);
     // A press anywhere else closes it.
     Prog_CloseOutside(state, S("MutedCatcher"), Prog_CommandKind_MutedNoticesOpen, 0);
-    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .padding = { inset, pad, inset, pad }, .fill = theme->menu };
+    Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift, .edge = m->stroke,
+                         .padding = { inset, pad, inset, pad }, .fill = theme->menu };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Muted")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         for (u64 i = 0; i <= count; ++i) {
@@ -32,19 +31,20 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
             if (i == count) Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
             // A kind is shown again by its x alone; the last row, which shows them all again, as a whole.
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Muted/%" PRIu64, i));
-            b32 all = i == count, lit = all && UI->hotKey == key;
+            b32 all = i == count;
+            R_Color wash = Prog_RowWash(key, all && UI->hotKey == key, false);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(row));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextChildrenPadding((UI_Padding){ 0, 0, floorf(2.4f * s + 0.5f), 0 });
-            UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-            UI_SetNextColors((UI_Colors){ .background = theme->selection });
-            UI_Block *entry = UI_AddBlockFromKey(key, (all ? UI_Flag_LeftMouseClickable : 0) | (lit ? UI_Flag_DrawBackground : 0));
+            UI_SetNextCornerRadius(m->radius);
+            UI_SetNextColors((UI_Colors){ .background = wash });
+            UI_Block *entry = UI_AddBlockFromKey(key, (all ? UI_Flag_LeftMouseClickable : 0) | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
             UI_Interaction interaction = UI_InteractionFromBlock(entry);
             if (all && interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_NoticesUnmuteAll, 0, 0, interaction.clickOrder);
             UI_Parent(entry) {
-                R_Color ink = lit ? theme->contentSelection : theme->text;
+                R_Color ink = theme->text;
                 Prog_Spacer(UI_Pixels(lead), UI_Pixels(row));
                 Prog_Label(i == count ? Tr("Restore all") : Prog_NoticeKindName(frame, state->muted.kinds.v[i]), UI_Flex(), row, 0, ink, 0);
                 if (i < count) {

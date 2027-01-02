@@ -6,6 +6,16 @@ function f32 Prog__SheetRadius(const Prog_Metrics *m)
     return floorf(9.0f * m->scale + 0.5f);
 }
 
+// A block at `rect` in root coordinates, inside a parent whose contents start at `origin`.
+function UI_Block *Prog__CornerPiece(R_Rect rect, UI_Vec2 origin, R_Color background, UI_Flags flags)
+{
+    UI_SetNextFloatingOffset((UI_Vec2){ rect.x0 - origin.x, rect.y0 - origin.y });
+    UI_SetNextPrefWidth(UI_Pixels(rect.x1 - rect.x0));
+    UI_SetNextPrefHeight(UI_Pixels(rect.y1 - rect.y0));
+    UI_SetNextColors((UI_Colors){ .background = background, .border = Prog_CurrentTheme()->tabBorder });
+    return UI_AddBlock(UI_Flag_Floating | flags);
+}
+
 // The sheet's rounded corner at `x`, `y`, the top left of its edge: the chrome's color outside its curve, over what the panel under it draws
 // there, and its edge round the curve, which the strip's line and the sidebar's edge run on from. A clear chrome is the window, which the
 // sheet's own tint leaves outside its curve.
@@ -16,15 +26,15 @@ function void Prog__SheetCorner(f32 x, f32 y, f32 radius, const Prog_Metrics *m)
     R_Rect clip = { x, y, x + radius, y + radius }, box = { x, y, x + 2 * radius, y + 2 * radius };
     R_Color chrome = Prog_CurrentTheme()->caption;
     for (u32 part = chrome.a > 0 ? 0 : 1; part < 2; ++part) {
-        UI_Block *holder = Prog_JoinPiece(clip, 0, origin, (R_Color){0}, UI_Flag_Clip);
+        UI_Block *holder = Prog__CornerPiece(clip, origin, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(holder) {
             UI_SetNextCornerRadius(radius);
             if (part == 0) {
                 UI_SetNextShape(R_Shape_Inverted);
-                Prog_JoinPiece(box, 0, (UI_Vec2){ x, y }, chrome, UI_Flag_DrawBackground);
+                Prog__CornerPiece(box, (UI_Vec2){ x, y }, chrome, UI_Flag_DrawBackground);
             } else {
                 UI_SetNextBorderThickness(m->separator);
-                Prog_JoinPiece(box, 0, (UI_Vec2){ x, y }, (R_Color){0}, UI_Flag_DrawBorder);
+                Prog__CornerPiece(box, (UI_Vec2){ x, y }, (R_Color){0}, UI_Flag_DrawBorder);
             }
         }
     }
@@ -133,11 +143,11 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         Prog__WindowBorder(m);
         return;
     }
-    // The sidebar springs in and out from the left edge as the inspector does: quickly, a little past its width and back as it opens, settling
-    // in about a third of a second, and on a stiffer spring that stops at the edge as it shuts. Its contents move with it rather than squeezing.
+    // The sidebar springs in and out from the left edge as the inspector does: quickly, settling in about a third of a second as it opens and
+    // sooner as it shuts. Its contents move with it rather than squeezing.
     f32 full = m->sidebar + m->separator;
     f32 target = state->sidebar.hidden || state->sidebar.uiHidden ? 0.0f : 1.0f;
-    f32 shown = MaxF32(0, Prog_SpringTo(UI_KeyFromStr(0, S("SidebarSlide")), target, target, target > 0 ? Prog_Spring_SideOpen : Prog_Spring_SideShut));
+    f32 shown = UI_Clamp(Prog_SpringTo(UI_KeyFromStr(0, S("SidebarSlide")), target, target, target > 0 ? Prog_Spring_SideOpen : Prog_Spring_SideShut), 0, 1);
     f32 sidebar = floorf(full * shown + 0.5f);
     // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
     // in step with it as it slides, as Sonora's page lies on its chrome.
@@ -149,11 +159,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);
         UI_SetNextChildrenPadding((UI_Padding){ MinF32(0, sidebar - full), 0, 0, 0 });
         UI_Block *slide = UI_AddBlock(UI_Flag_Clip);
-        // Past its width it stretches, its list as much wider, rather than leaving the window's edge.
-        f32 over = MaxF32(0, sidebar - full);
-        Prog_Metrics wide = *m;
-        wide.sidebar += over;
-        UI_Parent(slide) Prog_SidebarColumn(state, full + over, view.y1 - view.y0, scale, &wide);
+        UI_Parent(slide) Prog_SidebarColumn(state, full, view.y1 - view.y0, scale, m);
     }
     R_Rect area = { view.x0 + sidebar, view.y0, view.x1, view.y1 };
     // Over a see-through window the sheet is a tint under the panels, which are clear; the shown tab is tinted as it is.

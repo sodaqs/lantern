@@ -14,23 +14,24 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
     u32 count = Prog_TypeMatches(state, rows), toggled = 0;
     for (u32 t = 0; t < state->browser.typeCount; ++t) toggled += Prog_TypeShown(&state->tab.types, state->browser.typeNames[t]) && state->tab.types.length;
     if (state->browser.typesHighlight >= count) state->browser.typesHighlight = count ? count - 1 : 0;
-    f32 width = floorf(270.4f * s + 0.5f), pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f);
-    // It opens as the menus do, fading in while its rows spread into place.
-    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("TypesPopupReveal")));
-    pitch = floorf(pitch * look.scale + 0.5f);
-    f32 line = MaxF32(1, floorf(0.8f * s + 0.5f)), radius = floorf(8.0f * s + 0.5f), button = floorf(28.0f * s + 0.5f);
-    u32 visible = Min(Max(count, 1u), 12u);
-    f32 above = floorf(3.2f * s + 0.5f), listHeight = (f32)visible * pitch, height = fieldHeight + line + listHeight + above + pad;
+    f32 width = floorf(270.4f * s + 0.5f), pad = floorf(6.0f * s + 0.5f), fieldHeight = floorf(38.0f * s + 0.5f), pitch = floorf(32.0f * s + 0.5f);
+    Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("TypesPopupReveal")), m);
+    f32 line = MaxF32(1, floorf(0.8f * s + 0.5f)), button = floorf(28.0f * s + 0.5f);
+    // At most twelve rows, and no more than the window has room for.
+    f32 above = pad, room = floorf((view.y1 - view.y0 - fieldHeight - line - above - 2 * pad) / pitch);
+    u32 visible = Min(Max(count, 1u), (u32)UI_Clamp(room, 1, 12));
+    f32 listHeight = (f32)visible * pitch, height = fieldHeight + line + listHeight + above + pad;
     // Under the Type column's header; with no header in sight, under the top of the window.
     R_Rect anchor = state->browser.typesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : floorf((view.x0 + view.x1 - width) * 0.5f), y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(3.2f * s + 0.5f) : view.y0 + m->bar * 2;
-    x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad)), y = MinF32(y, view.y1 - height - pad);
-    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = Prog_FloatingFill() };
+    x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad)), y = MaxF32(view.y0, MinF32(y, view.y1 - height - pad));
+    Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale, .lift = look.lift,
+                         .edge = m->stroke, .fill = Prog_FloatingFill() };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("TypesPopup")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
         UI_Block *field = Prog_Box(UI_Flex(), UI_Pixels(fieldHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(field) {
-            Prog_Spacer(UI_Pixels(floorf(8.0f * s + 0.5f)), UI_Pixels(fieldHeight));
+            Prog_Spacer(UI_Pixels(pad + floorf(10.0f * s + 0.5f)), UI_Pixels(fieldHeight));
             Prog_SearchIcon(floorf(24.0f * s + 0.5f), fieldHeight, theme->textDim, 0, 0, m);
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(fieldHeight));
@@ -69,7 +70,7 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextChildrenLayout(UI_Layout_Vertical);
         UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TypesList")), UI_Flag_Clip | (count > visible ? UI_Flag_Scrollable : 0));
         String typed = Prog_EditText(&state->browser.typesSearch);
-        f32 box16 = floorf(14.4f * s + 0.5f), iconSize = (f32)state->icons.size;
+        f32 iconSize = (f32)state->icons.size;
         UI_Parent(list) for (u32 i = 0; i < count; ++i) {
             u32 t = rows[i];
             UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Types/%S", state->browser.typeNames[t])), checkKey = UI_KeyFromStr(rowKey, S("Check"));
@@ -79,10 +80,11 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(pitch));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextChildrenPadding((UI_Padding){ floorf(6.4f * s + 0.5f), 0, floorf(6.4f * s + 0.5f), 0 });
-            UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
-            UI_SetNextColors((UI_Colors){ .background = theme->selection });
-            UI_Block *row = UI_AddBlockFromKey(rowKey, UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
+            UI_SetNextChildrenPadding((UI_Padding){ floorf(10.0f * s + 0.5f), 0, floorf(10.0f * s + 0.5f), 0 });
+            UI_SetNextCornerRadius(m->radius);
+            R_Color wash = Prog_RowWash(rowKey, lit, false);
+            UI_SetNextColors((UI_Colors){ .background = wash });
+            UI_Block *row = UI_AddBlockFromKey(rowKey, UI_Flag_LeftMouseClickable | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
             UI_Interaction pick = UI_InteractionFromBlock(row);
             if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesToggle, t, 0, pick.clickOrder)->target = 1;
             UI_Parent(row) {
@@ -105,16 +107,7 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
                 UI_Parent(name) Prog_MarkedText(state->browser.typeNames[t], marks, m->font, m->line, theme->text);
                 Prog_Label(StrFormat(frame, "%" PRIu64, state->browser.typeCounts[t]), UI_TextContent(), pitch, 0, lit ? theme->text : theme->textDim, 1);
                 Prog_Spacer(UI_Pixels(floorf(12.0f * s + 0.5f)), UI_Pixels(pitch));
-                UI_SetNextPrefWidth(UI_Pixels(box16));
-                UI_SetNextPrefHeight(UI_Pixels(box16));
-                UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                UI_SetNextCornerRadius(floorf(3.2f * s + 0.5f));
-                UI_SetNextBorderThickness(m->stroke);
-                UI_SetNextFont(m->iconsSmall);
-                UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = lit ? theme->text : theme->tabBorder, .text = theme->text });
-                UI_SetNextText(Icon_Check);
-                UI_Block *check = UI_AddBlockFromKey(checkKey, UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | (on ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
-                UI_Interaction tick = UI_InteractionFromBlock(check);
+                UI_Interaction tick = Prog_CheckBox(checkKey, on, false, lit, UI_Flag_LeftMouseClickable, m);
                 if (tick.clicked) Prog_QueueCommand(state, Prog_CommandKind_TypesToggle, t, 0, tick.clickOrder);
             }
         }

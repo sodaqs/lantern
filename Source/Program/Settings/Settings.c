@@ -29,7 +29,9 @@ function void Prog_SettingsFrameBegin(Prog_State *state) { state->settings.hotke
 function void Prog_SettingsFrameEnd(Prog_State *state)
 {
     if (state->settings.hotkeyKind && !state->settings.hotkeyChipShown) Prog_QueueCommand(state, Prog_CommandKind_HotkeyCancel, 0, 0, 0);
-    if (!state->settings.fontPreviewsShown) Prog_ReleaseFontPreviews(state);
+    // The list and the color picker are drawn for a moment after they close, with their fonts and pictures.
+    if (!state->settings.fontPreviewsShown && !UI_IsKept(UI_KeyFromStr(0, S("Fonts")))) Prog_ReleaseFontPreviews(state);
+    if (!state->settings.colorPicking && !UI_IsKept(UI_KeyFromStr(0, S("ColorPicker")))) Prog_ReleasePickerPictures(state);
 }
 
 // The schemes' dropdown under `option`, highlighting the scheme it shows, or closed when it is open there.
@@ -47,7 +49,7 @@ function void Prog_OpenSchemes(Prog_State *state, Prog_Option option)
 global const struct { const char *name; u64 offset; } Prog_ThemeColors[] = {
 #define Prog__ThemeColor(field) { #field, offsetof(Prog_Theme, field) }
     Prog__ThemeColor(window), Prog__ThemeColor(background), Prog__ThemeColor(inner), Prog__ThemeColor(caption), Prog__ThemeColor(menu), Prog__ThemeColor(panel), Prog__ThemeColor(alternateRow),
-    Prog__ThemeColor(separator), Prog__ThemeColor(hover), Prog__ThemeColor(selection), Prog__ThemeColor(focus), Prog__ThemeColor(tabBorder),
+    Prog__ThemeColor(separator), Prog__ThemeColor(selection), Prog__ThemeColor(focus), Prog__ThemeColor(tabBorder),
     Prog__ThemeColor(text), Prog__ThemeColor(textDim), Prog__ThemeColor(textHeading), Prog__ThemeColor(textMatch),
     Prog__ThemeColor(marquee), Prog__ThemeColor(accent), Prog__ThemeColor(track), Prog__ThemeColor(outline), Prog__ThemeColor(danger), Prog__ThemeColor(icon), Prog__ThemeColor(iconDisabled),
     Prog__ThemeColor(file), Prog__ThemeColor(folder), Prog__ThemeColor(contentHover), Prog__ThemeColor(contentSelection), Prog__ThemeColor(contentDisabledSelection),

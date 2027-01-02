@@ -88,8 +88,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = Передний план
 
-Background color for scrollbar, dropdowns and other buttons.
-= Цвет фона полос прокрутки, выпадающих списков и других кнопок.
+Color of scroll bars and of the bars that show how far a file has played.
+= Цвет полос прокрутки и полос, показывающих, сколько файла проиграно.
 
 Inner
 = Поле ввода
@@ -100,8 +100,8 @@ Background color for text field.
 Border
 = Граница
 
-Border color for panels, windows, and popups.
-= Цвет границ панелей, окон и всплывающих окон.
+Border color for panels and windows.
+= Цвет границ панелей и окон.
 
 Outline
 = Контур
@@ -112,8 +112,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = Разделитель
 
-Color for line separators between item rows.
-= Цвет линий между строками элементов.
+Color of the lines between groups of settings.
+= Цвет линий между группами настроек.
 
 Alternating Row
 = Чередующаяся строка
@@ -196,8 +196,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = Непрозрачность наведения
 
-Blends the selection with the background when hovering using the brightness value.
-= Смешивает выделение с фоном при наведении, по значению яркости.
+Controls how strongly items light up when hovered using the brightness value.
+= Задаёт, по значению яркости, насколько сильно подсвечивается элемент при наведении.
 
 Disabled Opacity
 = Непрозрачность недоступных
@@ -232,8 +232,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = Контур выделения
 
-Color of the outlines when items are selected.
-= Цвет контуров выделенных элементов.
+Color of the outline of the box being typed in and of the chosen theme.
+= Цвет контура поля, в которое вводят текст, и выбранной темы.
 
 Outline Disabled Selection
 = Контур недоступного выделения
@@ -816,9 +816,6 @@ Subfiles:
 Size:
 = Размер:
 
-Cmd:
-= Команда:
-
 Open In New Tab
 = Открыть в новой вкладке
 
@@ -975,11 +972,8 @@ Keep Both
 Skip
 = Пропустить
 
-For all: on
-= Для всех: вкл.
-
-For all: off
-= Для всех: выкл.
+For all
+= Для всех
 
 Paused at %u%%
 = Пауза на %u%%
@@ -2838,9 +2832,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = Будет удалена текущая версия, включая ярлыки, пункты контекстного меню, регистрацию программы по умолчанию и изменения PATH.
-
-Blank
-= Нет
 
 Video
 = Видео

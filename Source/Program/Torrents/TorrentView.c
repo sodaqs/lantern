@@ -4,23 +4,12 @@
 // of them are. It stays as it is, dimmed, while the download runs.
 function void Prog__TorrentCheck(Prog_State *state, UI_Key key, u32 mark, u64 row, b32 fixed, f32 height, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 box = floorf(16.0f * m->scale + 0.5f);
-    UI_SetNextPrefWidth(UI_Pixels(box));
+    UI_SetNextPrefWidth(UI_Pixels(Prog_CheckSize(m)));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenAlignment((UI_Vec2){ 0.5f, 0.5f });
+    if (fixed) UI_SetNextOpacity(Prog_DisabledOpacity);
     UI_Parent(UI_AddBlock(0)) {
-        UI_SetNextPrefWidth(UI_Pixels(box));
-        UI_SetNextPrefHeight(UI_Pixels(box));
-        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-        UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextFont(m->iconsSmall);
-        UI_SetNextOpacity(fixed ? 0.5f : 1);
-        UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = UI->hotKey == key && !fixed ? theme->text : theme->tabBorder, .text = theme->text });
-        UI_SetNextText(mark == 2 ? Icon_Check : Icon_Minus);
-        UI_Block *check = UI_AddBlockFromKey(key, (fixed ? 0 : UI_Flag_LeftMouseClickable) | UI_Flag_DrawBorder | (mark ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
-        UI_Interaction tick = UI_InteractionFromBlock(check);
+        UI_Interaction tick = Prog_CheckBox(key, mark == 2, mark == 1, false, fixed ? 0 : UI_Flag_LeftMouseClickable, m);
         if (tick.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorTorrentToggle, row, 0, tick.clickOrder);
     }
 }
@@ -33,7 +22,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     const Prog_TorrentInfo *torrent = &state->torrent.info;
-    f32 s = m->scale, row = m->row, gutter = Prog_ScrollGutter(m), box = floorf(16.0f * s + 0.5f);
+    f32 s = m->scale, row = m->row, gutter = Prog_ScrollGutter(m), box = Prog_CheckSize(m);
     String path = Prog_JoinPath(frame, state->tab.directory.path, entry->file.name);
     b32 fixed = Prog_TorrentSlot(state, path) != UINT32_MAX || Prog_TorrentWaiting(state, path) != UINT64_MAX;
     // The files shown, which leave out the padding.
@@ -84,8 +73,6 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
         }
         sizeWidth += m->gap;
         f32 usageWidth = state->torrent.done ? m->gap + floorf(UI_Clamp(width - sizeWidth - nameWidth - 2 * m->gap, 96.0f * s, 240.0f * s)) : 0;
-        R_Color washed = theme->selection;
-        washed.a *= theme->hoverAmount.r;
         for (u32 k = first; k < last; ++k) {
             u32 index = shown[k];
             const Prog_TorrentFile *file = &torrent->files[index];
@@ -96,8 +83,9 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
             UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
             UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset, 0 });
             UI_SetNextCornerRadius(m->radius);
-            UI_SetNextColors((UI_Colors){ .background = washed });
-            UI_Block *line = UI_AddBlockFromKey(key, (fixed ? 0 : UI_Flag_LeftMouseClickable) | (UI->hotKey == key && !fixed ? UI_Flag_DrawBackground : 0));
+            R_Color wash = Prog_RowWash(key, false, UI->hotKey == key && !fixed);
+            UI_SetNextColors((UI_Colors){ .background = wash });
+            UI_Block *line = UI_AddBlockFromKey(key, (fixed ? 0 : UI_Flag_LeftMouseClickable) | (wash.a > 0 ? UI_Flag_DrawBackground : 0));
             UI_Interaction pick = UI_InteractionFromBlock(line);
             if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorTorrentToggle, index, 0, pick.clickOrder);
             UI_Parent(line) {

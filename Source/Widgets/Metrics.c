@@ -44,7 +44,10 @@ function Prog_Metrics Prog_DefaultMetrics(const R_Font *font, const R_Font *icon
         .inset = floorf(15.0f * scale + 0.5f),
         .gap = floorf(8.0f * scale + 0.5f),
         .iconSlot = floorf(30.0f * scale + 0.5f),
-        .radius = 3.0f * scale,
+        .radius = floorf(8.0f * scale + 0.5f),
+        .control = floorf(10.0f * scale + 0.5f),
+        .panel = floorf(14.0f * scale + 0.5f),
+        .surface = floorf(18.0f * scale + 0.5f),
         .scale = scale,
     };
 }
@@ -91,11 +94,11 @@ function R_Color Prog_FloatingFill(void)
     return theme->background.a < 1 ? theme->menu : theme->background;
 }
 
-// The menus' color, opaque enough to read over what is under it, for a box with no blur to set it apart, as a dragged tab.
+// The menus' color, opaque enough to read over what is under it, for a dialog, and for a box with no blur to set it apart, as a dragged tab.
 function R_Color Prog_ReadableFill(void)
 {
     R_Color result = Prog_CurrentTheme()->menu;
-    result.a = MaxF32(result.a, 0.9f);
+    result.a = MaxF32(result.a, 0.92f);
     return result;
 }
 

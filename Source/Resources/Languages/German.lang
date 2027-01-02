@@ -88,8 +88,8 @@ Background color for popups and floating regions like the footer.
 Foreground
 = Vordergrund
 
-Background color for scrollbar, dropdowns and other buttons.
-= Hintergrundfarbe von Bildlaufleisten, Auswahllisten und anderen Schaltflächen.
+Color of scroll bars and of the bars that show how far a file has played.
+= Farbe der Bildlaufleisten und der Balken, die den Wiedergabefortschritt einer Datei zeigen.
 
 Inner
 = Eingabefeld
@@ -100,8 +100,8 @@ Background color for text field.
 Border
 = Rand
 
-Border color for panels, windows, and popups.
-= Randfarbe von Bereichen, Fenstern und Popups.
+Border color for panels and windows.
+= Randfarbe von Bereichen und Fenstern.
 
 Outline
 = Umriss
@@ -112,8 +112,8 @@ Outline color for UI elements like buttons and toggles.
 Separator
 = Trennlinie
 
-Color for line separators between item rows.
-= Farbe der Trennlinien zwischen den Zeilen.
+Color of the lines between groups of settings.
+= Farbe der Linien zwischen den Gruppen der Einstellungen.
 
 Alternating Row
 = Wechselnde Zeile
@@ -196,8 +196,8 @@ Controls the opacity of hidden/system files using the brightness value.
 Hover Opacity
 = Deckkraft beim Zeigen
 
-Blends the selection with the background when hovering using the brightness value.
-= Mischt beim Zeigen die Auswahl über den Helligkeitswert mit dem Hintergrund.
+Controls how strongly items light up when hovered using the brightness value.
+= Bestimmt über den Helligkeitswert, wie stark Elemente beim Zeigen aufleuchten.
 
 Disabled Opacity
 = Deckkraft deaktivierter Elemente
@@ -232,8 +232,8 @@ Color of the outlines when items are hovered.
 Outline Selection
 = Umriss der Auswahl
 
-Color of the outlines when items are selected.
-= Farbe der Umrisse ausgewählter Elemente.
+Color of the outline of the box being typed in and of the chosen theme.
+= Farbe des Umrisses des Feldes, in das getippt wird, und des gewählten Designs.
 
 Outline Disabled Selection
 = Umriss deaktivierter Auswahl
@@ -817,9 +817,6 @@ Subfiles:
 Size:
 = Größe:
 
-Cmd:
-= Befehl:
-
 Open In New Tab
 = In neuem Tab öffnen
 
@@ -976,11 +973,8 @@ Keep Both
 Skip
 = Überspringen
 
-For all: on
-= Für alle: an
-
-For all: off
-= Für alle: aus
+For all
+= Für alle
 
 Paused at %u%%
 = Angehalten bei %u%%
@@ -2839,9 +2833,6 @@ Uninstall
 
 This will remove the current version from your PC, including its shortcuts, right-click entries, default program registration and PATH changes.
 = Die aktuelle Version wird von Ihrem PC entfernt, samt Verknüpfungen, Kontextmenüeinträgen, Registrierung als Standardprogramm und PATH-Änderungen.
-
-Blank
-= Leer
 
 Video
 = Video
