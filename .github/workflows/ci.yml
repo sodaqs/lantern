@@ -53,7 +53,13 @@ jobs:
         run: |
           set -o pipefail
           CC=clang-20 ./Build.sh test 2>&1 | tee build.log || {
-            { grep -E 'error:|check failed' build.log || tail -n 5 build.log; } | head -n 10 | sed 's/^/::error::/'
+            # Tests that crashed run again in the debugger, which says where.
+            if grep -q 'core dumped' build.log; then
+              lldb-20 --batch -o run -k 'thread backtrace -c 9' -- Bin/debug/lantern-tests > crash.log 2>&1 || true
+              { grep -o 'frame #.*' crash.log || tail -n 5 crash.log; } | head -n 9 | sed 's/^/::error::/'
+            else
+              { grep -E 'error:|check failed' build.log || tail -n 5 build.log; } | head -n 10 | sed 's/^/::error::/'
+            fi
             exit 1
           }
       # Only Windows' screens have their hashes in the repository (Source/Tests/Screens.c). A change that leaves those as they were has to draw
