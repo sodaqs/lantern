@@ -209,7 +209,7 @@ function void Prog_OnSettingsTab(Prog_State *state, const Prog_Command *command)
     state->settingsScroll = 0;
     state->settingsTyping = false;
     state->schemesOpen = 0;
-    state->mutedOpen = false;
+    state->muted.open = false;
 }
 
 function void Prog_OnSettingsGo(Prog_State *state, const Prog_Command *command)
@@ -230,7 +230,7 @@ function void Prog_OnSettingsType(Prog_State *state, const Prog_Command *command
 {
     state->settingsTyping = command->row != 0;
     state->settingsHighlight = 0;
-    if (state->settingsTyping) state->schemesOpen = 0, state->mutedOpen = false;
+    if (state->settingsTyping) state->schemesOpen = 0, state->muted.open = false;
 }
 
 function void Prog_OnOptionSet(Prog_State *state, const Prog_Command *command)

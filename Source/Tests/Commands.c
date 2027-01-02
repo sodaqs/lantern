@@ -132,13 +132,13 @@ function void TestCommandsNotices(TestStage *t)
 {
     Prog_State *state = t->state;
     String muted[] = { S("undo.nothing"), S("rename.failed") };
-    Prog_SetList(&state->mutedArena, &state->mutedNotices, muted, CArrayCount(muted));
+    Prog_SetList(&state->muted.arena, &state->muted.kinds, muted, CArrayCount(muted));
     state->updates.latest.version = S("99.0.0");
     state->updates.crashReport = S("crash.dmp");
     Prog_Notify(state, Prog_NoticeKind_Warning, S("test.warning"), S("Two files differ"), S("Both are kept."));
     Prog_NotifyAction(state, Prog_NoticeKind_Info, S("update.available"), S("Lantern 99 is out"), S("What is new"), Prog_CommandKind_UpdateInstall, S("Update"));
     // As the first is numbered 1, a command with the row 1 is for it.
-    state->mutedOpen = true;
+    state->muted.open = true;
 }
 
 // A file opened from a server and saved, which the server has another of by now, and the window asked to close.

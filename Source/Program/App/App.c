@@ -128,7 +128,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_LoadList(state, Prog_PlacesOrderFile, &state->placesOrderArena, &state->placesOrder, &found);
     Prog_LoadUserGroups(state);
     Prog_LoadServers(state);
-    Prog_LoadList(state, Prog_MutedNoticesFile, &state->mutedArena, &state->mutedNotices, &found);
+    Prog_LoadList(state, Prog_MutedNoticesFile, &state->muted.arena, &state->muted.kinds, &found);
     Prog_LoadList(state, Prog_TorrentsFile, &state->torrentArena, &state->torrents, &found);
     Prog_LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
     if (!found) Prog_DefaultQuick(state);
@@ -306,7 +306,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->undoArena);
     ArenaRelease(&state->redoArena);
     ArenaRelease(&state->menuPinArena);
-    ArenaRelease(&state->mutedArena);
+    ArenaRelease(&state->muted.arena);
     ArenaRelease(&state->quickArena);
     ArenaRelease(&state->sizeArena);
     ArenaRelease(&state->sidebarTreeArena);

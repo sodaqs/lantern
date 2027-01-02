@@ -5,7 +5,7 @@ function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, S
 {
     // Those below the kinds the settings show are not shown, nor a kind muted.
     if (kind < state->noticeLevel) return;
-    for (u64 i = 0; i < state->mutedNotices.header.count; ++i) if (StrIsEqual(state->mutedNotices.v[i], key)) return;
+    for (u64 i = 0; i < state->muted.kinds.header.count; ++i) if (StrIsEqual(state->muted.kinds.v[i], key)) return;
     // A message from a job is in English.
     message = Prog_Tr(message);
     key = StrFromTo(key, 0, (i64)Min(key.length, sizeof(state->notices[0].key)));

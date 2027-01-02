@@ -4,10 +4,10 @@
 // them all again.
 function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->mutedOpen) return;
+    if (!state->muted.open) return;
     Arena *frame = &state->frameArena;
     UI_Block *button = UI_Find(UI_KeyFromStr(0, S("OptionMuted")));
-    u64 count = state->mutedNotices.header.count;
+    u64 count = state->muted.kinds.header.count;
     if (!button || button->rect.x1 <= button->rect.x0 || !count) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
@@ -18,7 +18,7 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
     Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MutedReveal")));
     row = floorf(row * look.scale + 0.5f);
     f32 width = floorf(240.0f * s + 0.5f);
-    for (u64 i = 0; i < count; ++i) width = MaxF32(width, 2 * inset + lead + R_TextWidth(m->font, Prog_NoticeKindName(frame, state->mutedNotices.v[i])) + slot + inset);
+    for (u64 i = 0; i < count; ++i) width = MaxF32(width, 2 * inset + lead + R_TextWidth(m->font, Prog_NoticeKindName(frame, state->muted.kinds.v[i])) + slot + inset);
     f32 height = 2 * pad + (f32)(count + 1) * row + line;
     f32 x = MinF32(button->rect.x0 - view.x0, view.x1 - view.x0 - width), y = button->rect.y1 - view.y0 + floorf(0.8f * s + 0.5f);
     if (y + height > view.y1 - view.y0) y = MaxF32(0, button->rect.y0 - view.y0 - floorf(0.8f * s + 0.5f) - height);
@@ -46,7 +46,7 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
             UI_Parent(entry) {
                 R_Color ink = lit ? theme->contentSelection : theme->text;
                 Prog_Spacer(UI_Pixels(lead), UI_Pixels(row));
-                Prog_Label(i == count ? Tr("Restore all") : Prog_NoticeKindName(frame, state->mutedNotices.v[i]), UI_Flex(), row, 0, ink, 0);
+                Prog_Label(i == count ? Tr("Restore all") : Prog_NoticeKindName(frame, state->muted.kinds.v[i]), UI_Flex(), row, 0, ink, 0);
                 if (i < count) {
                     UI_Interaction unmute = Prog_CloseButton(StrFormat(frame, "Muted/%" PRIu64 "/Unmute", i), m);
                     if (unmute.clicked) Prog_QueueCommand(state, Prog_CommandKind_NoticeUnmute, i, 0, unmute.clickOrder);

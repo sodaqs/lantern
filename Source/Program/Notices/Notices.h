@@ -2,6 +2,13 @@
 
 // The notices in the window's corner.
 
+// The kinds of notice not shown.
+typedef struct Prog_MutedState {
+    Arena arena;
+    ArrayStr kinds;  // as MutedNotices.conf has them
+    b32 open;        // the dropdown of them under their option
+} Prog_MutedState;
+
 // Notices.c
 function b32 Prog_NoticesSettle(Prog_State *state);
 function void Prog_NotifyWinEKey(Prog_State *state);

@@ -82,8 +82,8 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The muted notices' dropdown closes with Escape, and keeps the rest of the keyboard from Options while open.
-        if (state->mutedOpen && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
-            if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) state->mutedOpen = false;
+        if (state->muted.open && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+            if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) state->muted.open = false;
             continue;
         }
         // The schemes' dropdown takes the keyboard: Up and Down move its highlight, Enter shows that scheme and Escape closes it.
@@ -309,7 +309,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 // A key that ran something types nothing; / starts typing as Sonora's does, and other text types into the box.
                 if (!state->settingsTyping) {
                     state->settingsTyping = true;
-                    state->schemesOpen = 0, state->mutedOpen = false;
+                    state->schemesOpen = 0, state->muted.open = false;
                     if (event->codepoint == '/') continue;
                 }
                 Prog_EditInsert(&state->settingsSearch, event->codepoint);

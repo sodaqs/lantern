@@ -241,8 +241,8 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
         } break;
         case Prog_OptionControl_Muted: {
             // How many kinds are muted, which a click lists.
-            String label = StrFormat(frame, TrF("%u muted"), (u32)state->mutedNotices.header.count);
-            UI_Interaction interaction = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->mutedOpen, Prog__SettingsPickerWidth(option, m), m);
+            String label = StrFormat(frame, TrF("%u muted"), (u32)state->muted.kinds.header.count);
+            UI_Interaction interaction = Prog_SettingsPicker(frame, UI_KeyFromStr(0, S("OptionMuted")), label, state->muted.open, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_MutedNoticesOpen, 0, 0, interaction.clickOrder);
         } break;
         case Prog_OptionControl_Font: {

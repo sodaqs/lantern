@@ -337,7 +337,7 @@ function b32 Prog_SettingsRowShown(Prog_State *state, u32 row)
     if (row >= Prog_Option_CalcFolderSizesSSD && row <= Prog_Option_CalcFolderSizesNetwork && state->noFolderSizes) return false;
     if (row == Prog_Option_SingleClickFoldersOnly && !state->singleClick) return false;
     // The muted kinds of notice once there are any.
-    if (row == Prog_Option_MutedNotices && !state->mutedNotices.header.count) return false;
+    if (row == Prog_Option_MutedNotices && !state->muted.kinds.header.count) return false;
     // The light and dark themes while the system's mode chooses between them.
     if (row == Prog_Option_LightScheme || row == Prog_Option_DarkScheme) return state->systemScheme;
     // A custom theme's colors, while they are open.
@@ -516,7 +516,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
             for (u64 i = 0; name.length && i < state->languageNames.header.count; ++i) if (StrIsEqual(name, state->languageNames.v[i])) return (i32)(CArrayCount(Prog_OptionLanguages) + i);
             return 0;
         }
-        case Prog_Option_MutedNotices: return (i32)state->mutedNotices.header.count;
+        case Prog_Option_MutedNotices: return (i32)state->muted.kinds.header.count;
         case Prog_Option_ShowRecents: return state->showRecents;
         case Prog_Option_SortRecents: return state->sortRecents;
         case Prog_Option_LoadOnStartup: {

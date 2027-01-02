@@ -104,6 +104,7 @@ typedef struct Prog_State {
     // What the features keep for the window.
     Prog_GitState git;
     Prog_UpdatesState updates;
+    Prog_MutedState muted;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -905,15 +906,12 @@ typedef struct Prog_State {
     struct { MapHeader header; struct { String key; b32 value; } *v; } cutPaths;
     u32 cutSequence;
     Prog_Notice notices[Prog_MaxNotices];  // oldest first
-    Arena mutedArena;
-    ArrayStr mutedNotices;  // the kinds of notice not shown, from MutedNotices.conf
     // The torrent downloads under way, running or waiting for a slot, and those a quit left, which the next run starts again, in the order they
     // start: "<.torrent path>\t<files chosen>" a line, from Torrents.conf.
     Arena torrentArena;
     ArrayStr torrents;
     P_Job *torrentProgressJob;  // the read of how far the files of the torrent an inspector shows are, and when the last one started
     u64 torrentProgressAt;
-    b32 mutedOpen;          // the dropdown of them under their option
     u32 noticeCount;
     u64 noticeIds;
     // The inspector's disk usage view, while inspectorUsage, of usage.path: its tree's open folders, the folder and the type chosen (UINT32_MAX for none) and the one pointed at, and its treemap's cells as last laid out for usageCellsFor.

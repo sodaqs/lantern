@@ -8,7 +8,7 @@ function void Prog_ToggleSettings(Prog_State *state)
     state->settingsOpen = !state->settingsOpen;
     state->settingsTyping = false;
     state->schemesOpen = 0;
-    state->mutedOpen = false;
+    state->muted.open = false;
     if (!state->settingsOpen) return;
     state->settingsHighlight = 0;
     Prog__LoadLogo(state);
@@ -639,4 +639,4 @@ function b32 Prog_SettingsTick(Prog_State *state)
 }
 
 // The dropdowns of the Settings screen go with it.
-function void Prog_SettingsSettle(Prog_State *state) { if (!state->settingsOpen) state->schemesOpen = 0, state->mutedOpen = false; }
+function void Prog_SettingsSettle(Prog_State *state) { if (!state->settingsOpen) state->schemesOpen = 0, state->muted.open = false; }

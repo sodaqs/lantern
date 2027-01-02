@@ -729,7 +729,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         // A muted kind does not show, whatever its text; an error too, once its kind is in the list by hand.
         Prog_State muted = {0};
         String names[] = { S("undo.nothing"), S("copy.failed") };
-        Prog_SetList(&muted.mutedArena, &muted.mutedNotices, names, CArrayCount(names));
+        Prog_SetList(&muted.muted.arena, &muted.muted.kinds, names, CArrayCount(names));
         Prog_Notify(&muted, Prog_NoticeKind_Info, S("undo.nothing"), S("Nothing to redo"), (String){0});
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("move.failed"), S("Move failed"), S("Access is denied."));
@@ -737,7 +737,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("rename.failed")), S("Rename failed")) && StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("undo.nothing")), S("Nothing to undo or redo")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("custom")), S("custom")));
         ArenaRelease(&muted.frameArena);
-        ArenaRelease(&muted.mutedArena);
+        ArenaRelease(&muted.muted.arena);
         ArenaRelease(&noticed.frameArena);
     }
     // git status, read for a folder inside the repository and for its top: each item's mark, and its folders' the most telling inside.
@@ -5978,9 +5978,9 @@ function void TestSettings(void)
         options.singleClick = true;
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_Mouse, rows, groups) == mouse + 1);
         String muted[] = { S("undo.nothing") };
-        Prog_SetList(&options.mutedArena, &options.mutedNotices, muted, 1);
+        Prog_SetList(&options.muted.arena, &options.muted.kinds, muted, 1);
         Check(Prog_SettingsTabRows(&options, Prog_SettingsTab_General, rows, groups) == general + 1);
-        ArenaRelease(&options.mutedArena);
+        ArenaRelease(&options.muted.arena);
         // Every option is on one tab, once, but those the themes' cards stand for and the theme's colors, which follow Theme Colors.
         u8 seen[Prog_Option_Count] = {0};
         for (u32 i = 0; i < CArrayCount(Prog_SettingsRows); ++i) if (Prog_SettingsRows[i].row < Prog_Option_Count) ++seen[Prog_SettingsRows[i].row];
