@@ -90,7 +90,7 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
         state->tipPath = (String){0};
         state->tipKnown = false;
     }
-    if (state->noTooltips || !state->tooltipKey || ((state->menuOpen || state->palette.open) && !state->tooltipAbove)) return;
+    if (state->noTooltips || !state->tooltipKey || ((state->menu.open || state->palette.open) && !state->tooltipAbove)) return;
     // None while something is dragged.
     if (state->tabDrag || state->dragging || P_DropPending()) return;
     u64 waited = UI_TimeSince(UI_KeyFromStr(state->tooltipKey, S("TooltipWait")));

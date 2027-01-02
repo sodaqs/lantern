@@ -434,8 +434,8 @@ function void TestJobsBin(TestStage *t)
     // The system's menu may still be moving its items out, which is waited for.
     TestScreenPick(t, S("bin-2.txt"));
     TestScreenDo(t, ContextMenu, 0);
-    for (u32 i = 0; i < state->menu.count; ++i) {
-        if (!StrIsEqual(state->menu.items[i].label, S("Editor"))) continue;
+    for (u32 i = 0; i < state->menu.content.count; ++i) {
+        if (!StrIsEqual(state->menu.content.items[i].label, S("Editor"))) continue;
         TestScreenDo(t, ContextMenuInvoke, i);
         break;
     }

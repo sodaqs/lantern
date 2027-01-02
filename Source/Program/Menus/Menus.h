@@ -27,6 +27,68 @@ typedef enum Prog_QuickAction {
     Prog_QuickAction_Count,
 } Prog_QuickAction;
 
+// The context menu, Lantern's own or the system's, and the editor of the system's.
+typedef struct Prog_MenuState {
+    Arena arena;          // its items and rows, until it closes
+    P_ContextMenu content;
+    b32 open;
+    UI_Vec2 at;
+    u64 *rows;            // directory entries the menu acts on
+    u64 rowCount;
+    String target;        // the folder a sidebar item's menu acts on instead, in arena
+    b8 miller;            // and it is a Miller column's item, whose Rename goes to its folder to rename it there
+    u32 sidebar;          // or one more than the sidebar group of the item, sidebarIndex, whose Rename edits its row
+    u64 sidebarIndex;
+    u32 path[8];          // the open submenu item at each level
+    R_Rect rects[9];      // each open level's panel in the last build, empty past the last one
+    b32 apart[9];         // each submenu that could not sit against its opener's panel in the last build, whose opener is then lit
+    u32 square[9];        // each level's corners that the submenu joined to it squared off in the last build, as R_Shape flags
+    b32 quick;            // it shows the row of quick actions
+    u32 quickDrag;        // with the menu editor open, the shown quick action dragged by its dots, plus one; 0 for none
+    u32 expanded[32];     // with the menuInline option, the items whose submenus are open, in the order they were opened
+    u32 expandedCount;
+    f32 top;              // with the menuInline option, where the menu opened, which it keeps as it grows; set for serial + 1 in topSerial
+    u32 topSerial;
+    u32 serial;           // counts the menus opened, which keys their rows' scrolling afresh
+    b32 reveal;           // the keyboard moved the highlight, which the list scrolls to
+    // The system menu commands pinned to the top of every system menu, by label, saved as MenuPins.conf.
+    Arena pinArena;
+    ArrayStr pins;
+    // What the menu editor did to the system menus' top level, by the items' labels: those hidden (MenuHidden.conf), and the order the editor
+    // left them in (MenuOrder.conf), which they keep in the places they take between the items it never saw.
+    Arena hiddenArena;
+    ArrayStr hidden;
+    Arena orderArena;
+    ArrayStr order;
+    // The menu editor, open in the place of the menu it was opened from (editAt): that menu's top level by label, in the order shown and
+    // the system's own, whether each opens a submenu, and the row being dragged, plus one.
+    b32 editing;
+    R_Rect editAt;
+    Arena editArena;
+    ArrayStr editLabels;
+    ArrayStr editSystem;
+    P_Image *editIcons;  // the icon of each of editSystem's items, as the menu had it
+    b8 *editSubs;
+    u32 editDrag;
+    P_ContextMenu base;   // the open menu's items before they were put in the order of the pins
+    UI_Vec2 pointer;      // where the pointer was in the last build, as only its moving decides the highlight
+    b32 pointerMoved;
+    String moved;         // the label of the item last pinned or unpinned, in arena, which slides to its place lit
+    u32 depth;            // open submenu levels below the top one
+    u32 highlight;        // item index, or UINT32_MAX for none
+    Prog_MenuCommand *commands;  // per item of Lantern's own menus; NULL for the system's
+    UI_Key hot;           // hot block when the menu was last built
+    Prog_TextEdit search; // typed into a system menu, which then shows only its top items holding it
+    enum16(Prog_CommandKind) opener;  // the button whose menu is open, which stays lit; None for other menus
+    f32 right;            // when nonzero, the right edge the top level lines up with
+    // A menu opened at the pointer or at a row turns to open up from it, or left of it, where it has no room below or to the right, as the
+    // system's do, its bottom then at `above`: the pointer, or the top of the row.
+    b32 flips;
+    f32 above;
+    // Set by the app so that the first listing loads shell extensions in the background; the first context menu would otherwise stall on them.
+    b32 warm;
+} Prog_MenuState;
+
 // Menu.c
 function void Prog_CloseMenu(Prog_State *state);
 function void Prog_OpenCommandMenu(Prog_State *state, const Prog_MenuCommand *items, u32 count, UI_Vec2 at);

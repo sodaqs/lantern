@@ -91,7 +91,7 @@ function f32 Prog__ConvertFormatButton(Prog_State *state, u32 format, f32 row, c
     if (row <= 0) return width;
     UI_Key formatKey = UI_KeyFromStr(0, S("InspectorAudioFormat"));
     // Lit while its menu is open, as the other dropdowns' buttons are.
-    b32 listed = state->menuOpen && state->menuOpener == Prog_CommandKind_InspectorAudioFormatMenu;
+    b32 listed = state->menu.open && state->menu.opener == Prog_CommandKind_InspectorAudioFormatMenu;
     R_Color wash = listed ? theme->selection : Prog_ButtonWash(formatKey, UI->hotKey == formatKey, UI->activeKey == formatKey, theme->selection);
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(row));

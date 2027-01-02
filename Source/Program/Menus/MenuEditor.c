@@ -3,8 +3,8 @@
 // A system menu item's own icon in the menu editor, as the menu showed it; none for one without.
 function void Prog__MenuEditIcon(Prog_State *state, String label, f32 height, f32 opacity, const Prog_Metrics *m)
 {
-    i64 at = Prog_ListPlace(&state->menuEditSystem, label);
-    const Prog_Icon *icon = at >= 0 && state->menuEditIcons ? Prog_ImageIcon(state, state->menuEditIcons[at]) : NULL;
+    i64 at = Prog_ListPlace(&state->menu.editSystem, label);
+    const Prog_Icon *icon = at >= 0 && state->menu.editIcons ? Prog_ImageIcon(state, state->menu.editIcons[at]) : NULL;
     UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
@@ -27,7 +27,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
     u32 count = state->quickCount;
     UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("MenuEditQuickList")), 0);
     list->props.width = UI_Flex(), list->props.height = UI_Pixels((f32)count * row), list->props.childrenLayout = UI_Layout_Vertical;
-    u32 dragged = state->quickDrag ? state->quickDrag - 1 : UINT32_MAX;
+    u32 dragged = state->menu.quickDrag ? state->menu.quickDrag - 1 : UINT32_MAX;
     u32 landing = (u32)Min(Max((i64)floorf((UI->mouse.y - list->rect.y0) / MaxF32(1, row) + 0.5f), (i64)0), (i64)count);
     b32 anyActive = false;
     UI_Parent(list) {
@@ -45,10 +45,10 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
                 UI_Block *handle = UI_AddBlockFromKey(gripKey, UI_Flag_LeftMouseClickable);
                 UI_Interaction drag = UI_InteractionFromBlock(handle);
                 anyActive |= drag.active;
-                if (drag.active && drag.isDragging) state->quickDrag = k + 1;
-                if (drag.released && state->quickDrag == k + 1) {
+                if (drag.active && drag.isDragging) state->menu.quickDrag = k + 1;
+                if (drag.released && state->menu.quickDrag == k + 1) {
                     Prog_QueueCommand(state, Prog_CommandKind_MenuEditQuickMove, k, 0, drag.pressOrder)->target = landing;
-                    state->quickDrag = 0;
+                    state->menu.quickDrag = 0;
                 }
                 UI_Parent(handle) Prog_IconBlock(Icon_GripVertical, grip, row, UI->hotKey == gripKey || drag.active ? theme->text : theme->textDim, 0.5f, m);
                 Prog_IconBlock(Prog_QuickActionIcon(action), grip, row, theme->icon, 0.5f, m);
@@ -59,7 +59,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
                 if (hide.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditQuickToggle, k, 0, hide.clickOrder)->target = 1;
             }
         }
-        if (state->quickDrag && dragged < count && landing != dragged && landing != dragged + 1) {
+        if (state->menu.quickDrag && dragged < count && landing != dragged && landing != dragged + 1) {
             UI_SetNextFloatingOffset((UI_Vec2){ pad + grip, (f32)landing * row - floorf(m->stroke) });
             UI_SetNextPrefWidth(UI_Pixels(width - 2 * pad - grip - gutter));
             UI_SetNextPrefHeight(UI_Pixels(MaxF32(2, floorf(1.6f * m->scale + 0.5f))));
@@ -67,7 +67,7 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         }
     }
-    if (!anyActive) state->quickDrag = 0;
+    if (!anyActive) state->menu.quickDrag = 0;
     for (u32 action = 0; action < Prog_QuickAction_Count; ++action) {
         b32 shown = false;
         for (u32 k = 0; k < count; ++k) shown |= state->quickOrder[k] == action;
@@ -92,19 +92,19 @@ function void Prog__MenuEditQuick(Prog_State *state, f32 width, f32 row, f32 tit
 // Reset brings back the system's order and every item.
 function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->menuEditing) return;
+    if (!state->menu.editing) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     R_Rect view = UI->root->rect;
     // A press anywhere else closes it.
     Prog_CloseOutside(state, S("MenuEditCatcher"), Prog_CommandKind_MenuEditClose, 0);
-    u64 total = state->menuEditLabels.header.count;
+    u64 total = state->menu.editLabels.header.count;
     u32 *shown = ArenaPushArray(frame, total + 1, u32), *hidden = ArenaPushArray(frame, total + 1, u32), shownCount = 0, hiddenCount = 0;
     f32 widest = 0;
     for (u64 i = 0; i < total; ++i) {
-        String label = state->menuEditLabels.v[i];
-        if (Prog_ListPlace(&state->menuHidden, label) >= 0) hidden[hiddenCount++] = (u32)i;
+        String label = state->menu.editLabels.v[i];
+        if (Prog_ListPlace(&state->menu.hidden, label) >= 0) hidden[hiddenCount++] = (u32)i;
         else shown[shownCount++] = (u32)i;
         widest = MaxF32(widest, R_TextWidth(m->font, label));
     }
@@ -113,7 +113,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
     Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("MenuEditorReveal")));
     row = floorf(row * look.scale + 0.5f);
     f32 button = Prog_ToolbarButtonHeight(m), title = floorf(24.0f * s + 0.5f), chevron = floorf(16.0f * s + 0.5f);
-    f32 width = MaxF32(state->menuEditAt.x1 - state->menuEditAt.x0, widest + grip + chevron + button + 4 * pad + m->gap);
+    f32 width = MaxF32(state->menu.editAt.x1 - state->menu.editAt.x0, widest + grip + chevron + button + 4 * pad + m->gap);
     width = floorf(MinF32(MaxF32(width, 260.0f * s), view.x1 - view.x0 - 2 * pad));
     f32 listHeight = (f32)shownCount * row, hiddenHeight = hiddenCount ? m->separator + title + (f32)hiddenCount * row + pad : 0;
     // With the quick actions on, their buttons come first, shown and hidden under a title of their own, over a line.
@@ -125,7 +125,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
     b32 scrolls = content > bodyHeight + 0.5f;
     f32 gutter = scrolls ? Prog_ScrollGutter(m) : 0;
     f32 height = head + m->separator + bodyHeight;
-    f32 x = floorf(MaxF32(view.x0, MinF32(state->menuEditAt.x0, view.x1 - width))), y = floorf(MaxF32(view.y0, MinF32(state->menuEditAt.y0, view.y1 - height)));
+    f32 x = floorf(MaxF32(view.x0, MinF32(state->menu.editAt.x0, view.x1 - width))), y = floorf(MaxF32(view.y0, MinF32(state->menu.editAt.y0, view.y1 - height)));
     Prog_Popup popup = { .x = x - view.x0, .y = y - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = m->stroke, .fill = theme->menu };
     UI_Block *box = Prog_PopupBox(UI_KeyFromStr(0, S("MenuEditor")), &popup, UI_Flag_MouseClickable, m);
     UI_Parent(box) {
@@ -135,7 +135,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
         UI_Parent(header) {
             Prog_IconBlock(Icon_Pencil, grip, head, theme->icon, 0, m);
             Prog_Label(Tr("Edit Menu"), UI_Flex(), head, 0, theme->text, 0);
-            b32 changed = state->menuHidden.header.count || state->menuOrder.header.count || (state->menuQuickActions && !Prog_QuickActionsDefault(state));
+            b32 changed = state->menu.hidden.header.count || state->menu.order.header.count || (state->menuQuickActions && !Prog_QuickActionsDefault(state));
             UI_Interaction reset = Prog_TextButton(S("MenuEditReset"), Tr("Reset"), NULL, UI_TextContent(), button, m->inset, theme->text, theme->text, theme->iconDisabled, changed, m);
             if (reset.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditReset, 0, 0, reset.clickOrder);
             Prog_PopupTooltip(state, Tr("Bring back the system's own order and every item"));
@@ -157,13 +157,13 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
         UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("MenuEditList")), 0);
         list->props.width = UI_Flex(), list->props.height = UI_Pixels(listHeight), list->props.childrenLayout = UI_Layout_Vertical;
         // Where a row dragged by its dots would go: before the row whose middle the pointer is above.
-        u32 dragged = state->menuEditDrag ? state->menuEditDrag - 1 : UINT32_MAX;
+        u32 dragged = state->menu.editDrag ? state->menu.editDrag - 1 : UINT32_MAX;
         u32 landing = (u32)Min(Max((i64)floorf((UI->mouse.y - list->rect.y0) / MaxF32(1, row) + 0.5f), (i64)0), (i64)shownCount);
         b32 anyActive = false;
         UI_Parent(list) {
             for (u32 k = 0; k < shownCount; ++k) {
                 u32 index = shown[k];
-                String label = state->menuEditLabels.v[index];
+                String label = state->menu.editLabels.v[index];
                 UI_SetNextChildrenPadding((UI_Padding){ pad, 0, pad, 0 });
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 if (k == dragged) UI_SetNextOpacity(0.35f);
@@ -175,22 +175,22 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
                     UI_Block *handle = UI_AddBlockFromKey(gripKey, UI_Flag_LeftMouseClickable);
                     UI_Interaction drag = UI_InteractionFromBlock(handle);
                     anyActive |= drag.active;
-                    if (drag.active && drag.isDragging) state->menuEditDrag = k + 1;
-                    if (drag.released && state->menuEditDrag == k + 1) {
+                    if (drag.active && drag.isDragging) state->menu.editDrag = k + 1;
+                    if (drag.released && state->menu.editDrag == k + 1) {
                         u64 before = landing < shownCount ? shown[landing] : (shownCount ? (u64)shown[shownCount - 1] + 1 : 0);
                         Prog_QueueCommand(state, Prog_CommandKind_MenuEditMove, index, 0, drag.pressOrder)->target = before;
-                        state->menuEditDrag = 0;
+                        state->menu.editDrag = 0;
                     }
                     UI_Parent(handle) Prog_IconBlock(Icon_GripVertical, grip, row, UI->hotKey == gripKey || drag.active ? theme->text : theme->textDim, 0.5f, m);
                     Prog__MenuEditIcon(state, label, row, 1, m);
                     Prog_Label(label, UI_Flex(), row, 0, theme->text, 0);
-                    if (state->menuEditSubs[index]) Prog_IconBlock(Icon_ChevronRight, chevron, row, theme->textDim, 0.5f, m);
+                    if (state->menu.editSubs[index]) Prog_IconBlock(Icon_ChevronRight, chevron, row, theme->textDim, 0.5f, m);
                     UI_Interaction hide = Prog_TextButton(StrFormat(frame, "MenuEditHide/%S", label), Icon_CircleMinus, m->icons, UI_Pixels(button), button, 0, theme->icon, theme->text,
                                                           theme->iconDisabled, true, m);
                     if (hide.clicked) Prog_QueueCommand(state, Prog_CommandKind_MenuEditToggle, index, 0, hide.clickOrder);
                 }
             }
-            if (state->menuEditDrag && dragged < shownCount) {
+            if (state->menu.editDrag && dragged < shownCount) {
                 // The line where it lands, and the row itself carried under the pointer.
                 if (landing != dragged && landing != dragged + 1) {
                     UI_SetNextFloatingOffset((UI_Vec2){ pad + grip, (f32)landing * row - floorf(m->stroke) });
@@ -212,11 +212,11 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
                 UI_Block *lifted = UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder);
                 UI_Parent(lifted) {
                     Prog_IconBlock(Icon_GripVertical, grip, row, theme->text, 0.5f, m);
-                    Prog_Label(state->menuEditLabels.v[shown[dragged]], UI_Flex(), row, 0, theme->text, 0);
+                    Prog_Label(state->menu.editLabels.v[shown[dragged]], UI_Flex(), row, 0, theme->text, 0);
                 }
             }
         }
-        if (!anyActive) state->menuEditDrag = 0;
+        if (!anyActive) state->menu.editDrag = 0;
         Prog_Spacer(UI_Flex(), UI_Pixels(pad));
         if (hiddenCount) {
             Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -228,7 +228,7 @@ function void Prog_MenuEditor(Prog_State *state, const Prog_Metrics *m)
             }
             for (u32 k = 0; k < hiddenCount; ++k) {
                 u32 index = hidden[k];
-                String label = state->menuEditLabels.v[index];
+                String label = state->menu.editLabels.v[index];
                 UI_SetNextChildrenPadding((UI_Padding){ pad + grip, 0, pad, 0 });
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);

@@ -162,7 +162,7 @@ function void Prog_AddLanguageText(String text)
 // The menu items pinned, hidden and moved, which are kept by the text shown, from the shown language to English or back.
 function void Prog__TranslateMenuLists(Prog_State *state, b32 toEnglish)
 {
-    struct { Arena *arena; ArrayStr *list; } lists[] = { { &state->menuPinArena, &state->menuPins }, { &state->menuHiddenArena, &state->menuHidden }, { &state->menuOrderArena, &state->menuOrder } };
+    struct { Arena *arena; ArrayStr *list; } lists[] = { { &state->menu.pinArena, &state->menu.pins }, { &state->menu.hiddenArena, &state->menu.hidden }, { &state->menu.orderArena, &state->menu.order } };
     Scratch scratch = GetScratch();
     for (u32 l = 0; l < CArrayCount(lists); ++l) {
         String *items = ArenaPushArray(scratch.arena, lists[l].list->header.count + 1, String);

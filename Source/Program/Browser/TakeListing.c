@@ -213,7 +213,7 @@ function void Prog__ShowListing(Prog_State *state, P_Job *job, Prog_Directory *r
     Prog_NoteFolders(state, result->path, result->entries, result->count);
     Prog__NoteHistory(state, input, result);
     // The menu's rows index the listing being replaced; Lantern's own menus have none.
-    if (!state->menuCommands) Prog_CloseMenu(state);
+    if (!state->menu.commands) Prog_CloseMenu(state);
     ArenaRelease(&state->directoryArena);
     state->directoryArena = job->arena;
     state->directory = *result;
@@ -271,7 +271,7 @@ function void Prog_TakePartial(Prog_State *state, Prog_Directory *listed, Arena 
         if (anchor.length && StrIsEqual(anchor, entry->file.name)) { state->hasAnchor = true; state->anchorRow = i; }
     }
     // The menu's rows index the listing being replaced; Lantern's own menus have none.
-    if (!state->menuCommands) Prog_CloseMenu(state);
+    if (!state->menu.commands) Prog_CloseMenu(state);
     ArenaRelease(&state->directoryArena);
     state->directoryArena = arena;
     state->directory = *listed;

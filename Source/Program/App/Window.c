@@ -333,7 +333,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
     state->focusMouse = UI->mouse;
     if (!state->clickToFocus && moved && UI->mouseKnown && state->pointerPanel && !UI->activeKey && !state->tabDrag && !state->dragging && !state->renaming && !state->filtering &&
-        !state->inspectorFiltering && !state->menuOpen && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->confirmingDelete && !state->hotkeyKind) {
+        !state->inspectorFiltering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->confirmingDelete && !state->hotkeyKind) {
         u64 under = Prog__FocusOwner(state, state->pointerPanel);
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }

@@ -657,15 +657,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             // The menu items kept by their text follow the language shown, and are saved in English.
             {
                 String pins[] = { S("Open"), S("Unknown Shell Item") };
-                Prog_SetList(&quiet.menuPinArena, &quiet.menuPins, pins, CArrayCount(pins));
+                Prog_SetList(&quiet.menu.pinArena, &quiet.menu.pins, pins, CArrayCount(pins));
                 Prog_UseLanguage(&quiet, S("\u0420\u0443\u0441\u0441\u043A\u0438\u0439"));
-                Check(StrIsEqual(quiet.menuPins.v[0], Tr("Open")) && !StrIsEqual(quiet.menuPins.v[0], S("Open")) && StrIsEqual(quiet.menuPins.v[1], S("Unknown Shell Item")));
-                Check(StrIsEqual(Prog_Untr(quiet.menuPins.v[0]), S("Open")));
+                Check(StrIsEqual(quiet.menu.pins.v[0], Tr("Open")) && !StrIsEqual(quiet.menu.pins.v[0], S("Open")) && StrIsEqual(quiet.menu.pins.v[1], S("Unknown Shell Item")));
+                Check(StrIsEqual(Prog_Untr(quiet.menu.pins.v[0]), S("Open")));
                 // Sizes take the language's units and decimal mark.
                 Check(StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1,5 \u041A\u0411")));
                 Prog_UseLanguage(&quiet, (String){0});
-                Check(StrIsEqual(quiet.menuPins.v[0], S("Open")) && StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1.5 kB")));
-                Prog_SetList(&quiet.menuPinArena, &quiet.menuPins, NULL, 0);
+                Check(StrIsEqual(quiet.menu.pins.v[0], S("Open")) && StrIsEqual(Prog_FormatSize(&quiet.frameArena, 1536), S("1.5 kB")));
+                Prog_SetList(&quiet.menu.pinArena, &quiet.menu.pins, NULL, 0);
             }
 #if !defined(_WIN32)
             // The system's language is the first of the variables gettext reads, by its two letters.
@@ -3653,11 +3653,11 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Prog_QueueCommand(&state, Prog_CommandKind_ContextMenuAt, UINT64_MAX, 1, 0);
     Prog_ProcessCommands(&state);
     // The background menu ends with New, whatever comes before it.
-    u32 newMenu = state.menuOpen ? state.menu.rootCount - 1 : 0;
-    Check(state.menuOpen && StrIsEqual(state.menu.items[newMenu].label, S("New")) && state.menu.items[newMenu].childCount == 2);
-    if (state.menuOpen) {
-        u32 newFolder = state.menu.items[newMenu].firstChild;
-        Check(state.menu.items[newFolder].action == P_MenuAction_NewFolder);
+    u32 newMenu = state.menu.open ? state.menu.content.rootCount - 1 : 0;
+    Check(state.menu.open && StrIsEqual(state.menu.content.items[newMenu].label, S("New")) && state.menu.content.items[newMenu].childCount == 2);
+    if (state.menu.open) {
+        u32 newFolder = state.menu.content.items[newMenu].firstChild;
+        Check(state.menu.content.items[newFolder].action == P_MenuAction_NewFolder);
         ArenaClear(&state.frameArena);
         Prog_QueueCommand(&state, Prog_CommandKind_ContextMenuInvoke, newFolder, 1, 0);
         Prog_ProcessCommands(&state);
@@ -3665,7 +3665,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
             Prog_Tick(&state);
             if (!state.directoryJob) P__TestPause();
         }
-        Check(TestWaitDirectory(&state) && !state.menuOpen && state.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
+        Check(TestWaitDirectory(&state) && !state.menu.open && state.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
         TestRenameKey(&state, Key_Escape, 0);
     }
 #endif

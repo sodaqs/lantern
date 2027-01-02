@@ -113,6 +113,7 @@ typedef struct Prog_State {
     Prog_GoToState goTo;
     Prog_IndexState index;
     Prog_SidebarState sidebar;
+    Prog_MenuState menu;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -175,65 +176,12 @@ typedef struct Prog_State {
     // The busy spinner's frames in the icon atlas; its eight rays repeat every eighth of a turn, so the frames cover that much.
     Prog_Icon spinner[Prog_SpinnerFrames];
     i32 spinnerSize;          // iconSize the frames were drawn at; 0 before they are
-    // Context menu. Items and rows live in menuArena until the menu closes.
-    Arena menuArena;
-    P_ContextMenu menu;
-    b32 menuOpen;
-    UI_Vec2 menuAt;
-    u64 *menuRows;            // directory entries the menu acts on
-    u64 menuRowCount;
-    String menuTarget;        // the folder a sidebar item's menu acts on instead, in menuArena
-    b8 menuMiller;            // and it is a Miller column's item, whose Rename goes to its folder to rename it there
-    u32 menuSidebar;          // or one more than the sidebar group of the item, menuSidebarIndex, whose Rename edits its row
-    u64 menuSidebarIndex;
-    u32 menuPath[8];          // the open submenu item at each level
-    R_Rect menuRects[9];      // each open level's panel in the last build, empty past the last one
-    b32 menuApart[9];         // each submenu that could not sit against its opener's panel in the last build, whose opener is then lit
-    u32 menuSquare[9];        // each level's corners that the submenu joined to it squared off in the last build, as R_Shape flags
     b32 menuInline;           // submenus open inside their menu, under their item, rather than beside it
     b32 menuQuickActions;     // the menu of selected items starts with a row of buttons for cutting, copying, renaming and deleting them
-    b32 menuQuick;            // the open menu shows that row
     // The quick actions the row shows, in its order, as Prog_QuickAction values; the rest are hidden. menus.quick.order keeps them.
     u8 quickOrder[Prog_QuickAction_Count];
     u8 quickCount;
-    u32 quickDrag;            // with the menu editor open, the shown quick action dragged by its dots, plus one; 0 for none
     b32 noTooltips;           // no tips under the pointer's resting place
-    u32 menuExpanded[32];     // with menuInline, the items whose submenus are open, in the order they were opened
-    u32 menuExpandedCount;
-    f32 menuTop;              // with menuInline, where the menu opened, which it keeps as it grows; set for menuSerial + 1 in menuTopSerial
-    u32 menuTopSerial;
-    u32 menuSerial;           // counts the menus opened, which keys their rows' scrolling afresh
-    b32 menuReveal;           // the keyboard moved the highlight, which the list scrolls to
-    // The system menu commands pinned to the top of every system menu, by label, saved as MenuPins.conf; menuBase is the open menu's items
-    // before they were put in that order.
-    Arena menuPinArena;
-    ArrayStr menuPins;
-    // What the menu editor did to the system menus' top level, by the items' labels: those hidden (MenuHidden.conf), and the order the editor
-    // left them in (MenuOrder.conf), which they keep in the places they take between the items it never saw.
-    Arena menuHiddenArena;
-    ArrayStr menuHidden;
-    Arena menuOrderArena;
-    ArrayStr menuOrder;
-    // The menu editor, open in the place of the menu it was opened from (menuEditAt): that menu's top level by label, in the order shown and
-    // the system's own, whether each opens a submenu, and the row being dragged, plus one.
-    b32 menuEditing;
-    R_Rect menuEditAt;
-    Arena menuEditArena;
-    ArrayStr menuEditLabels;
-    ArrayStr menuEditSystem;
-    P_Image *menuEditIcons;  // the icon of each of menuEditSystem's items, as the menu had it
-    b8 *menuEditSubs;
-    u32 menuEditDrag;
-    P_ContextMenu menuBase;
-    UI_Vec2 menuPointer;      // where the pointer was in the last build, as only its moving decides the highlight
-    b32 menuPointerMoved;
-    String menuMoved;         // the label of the item last pinned or unpinned, in menuArena, which slides to its place lit
-    u32 menuDepth;            // open submenu levels below the top one
-    u32 menuHighlight;        // item index, or UINT32_MAX for none
-    Prog_MenuCommand *menuCommands;  // per item of Lantern's own menus; NULL for the system's
-    UI_Key menuHot;           // hot block when the menu was last built
-    Prog_TextEdit menuSearch; // typed into a system menu, which then shows only its top items holding it
-    enum16(Prog_CommandKind) menuOpener;  // the button whose menu is open, which stays lit; None for other menus
     // The button under the pointer this frame, whose tip shows once the pointer rests on it.
     UI_Key tooltipKey;
     b32 tooltipAbove;         // it is a button's inside a menu or the palette, whose tips show over them
@@ -249,11 +197,6 @@ typedef struct Prog_State {
     String tooltipDetail;     // a line over the command, such as the folder a history button goes to
     b32 tooltipDescribes;     // that line says what the button does, and the command's hotkeys stay
     String tooltipPath;       // a sidebar folder, whose tip shows what it holds instead
-    f32 menuRight;            // when nonzero, the right edge the top level lines up with
-    // A menu opened at the pointer or at a row turns to open up from it, or left of it, where it has no room below or to the right, as the
-    // system's do, its bottom then at menuAbove: the pointer, or the top of the row.
-    b32 menuFlips;
-    f32 menuAbove;
     // Drag and drop.
     // The system's drag loop is modal, so a drag is requested during a frame and run between frames by Prog_DragSelection.
     b32 dragRequested;
@@ -732,8 +675,6 @@ typedef struct Prog_State {
     const R_Font *titleFont;    // the Settings screen's page titles, Sonora's title size
     const R_Font *smallIcons;  // the icons at about two thirds of their size
     const R_Font *mediumIcons; // and at four fifths, for an icon that fills more of its square than those beside it
-    // Set by the app so that the first listing loads shell extensions in the background; the first context menu would otherwise stall on them.
-    b32 warmMenus;
     // The app's, not the tests': the window is opening, and what its first frames do not show waits until Prog_Opened, as measuring folders,
     // git and warming up, so that the disk and the workers are the listing's and the icons'.
     b32 opening;

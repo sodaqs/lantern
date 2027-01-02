@@ -66,9 +66,9 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // A right click outside the open menu closes it before what it is on opens its own, or anywhere without one of its own.
-        if (state->menuOpen && event->kind == PlatformEventKind_MouseDown && event->button == MouseButton_Right) {
+        if (state->menu.open && event->kind == PlatformEventKind_MouseDown && event->button == MouseButton_Right) {
             b32 inside = false;
-            for (u32 i = 0; i < CArrayCount(state->menuRects); ++i) inside |= UI_Contains(state->menuRects[i], (UI_Vec2){ event->x, event->y });
+            for (u32 i = 0; i < CArrayCount(state->menu.rects); ++i) inside |= UI_Contains(state->menu.rects[i], (UI_Vec2){ event->x, event->y });
             if (!inside) Prog_CloseMenu(state);
         }
         if (state->tabDrag && event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) {
@@ -148,7 +148,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The menu editor takes the keyboard: Enter and Escape close it.
-        if (state->menuEditing && (event->kind == PlatformEventKind_KeyDown || event->kind == PlatformEventKind_Text)) {
+        if (state->menu.editing && (event->kind == PlatformEventKind_KeyDown || event->kind == PlatformEventKind_Text)) {
             if (event->kind == PlatformEventKind_KeyDown && (event->key == Key_Escape || event->key == Key_Enter)) {
                 Prog_QueueCommand(state, Prog_CommandKind_MenuEditClose, 0, 0, order);
                 state->swallowText = true;
@@ -447,7 +447,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // Escape, Tab, Focus Sidebar again or a press outside it hand the keyboard back to the list.
         // A box or popup that takes the keyboard after the sidebar's turn takes it from the sidebar.
         if (state->sidebar.keys && (state->filtering || state->inspectorFiltering || state->renaming || state->filesOpen || state->confirmingDelete)) state->sidebar.keys = false;
-        if (state->sidebar.keys && !state->menuOpen) {
+        if (state->sidebar.keys && !state->menu.open) {
             if (state->sidebar.hidden || state->sidebar.uiHidden) {
                 state->sidebar.keys = false;
             } else if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->sidebar.rect, (UI_Vec2){ event->x, event->y })) {
@@ -539,17 +539,17 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             if (!(event->x >= box.x0 && event->x < box.x1 && event->y >= box.y0 && event->y < box.y1)) state->filtering = false;
         }
         // Typing in a system menu searches it, from its first match on.
-        if (event->kind == PlatformEventKind_Text && state->menuOpen) {
-            if (!state->menuCommands) {
-                Prog_EditInsert(&state->menuSearch, event->codepoint);
-                state->menuDepth = 0;
-                state->menuHighlight = UINT32_MAX;
+        if (event->kind == PlatformEventKind_Text && state->menu.open) {
+            if (!state->menu.commands) {
+                Prog_EditInsert(&state->menu.search, event->codepoint);
+                state->menu.depth = 0;
+                state->menu.highlight = UINT32_MAX;
                 Prog_MenuMove(state, 1);
             }
             continue;
         }
         // The inspector's filter box takes the keyboard while it is in it: Enter keeps what it holds, Escape clears it.
-        if (state->inspectorFiltering && !state->menuOpen) {
+        if (state->inspectorFiltering && !state->menu.open) {
             if (event->kind == PlatformEventKind_Text) {
                 Prog_EditInsert(&state->inspectorFilter, event->codepoint);
                 continue;
@@ -566,7 +566,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             }
         }
         // Typing anywhere in the browser filters it, or with Select Typed Item selects what starts with it; Trigger Hotkey leaves it to the hotkeys.
-        if (event->kind == PlatformEventKind_Text && !state->menuOpen) {
+        if (event->kind == PlatformEventKind_Text && !state->menu.open) {
             u32 version = state->filter.version;
             // '/' outside the box only puts the keyboard in it, like Ctrl+F.
             b32 opens = !state->filtering && event->codepoint == '/';
@@ -581,7 +581,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // Ctrl+wheel zooms instead of scrolling, the inspector's contents under the pointer; fine-grained wheels add up to whole steps.
-        if (event->kind == PlatformEventKind_MouseWheel && (event->mods & KeyMod_Control) && !state->menuOpen) {
+        if (event->kind == PlatformEventKind_MouseWheel && (event->mods & KeyMod_Control) && !state->menu.open) {
             b32 inspector = inspected != UINT32_MAX;
             Prog_CommandKind in = inspector ? Prog_CommandKind_InspectorIncreaseContentsSize : Prog_CommandKind_ZoomIn;
             Prog_CommandKind out = inspector ? Prog_CommandKind_InspectorDecreaseContentsSize : Prog_CommandKind_ZoomOut;
@@ -594,7 +594,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // Alt+wheel steps the font size and Alt+Shift+wheel the spacing.
-        if (event->kind == PlatformEventKind_MouseWheel && (event->mods & (KeyMod_Control | KeyMod_Alt)) == KeyMod_Alt && !state->menuOpen) {
+        if (event->kind == PlatformEventKind_MouseWheel && (event->mods & (KeyMod_Control | KeyMod_Alt)) == KeyMod_Alt && !state->menu.open) {
             b32 spacing = (event->mods & KeyMod_Shift) != 0;
             state->sizeWheel += event->wheelY;
             for (; state->sizeWheel >= 1; state->sizeWheel -= 1) Prog_QueueCommand(state, spacing ? Prog_CommandKind_IncreaseSpacing : Prog_CommandKind_IncreaseFontSize, 0, 0, order);
@@ -604,7 +604,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (event->kind != PlatformEventKind_KeyDown) continue;
         KeyMods mods = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
         // Escape cancels a copy or move that waits on a question about a taken name, unless a menu or the filter box has the keyboard.
-        if (event->key == Key_Escape && !state->menuOpen && !state->filtering) {
+        if (event->key == Key_Escape && !state->menu.open && !state->filtering) {
             u32 asking = UINT32_MAX;
             for (u32 i = 0; i < Prog_TransferSlots && asking == UINT32_MAX; ++i) if (state->transfers[i].job && atomic_load(&state->transfers[i].progress.asking)) asking = i;
             if (asking != UINT32_MAX) {
@@ -614,11 +614,11 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // Escape removes the filter.
         // Keys the box does not use still reach the list: Up and Down move through it and Enter opens the focused item.
-        if (!state->menuOpen && event->key == Key_Escape && (state->filtering || state->filter.length)) {
+        if (!state->menu.open && event->key == Key_Escape && (state->filtering || state->filter.length)) {
             Prog_QueueCommand(state, Prog_CommandKind_RemoveFilter, 0, 0, order);
             continue;
         }
-        if (!state->menuOpen && state->filtering) {
+        if (!state->menu.open && state->filtering) {
             u32 version = state->filter.version;
             if (Prog_EditKeyOver(state, &state->filter, event, true)) {
                 if (state->filter.version != version) Prog_ApplyFilter(state, true);
@@ -627,43 +627,43 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // An open menu takes the keyboard.
         // Inline, Right and Enter open a submenu under its item and Left closes it, or goes up to the item it is under.
-        if (state->menuOpen && Prog_MenuInline(state) && (event->key == Key_Left || event->key == Key_Right || event->key == Key_Enter)) {
-            u32 at = state->menuHighlight;
-            b32 parent = at < state->menu.count && state->menu.items[at].childCount;
+        if (state->menu.open && Prog_MenuInline(state) && (event->key == Key_Left || event->key == Key_Right || event->key == Key_Enter)) {
+            u32 at = state->menu.highlight;
+            b32 parent = at < state->menu.content.count && state->menu.content.items[at].childCount;
             if (event->key == Key_Left) {
                 if (parent && Prog_MenuIsExpanded(state, at)) Prog_MenuToggleExpanded(state, at);
-                else if (Prog_MenuOwner(state, at) != UINT32_MAX) state->menuHighlight = Prog_MenuOwner(state, at), state->menuReveal = true;
+                else if (Prog_MenuOwner(state, at) != UINT32_MAX) state->menu.highlight = Prog_MenuOwner(state, at), state->menu.reveal = true;
             } else if (parent && (event->key == Key_Enter || !Prog_MenuIsExpanded(state, at))) {
                 Prog_MenuToggleExpanded(state, at);
             } else if (parent) {
                 Prog_MenuMove(state, 1);
-            } else if (event->key == Key_Enter && at < state->menu.count) {
+            } else if (event->key == Key_Enter && at < state->menu.content.count) {
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, at, 0, order);
             }
             continue;
         }
-        if (state->menuOpen) {
+        if (state->menu.open) {
             switch (event->key) {
                 case Key_Escape: {
-                    if (state->menuDepth) state->menuHighlight = state->menuPath[--state->menuDepth];
+                    if (state->menu.depth) state->menu.highlight = state->menu.path[--state->menu.depth];
                     else Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, order);
                 } break;
                 case Key_Up: Prog_MenuMove(state, -1); break;
                 case Key_Down: Prog_MenuMove(state, 1); break;
-                case Key_Left: if (state->menuDepth) state->menuHighlight = state->menuPath[--state->menuDepth]; break;
+                case Key_Left: if (state->menu.depth) state->menu.highlight = state->menu.path[--state->menu.depth]; break;
                 case Key_Right: {
-                    if (state->menuHighlight < state->menu.count && state->menu.items[state->menuHighlight].childCount) Prog_MenuEnter(state);
+                    if (state->menu.highlight < state->menu.content.count && state->menu.content.items[state->menu.highlight].childCount) Prog_MenuEnter(state);
                 } break;
                 case Key_Enter: {
-                    if (state->menuHighlight >= state->menu.count) break;
-                    if (state->menu.items[state->menuHighlight].childCount) Prog_MenuEnter(state);
-                    else Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, state->menuHighlight, 0, order);
+                    if (state->menu.highlight >= state->menu.content.count) break;
+                    if (state->menu.content.items[state->menu.highlight].childCount) Prog_MenuEnter(state);
+                    else Prog_QueueCommand(state, Prog_CommandKind_ContextMenuInvoke, state->menu.highlight, 0, order);
                 } break;
                 default: {
-                    u32 version = state->menuSearch.version;
-                    if (!state->menuCommands && Prog_EditKey(state, &state->menuSearch, event) && state->menuSearch.version != version) {
-                        state->menuDepth = 0;
-                        state->menuHighlight = UINT32_MAX;
+                    u32 version = state->menu.search.version;
+                    if (!state->menu.commands && Prog_EditKey(state, &state->menu.search, event) && state->menu.search.version != version) {
+                        state->menu.depth = 0;
+                        state->menu.highlight = UINT32_MAX;
                         Prog_MenuMove(state, 1);
                     }
                 } break;

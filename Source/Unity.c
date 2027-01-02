@@ -692,7 +692,7 @@ int main(void)
     PlatformDoubleClick doubleClick = PlatformDoubleClickSettings();
     loop.state.ui.doubleClickMicroseconds = doubleClick.intervalMicroseconds;
     loop.state.ui.doubleClickDistance = doubleClick.distance;
-    loop.state.warmMenus = true;
+    loop.state.menu.warm = true;
     loop.state.warmPdf = true;
     loop.state.opening = true;
     // The sidebar's places are listed with the folder rather than once it has been built, so that their icons are asked for with the rest.

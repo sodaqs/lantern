@@ -120,10 +120,10 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     }
     Prog_LoadRecents(state);
     Prog_LoadList(state, Prog_FolderViewsFile, &state->folderViewArena, &state->folderViews, &found);
-    Prog_LoadList(state, Prog_MenuPinsFile, &state->menuPinArena, &state->menuPins, &found);
+    Prog_LoadList(state, Prog_MenuPinsFile, &state->menu.pinArena, &state->menu.pins, &found);
     Prog_ListLanguages(state);
-    Prog_LoadList(state, Prog_MenuHiddenFile, &state->menuHiddenArena, &state->menuHidden, &found);
-    Prog_LoadList(state, Prog_MenuOrderFile, &state->menuOrderArena, &state->menuOrder, &found);
+    Prog_LoadList(state, Prog_MenuHiddenFile, &state->menu.hiddenArena, &state->menu.hidden, &found);
+    Prog_LoadList(state, Prog_MenuOrderFile, &state->menu.orderArena, &state->menu.order, &found);
     Prog_LoadList(state, Prog_PlacesHiddenFile, &state->sidebar.placesHiddenArena, &state->sidebar.placesHidden, &found);
     Prog_LoadList(state, Prog_PlacesOrderFile, &state->sidebar.placesOrderArena, &state->sidebar.placesOrder, &found);
     Prog_LoadUserGroups(state);
@@ -255,7 +255,7 @@ function void Prog_Release(Prog_State *state)
         Prog_UsePanel(state, panel);
         Prog_ReleaseCurrentPanel(state);
     }
-    ArenaRelease(&state->menuArena);
+    ArenaRelease(&state->menu.arena);
     P_DirectoryWatchStop(&state->configWatch);
     ArenaRelease(&state->configWatch.arena);
     P_DirectoryWatchStop(&state->opened.watch);
@@ -305,7 +305,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->recentArena);
     ArenaRelease(&state->undoArena);
     ArenaRelease(&state->redoArena);
-    ArenaRelease(&state->menuPinArena);
+    ArenaRelease(&state->menu.pinArena);
     ArenaRelease(&state->muted.arena);
     ArenaRelease(&state->palette.quickArena);
     ArenaRelease(&state->sizeArena);

@@ -202,7 +202,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
                (!state->sidebar.drag || (state->sidebar.dragGroup == (u32)group + 1 && state->sidebar.drag == index + 1))) || keyed;
     b32 own = (u32)group >= Prog_Group_Count && group != Prog_Group_Tree;
     // Lit while it is shown, or while its menu is open; not under a drag, where only the folder a drop would go into is lit.
-    b32 current = !P_DropPending() && (StrIsEqual(path, state->directory.path) || (state->menuOpen && StrIsEqual(path, state->menuTarget)));
+    b32 current = !P_DropPending() && (StrIsEqual(path, state->directory.path) || (state->menu.open && StrIsEqual(path, state->menu.target)));
     // A server's is lit in all of its folders, as nothing under it in the sidebar shows them.
     P_ServerState connection = server ? Prog_ServerStateOf(state, server) : P_ServerState_Off;
     const P_Place *mounted = server ? Prog_ServerMount(state, server) : NULL;

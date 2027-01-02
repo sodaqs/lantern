@@ -276,7 +276,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             UI_Vec2 menuAt = { tab->rect.x0, tab->rect.y1 + floorf(4.0f * scale + 0.5f) };
             if (shown && state->currentPanel == state->activePanel) state->tabMenuAt = menuAt;
             if (!own && interaction.clicked && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_TabMenu, 0, 0, interaction.clickOrder)->at = menuAt;
-            b32 lit = shown && state->menuOpen && state->menuOpener == Prog_CommandKind_TabMenu && state->currentPanel == state->activePanel;
+            b32 lit = shown && state->menu.open && state->menu.opener == Prog_CommandKind_TabMenu && state->currentPanel == state->activePanel;
             if (!settings && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->tabDrag && !state->tabDragCancelled) {
                 state->tabDrag = true;
                 state->tabDragKey = key;

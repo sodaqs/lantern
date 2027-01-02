@@ -315,9 +315,9 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
     }
 #undef Prog__Item
     Prog_OpenCommandMenu(state, items, count, command->at);
-    if (state->menuOpen) {
-        state->menuOpener = command->kind;
-        state->menuRight = command->atRight;
+    if (state->menu.open) {
+        state->menu.opener = command->kind;
+        state->menu.right = command->atRight;
     }
     ReleaseScratch(scratch);
 }
@@ -325,8 +325,8 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
 // Leaves out the system menu's top-level items that repeat one before them, as some handlers add theirs twice; those with submenus stay, as do those that do something else, and a disabled copy does not hide one that works.
 function void Prog_MenuDropRepeats(Prog_State *state)
 {
-    P_MenuItem *items = state->menu.items;
-    u32 roots = state->menu.rootCount, kept = 0;
+    P_MenuItem *items = state->menu.content.items;
+    u32 roots = state->menu.content.rootCount, kept = 0;
     b8 *drop = ArenaPushArray(&state->frameArena, roots + 1, b8);
     for (u32 i = 0; i < roots; ++i) {
         for (u32 j = 0; j < i && !drop[i]; ++j) {
@@ -336,42 +336,42 @@ function void Prog_MenuDropRepeats(Prog_State *state)
         kept += !drop[i];
     }
     if (kept == roots) return;
-    P_MenuItem *result = ArenaPushArray(&state->menuArena, state->menu.count - (roots - kept), P_MenuItem);
+    P_MenuItem *result = ArenaPushArray(&state->menu.arena, state->menu.content.count - (roots - kept), P_MenuItem);
     u32 at = 0;
-    for (u32 i = 0; i < state->menu.count; ++i) if (i >= roots || !drop[i]) result[at++] = items[i];
+    for (u32 i = 0; i < state->menu.content.count; ++i) if (i >= roots || !drop[i]) result[at++] = items[i];
     for (u32 i = 0; i < at; ++i) if (result[i].childCount) result[i].firstChild -= roots - kept;
-    state->menu.items = result;
-    state->menu.count = at;
-    state->menu.rootCount = kept;
+    state->menu.content.items = result;
+    state->menu.content.count = at;
+    state->menu.content.rootCount = kept;
 }
 
 // Puts Lantern's own `item`, with `icon` when one is given, and a line after it at the top of the open menu.
 function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
 {
     // A line parts it from the rest, where there is any.
-    u32 shift = state->menu.count ? 2 : 1;
-    P_MenuItem *items = ArenaPushArray(&state->menuArena, state->menu.count + shift, P_MenuItem);
+    u32 shift = state->menu.content.count ? 2 : 1;
+    P_MenuItem *items = ArenaPushArray(&state->menu.arena, state->menu.content.count + shift, P_MenuItem);
     items[0] = item;
-    if (icon.length) P_LoadFileIcon(&state->menuArena, icon, P_FileKind_Directory, Max(state->iconSize, 16), state->iconScale, true, &items[0].icon);
+    if (icon.length) P_LoadFileIcon(&state->menu.arena, icon, P_FileKind_Directory, Max(state->iconSize, 16), state->iconScale, true, &items[0].icon);
     if (shift == 2) items[1] = (P_MenuItem){ .separator = true };
-    for (u32 i = 0; i < state->menu.count; ++i) {
-        items[i + shift] = state->menu.items[i];
+    for (u32 i = 0; i < state->menu.content.count; ++i) {
+        items[i + shift] = state->menu.content.items[i];
         if (items[i + shift].childCount) items[i + shift].firstChild += shift;
     }
-    state->menu.items = items;
-    state->menu.count += shift;
-    state->menu.rootCount += shift;
+    state->menu.content.items = items;
+    state->menu.content.count += shift;
+    state->menu.content.rootCount += shift;
 }
 
 // Adds the Archive submenu to the items' menu, before Properties: packing them into a zip or 7z named as Add To would, and for one archive,
 // taking it out here or into a folder named after it.
 function void Prog__MenuAddArchive(Prog_State *state)
 {
-    if (!state->menuRowCount || Prog_Distant(state) || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
-    Arena *arena = &state->menuArena;
-    const Prog_Entry *first = &state->directory.entries[state->menuRows[0]];
-    String stem = state->menuRowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog_NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
-    b32 archive = state->menuRowCount == 1 && first->file.kind != P_FileKind_Directory && Prog_IsArchiveName(first->file.name);
+    if (!state->menu.rowCount || Prog_Distant(state) || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
+    Arena *arena = &state->menu.arena;
+    const Prog_Entry *first = &state->directory.entries[state->menu.rows[0]];
+    String stem = state->menu.rowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog_NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
+    b32 archive = state->menu.rowCount == 1 && first->file.kind != P_FileKind_Directory && Prog_IsArchiveName(first->file.name);
     P_MenuItem children[4];
     u32 childCount = 0;
     if (archive) {
@@ -381,20 +381,20 @@ function void Prog__MenuAddArchive(Prog_State *state)
     children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Add to \"%S.zip\""), stem), .action = P_MenuAction_CompressZip };
     children[childCount++] = (P_MenuItem){ .label = StrFormat(arena, TrF("Add to \"%S.7z\""), stem), .action = P_MenuAction_Compress7z };
     // At the end of the top level, but before the system's Properties.
-    u32 at = state->menu.rootCount;
-    if (at && StrIsEqual(state->menu.items[at - 1].verb, S("properties"))) --at;
-    u32 count = state->menu.count + 1 + childCount;
+    u32 at = state->menu.content.rootCount;
+    if (at && StrIsEqual(state->menu.content.items[at - 1].verb, S("properties"))) --at;
+    u32 count = state->menu.content.count + 1 + childCount;
     P_MenuItem *items = ArenaPushArray(arena, count, P_MenuItem);
-    for (u32 i = 0, j = 0; i < state->menu.count; ++i, ++j) {
+    for (u32 i = 0, j = 0; i < state->menu.content.count; ++i, ++j) {
         if (i == at) ++j;
-        items[j] = state->menu.items[i];
+        items[j] = state->menu.content.items[i];
         if (items[j].childCount) items[j].firstChild += 1;
     }
-    items[at] = (P_MenuItem){ .label = Tr("Archive"), .firstChild = state->menu.count + 1, .childCount = childCount };
-    for (u32 i = 0; i < childCount; ++i) items[state->menu.count + 1 + i] = children[i];
-    state->menu.items = items;
-    state->menu.count = count;
-    state->menu.rootCount += 1;
+    items[at] = (P_MenuItem){ .label = Tr("Archive"), .firstChild = state->menu.content.count + 1, .childCount = childCount };
+    for (u32 i = 0; i < childCount; ++i) items[state->menu.content.count + 1 + i] = children[i];
+    state->menu.content.items = items;
+    state->menu.content.count = count;
+    state->menu.content.rootCount += 1;
 }
 
 function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item);
@@ -404,11 +404,11 @@ function void Prog__MenuAddVideo(Prog_State *state)
 {
     if (Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) return;
     b32 video = false, torrent = false;
-    for (u32 i = 0; i < state->menuRowCount; ++i) video |= Prog_IsVideo(state->directory.entries[state->menuRows[i]].file.name);
-    for (u32 i = 0; i < state->menuRowCount; ++i) torrent |= Prog_IsTorrent(state->directory.entries[state->menuRows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount; ++i) video |= Prog_IsVideo(state->directory.entries[state->menu.rows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount; ++i) torrent |= Prog_IsTorrent(state->directory.entries[state->menu.rows[i]].file.name);
     b32 audio = false;
     Prog_LookUpPrograms(state);
-    for (u32 i = 0; i < state->menuRowCount && state->hasFfmpeg; ++i) audio |= Prog_IsAudio(state->directory.entries[state->menuRows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount && state->hasFfmpeg; ++i) audio |= Prog_IsAudio(state->directory.entries[state->menu.rows[i]].file.name);
     if (video) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_CompressVideo), .action = P_MenuAction_CompressVideo });
     if (audio) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_ConvertAudio), .action = P_MenuAction_ConvertAudio });
     if (torrent) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_DownloadTorrent), .action = P_MenuAction_DownloadTorrent });
@@ -418,15 +418,15 @@ function void Prog__MenuAddVideo(Prog_State *state)
 function void Prog_MenuAddGroups(Prog_State *state, b32 folders)
 {
     for (u32 g = 0; folders && g < state->sidebar.userGroupCount; ++g) {
-        Prog__MenuAddLast(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Add to %S"), state->sidebar.userGroups[g].name), .action = P_MenuAction_AddToGroup, .id = g });
+        Prog__MenuAddLast(state, (P_MenuItem){ .label = StrFormat(&state->menu.arena, TrF("Add to %S"), state->sidebar.userGroups[g].name), .action = P_MenuAction_AddToGroup, .id = g });
     }
 }
 
 // The folder's own menu starts with its view, sort and grouping, each a submenu of choices, and Refresh.
 function void Prog__MenuAddViews(Prog_State *state)
 {
-    if (state->menuRowCount) return;
-    Arena *arena = &state->menuArena;
+    if (state->menu.rowCount) return;
+    Arena *arena = &state->menu.arena;
     local_persist const u16 views[] = { Prog_CommandKind_ViewDetails, Prog_CommandKind_ViewList, Prog_CommandKind_ViewColumns, Prog_CommandKind_ViewMediumIcons, Prog_CommandKind_ViewLargeIcons, Prog_CommandKind_ViewXLIcons };
     local_persist const String viewNames[] = { TrInit("Details"), TrInit("List"), TrInit("Columns"), TrInit("M Icons"), TrInit("L Icons"), TrInit("XL Icons") };
     // The groupings by what they group by.
@@ -467,15 +467,15 @@ function void Prog__MenuAddViews(Prog_State *state)
         if (kind && !seen) sortKinds[sortCount] = kind, sortLabels[sortCount++] = Prog_Tr(sortNames[set.kinds[i]]);
     }
     // A line parts them from the rest, where there is any.
-    u32 roots = state->menu.rootCount ? 5 : 4, children = (u32)CArrayCount(views) + sortCount + groupCount;
-    u32 count = roots + state->menu.count + children;
+    u32 roots = state->menu.content.rootCount ? 5 : 4, children = (u32)CArrayCount(views) + sortCount + groupCount;
+    u32 count = roots + state->menu.content.count + children;
     P_MenuItem *items = ArenaPushArray(arena, count, P_MenuItem);
-    for (u32 i = 0; i < state->menu.rootCount; ++i) items[roots + i] = state->menu.items[i];
+    for (u32 i = 0; i < state->menu.content.rootCount; ++i) items[roots + i] = state->menu.content.items[i];
     // The children of the menu's own submenus go after the new ones'.
-    u32 child = roots + state->menu.rootCount;
-    for (u32 i = state->menu.rootCount; i < state->menu.count; ++i) items[child + children + (i - state->menu.rootCount)] = state->menu.items[i];
-    for (u32 i = roots; i < roots + state->menu.rootCount; ++i) if (items[i].childCount) items[i].firstChild += roots + children;
-    for (u32 i = roots + state->menu.rootCount + children; i < count; ++i) if (items[i].childCount) items[i].firstChild += roots + children;
+    u32 child = roots + state->menu.content.rootCount;
+    for (u32 i = state->menu.content.rootCount; i < state->menu.content.count; ++i) items[child + children + (i - state->menu.content.rootCount)] = state->menu.content.items[i];
+    for (u32 i = roots; i < roots + state->menu.content.rootCount; ++i) if (items[i].childCount) items[i].firstChild += roots + children;
+    for (u32 i = roots + state->menu.content.rootCount + children; i < count; ++i) if (items[i].childCount) items[i].firstChild += roots + children;
     items[0] = (P_MenuItem){ .label = Tr("View"), .firstChild = child, .childCount = CArrayCount(views) };
     for (u32 i = 0; i < CArrayCount(views); ++i) {
         items[child++] = (P_MenuItem){ .label = Prog_Tr(viewNames[i]), .action = P_MenuAction_Command, .id = views[i], .choice = true, .isDefault = (b8)Prog_CommandChecked(state, (Prog_CommandKind)views[i]) };
@@ -491,26 +491,26 @@ function void Prog__MenuAddViews(Prog_State *state)
     }
     items[3] = (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_Refresh), .action = P_MenuAction_Command, .id = Prog_CommandKind_Refresh };
     if (roots == 5) items[4] = (P_MenuItem){ .separator = true };
-    state->menu.items = items;
-    state->menu.count = count;
-    state->menu.rootCount += roots;
+    state->menu.content.items = items;
+    state->menu.content.count = count;
+    state->menu.content.rootCount += roots;
 }
 
 // `item` at the end of the menu's top level, but before the system's Properties.
 function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item)
 {
-    u32 at = state->menu.rootCount;
-    if (at && StrIsEqual(state->menu.items[at - 1].verb, S("properties"))) --at;
-    P_MenuItem *items = ArenaPushArray(&state->menuArena, state->menu.count + 1, P_MenuItem);
-    for (u32 i = 0, j = 0; i < state->menu.count; ++i, ++j) {
+    u32 at = state->menu.content.rootCount;
+    if (at && StrIsEqual(state->menu.content.items[at - 1].verb, S("properties"))) --at;
+    P_MenuItem *items = ArenaPushArray(&state->menu.arena, state->menu.content.count + 1, P_MenuItem);
+    for (u32 i = 0, j = 0; i < state->menu.content.count; ++i, ++j) {
         if (i == at) ++j;
-        items[j] = state->menu.items[i];
+        items[j] = state->menu.content.items[i];
         if (items[j].childCount) items[j].firstChild += 1;
     }
     items[at] = item;
-    state->menu.items = items;
-    state->menu.count += 1;
-    state->menu.rootCount += 1;
+    state->menu.content.items = items;
+    state->menu.content.count += 1;
+    state->menu.content.rootCount += 1;
 }
 
 // The folder and the name a menu of the item at `path` itself is opened with, rather than one of the list's selection: a drive's root is
