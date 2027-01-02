@@ -52,10 +52,12 @@ jobs:
         # What failed also goes into the run's annotations, which show without signing in, unlike its log.
         run: |
           set -o pipefail
+          # Tests that crash leave their memory, for the debugger to say where.
+          sudo sysctl -q -w kernel.core_pattern=/tmp/core.%p
+          ulimit -c unlimited
           CC=clang-20 ./Build.sh test 2>&1 | tee build.log || {
-            # Tests that crashed run again in the debugger, which says where.
-            if grep -q 'core dumped' build.log; then
-              lldb-20 --batch -o run -k 'thread backtrace -c 9' -- Bin/debug/lantern-tests > crash.log 2>&1 || true
+            if ls /tmp/core.* > cores.log 2>&1; then
+              lldb-20 --batch -c "$(head -n 1 cores.log)" -o 'thread backtrace -c 9' Bin/debug/lantern-tests > crash.log 2>&1 || true
               { grep -o 'frame #.*' crash.log || tail -n 5 crash.log; } | head -n 9 | sed 's/^/::error::/'
             else
               { grep -E 'error:|check failed' build.log || tail -n 5 build.log; } | head -n 10 | sed 's/^/::error::/'
