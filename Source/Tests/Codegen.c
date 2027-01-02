@@ -166,6 +166,28 @@ function void TestRules(void)
     const String shorter[] = { S("Formats/Zip.c"), StrFormat(&arena, "%S}\n", StrFromTo(text.buffer, 0, (i64)head)) };
     Check(!TestCodegenContains(TestRulesBroken(&arena, shorter, CArrayCount(shorter), (String){0}, &lowered), S("long ")));
 
+    // A field of another feature's part of the state written, in each way there is, and not one read, compared, of the feature's own part or of
+    // something else of the same name. In a list in a part, as a panel's tabs, the part is that of the list's own.
+    const String parts[] = {
+        S("UI/UI.h"), S("typedef struct UI_Context { u32 frame; } UI_Context;\n"),
+        S("Program/Git/Git.h"), S("typedef struct Prog_GitState { u32 pulls, flags[2]; } Prog_GitState;\ntypedef struct Prog_GitPanel { u32 status; } Prog_GitPanel;\n"),
+        S("Program/Browser/Browser.h"), S("typedef struct Prog_BrowserPanel { u32 rect; } Prog_BrowserPanel;\n"),
+        S("Program/App/State.h"), S("#define Prog_PanelFields(X) X(Prog_GitPanel, gitPanel) X(Prog_BrowserPanel, panel)\n"
+                                    "typedef struct Prog_State {\n    UI_Context ui;\n    Prog_GitState git;\n    Prog_PanelFields(Prog__Field)\n} Prog_State;\n"),
+        S("Program/Git/Git.c"), S("function void Prog_GitPull(Prog_State *state)\n{\n    ++state->git.pulls;\n}\n"),
+        S("Program/Sidebar/Sidebar.c"), S("function void Prog_Side(Prog_State *state)\n{\n    state->git.pulls = 1;\n    state->git.pulls |= 2;\n    state->git.pulls <<= 1;\n"
+                                          "    state->git.flags[state->git.pulls]++;\n    --state->git.pulls;\n    u32 a = state->git.pulls == 1 || state->git.pulls <= 2;\n"
+                                          "    a = state->git.pulls + state->git.flags[a = 1];\n    state->ui.frame = a;\n    result->git[a] = state->git.pulls - -a;\n}\n"),
+        S("Program/Menus/Menu.c"), S("function void Prog_Menu(Prog_State *state)\n{\n    state->panel.tabs[1].gitPanel.status = 1, state->panel.git.count = 1;\n}\n"),
+        S("UI/Draw.c"), S("function void UI_Draw(void)\n{\n    theme.git.a = 1;\n}\n"),
+    };
+    said = TestRulesBroken(&arena, parts, CArrayCount(parts), (String){0}, &lowered);
+    Check(TestCodegenContains(said, S("write Sidebar Git: 5,")) && TestCodegenContains(said, S("    Program/Sidebar/Sidebar.c:3 git\n    Program/Sidebar/Sidebar.c:4 git\n"
+                                                                                              "    Program/Sidebar/Sidebar.c:5 git\n    Program/Sidebar/Sidebar.c:6 git\n    Program/Sidebar/Sidebar.c:7 git\n")));
+    Check(TestCodegenContains(said, S("write Menus Git: 1,")) && TestCodegenContains(said, S("write Menus Browser: 1,")));
+    Check(!TestCodegenContains(said, S("write Git")) && !TestCodegenContains(said, S("write Sidebar UI")));
+    Check(!TestRulesBroken(&arena, parts, CArrayCount(parts), S("write Sidebar Git 5\nwrite Menus Git 1\nwrite Menus Browser 1\n"), &lowered).length);
+
     // A file whose braces do not match is not checked half.
     const String open[] = { S("Base/Base.c"), S("#if A\nfunction void F(void) {\n#else\nfunction void F(u32 a) {\n#endif\n}\n") };
     Check(TestCodegenContains(TestRulesBroken(&arena, open, CArrayCount(open), (String){0}, &lowered), S("Base/Base.c: its braces do not match")));

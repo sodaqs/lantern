@@ -1,5 +1,6 @@
 // The rules of ARCHITECTURE.md that the text of the source files shows, which Codegen checks in every build: which folder may name what of
-// which, how long a function may be, and that only the platform's files ask which system they are for.
+// which, that the fields of a feature's part of the state are written by it alone, how long a function may be, and that only the platform's
+// files ask which system they are for.
 // What broke them before they were checked is in Tools/Exceptions.txt, a line for each way: more than it allows fails the build. Less than
 // it allows fails a build with the tests, until `codegen <Source directory> lower` has brought its lines down.
 
@@ -251,6 +252,12 @@ function String Rules__Place(Arena *arena, const Rules_File *file, const Rules_T
     return StrFormat(arena, "    %S:%u %S\n", file->path, token->line, token->text);
 }
 
+// Whether the name at `at` is a field, as in `line.length`, `line->length` or `{ .length = 0 }`, and so no name of its own.
+function b32 Rules__IsField(Rules_ArrayToken tokens, u64 at)
+{
+    return at && (Rules__Is(tokens.v[at - 1].text, ".") || (at > 1 && Rules__Is(tokens.v[at - 1].text, ">") && Rules__Is(tokens.v[at - 2].text, "-")));
+}
+
 // Counts what `file` names of other folders that it may not, or that is to grow less.
 function void Rules__Use(Arena *arena, const Rules_File *file, Rules_ArrayToken tokens, Rules_Definitions definitions, Rules_Counts *counts)
 {
@@ -265,8 +272,7 @@ function void Rules__Use(Arena *arena, const Rules_File *file, Rules_ArrayToken 
         if (rank > Rules_RankPlatform && (Rules__Is(name, "_WIN32") || Rules__Is(name, "_WIN64") || Rules__Is(name, "__linux__"))) {
             Rules__Count(arena, counts, StrFormat(arena, "system %S", file->path), Rules__Place(arena, file, token));
         }
-        // A field, as in `line.length` or `{ .length = 0 }`, is no name of its own.
-        if (i && (Rules__Is(tokens.v[i - 1].text, ".") || (i > 1 && Rules__Is(tokens.v[i - 1].text, ">") && Rules__Is(tokens.v[i - 2].text, "-")))) continue;
+        if (Rules__IsField(tokens, i)) continue;
         const Rules_Definition *of = MapsGetPtrNull(definitions, name);
         if (!of || StrIsEqual(of->folder, folder) || MapsGet(own, u32, name)) continue;
         const char *kind = of->rank > rank && !(of->isState && rank >= Rules_RankCore) ? "up"
@@ -274,6 +280,69 @@ function void Rules__Use(Arena *arena, const Rules_File *file, Rules_ArrayToken 
                          : NULL;
         if (kind) Rules__Count(arena, counts, StrFormat(arena, "%s %S %S", kind, folder, of->folder), Rules__Place(arena, file, token));
         if (Rules__IsInternal(name)) Rules__Count(arena, counts, StrFormat(arena, "internal %S %S", folder, of->folder), Rules__Place(arena, file, token));
+    }
+}
+
+// The parts of the state by name, and the folder each is of, where its type is defined: `git` of Git.
+typedef struct Rules_Parts { MapHeader header; struct { String key; String value; } *v; } Rules_Parts;
+
+// Adds the parts App/State.h puts together: its fields of a type from Core up, and those its lists give as X(Prog_GitPanel, gitPanel).
+function void Rules__FindParts(Arena *arena, Rules_ArrayToken tokens, Rules_Definitions definitions, Rules_Parts *parts)
+{
+    for (u64 i = 1; i + 3 < tokens.header.count; ++i) {
+        const Rules_Token *type = &tokens.v[i];
+        b32 listed = Rules__Is(tokens.v[i - 1].text, "(") && Rules__Is(tokens.v[i + 1].text, ",") && Rules__Is(tokens.v[i + 3].text, ")");
+        const Rules_Token *name = type + (listed ? 2 : 1);
+        if (!type->isName || !name->isName || (!listed && !Rules__Is(tokens.v[i + 2].text, ";"))) continue;
+        const Rules_Definition *of = MapsGetPtrNull(definitions, type->text);
+        if (of && !of->isFunction && of->rank >= Rules_RankCore) MapsPut(arena, *parts, name->text, of->folder);
+    }
+}
+
+// The place after a `.` or a `->` at `at`, or `at` where there is none.
+function u64 Rules__PastDot(Rules_ArrayToken tokens, u64 at)
+{
+    if (at < tokens.header.count && Rules__Is(tokens.v[at].text, ".")) return at + 1;
+    return at + 1 < tokens.header.count && Rules__Is(tokens.v[at].text, "-") && Rules__Is(tokens.v[at + 1].text, ">") ? at + 2 : at;
+}
+
+// Whether an assignment begins at `at`, or a step by one, past the field it changes.
+function b32 Rules__Assigns(Rules_ArrayToken tokens, u64 at)
+{
+    char marks[4] = {0};
+    for (u64 i = 0; i < CArrayCount(marks) && at + i < tokens.header.count && !tokens.v[at + i].isName; ++i) marks[i] = tokens.v[at + i].text.value[0];
+    if ((marks[0] == '+' || marks[0] == '-') && marks[1] == marks[0]) return marks[2] != 0 && marks[2] != '(';
+    if ((marks[0] == '<' || marks[0] == '>') && marks[1] == marks[0]) return marks[2] == '=';
+    if (marks[0] == '=') return marks[1] != '=';
+    return marks[0] && marks[1] == '=' && StrIndexChar(S("+-*/%&|^"), marks[0], SSF_None).exists;
+}
+
+// Counts where `file` writes a field of a part of the state that is not its folder's, as `state->git.pulling = true`. What it does through a
+// pointer to one is not seen. The layers below the core know no state, and the names of its parts are others' there.
+function void Rules__Write(Arena *arena, const Rules_File *file, Rules_ArrayToken tokens, Rules_Parts parts, Rules_Counts *counts)
+{
+    String folder = Rules__Folder(file->path);
+    if (Rules__Rank(folder) < Rules_RankCore) return;
+    for (u64 i = 0; i < tokens.header.count; ++i) {
+        // The whole of what is written begins with a name that is no field: `state` of `state->panel.tabs[i].preview.shown`, where the part is the
+        // tab's in the list. Otherwise a part's field may have another part's name, as `state->opened.files`.
+        if (!tokens.v[i].isName || Rules__IsField(tokens, i)) continue;
+        u64 at = i + 1;
+        const Rules_Token *part = NULL;
+        String owner = {0};
+        for (u64 field; at < tokens.header.count; at = field + 1) {
+            for (u32 depth = 0; at < tokens.header.count && (depth || Rules__Is(tokens.v[at].text, "[")); ++at) {
+                depth += Rules__Is(tokens.v[at].text, "[") ? 1 : Rules__Is(tokens.v[at].text, "]") ? UINT32_MAX : 0;
+            }
+            field = Rules__PastDot(tokens, at);
+            if (field == at || field >= tokens.header.count || !tokens.v[field].isName) break;
+            b32 dotted = Rules__PastDot(tokens, field + 1) == field + 2, inList = Rules__Is(tokens.v[at - 1].text, "]");
+            const String *of = dotted && (!part || inList) ? MapsGetPtrNull(parts, tokens.v[field].text) : NULL;
+            if (of) part = &tokens.v[field], owner = *of;
+        }
+        b32 stepped = i > 1 && (Rules__Is(tokens.v[i - 1].text, "+") || Rules__Is(tokens.v[i - 1].text, "-")) && StrIsEqual(tokens.v[i - 1].text, tokens.v[i - 2].text);
+        if (!part || StrIsEqual(owner, folder) || (!stepped && !Rules__Assigns(tokens, at))) continue;
+        Rules__Count(arena, counts, StrFormat(arena, "write %S %S", folder, owner), Rules__Place(arena, file, part));
     }
 }
 
@@ -302,7 +371,7 @@ function b32 Rules__ExceptionLine(String line, Rules_Exception *exception)
     if (!exception->isCounted) exception->allowed = 1;
     exception->key = exception->isCounted ? StrFromTo(line, 0, (i64)digits - 1) : line;
     String kind = StrFromTo(exception->key, 0, (i64)StrIndexChar(exception->key, ' ', SSF_None).value);
-    return exception->allowed && (Rules__Is(kind, "up") || Rules__Is(kind, "call") || Rules__Is(kind, "internal") || Rules__Is(kind, "long") || Rules__Is(kind, "system"));
+    return exception->allowed && (Rules__Is(kind, "up") || Rules__Is(kind, "call") || Rules__Is(kind, "internal") || Rules__Is(kind, "write") || Rules__Is(kind, "long") || Rules__Is(kind, "system"));
 }
 
 function String Rules__Meaning(Arena *arena, String key)
@@ -311,6 +380,7 @@ function String Rules__Meaning(Arena *arena, String key)
     case 'u': return S("the first folder names what the second, in a layer above it, defines. It comes from above as a value, or what needs both belongs above");
     case 'c': return S("calls from one feature to another, which are to get fewer");
     case 'i': return S("a name with two underscores is its folder's own. One that other folders call has a single one, and its prototype in the folder's header");
+    case 'w': return S("the first folder writes a field of the second's part of the state. What it is to do is a function of the second's, which its header declares");
     case 'l': return StrFormat(arena, "a function of more than %u lines is to be divided", Rules_FunctionLines);
     default: return S("only the platform layer asks which system it is for. What differs is the answer of a P_ function");
     }
@@ -330,7 +400,12 @@ function ArrayStr Rules_Broken(Arena *arena, Rules_ArrayFile files, String excep
             ArrayPush(arena, result, StrFormat(arena, "%S: its braces do not match when every line is read, those of each branch of an #if too\n", files.v[i].path));
         }
     }
-    for (u64 i = 0; i < files.header.count; ++i) Rules__Use(arena, &files.v[i], tokens[i], definitions, &counts);
+    Rules_Parts parts = {0};
+    for (u64 i = 0; i < files.header.count; ++i) if (Rules__Is(files.v[i].path, "Program/App/State.h")) Rules__FindParts(arena, tokens[i], definitions, &parts);
+    for (u64 i = 0; i < files.header.count; ++i) {
+        Rules__Use(arena, &files.v[i], tokens[i], definitions, &counts);
+        Rules__Write(arena, &files.v[i], tokens[i], parts, &counts);
+    }
 
     Rules_Allowed allowed = {0};
     StrBuilder kept = {0};
