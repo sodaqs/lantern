@@ -124,7 +124,8 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
 function R_Color Prog_GitInk(Prog_GitMark mark)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 light = theme->background.r + theme->background.g + theme->background.b > 1.5f;
+    // By the text, as a see-through window's background is clear whatever the theme.
+    b32 light = theme->text.r + theme->text.g + theme->text.b < 1.5f;
     local_persist const u32 dark[Prog_GitMark_Count] = { 0, 0x73C991, 0x81B88B, 0xE2C08D, 0xE4676B };
     local_persist const u32 bright[Prog_GitMark_Count] = { 0, 0x2F8F3A, 0x3C7D45, 0x9A6B00, 0xC03030 };
     return Prog_HexColor((light ? bright : dark)[mark]);

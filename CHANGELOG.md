@@ -4,6 +4,10 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Git
+
+- The colors of git's marks and of warnings are the darker ones in a light theme over a see-through window too, where they were hard to read.
+
 ### Sidebar
 
 - Hiding places in the sidebar one right after another, or moving them or your own groups as quickly, keeps what you chose: the last change
