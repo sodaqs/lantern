@@ -21,7 +21,6 @@ long WinWindowProc
 long P_ContextMenuOpen
 long Prog_SyntaxLine
 long Prog_Transfers
-long Prog_ApplySettings
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
 call Browser Files 31
