@@ -3,16 +3,16 @@
 // Opens `row`, or the selection or focused row when it is UINT64_MAX, in new tabs behind the shown one: folders themselves and files' containing folders.
 function void Prog_OpenInTabs(Prog_State *state, u64 row)
 {
-    if (state->loading) return;
+    if (state->panel.loading) return;
     Arena *frame = &state->frameArena;
     // Each opens after the previous one, keeping the selection's order.
-    u32 at = state->activeTab + 1;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
-        b32 wanted = row != UINT64_MAX ? i == row : state->selectedCount ? entry->selected : state->hasFocus && i == state->focusedRow;
+    u32 at = state->panel.activeTab + 1;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        const Prog_Entry *entry = &state->tab.directory.entries[i];
+        b32 wanted = row != UINT64_MAX ? i == row : state->tab.selectedCount ? entry->selected : state->tab.hasFocus && i == state->tab.focusedRow;
         if (!wanted) continue;
         String name = entry->file.kind == P_FileKind_Directory ? entry->file.name : Prog_EntryParent(entry->file.name);
-        String path = name.length ? Prog_JoinPath(frame, state->directory.path, name) : state->directory.path;
+        String path = name.length ? Prog_JoinPath(frame, state->tab.directory.path, name) : state->tab.directory.path;
         Prog_OpenTab(state, path, at++, false);
     }
 }
@@ -53,16 +53,16 @@ function void Prog_DragSelection(Prog_State *state)
         ReleaseScratch(scratch);
         return;
     }
-    if (state->loading || !state->selectedCount) return;
+    if (state->panel.loading || !state->tab.selectedCount) return;
     Scratch scratch = GetScratch();
-    String *names = ArenaPushArray(scratch.arena, state->selectedCount, String);
-    u64 *rows = ArenaPushArray(scratch.arena, state->selectedCount, u64);
+    String *names = ArenaPushArray(scratch.arena, state->tab.selectedCount, String);
+    u64 *rows = ArenaPushArray(scratch.arena, state->tab.selectedCount, u64);
     u64 count = 0;
-    for (u64 i = 0; i < state->directory.count && count < state->selectedCount; ++i) {
-        if (state->directory.entries[i].selected) rows[count++] = i;
+    for (u64 i = 0; i < state->tab.directory.count && count < state->tab.selectedCount; ++i) {
+        if (state->tab.directory.entries[i].selected) rows[count++] = i;
     }
     String folder = Prog_RowsFolder(state, scratch.arena, rows, &count, names), archive = {0}, inner = {0};
-    if (!state->directory.archive || !Prog_ArchiveSplit(folder, &archive, &inner)) archive = inner = (String){0};
+    if (!state->tab.directory.archive || !Prog_ArchiveSplit(folder, &archive, &inner)) archive = inner = (String){0};
     Prog__DragNames(state, folder, names, count, archive, inner);
     // The system's drag loop took the button release.
     UI_CancelActive();

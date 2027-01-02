@@ -93,7 +93,7 @@ function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field)
 // huge folder.
 function void Prog__AudioRows(Prog_State *state)
 {
-    Prog_Directory *directory = &state->directory;
+    Prog_Directory *directory = &state->tab.directory;
     if (directory->audioFound) return;
     directory->audioFound = true;
     Scratch scratch = GetScratch();
@@ -104,7 +104,7 @@ function void Prog__AudioRows(Prog_State *state)
         if (Prog_IsAudio(name) && Prog_AudioTagsWritable(name)) rows[count++] = (u32)i;
     }
     directory->audioCount = count;
-    directory->audioRows = count ? ArenaPushArrayNoZero(&state->directoryArena, count, u32) : NULL;
+    directory->audioRows = count ? ArenaPushArrayNoZero(&state->tab.directoryArena, count, u32) : NULL;
     if (count) MemCopy(directory->audioRows, rows, count * sizeof(u32));
     ReleaseScratch(scratch);
 }
@@ -117,18 +117,18 @@ function void Prog_UpdateBulk(Prog_State *state)
     Scratch scratch = GetScratch();
     ArrayStr paths = {0};
     String folder = {0};
-    b32 shown = state->preview.shown && state->hasFfmpeg && !state->loading && !Prog_Distant(state);
-    if (shown && state->selectedCount >= 2) {
+    b32 shown = state->preview.shown && state->hasFfmpeg && !state->panel.loading && !Prog_Distant(state);
+    if (shown && state->tab.selectedCount >= 2) {
         Prog__AudioRows(state);
-        for (u64 i = 0; i < state->directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
-            const Prog_Entry *entry = &state->directory.entries[state->directory.audioRows[i]];
-            if (entry->selected) ArrayPush(scratch.arena, paths, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
+        for (u64 i = 0; i < state->tab.directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
+            const Prog_Entry *entry = &state->tab.directory.entries[state->tab.directory.audioRows[i]];
+            if (entry->selected) ArrayPush(scratch.arena, paths, Prog_JoinPath(scratch.arena, state->tab.directory.path, entry->file.name));
         }
         if (paths.header.count < 2 || paths.header.count > Prog_MaxBulkFiles) paths = (ArrayStr){0};
     }
-    if (shown && !paths.header.count && state->hasFocus && state->focusedRow < state->directory.count &&
-        state->directory.entries[state->focusedRow].file.kind == P_FileKind_Directory) {
-        folder = Prog_JoinPath(scratch.arena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
+    if (shown && !paths.header.count && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count &&
+        state->tab.directory.entries[state->tab.focusedRow].file.kind == P_FileKind_Directory) {
+        folder = Prog_JoinPath(scratch.arena, state->tab.directory.path, state->tab.directory.entries[state->tab.focusedRow].file.name);
     }
     // The set by its paths, or its folder's; 0 for none.
     u64 key = folder.length ? MapHashBytes(folder.value, folder.length) ^ 1 : 0;
@@ -230,8 +230,8 @@ function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, 
         Prog_UsePanel(state, panel);
         for (u64 i = 0; i < count; ++i) {
             // A tab not shown that shows the file reads it again once shown.
-            for (u32 t = 0; t < state->tabCount && state->tabs; ++t) {
-                if (t != state->activeTab && StrIsEqual(state->tabs[t].preview.path, paths[i])) state->tabs[t].preview.path = (String){0};
+            for (u32 t = 0; t < state->panel.tabCount && state->panel.tabs; ++t) {
+                if (t != state->panel.activeTab && StrIsEqual(state->panel.tabs[t].preview.path, paths[i])) state->panel.tabs[t].preview.path = (String){0};
             }
             if (!StrIsEqual(state->preview.path, paths[i])) continue;
             // One being read meanwhile may have read it before it changed, so it is read again too.

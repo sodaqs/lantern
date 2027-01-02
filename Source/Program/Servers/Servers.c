@@ -484,7 +484,7 @@ function b32 Prog__ServerShows(Prog_State *state, const Prog_Server *server)
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount && !result; ++p) {
         Prog_UsePanel(state, p);
-        result = P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), server->root);
+        result = P_IsServerPath(state->tab.directory.path) && StrIsEqual(Prog_ServerRoot(state->tab.directory.path), server->root);
     }
     Prog_UsePanel(state, panel);
     return result;
@@ -497,7 +497,7 @@ function void Prog__ServerReload(Prog_State *state, const Prog_Server *server)
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount; ++p) {
         Prog_UsePanel(state, p);
-        if (P_IsServerPath(state->directory.path) && StrIsEqual(Prog_ServerRoot(state->directory.path), root)) Prog_Reload(state);
+        if (P_IsServerPath(state->tab.directory.path) && StrIsEqual(Prog_ServerRoot(state->tab.directory.path), root)) Prog_Reload(state);
     }
     Prog_UsePanel(state, panel);
 }

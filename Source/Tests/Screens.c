@@ -208,10 +208,10 @@ function void TestScreenRest(TestStage *t, String name)
 // Selects the item named `name` of the shown folder, and lets `milliseconds` go by.
 function void TestScreenPickIn(TestStage *t, String name, u32 milliseconds)
 {
-    for (u64 i = 0; i < t->state->directory.count; ++i) {
-        if (!StrIsEqual(t->state->directory.entries[i].file.name, name)) continue;
+    for (u64 i = 0; i < t->state->tab.directory.count; ++i) {
+        if (!StrIsEqual(t->state->tab.directory.entries[i].file.name, name)) continue;
         u64 view = i;
-        for (u64 row = 0; row < t->state->viewCount; ++row) if (t->state->view[row] == i) view = row;
+        for (u64 row = 0; row < t->state->tab.viewCount; ++row) if (t->state->tab.view[row] == i) view = row;
         TestScreenRun(t, Prog_CommandKind_SelectRow, view, milliseconds);
         return;
     }

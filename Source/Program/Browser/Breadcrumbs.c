@@ -9,19 +9,19 @@ function String Prog_FilesItemName(const Prog_Entry *entry)
 // The folder dropdown's rows the search finds, by their places in its listing, in its order.
 function u32 Prog_FilesMatches(const Prog_State *state, u32 *out)
 {
-    String typed = Prog_EditText(&state->filesSearch);
+    String typed = Prog_EditText(&state->browser.filesSearch);
     u32 count = 0;
-    for (u64 i = 0; i < state->filesCount && i < UINT32_MAX; ++i) {
-        if (!typed.length || Prog_FuzzyScore(Prog_FilesItemName(&state->filesItems[i]), (String){0}, typed, NULL, NULL) > 0) out[count++] = (u32)i;
+    for (u64 i = 0; i < state->browser.filesCount && i < UINT32_MAX; ++i) {
+        if (!typed.length || Prog_FuzzyScore(Prog_FilesItemName(&state->browser.filesItems[i]), (String){0}, typed, NULL, NULL) > 0) out[count++] = (u32)i;
     }
     return count;
 }
 
 function void Prog_CloseFilesPopup(Prog_State *state)
 {
-    state->filesOpen = false;
-    if (state->filesJob) P_RequestCancel(&state->filesJob->cancelToken);
-    state->filesJob = NULL;
+    state->browser.filesOpen = false;
+    if (state->browser.filesJob) P_RequestCancel(&state->browser.filesJob->cancelToken);
+    state->browser.filesJob = NULL;
 }
 
 // The folder of the crumb ending at `end` of the crumbs' `path`: a drive's crumb is its root.
@@ -36,21 +36,21 @@ function String Prog_CrumbFolder(String path, u64 end)
 function b32 Prog__FilesDone(Prog_State *state, P_Job *job)
 {
     const Prog__FilesInput *input = job->input;
-    if (state->filesJob == job) state->filesJob = NULL;
-    if (!job->result || !state->filesOpen || !StrIsEqual(input->folder, state->filesFolder) || P_IsCancelled(&job->cancelToken)) return false;
-    ArenaRelease(&state->filesListArena);
-    state->filesListArena = job->arena;
+    if (state->browser.filesJob == job) state->browser.filesJob = NULL;
+    if (!job->result || !state->browser.filesOpen || !StrIsEqual(input->folder, state->browser.filesFolder) || P_IsCancelled(&job->cancelToken)) return false;
+    ArenaRelease(&state->browser.filesListArena);
+    state->browser.filesListArena = job->arena;
     job->arena = (Arena){0};
     const Prog__FilesListed *listed = job->result;
-    state->filesItems = listed->items;
-    state->filesCount = listed->count;
-    state->filesListed = true;
-    state->filesWidest = 0;
+    state->browser.filesItems = listed->items;
+    state->browser.filesCount = listed->count;
+    state->browser.filesListed = true;
+    state->browser.filesWidest = 0;
     // The folder the path goes on into is lit, until something is typed.
-    for (u64 i = 0; state->filesChild.length && !Prog_EditText(&state->filesSearch).length && i < listed->count; ++i) {
-        if (StrIsEqual(listed->items[i].file.name, state->filesChild)) {
-            state->filesHighlight = (u32)i;
-            state->filesLit = state->filesReveal = true;
+    for (u64 i = 0; state->browser.filesChild.length && !Prog_EditText(&state->browser.filesSearch).length && i < listed->count; ++i) {
+        if (StrIsEqual(listed->items[i].file.name, state->browser.filesChild)) {
+            state->browser.filesHighlight = (u32)i;
+            state->browser.filesLit = state->browser.filesReveal = true;
         }
     }
     return true;
@@ -62,26 +62,26 @@ global const Prog_JobType Prog_FilesJob = { .name = "FilesList", .queue = Prog_Q
 function void Prog_OpenFilesFolder(Prog_State *state, String folder, String child)
 {
     Prog_CloseMenu(state);
-    state->typesOpen = false;
+    state->browser.typesOpen = false;
     Prog_CloseFilesPopup(state);
-    ArenaClear(&state->filesArena);
-    state->filesFolder = StrCopy(&state->filesArena, folder);
-    state->filesChild = StrCopy(&state->filesArena, child);
-    state->filesOpen = true;
-    state->filesListed = false;
-    state->filesItems = NULL;
-    state->filesCount = 0;
-    state->filesWidest = 0;
-    state->filesSearch.length = state->filesSearch.cursor = state->filesSearch.anchor = 0;
-    ++state->filesSearch.version;
-    state->filesHighlight = 0;
-    state->filesLit = state->filesReveal = false;
+    ArenaClear(&state->browser.filesArena);
+    state->browser.filesFolder = StrCopy(&state->browser.filesArena, folder);
+    state->browser.filesChild = StrCopy(&state->browser.filesArena, child);
+    state->browser.filesOpen = true;
+    state->browser.filesListed = false;
+    state->browser.filesItems = NULL;
+    state->browser.filesCount = 0;
+    state->browser.filesWidest = 0;
+    state->browser.filesSearch.length = state->browser.filesSearch.cursor = state->browser.filesSearch.anchor = 0;
+    ++state->browser.filesSearch.version;
+    state->browser.filesHighlight = 0;
+    state->browser.filesLit = state->browser.filesReveal = false;
     P_Job *job = Prog_JobCreate(state, &Prog_FilesJob, Prog_JobOwner_Window);
     Prog__FilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__FilesInput);
-    input->folder = StrCopy(&job->arena, state->filesFolder);
-    input->showHidden = state->showHidden;
+    input->folder = StrCopy(&job->arena, state->browser.filesFolder);
+    input->showHidden = state->tab.showHidden;
     input->showSystem = state->options.showSystem;
-    state->filesJob = job;
+    state->browser.filesJob = job;
     P_JobSubmit(job);
 }
 
@@ -123,7 +123,7 @@ function u64 Prog_CrumbStart(const Prog_State *state, String path, b32 *drive)
 // The path the crumbs show: the trail of folders visited below the shown one goes on past it.
 function String Prog_CrumbsPath(Prog_State *state, u64 *shownEnd)
 {
-    String shown = state->directory.path;
+    String shown = state->tab.directory.path;
     b32 thisPC = StrIsEqual(shown, Prog_ThisPC);
     String trail = state->options.noTrail ? (String){0} : Prog_TrailText(state);
     *shownEnd = thisPC ? 0 : shown.length;
@@ -206,7 +206,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
 {
     u64 hovered = UINT64_MAX;
     const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 thisPC = StrIsEqual(state->directory.path, Prog_ThisPC);
+    b32 thisPC = StrIsEqual(state->tab.directory.path, Prog_ThisPC);
     u64 shownEnd;
     String path = Prog_CrumbsPath(state, &shownEnd);
     b32 drive;
@@ -220,7 +220,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         f32 *widths = ArenaPushArrayNoZero(&state->frameArena, count, f32), total = 0;
         for (u32 i = 0; i < count; ++i) {
             String label = Prog_CrumbLabel(state, path, ends[i], drive, i == 0);
-            if (ends[i] == shownEnd && state->expanded) label = StrFormat(&state->frameArena, "%S [...]", label);
+            if (ends[i] == shownEnd && state->tab.expanded) label = StrFormat(&state->frameArena, "%S [...]", label);
             widths[i] = R_TextWidth(m->font, label) + m->gap + (i ? chevron : 0);
             total += widths[i];
         }
@@ -267,7 +267,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
     }
     // This PC before a drive's crumbs, whose dropdown, from the separator after it, lists the drives; while open, it is lit with the
     // separator turned down in it.
-    b32 thisOpen = !skip && drive && state->filesOpen && StrIsEqual(state->filesFolder, Prog_ThisPC);
+    b32 thisOpen = !skip && drive && state->browser.filesOpen && StrIsEqual(state->browser.filesFolder, Prog_ThisPC);
     if (thisOpen) {
         String name = Tr("This PC");
         UI_SetNextPrefWidth(UI_Pixels(m->gap * 0.5f + R_TextWidth(m->font, name) + chevron));
@@ -282,7 +282,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
             Prog_Label(name, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
             Prog_SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
         }
-        state->filesAnchor = lit->rect;
+        state->browser.filesAnchor = lit->rect;
     } else if (drive || thisPC) {
         UI_Interaction button = Prog_TextButton(S("Crumb/ThisPC"), Tr("This PC"), NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f, theme->textDim, theme->text,
                                                 thisPC ? theme->text : theme->textDim, !thisPC, m);
@@ -311,7 +311,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
         b32 current = end == shownEnd;
         if (segment.length) {
             // The separator after a crumb opens that crumb's folder dropdown; while it is open, it is drawn turned down inside the crumb.
-            b32 afterOpen = at > start && state->filesOpen && StrIsEqual(Prog_CrumbFolder(path, at - 1), state->filesFolder);
+            b32 afterOpen = at > start && state->browser.filesOpen && StrIsEqual(Prog_CrumbFolder(path, at - 1), state->browser.filesFolder);
             if (at > start && !afterOpen) {
                 UI_Interaction separator = Prog_TextButton(StrFormat(&state->frameArena, "CrumbSeparator/%S", StrFromTo(path, 0, (i64)at - 1)), Icon_ChevronRight,
                                                            m->iconsSmall, UI_Pixels(chevron), m->bar * 0.75f, 0, theme->textDim, theme->text,
@@ -324,9 +324,9 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
             }
             segment = Prog_CrumbLabel(state, path, end, drive, at == 0);
             // A walk through the whole tree is marked after the folder walked.
-            if (current && state->expanded) segment = StrFormat(&state->frameArena, "%S [...]", segment);
+            if (current && state->tab.expanded) segment = StrFormat(&state->frameArena, "%S [...]", segment);
             String identity = StrFormat(&state->frameArena, "Crumb/%S", StrFromTo(path, 0, (i64)end));
-            if (state->filesOpen && StrIsEqual(Prog_CrumbFolder(path, end), state->filesFolder)) {
+            if (state->browser.filesOpen && StrIsEqual(Prog_CrumbFolder(path, end), state->browser.filesFolder)) {
                 b32 more = end < path.length;
                 UI_SetNextPrefWidth(UI_Pixels(m->gap * 0.5f + R_TextWidth(m->font, segment) + (more ? chevron : m->gap * 0.5f)));
                 UI_SetNextPrefHeight(UI_Pixels(m->bar * 0.75f));
@@ -340,7 +340,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                     Prog_Label(segment, UI_TextContent(), m->bar * 0.75f, 0, theme->text, 0);
                     if (more) Prog_SmallIcon(Icon_ChevronDown, chevron, m->bar * 0.75f, theme->text, 0.5f, m);
                 }
-                state->filesAnchor = lit->rect;
+                state->browser.filesAnchor = lit->rect;
             } else {
                 UI_Interaction interaction = Prog_TextButton(identity, segment, NULL, UI_TextContent(), m->bar * 0.75f, m->gap * 0.5f,
                                                              theme->textDim, theme->text, current ? theme->text : theme->textDim, !current, m);
@@ -367,18 +367,18 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
 // window's bottom at most, and only the rows in sight are built.
 function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->filesOpen) return;
+    if (!state->browser.filesOpen) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("FilesCatcher"), Prog_CommandKind_FilesPopupClose, 0);
-    u32 *rows = ArenaPushArray(frame, Max(state->filesCount, (u64)1), u32);
+    u32 *rows = ArenaPushArray(frame, Max(state->browser.filesCount, (u64)1), u32);
     u32 count = Prog_FilesMatches(state, rows);
-    if (state->filesHighlight >= count) state->filesHighlight = count ? count - 1 : 0;
-    if (state->filesListed && state->filesWidest <= 0) {
-        state->filesWidest = 1;
-        for (u64 i = 0; i < state->filesCount; ++i) state->filesWidest = MaxF32(state->filesWidest, R_TextWidth(m->font, Prog_FilesItemName(&state->filesItems[i])));
+    if (state->browser.filesHighlight >= count) state->browser.filesHighlight = count ? count - 1 : 0;
+    if (state->browser.filesListed && state->browser.filesWidest <= 0) {
+        state->browser.filesWidest = 1;
+        for (u64 i = 0; i < state->browser.filesCount; ++i) state->browser.filesWidest = MaxF32(state->browser.filesWidest, R_TextWidth(m->font, Prog_FilesItemName(&state->browser.filesItems[i])));
     }
     f32 pad = floorf(6.4f * s + 0.5f), fieldHeight = floorf(32.0f * s + 0.5f), pitch = floorf(25.6f * s + 0.5f), line = MaxF32(1, floorf(1.6f * s + 0.5f));
     // It opens as the menus do, fading in while its rows spread into place.
@@ -386,9 +386,9 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     pitch = floorf(pitch * look.scale + 0.5f);
     f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->iconSize;
     // Under its crumb; before the first layout has placed the crumb, under the top of the window.
-    R_Rect anchor = state->filesAnchor;
+    R_Rect anchor = state->browser.filesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : view.x0 + m->bar * 4, y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(2.4f * s + 0.5f) : view.y0 + m->bar * 2;
-    f32 width = MinF32(MaxF32(floorf(188.0f * s + 0.5f), state->filesWidest + floorf(69.6f * s + 0.5f)), view.x1 - view.x0 - 2 * pad);
+    f32 width = MinF32(MaxF32(floorf(188.0f * s + 0.5f), state->browser.filesWidest + floorf(69.6f * s + 0.5f)), view.x1 - view.x0 - 2 * pad);
     x = MaxF32(view.x0, MinF32(x, view.x1 - width - pad));
     u32 fits = (u32)MaxF32(1, floorf((view.y1 - pad - y - fieldHeight - line - above - pad) / pitch)), visible = Min(Max(count, 1u), fits);
     f32 listHeight = (f32)visible * pitch, height = fieldHeight + line + above + listHeight + pad;
@@ -404,8 +404,8 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
                 f32 top = floorf((fieldHeight - m->line) * 0.5f);
-                if (!state->filesSearch.length) {
-                    u64 n = state->filesCount;
+                if (!state->browser.filesSearch.length) {
+                    u64 n = state->browser.filesCount;
                     String many = n >= 1000000 ? StrFormat(frame, "%.1fM", (f64)n / 1e6) : n >= 1000 ? StrFormat(frame, "%.1fK", (f64)n / 1e3) : StrFormat(frame, "%" PRIu64, n);
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, top });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
@@ -413,7 +413,7 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(StrFormat(frame, TrF("Filter %S items..."), many));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->filesSearch, 0, top, true, m);
+                Prog_EditContents(&state->browser.filesSearch, 0, top, true, m);
             }
             UI_Interaction close = Prog_CloseButton(S("FilesClose"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupClose, 0, 0, close.clickOrder);
@@ -427,21 +427,21 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
         b32 scrolls = count > visible;
         UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("FilesList")), UI_Flag_Clip | (scrolls ? UI_Flag_Scrollable : 0));
         // The highlight the keyboard moved scrolls into sight.
-        if (state->filesReveal && list->rect.y1 > list->rect.y0) {
-            f32 top = (f32)state->filesHighlight * pitch;
+        if (state->browser.filesReveal && list->rect.y1 > list->rect.y0) {
+            f32 top = (f32)state->browser.filesHighlight * pitch;
             if (top < list->scrollOffset.y) list->scrollOffset.y = top;
             if (top + pitch > list->scrollOffset.y + listHeight) list->scrollOffset.y = top + pitch - listHeight;
-            state->filesReveal = false;
+            state->browser.filesReveal = false;
         }
         // The pointer lights the row it moves onto; a still pointer leaves the keyboard's highlight alone.
-        b32 moved = UI->mouse.x != state->filesMouse.x || UI->mouse.y != state->filesMouse.y;
-        state->filesMouse = UI->mouse;
-        String typed = Prog_EditText(&state->filesSearch);
+        b32 moved = UI->mouse.x != state->browser.filesMouse.x || UI->mouse.y != state->browser.filesMouse.y;
+        state->browser.filesMouse = UI->mouse;
+        String typed = Prog_EditText(&state->browser.filesSearch);
         f32 rowWidth = width - 2 * pad - (scrolls ? Prog_ScrollGutter(m) : 0), shown = list->scrollShown.y;
         u32 first = (u32)MinF32((f32)count, MaxF32(0, floorf(shown / pitch))), last = Min(count, first + visible + 1);
         UI_Parent(list) {
             for (u32 i = first; i < last; ++i) {
-                const Prog_Entry *entry = &state->filesItems[rows[i]];
+                const Prog_Entry *entry = &state->browser.filesItems[rows[i]];
                 f32 rowY = (f32)i * pitch - shown;
                 // Rows are parted by a line, and lit between the lines.
                 if (i) {
@@ -453,10 +453,10 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
                 }
                 UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Files/%S", entry->file.name));
                 if (UI->hotKey == rowKey && moved && UI_Contains(list->rect, UI->mouse)) {
-                    state->filesHighlight = i;
-                    state->filesLit = true;
+                    state->browser.filesHighlight = i;
+                    state->browser.filesLit = true;
                 }
-                b32 lit = state->filesLit && i == state->filesHighlight;
+                b32 lit = state->browser.filesLit && i == state->browser.filesHighlight;
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, rowY + line });
                 UI_SetNextPrefWidth(UI_Pixels(rowWidth));
                 UI_SetNextPrefHeight(UI_Pixels(pitch - line));
@@ -469,7 +469,7 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
                 UI_Interaction pick = UI_InteractionFromBlock(row);
                 if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_FilesPopupActivate, rows[i], 0, pick.clickOrder);
                 UI_Parent(row) {
-                    const Prog_Icon *icon = Prog_FileIcon(state, state->filesFolder, entry);
+                    const Prog_Icon *icon = Prog_FileIcon(state, state->browser.filesFolder, entry);
                     UI_SetNextPrefWidth(UI_Pixels(iconSize + floorf(8.0f * s + 0.5f)));
                     UI_SetNextPrefHeight(UI_Pixels(pitch - line));
                     if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ iconSize, iconSize }, (R_Color){ 1, 1, 1, 1 });
@@ -483,7 +483,7 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextChildrenPadding((UI_Padding){ 0, floorf((pitch - line - m->line) * 0.5f), 0, 0 });
                     UI_Block *name = UI_AddBlock(UI_Flag_Clip);
                     UI_Parent(name) Prog_MarkedText(shownName, marks, m->font, m->line, theme->text);
-                    if (state->filesChild.length && StrIsEqual(entry->file.name, state->filesChild)) Prog_IconBlock(Icon_ArrowLeft, 0, pitch - line, theme->text, 0.5f, m);
+                    if (state->browser.filesChild.length && StrIsEqual(entry->file.name, state->browser.filesChild)) Prog_IconBlock(Icon_ArrowLeft, 0, pitch - line, theme->text, 0.5f, m);
                 }
             }
             // The rows float, so the list scrolls by a stand-in as tall as they are.

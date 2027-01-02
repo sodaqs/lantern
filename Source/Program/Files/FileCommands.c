@@ -32,11 +32,11 @@ function String Prog_QuotedPaths(Arena *arena, const String *paths, u64 count)
 function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena)
 {
     ArrayStr result = {0};
-    for (u64 i = 0; !state->loading && i < state->directory.count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
-        if (!(state->selectedCount ? entry->selected : state->hasFocus && i == state->focusedRow)) continue;
+    for (u64 i = 0; !state->panel.loading && i < state->tab.directory.count; ++i) {
+        const Prog_Entry *entry = &state->tab.directory.entries[i];
+        if (!(state->tab.selectedCount ? entry->selected : state->tab.hasFocus && i == state->tab.focusedRow)) continue;
         String name = entry->file.kind == P_FileKind_Directory ? entry->file.name : Prog_EntryParent(entry->file.name);
-        String path = name.length ? Prog_JoinPath(arena, state->directory.path, name) : state->directory.path;
+        String path = name.length ? Prog_JoinPath(arena, state->tab.directory.path, name) : state->tab.directory.path;
         b32 seen = false;
         for (u64 k = 0; k < result.header.count && !seen; ++k) seen = StrIsEqual(result.v[k], path);
         if (!seen) ArrayPush(arena, result, path);
@@ -48,20 +48,20 @@ function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena)
 // the shown folder otherwise.
 function String Prog__PasteFolder(Prog_State *state, Arena *arena)
 {
-    if (!state->directory.tree || !state->treeNested || !state->hasFocus || state->focusedRow >= state->directory.count) return state->directory.path;
-    const Prog_Entry *entry = &state->directory.entries[state->focusedRow];
+    if (!state->tab.directory.tree || !state->tab.treeNested || !state->tab.hasFocus || state->tab.focusedRow >= state->tab.directory.count) return state->tab.directory.path;
+    const Prog_Entry *entry = &state->tab.directory.entries[state->tab.focusedRow];
     String name = entry->file.kind == P_FileKind_Directory && Prog_TreeIsOpen(state, entry->file.name) ? entry->file.name : Prog_EntryParent(entry->file.name);
-    return name.length ? Prog_JoinPath(arena, state->directory.path, name) : state->directory.path;
+    return name.length ? Prog_JoinPath(arena, state->tab.directory.path, name) : state->tab.directory.path;
 }
 
 function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
 {
-    if (state->loading || state->files.renaming) return;
+    if (state->panel.loading || state->files.renaming) return;
     Arena *frame = &state->frameArena;
     String *paths = NULL;
     u64 count = Prog_SelectedPaths(state, frame, &paths);
     // The keys that trash and delete act on what the disk usage chose, while it was pressed last.
-    String folder = state->directory.path;
+    String folder = state->tab.directory.path;
     String chosen = kind == Prog_CommandKind_Trash || kind == Prog_CommandKind_SelectionDelete ? Prog_UsageChosen(state, frame, state->usage.menu) : (String){0};
     if (chosen.length) {
         paths[0] = chosen;
@@ -86,11 +86,11 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             // A web address pasted without files is downloaded into the folder.
             String url = Prog_TrimSpaces(PlatformClipboardGetText(frame)), into = Prog__PasteFolder(state, frame);
             if (PlatformClipboardGetFiles(frame, &files, &cut)) Prog_TransferPaths(state, files.v, files.header.count, into, cut);
-            else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
-                     !StrIsEqual(state->directory.path, Prog_ThisPC)) {
+            else if (Prog_IsTorrent(url) && (Prog_IsWebUrl(url) || Prog_IsMagnet(url)) && !Prog_Distant(state) && !P_IsTrashFolder(state->tab.directory.path) &&
+                     !StrIsEqual(state->tab.directory.path, Prog_ThisPC)) {
                 // A magnet link or a .torrent's web address, whose .torrent Aria2 Next fetches for its files to be chosen in the inspector.
                 Prog_StartTransfer(state, Prog_TransferOp_TorrentFetch, &url, 1, into, (String){0});
-            } else if (Prog_IsWebUrl(url) && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
+            } else if (Prog_IsWebUrl(url) && !Prog_Distant(state) && !P_IsTrashFolder(state->tab.directory.path) && !StrIsEqual(state->tab.directory.path, Prog_ThisPC)) {
                 Prog_StartTransfer(state, Prog_TransferOp_Download, &url, 1, into, (String){0});
             }
             // Cut files pasted are no longer dimmed where they were.
@@ -125,14 +125,14 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             for (u64 i = 0; i < count; ++i) state->files.confirmPaths[i] = StrCopy(&state->files.confirmArena, paths[i]);
             state->files.confirmCount = count;
             state->files.confirmingDelete = true;
-            state->filtering = false;
+            state->panel.filtering = false;
         } break;
         case Prog_CommandKind_Duplicate: {
             // Each copy goes next to its original, so an expanded listing duplicates the items of one folder at a time.
             u64 *rows = ArenaPushArray(frame, Max(count, (u64)1), u64);
             u64 rowCount = 0;
-            for (u64 i = 0; i < state->directory.count && rowCount < count; ++i) {
-                if (state->selectedCount ? state->directory.entries[i].selected : i == state->focusedRow) rows[rowCount++] = i;
+            for (u64 i = 0; i < state->tab.directory.count && rowCount < count; ++i) {
+                if (state->tab.selectedCount ? state->tab.directory.entries[i].selected : i == state->tab.focusedRow) rows[rowCount++] = i;
             }
             String *names = ArenaPushArray(frame, Max(count, (u64)1), String);
             String folder = Prog_RowsFolder(state, frame, rows, &rowCount, names);
@@ -142,7 +142,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_CompressZip:
         case Prog_CommandKind_Compress7z: {
             // Named after the one item packed, or after the folder they are in, beside them.
-            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path)) break;
             String folder = Prog_ParentPath(paths[0]);
             String stem = count == 1 ? (P_IsDirectory(paths[0]) ? Prog_EntryLeaf(paths[0]) : Prog_NameStem(Prog_EntryLeaf(paths[0]))) : Prog_EntryLeaf(folder);
             String name = Prog_FreeName(frame, folder, stem.length ? stem : NoTr("Archive"), kind == Prog_CommandKind_CompressZip ? S(".zip") : S(".7z"));
@@ -158,7 +158,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_CompressVideo: {
             // The videos among the items, each compressed beside itself.
-            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path)) break;
             u64 videos = 0;
             for (u64 i = 0; i < count; ++i) if (Prog_IsVideo(paths[i])) paths[videos++] = paths[i];
             if (videos) Prog_StartTransfer(state, Prog_TransferOp_CompressVideo, paths, videos, Prog_ParentPath(paths[0]), (String){0});
@@ -167,7 +167,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             // The audio files among the items, and those of the folders among them, which the job tells apart off this thread, each into the
             // format's folder beside it, or the one named for it; the job picks the format from the files it finds.
             // The card shows the folder the inspector's row shows for them.
-            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
+            if (!count || Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path)) break;
             String named = StrMake((const char *)state->options.audioFolder, state->options.audioFolderLength);
             u32 format = state->inspector.bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->options.audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
@@ -179,15 +179,15 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         } break;
         case Prog_CommandKind_DownloadTorrent: {
             // With Aria2 Next, whatever program the system opens torrents with.
-            if (Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
+            if (Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path)) break;
             for (u64 i = 0; i < count; ++i) if (Prog_IsTorrent(paths[i])) Prog_DownloadTorrentFile(state, paths[i]);
         } break;
         case Prog_CommandKind_CopyAsPath: {
             // Without a selection, the shown folder's path.
-            if (!state->selectedCount) {
-                if (state->directory.path.length && !StrIsEqual(state->directory.path, Prog_ThisPC)) {
-                    PlatformClipboardSetText(P_NativePath(frame, state->directory.path));
-                    state->pathFlashTime = PlatformNowMicroseconds();
+            if (!state->tab.selectedCount) {
+                if (state->tab.directory.path.length && !StrIsEqual(state->tab.directory.path, Prog_ThisPC)) {
+                    PlatformClipboardSetText(P_NativePath(frame, state->tab.directory.path));
+                    state->panel.pathFlashTime = PlatformNowMicroseconds();
                 }
                 break;
             }
@@ -198,20 +198,20 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             }
             if (count) {
                 PlatformClipboardSetText(text.buffer);
-                state->itemsFlashTime = PlatformNowMicroseconds();
+                state->panel.itemsFlashTime = PlatformNowMicroseconds();
             }
         } break;
         case Prog_CommandKind_CopyAsPathSmart: {
             String *shown = paths;
             u64 shownCount = count;
-            if (!state->selectedCount) {
-                if (!state->directory.path.length || StrIsEqual(state->directory.path, Prog_ThisPC)) break;
-                shown = &state->directory.path;
+            if (!state->tab.selectedCount) {
+                if (!state->tab.directory.path.length || StrIsEqual(state->tab.directory.path, Prog_ThisPC)) break;
+                shown = &state->tab.directory.path;
                 shownCount = 1;
             }
             PlatformClipboardSetText(Prog_QuotedPaths(frame, shown, shownCount));
-            if (state->selectedCount) state->itemsFlashTime = PlatformNowMicroseconds();
-            else state->pathFlashTime = PlatformNowMicroseconds();
+            if (state->tab.selectedCount) state->panel.itemsFlashTime = PlatformNowMicroseconds();
+            else state->panel.pathFlashTime = PlatformNowMicroseconds();
         } break;
         case Prog_CommandKind_CreateFolder:
         case Prog_CommandKind_CreateFile: {
@@ -239,7 +239,7 @@ function b32 Prog_RunsDropped(const Prog_Entry *entry)
 
 function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *command)
 {
-    if (state->loading || state->files.renaming) return;
+    if (state->panel.loading || state->files.renaming) return;
     u64 order[Prog_MaxPanels];
     u32 count = Prog_PanelsInOrder(state, 0, order, 0), at = count;
     for (u32 i = 0; i < count; ++i) if (order[i] == state->panels[state->activePanel].id) at = i;
@@ -248,10 +248,10 @@ function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *com
     b32 move = command->kind == Prog_CommandKind_SelectionMovePrevPanel || command->kind == Prog_CommandKind_SelectionMoveNextPanel;
     u32 target = Prog_PanelIndex(state, order[next ? (at + 1) % count : (at + count - 1) % count]);
     if (target == UINT32_MAX) return;
-    String folder = target == state->currentPanel ? state->directory.path : state->panels[target].directory.path;
+    String folder = target == state->currentPanel ? state->tab.directory.path : state->panels[target].tab.directory.path;
     String *paths = NULL;
     u64 selected = Prog_SelectedPaths(state, &state->frameArena, &paths);
-    if (folder.length && !StrIsEqual(folder, state->directory.path) && !StrIsEqual(folder, Prog_ThisPC)) {
+    if (folder.length && !StrIsEqual(folder, state->tab.directory.path) && !StrIsEqual(folder, Prog_ThisPC)) {
         Prog_TransferPaths(state, paths, selected, folder, move);
     }
 }
@@ -310,7 +310,7 @@ function void Prog_OnTransferPause(Prog_State *state, const Prog_Command *comman
     if (transfer && transfer->job) atomic_store(&transfer->progress.paused, !atomic_load(&transfer->progress.paused));
 }
 
-function void Prog_OnRename(Prog_State *state, const Prog_Command *command) { if (state->hasFocus) Prog_BeginRename(state, state->focusedRow); }
+function void Prog_OnRename(Prog_State *state, const Prog_Command *command) { if (state->tab.hasFocus) Prog_BeginRename(state, state->tab.focusedRow); }
 function void Prog_OnRenameCommit(Prog_State *state, const Prog_Command *command) { Prog_EndRename(state, true); }
 
 function void Prog_OnRenameStep(Prog_State *state, const Prog_Command *command)
@@ -319,14 +319,14 @@ function void Prog_OnRenameStep(Prog_State *state, const Prog_Command *command)
     // The row being renamed, by its name, since a reload after the last rename may have moved it.
     String renamed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     u64 at = UINT64_MAX;
-    for (u64 i = 0; i < state->viewCount && at == UINT64_MAX; ++i) {
-        if (StrIsEqual(state->directory.entries[state->view[i]].file.name, renamed)) at = i;
+    for (u64 i = 0; i < state->tab.viewCount && at == UINT64_MAX; ++i) {
+        if (StrIsEqual(state->tab.directory.entries[state->tab.view[i]].file.name, renamed)) at = i;
     }
     Prog_EndRename(state, true);
     if (at == UINT64_MAX) return;
     b32 next = command->kind == Prog_CommandKind_RenameNext;
-    if (next ? at + 1 >= state->viewCount : at == 0) return;
-    u64 row = state->view[next ? at + 1 : at - 1];
+    if (next ? at + 1 >= state->tab.viewCount : at == 0) return;
+    u64 row = state->tab.view[next ? at + 1 : at - 1];
     Prog_SelectRow(state, row, 0);
     Prog_BeginRename(state, row);
 }
@@ -353,16 +353,16 @@ function void Prog_OnFileCommand(Prog_State *state, const Prog_Command *command)
 function void Prog_OnSelectionRestore(Prog_State *state, const Prog_Command *command)
 {
     // Only the bin's items have somewhere to go back to.
-    if (state->loading || !P_IsTrashFolder(state->directory.path)) return;
+    if (state->panel.loading || !P_IsTrashFolder(state->tab.directory.path)) return;
     String *paths = NULL;
     u64 count = Prog_SelectedPaths(state, &state->frameArena, &paths);
-    if (count) Prog_RestorePaths(state, paths, count, state->directory.path);
+    if (count) Prog_RestorePaths(state, paths, count, state->tab.directory.path);
 }
 
 function void Prog_OnTrashRestoreAll(Prog_State *state, const Prog_Command *command)
 {
     // The bin shown, else the system drive's.
-    String bin = P_IsTrashFolder(state->directory.path) ? state->directory.path : P_TrashFolder(&state->frameArena);
+    String bin = P_IsTrashFolder(state->tab.directory.path) ? state->tab.directory.path : P_TrashFolder(&state->frameArena);
     Prog_RestorePaths(state, NULL, 0, bin);
 }
 
@@ -378,24 +378,24 @@ function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command)
     state->files.confirmPaths[0] = P_TrashFolder(&state->files.confirmArena);
     state->files.confirmCount = 1;
     state->files.confirmEmptyTrash = state->files.confirmingDelete = true;
-    state->filtering = false;
+    state->panel.filtering = false;
 }
 
 function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command)
 {
     if (state->files.confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
         if (state->files.confirmEmptyTrash) Prog_EmptyTrash(state, state->files.confirmPaths[0], false);
-        else Prog_DeletePaths(state, state->files.confirmPaths, state->files.confirmCount, state->directory.path, false);
+        else Prog_DeletePaths(state, state->files.confirmPaths, state->files.confirmCount, state->tab.directory.path, false);
     }
     state->files.confirmingDelete = state->files.confirmEmptyTrash = false;
     state->files.confirmCount = 0;
     ArenaClear(&state->files.confirmArena);
 }
 
-function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->files.dragging && !state->loading) state->files.dragRequested = true; }
+function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->files.dragging && !state->panel.loading) state->files.dragRequested = true; }
 
 // What is in the bin is put back or deleted, not copied beside itself or renamed there.
-function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && !P_IsTrashFolder(state->directory.path); }
+function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && !P_IsTrashFolder(state->tab.directory.path); }
 
 // Files on a server are worked on once they are copied here.
 function b32 Prog_HasLocalItems(const Prog_State *state, Prog_CommandKind kind) { return Prog_CanDuplicate(state, kind) && !Prog_Distant(state); }
@@ -403,12 +403,12 @@ function b32 Prog_CanConvertAudio(const Prog_State *state, Prog_CommandKind kind
 
 function b32 Prog_CanExtract(const Prog_State *state, Prog_CommandKind kind)
 {
-    return Prog_HasFocusedItem(state, kind) && !Prog_Distant(state) && Prog_IsArchiveName(state->directory.entries[state->focusedRow].file.name);
+    return Prog_HasFocusedItem(state, kind) && !Prog_Distant(state) && Prog_IsArchiveName(state->tab.directory.entries[state->tab.focusedRow].file.name);
 }
 
-function b32 Prog_CanRename(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasFocusedItem(state, kind) && !P_IsTrashFolder(state->directory.path); }
+function b32 Prog_CanRename(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasFocusedItem(state, kind) && !P_IsTrashFolder(state->tab.directory.path); }
 function b32 Prog_IsRenaming(const Prog_State *state, Prog_CommandKind kind) { return state->files.renaming; }
-function b32 Prog_CanRestore(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && P_IsTrashFolder(state->directory.path); }
+function b32 Prog_CanRestore(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && P_IsTrashFolder(state->tab.directory.path); }
 function b32 Prog_CanSendToPanel(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && Prog_HasPanels(state, kind); }
 function b32 Prog_CanUndo(const Prog_State *state, Prog_CommandKind kind) { return state->files.undo.header.count != 0; }
 function b32 Prog_CanRedo(const Prog_State *state, Prog_CommandKind kind) { return state->files.redo.header.count != 0; }

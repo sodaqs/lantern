@@ -3,17 +3,17 @@
 // What the current panel shows a folder with.
 function Prog_ViewSettings Prog_CurrentView(const Prog_State *state)
 {
-    return (Prog_ViewSettings){ state->zoom, state->sort, state->descending, state->folderSort, state->columnSet, state->groupBy };
+    return (Prog_ViewSettings){ state->tab.zoom, state->tab.sort, state->tab.descending, state->tab.folderSort, state->tab.columnSet, state->tab.groupBy };
 }
 
 function void Prog__SetCurrentView(Prog_State *state, Prog_ViewSettings view)
 {
-    state->zoom = view.zoom;
-    state->sort = view.sort;
-    state->descending = view.descending;
-    state->folderSort = view.folders;
-    state->columnSet = view.columns;
-    state->groupBy = view.groupBy;
+    state->tab.zoom = view.zoom;
+    state->tab.sort = view.sort;
+    state->tab.descending = view.descending;
+    state->tab.folderSort = view.folders;
+    state->tab.columnSet = view.columns;
+    state->tab.groupBy = view.groupBy;
 }
 
 // One zoom step in or out: a view at a time up to M Icons, then the icon sizes a step apart.
@@ -75,10 +75,10 @@ function Prog_ViewScope Prog_FolderViewScope(const Prog_State *state, String pat
 {
     Prog_ViewScope result = Prog_ViewScope_None;
     u64 nearest = 0;
-    for (u64 i = 0; path.length && i < state->folderViews.header.count; ++i) {
+    for (u64 i = 0; path.length && i < state->browser.folderViews.header.count; ++i) {
         String at;
         Prog_ViewSettings found;
-        if (!Prog__ParseFolderView(state->folderViews.v[i], &found, &at)) continue;
+        if (!Prog__ParseFolderView(state->browser.folderViews.v[i], &found, &at)) continue;
         if (StrIsEqual(at, path)) {
             *view = found;
             if (key) *key = at;
@@ -122,12 +122,12 @@ function b32 Prog__SameView(Prog_ViewSettings a, Prog_ViewSettings b)
 function void Prog__SetFolderViewKey(Prog_State *state, String key, String also, const Prog_ViewSettings *view)
 {
     Scratch scratch = GetScratch();
-    u64 count = state->folderViews.header.count, kept = 0;
+    u64 count = state->browser.folderViews.header.count, kept = 0;
     String *lines = ArenaPushArray(scratch.arena, count + 1, String);
     for (u64 i = 0; i < count; ++i) {
         String at;
         Prog_ViewSettings view;
-        if (!Prog__ParseFolderView(state->folderViews.v[i], &view, &at) || (!StrIsEqual(at, key) && !(also.length && StrIsEqual(at, also)))) lines[kept++] = state->folderViews.v[i];
+        if (!Prog__ParseFolderView(state->browser.folderViews.v[i], &view, &at) || (!StrIsEqual(at, key) && !(also.length && StrIsEqual(at, also)))) lines[kept++] = state->browser.folderViews.v[i];
     }
     String path = key;
     if (view) {
@@ -136,8 +136,8 @@ function void Prog__SetFolderViewKey(Prog_State *state, String key, String also,
         lines[kept++] = StrFormat(scratch.arena, "%u %u %u %u %S%S %S", view->zoom, (u32)view->sort, view->descending ? 1u : 0u, (u32)view->folders, groupBy,
                                   Prog_ColumnsText(scratch.arena, view->columns), path);
     }
-    Prog_SetList(&state->folderViewArena, &state->folderViews, lines, kept);
-    Prog_SaveList(state, Prog_FolderViewsFile, state->folderViews);
+    Prog_SetList(&state->browser.folderViewArena, &state->browser.folderViews, lines, kept);
+    Prog_SaveList(state, Prog_FolderViewsFile, state->browser.folderViews);
     ReleaseScratch(scratch);
 }
 
@@ -153,14 +153,14 @@ function void Prog__ApplyFolderView(Prog_State *state, String path)
 {
     Prog_ViewSettings view;
     if (Prog_FolderView(state, path, &view)) {
-        if (!state->ownView) {
-            state->ownView = true;
-            state->ownSettings = Prog_CurrentView(state);
+        if (!state->tab.ownView) {
+            state->tab.ownView = true;
+            state->tab.ownSettings = Prog_CurrentView(state);
         }
         Prog__SetCurrentView(state, view);
-    } else if (state->ownView) {
-        state->ownView = false;
-        Prog__SetCurrentView(state, state->ownSettings);
+    } else if (state->tab.ownView) {
+        state->tab.ownView = false;
+        Prog__SetCurrentView(state, state->tab.ownSettings);
     }
 }
 
@@ -168,9 +168,9 @@ function void Prog__ApplyFolderView(Prog_State *state, String path)
 function void Prog_KeepLockedView(Prog_State *state)
 {
     Prog_ViewSettings saved;
-    if (!state->ownView || (UI && UI->activeKey) || !state->directory.path.length) return;
+    if (!state->tab.ownView || (UI && UI->activeKey) || !state->tab.directory.path.length) return;
     String key = {0};
-    if (!Prog_FolderViewScope(state, state->directory.path, &saved, &key)) return;
+    if (!Prog_FolderViewScope(state, state->tab.directory.path, &saved, &key)) return;
     Prog_ViewSettings shown = Prog_CurrentView(state);
     if (Prog__SameView(shown, saved)) return;
     Scratch scratch = GetScratch();
@@ -181,7 +181,7 @@ function void Prog_KeepLockedView(Prog_State *state)
 // Keeps the shown folder's view as the panel shows it, for it alone or with its subfolders, or with Prog_ViewScope_None lets it go; what the panel shows stays either way.
 function void Prog_SetFolderViewScope(Prog_State *state, Prog_ViewScope scope)
 {
-    String path = state->directory.path;
+    String path = state->tab.directory.path;
     if (!path.length) return;
     Prog_ViewSettings shown = Prog_CurrentView(state);
     Scratch scratch = GetScratch();
@@ -195,10 +195,10 @@ function void Prog_SetFolderViewScope(Prog_State *state, Prog_ViewScope scope)
 // Back to the panel's own view after the shown folder's lets go of its, listed again when its order changes.
 function void Prog__RestoreOwnView(Prog_State *state)
 {
-    if (!state->ownView) return;
-    Prog_ViewSettings own = state->ownSettings;
-    b32 resort = state->sort != own.sort || state->descending != own.descending || state->folderSort != own.folders, regroup = state->groupBy != own.groupBy;
-    Prog__ApplyFolderView(state, state->directory.path);
+    if (!state->tab.ownView) return;
+    Prog_ViewSettings own = state->tab.ownSettings;
+    b32 resort = state->tab.sort != own.sort || state->tab.descending != own.descending || state->tab.folderSort != own.folders, regroup = state->tab.groupBy != own.groupBy;
+    Prog__ApplyFolderView(state, state->tab.directory.path);
     if (resort) Prog_Reload(state);
     else if (regroup) Prog_ApplyFilter(state, false);
 }
@@ -209,13 +209,13 @@ function void Prog__RestoreOwnView(Prog_State *state)
 function void Prog_ToggleFolderView(Prog_State *state)
 {
     Prog_ViewSettings view;
-    Prog_ViewScope scope = Prog_FolderViewScope(state, state->directory.path, &view, NULL);
+    Prog_ViewScope scope = Prog_FolderViewScope(state, state->tab.directory.path, &view, NULL);
     Prog_SetFolderViewScope(state, scope == Prog_ViewScope_Folder || scope == Prog_ViewScope_Tree ? Prog_ViewScope_None : Prog_ViewScope_Folder);
 }
 
 function void Prog_ClearFolderViews(Prog_State *state)
 {
-    Prog_SetList(&state->folderViewArena, &state->folderViews, NULL, 0);
-    Prog_SaveList(state, Prog_FolderViewsFile, state->folderViews);
+    Prog_SetList(&state->browser.folderViewArena, &state->browser.folderViews, NULL, 0);
+    Prog_SaveList(state, Prog_FolderViewsFile, state->browser.folderViews);
     Prog__RestoreOwnView(state);
 }

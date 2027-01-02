@@ -55,7 +55,7 @@ function void Prog_OnInspectorToggleDetails(Prog_State *state, const Prog_Comman
 
 function void Prog_OnInspectorChangeLayout(Prog_State *state, const Prog_Command *command)
 {
-    state->inspector.layout = state->inspectorBelow ? Prog_InspectorLayout_Right : Prog_InspectorLayout_Below;
+    state->inspector.layout = state->browser.inspectorBelow ? Prog_InspectorLayout_Right : Prog_InspectorLayout_Below;
 }
 
 function void Prog_OnInspectorSetLayout(Prog_State *state, const Prog_Command *command)
@@ -69,7 +69,7 @@ function void Prog_OnInspectorStartFilter(Prog_State *state, const Prog_Command 
     u32 inner = state->preview.folder ? Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) : UINT32_MAX;
     if (inner != UINT32_MAX) {
         Prog_ActivatePanel(state, inner);
-        state->filtering = true;
+        state->panel.filtering = true;
         return;
     }
     // A click in the box, row 1, keeps whichever it does.
@@ -141,8 +141,8 @@ function void Prog_OnInspectorContentsSize(Prog_State *state, const Prog_Command
         b32 up = command->kind == Prog_CommandKind_InspectorIncreaseContentsSize;
         u32 back = state->currentPanel;
         Prog_UsePanel(state, inner);
-        state->zoom = Prog_ZoomStepped(state->zoom, up);
-        state->revealFocus = true;
+        state->tab.zoom = Prog_ZoomStepped(state->tab.zoom, up);
+        state->panel.revealFocus = true;
         Prog_UsePanel(state, back);
         return;
     }
@@ -179,16 +179,16 @@ function void Prog_OnPermissionsSet(Prog_State *state, const Prog_Command *comma
 
 function void Prog_OnSelectionInspect(Prog_State *state, const Prog_Command *command)
 {
-    if (state->loading) return;
+    if (state->panel.loading) return;
     Scratch scratch = GetScratch();
     u64 count = 0;
-    String *names = ArenaPushArray(scratch.arena, Max(state->directory.count, (u64)1), String);
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        b32 wanted = state->selectedCount ? state->directory.entries[i].selected : state->hasFocus && i == state->focusedRow;
-        if (wanted) names[count++] = state->directory.entries[i].file.name;
+    String *names = ArenaPushArray(scratch.arena, Max(state->tab.directory.count, (u64)1), String);
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        b32 wanted = state->tab.selectedCount ? state->tab.directory.entries[i].selected : state->tab.hasFocus && i == state->tab.focusedRow;
+        if (wanted) names[count++] = state->tab.directory.entries[i].file.name;
     }
     // Without a properties window of the system's, the inspector shows the details.
-    if (count && !P_ShowProperties(state->directory.path, names, count)) {
+    if (count && !P_ShowProperties(state->tab.directory.path, names, count)) {
         state->preview.shown = true;
         state->preview.details = true;
     }
@@ -198,8 +198,8 @@ function void Prog_OnSelectionInspect(Prog_State *state, const Prog_Command *com
 function void Prog_OnInspectorPlay(Prog_State *state, const Prog_Command *command)
 {
     // The shown audio or video file plays, or pauses and goes on where it is; one played to its end starts again.
-    if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) return;
-    String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
+    if (state->tab.focusedRow >= state->tab.directory.count || !Prog_IsPlayable(state->tab.directory.entries[state->tab.focusedRow].file.name)) return;
+    String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->tab.focusedRow].file.name);
     P_Progress *progress = &state->player.progress[state->player.slot];
     b32 mine = (state->player.job || state->player.videoJob) && state->player.hash == MapHashBytes(path.value, path.length);
     if (!mine) {
@@ -227,9 +227,9 @@ function void Prog_OnInspectorSaveCover(Prog_State *state, const Prog_Command *c
         }
         return;
     }
-    if (state->focusedRow >= state->directory.count || !state->preview.tags.cover.length || Prog_Distant(state)) return;
-    String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
-    if (StrIsEqual(path, state->preview.path)) Prog_StartTransfer(state, Prog_TransferOp_ExtractCover, &path, 1, state->directory.path, (String){0});
+    if (state->tab.focusedRow >= state->tab.directory.count || !state->preview.tags.cover.length || Prog_Distant(state)) return;
+    String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->tab.focusedRow].file.name);
+    if (StrIsEqual(path, state->preview.path)) Prog_StartTransfer(state, Prog_TransferOp_ExtractCover, &path, 1, state->tab.directory.path, (String){0});
 }
 
 function void Prog_OnInspectorTagEdit(Prog_State *state, const Prog_Command *command)
@@ -276,7 +276,7 @@ function void Prog_OnInspectorPickCover(Prog_State *state, const Prog_Command *c
 function void Prog_OnInspectorVolume(Prog_State *state, const Prog_Command *command)
 {
     // A video's speaker is its own, its sound off until it turns it on; setting how loud turns it on.
-    b32 video = state->focusedRow < state->directory.count && Prog_IsVideo(state->directory.entries[state->focusedRow].file.name);
+    b32 video = state->tab.focusedRow < state->tab.directory.count && Prog_IsVideo(state->tab.directory.entries[state->tab.focusedRow].file.name);
     b32 *off = video ? NULL : &state->player.muted;
     if (command->kind == Prog_CommandKind_InspectorMute) {
         if (video) state->player.videoUnmuted = !state->player.videoUnmuted;
@@ -292,8 +292,8 @@ function void Prog_OnInspectorVolume(Prog_State *state, const Prog_Command *comm
 
 function void Prog_OnInspectorSeek(Prog_State *state, const Prog_Command *command)
 {
-    if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) return;
-    String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
+    if (state->tab.focusedRow >= state->tab.directory.count || !Prog_IsPlayable(state->tab.directory.entries[state->tab.focusedRow].file.name)) return;
+    String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->tab.focusedRow].file.name);
     // A video holds the frame it shows until the one there is decoded.
     Prog_StartPlayer(state, path, command->target);
 }
@@ -301,8 +301,8 @@ function void Prog_OnInspectorSeek(Prog_State *state, const Prog_Command *comman
 function void Prog_OnInspectorSeekStep(Prog_State *state, const Prog_Command *command)
 {
     // Five seconds either way in the file that plays, not past its ends.
-    if (state->focusedRow >= state->directory.count || !Prog_IsPlayable(state->directory.entries[state->focusedRow].file.name)) return;
-    String path = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->focusedRow].file.name);
+    if (state->tab.focusedRow >= state->tab.directory.count || !Prog_IsPlayable(state->tab.directory.entries[state->tab.focusedRow].file.name)) return;
+    String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->tab.focusedRow].file.name);
     if ((!state->player.job && !state->player.videoJob) || state->player.hash != MapHashBytes(path.value, path.length)) return;
     u64 at = state->player.videoJob ? state->player.videoClock : atomic_load(&state->player.progress[state->player.slot].doneBytes), length = (u64)(state->preview.seconds * 1000);
     u64 target = Prog_SeekTarget(at, length, command->kind == Prog_CommandKind_InspectorSeekBack);

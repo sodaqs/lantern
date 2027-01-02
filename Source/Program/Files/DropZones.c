@@ -39,8 +39,8 @@ function b32 Prog__DropZone(R_Rect box, R_Rect panel, u32 parts, b32 across, u32
 // The tab's own panel has no "into", which would leave it where it is, and none at all while the tab is its only one, which a split would only move.
 function void Prog_DropZones(Prog_State *state, R_Rect panel, f32 top, const Prog_Metrics *m)
 {
-    b32 own = Prog_PanelId(state) == state->tabDrop.fromPanel;
-    if (own && state->tabCount <= 1) return;
+    b32 own = Prog_PanelId(state) == state->browser.tabDrop.fromPanel;
+    if (own && state->panel.tabCount <= 1) return;
     f32 s = m->scale, width = panel.x1 - panel.x0, height = panel.y1 - panel.y0;
     f32 side = floorf(70 * s), middle = floorf(96 * s), tall = floorf(94 * s), gap = floorf(12 * s), wide = floorf(118 * s), low = floorf(66 * s);
     f32 cx = floorf(width * 0.5f), cy = floorf(top + (height - top) * 0.5f);
@@ -95,8 +95,8 @@ function void Prog_DropZones(Prog_State *state, R_Rect panel, f32 top, const Pro
     for (u32 i = 0; i < CArrayCount(zones); ++i) {
         if (own && zones[i].drop == Prog_TabDrop_Into) continue;
         if (Prog__DropZone(zones[i].box, panel, zones[i].parts, zones[i].across, zones[i].target, m)) {
-            state->tabDrop.kind = (u8)zones[i].drop;
-            state->tabDrop.panel = Prog_PanelId(state);
+            state->browser.tabDrop.kind = (u8)zones[i].drop;
+            state->browser.tabDrop.panel = Prog_PanelId(state);
         }
     }
 }

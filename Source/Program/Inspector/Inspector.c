@@ -19,7 +19,7 @@ function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_
     f32 s = m->scale, bar = Prog_StripHeight(m);
     Prog_Box(below ? UI_Flex() : UI_Pixels(m->separator), below ? UI_Pixels(m->separator) : UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
     f32 inner = size - m->separator;
-    const Prog_Entry *entry = !state->loading && state->hasFocus && state->focusedRow < state->directory.count ? &state->directory.entries[state->focusedRow] : NULL;
+    const Prog_Entry *entry = !state->panel.loading && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count ? &state->tab.directory.entries[state->tab.focusedRow] : NULL;
     b32 text = entry && !state->preview.picture && ((state->preview.text.length && state->preview.lines) || state->preview.hex);
     b32 pdf = entry && state->preview.pdf.pageCount && state->preview.image;
     b32 model = entry && state->preview.model.mesh.u64[0];
@@ -89,7 +89,7 @@ function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_
             UI_SetNextPrefHeight(UI_Pixels(bar));
             UI_Block *rest = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorToolbarRest")), 0);
             // The item's name, cut to the room the controls leave beside the three-dot menu.
-            String name = entry ? entry->file.name : Prog_PathName(state, state->directory.path);
+            String name = entry ? entry->file.name : Prog_PathName(state, state->tab.directory.path);
             f32 after = floorf(m->inset * 0.4f), button = m->gap + Prog_ToolbarButtonWidth(m);
             f32 fits = MaxF32(0, pane->rect.x1 - rest->rect.x0 - button - after);
             Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, name, fits), UI_TextContent(), bar, 0, theme->text, 0);

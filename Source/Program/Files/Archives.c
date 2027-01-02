@@ -54,7 +54,7 @@ function b32 Prog_InArchive(String path, String *archive, String *inner)
 function String Prog_WatchedFolder(Prog_State *state)
 {
     String archive = {0}, inner = {0};
-    return state->directory.archive && Prog_ArchiveSplit(state->directory.path, &archive, &inner) ? Prog_ParentPath(archive) : state->directory.path;
+    return state->tab.directory.archive && Prog_ArchiveSplit(state->tab.directory.path, &archive, &inner) ? Prog_ParentPath(archive) : state->tab.directory.path;
 }
 
 // Whether `path` goes through an archive inside another, as "a.zip/b.zip/folder" does, by its names alone.
@@ -210,7 +210,7 @@ function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
             // An inspector showing it reads it again, for its counts.
             if (StrIsEqual(state->preview.path, input->archive)) state->preview.path = (String){0};
             if (p == back) continue;
-            String shown = state->directory.path;
+            String shown = state->tab.directory.path;
             if (shown.length >= input->archive.length && StrIsEqual(StrFromTo(shown, 0, (i64)input->archive.length), input->archive) &&
                 (shown.length == input->archive.length || shown.value[input->archive.length] == '/')) {
                 Prog_Reload(state);

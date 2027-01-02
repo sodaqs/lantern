@@ -13,7 +13,7 @@ function void Prog_OnPlaceMenu(Prog_State *state, const Prog_Command *command)
         Prog_OpenProgramMenu(state, &menu);
         return;
     }
-    const Prog_MillerColumn *column = miller && state->millerColumns && command->target < Prog_MillerSlots ? &state->millerColumns->v[command->target] : NULL;
+    const Prog_MillerColumn *column = miller && state->panel.millerColumns && command->target < Prog_MillerSlots ? &state->panel.millerColumns->v[command->target] : NULL;
     String path = !miller ? Prog_SidebarPath(state, (Prog_Group)command->row, command->target)
                 : column && command->row < column->count ? Prog_JoinPath(&state->frameArena, column->path, column->items[command->row].file.name) : (String){0};
     b32 file = column && command->row < column->count && column->items[command->row].file.kind != P_FileKind_Directory;
@@ -219,8 +219,8 @@ function void Prog_OnProgramMenu(Prog_State *state, const Prog_Command *command)
     // From a hotkey they open where their button or tab would open them, the path's for the shown folder.
     Prog_Command menu = *command;
     if (menu.at.x == 0 && menu.at.y == 0 && menu.kind != Prog_CommandKind_PanelMenu) {
-        menu.at = menu.kind == Prog_CommandKind_TabMenu ? state->tabMenuAt : menu.kind == Prog_CommandKind_PathMenu ? state->pathMenuAt : state->hotkeyMenuAt;
-        if (menu.kind != Prog_CommandKind_TabMenu && menu.kind != Prog_CommandKind_PathMenu) menu.atRight = state->hotkeyMenuRight;
+        menu.at = menu.kind == Prog_CommandKind_TabMenu ? state->browser.tabMenuAt : menu.kind == Prog_CommandKind_PathMenu ? state->browser.pathMenuAt : state->browser.hotkeyMenuAt;
+        if (menu.kind != Prog_CommandKind_TabMenu && menu.kind != Prog_CommandKind_PathMenu) menu.atRight = state->browser.hotkeyMenuRight;
         if (menu.kind == Prog_CommandKind_PathMenu) Prog_CrumbsPath(state, &menu.row);
     }
     Prog_OpenProgramMenu(state, &menu);

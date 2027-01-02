@@ -233,8 +233,8 @@ function b32 Prog__TextIndexDone(Prog_State *state, P_Job *job)
     // The count goes on while its tab is hidden, which then keeps it.
     Prog_Tab *hidden = NULL;
     if (state->preview.textIndexJob == job) state->preview.textIndexJob = NULL;
-    for (u32 t = 0; t < state->tabCount && state->tabs && !hidden; ++t) {
-        if (t != state->activeTab && state->tabs[t].preview.textIndexJob == job) hidden = &state->tabs[t], hidden->preview.textIndexJob = NULL;
+    for (u32 t = 0; t < state->panel.tabCount && state->panel.tabs && !hidden; ++t) {
+        if (t != state->panel.activeTab && state->panel.tabs[t].preview.textIndexJob == job) hidden = &state->panel.tabs[t], hidden->preview.textIndexJob = NULL;
     }
     const Prog_TextIndex *index = job->result;
     if (hidden && index && index->done && hidden->preview.windowed && StrIsEqual(input->path, hidden->preview.textReadPath)) {

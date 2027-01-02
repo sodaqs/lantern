@@ -33,13 +33,13 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
         if (numbers[p] == UINT32_MAX) continue;
         Prog_UsePanel(state, p);
         // The panel's own view, not a locked folder's, which comes back with the folder.
-        Prog_ViewSettings own = state->ownView ? state->ownSettings : Prog_CurrentView(state);
-        StrBuildStr(arena, &text, StrFormat(arena, "panel %u %u %u\n", numbers[p], own.zoom, state->activeTab));
-        if (state->miller) StrBuildStr(arena, &text, StrFormat(arena, "miller %u 1\n", numbers[p]));
+        Prog_ViewSettings own = state->tab.ownView ? state->tab.ownSettings : Prog_CurrentView(state);
+        StrBuildStr(arena, &text, StrFormat(arena, "panel %u %u %u\n", numbers[p], own.zoom, state->panel.activeTab));
+        if (state->panel.miller) StrBuildStr(arena, &text, StrFormat(arena, "miller %u 1\n", numbers[p]));
         StrBuildStr(arena, &text, StrFormat(arena, "order %u %u %u %u\n", numbers[p], (u32)own.sort, own.descending ? 1u : 0u, (u32)own.folders));
         StrBuildStr(arena, &text, StrFormat(arena, "columns %u %S\n", numbers[p], Prog_ColumnsText(arena, own.columns)));
         // Its inspector's, from the inspector's panel while it is open.
-        Prog_ViewSettings inspector = state->inspectorView;
+        Prog_ViewSettings inspector = state->panel.inspectorView;
         u32 inner = Prog_InspectorPanel(state, state->panels[p].id, false);
         if (inner != UINT32_MAX) {
             Prog_UsePanel(state, inner);
@@ -48,33 +48,33 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
         }
         StrBuildStr(arena, &text, StrFormat(arena, "inspector %u %u %u %u %u %S\n", numbers[p], inspector.zoom, (u32)inspector.sort, inspector.descending ? 1u : 0u,
                                             (u32)inspector.folders, Prog_ColumnsText(arena, inspector.columns)));
-        for (u32 t = 0; t < state->tabCount; ++t) {
+        for (u32 t = 0; t < state->panel.tabCount; ++t) {
             // The last tab closed comes back as a new tab would open.
-            String path = state->closedLastTab ? Prog_NewTabPath(state, arena, Prog_TabPath(state, t)) : Prog_TabPath(state, t);
+            String path = state->browser.closedLastTab ? Prog_NewTabPath(state, arena, Prog_TabPath(state, t)) : Prog_TabPath(state, t);
             StrBuildStr(arena, &text, StrFormat(arena, "tab %u %S\n", numbers[p], path));
             // Its filter and what it hides, which the tab opens with again.
-            b32 shown = t == state->activeTab;
-            const Prog_TextEdit *filter = shown ? &state->filter : &state->tabs[t].filter;
-            b32 sticky = shown ? state->filterSticky : state->tabs[t].filterSticky, expanded = shown ? state->expanded : state->tabs[t].expanded;
-            b32 hideFolders = shown ? state->hideFolders : state->tabs[t].hideFolders, hideFiles = shown ? state->hideFiles : state->tabs[t].hideFiles;
+            b32 shown = t == state->panel.activeTab;
+            const Prog_TextEdit *filter = shown ? &state->tab.filter : &state->panel.tabs[t].tab.filter;
+            b32 sticky = shown ? state->tab.filterSticky : state->panel.tabs[t].tab.filterSticky, expanded = shown ? state->tab.expanded : state->panel.tabs[t].tab.expanded;
+            b32 hideFolders = shown ? state->tab.hideFolders : state->panel.tabs[t].tab.hideFolders, hideFiles = shown ? state->tab.hideFiles : state->panel.tabs[t].tab.hideFiles;
             if (filter->length || sticky || expanded || hideFolders || hideFiles) {
                 StrBuildStr(arena, &text, StrFormat(arena, "filter %u %u %u %u %u %S\n", numbers[p], sticky ? 1u : 0u, expanded ? 1u : 0u, hideFolders ? 1u : 0u,
                                                     hideFiles ? 1u : 0u, Prog_EditText(filter)));
             }
             // A tree, with the folders unfolded in it, a tab between each.
-            if (shown ? state->tree : state->tabs[t].tree) {
-                const ArrayStr *open = shown ? &state->treeOpen : &state->tabs[t].treeOpen;
+            if (shown ? state->tab.tree : state->panel.tabs[t].tab.tree) {
+                const ArrayStr *open = shown ? &state->tab.treeOpen : &state->panel.tabs[t].tab.treeOpen;
                 StrBuildStr(arena, &text, StrFormat(arena, "tree %u ", numbers[p]));
                 for (u64 o = 0; o < open->header.count; ++o) StrBuildStr(arena, &text, StrFormat(arena, o ? "\t%S" : "%S", open->v[o]));
                 StrBuildChar(arena, &text, '\n');
             }
             // What its items are grouped by, its own rather than a locked folder's.
-            b32 own = shown ? state->ownView : state->tabs[t].ownView;
-            u32 groupBy = own ? (shown ? state->ownSettings : state->tabs[t].ownSettings).groupBy : shown ? state->groupBy : state->tabs[t].groupBy;
+            b32 own = shown ? state->tab.ownView : state->panel.tabs[t].tab.ownView;
+            u32 groupBy = own ? (shown ? state->tab.ownSettings : state->panel.tabs[t].tab.ownSettings).groupBy : shown ? state->tab.groupBy : state->panel.tabs[t].tab.groupBy;
             if (groupBy) StrBuildStr(arena, &text, StrFormat(arena, "group %u %u\n", numbers[p], groupBy));
             // Its inspector, open in this tab alone.
             // The last tab closed comes back without its inspector, which was of its folder.
-            if (!state->closedLastTab && (shown ? state->preview.shown : state->tabs[t].preview.shown)) StrBuildStr(arena, &text, StrFormat(arena, "inspect %u\n", numbers[p]));
+            if (!state->browser.closedLastTab && (shown ? state->preview.shown : state->panel.tabs[t].preview.shown)) StrBuildStr(arena, &text, StrFormat(arena, "inspect %u\n", numbers[p]));
         }
     }
     Prog_UsePanel(state, active);
@@ -85,7 +85,7 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
 function b32 Prog_RestoreSession(Prog_State *state, String text)
 {
     Prog_EnsureTab(state);
-    if (state->panelCount != 1 || state->tabCount != 1) return false;
+    if (state->panelCount != 1 || state->panel.tabCount != 1) return false;
     Scratch scratch = GetScratch();
     Prog_Split splits[Prog_MaxSplits] = {0};
     u32 splitPanel[Prog_MaxSplits] = {0};
@@ -183,53 +183,53 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
             Prog_ActivatePanel(state, p);
             Prog_EnsureTab(state);
             // The saved view is the panel's own, which a locked folder's, from the start's first folder, would otherwise stand in for.
-            state->ownView = false;
-            state->zoom = panels[p].zoom;
-            state->miller = panels[p].miller;
-            state->sort = panels[p].view.sort;
-            state->descending = panels[p].view.descending;
-            state->folderSort = panels[p].view.folders;
-            state->columnSet = panels[p].view.columns;
-            state->inspectorView = panels[p].inspector;
+            state->tab.ownView = false;
+            state->tab.zoom = panels[p].zoom;
+            state->panel.miller = panels[p].miller;
+            state->tab.sort = panels[p].view.sort;
+            state->tab.descending = panels[p].view.descending;
+            state->tab.folderSort = panels[p].view.folders;
+            state->tab.columnSet = panels[p].view.columns;
+            state->panel.inspectorView = panels[p].inspector;
             // The first tab drops whatever it was about to list, and the rows it shows, and starts over in its folder.
-            ArenaClear(&state->directoryArena);
-            state->directory = (Prog_Directory){0};
-            state->hasFocus = state->hasAnchor = false;
-            state->selectedCount = state->viewCount = state->viewFolders = state->groupCount = 0;
-            ArenaClear(&state->historyArena);
-            state->history = (ArrayStr){0};
-            ArrayPush(&state->historyArena, state->history, StrCopy(&state->historyArena, panels[p].tabs[0]));
-            state->historyAt = 0;
+            ArenaClear(&state->tab.directoryArena);
+            state->tab.directory = (Prog_Directory){0};
+            state->tab.hasFocus = state->tab.hasAnchor = false;
+            state->tab.selectedCount = state->tab.viewCount = state->tab.viewFolders = state->tab.groupCount = 0;
+            ArenaClear(&state->tab.historyArena);
+            state->tab.history = (ArrayStr){0};
+            ArrayPush(&state->tab.historyArena, state->tab.history, StrCopy(&state->tab.historyArena, panels[p].tabs[0]));
+            state->tab.historyAt = 0;
             // Its other tabs have the panel's saved view too, which new tabs otherwise start without.
             for (u32 t = 1; t < panels[p].tabCount; ++t) {
                 Prog_OpenTab(state, panels[p].tabs[t], t, false);
-                Prog_Tab *tab = &state->tabs[t];
-                tab->zoom = panels[p].zoom;
-                tab->sort = panels[p].view.sort;
-                tab->descending = panels[p].view.descending;
-                tab->folderSort = panels[p].view.folders;
-                tab->columnSet = panels[p].view.columns;
+                Prog_Tab *tab = &state->panel.tabs[t];
+                tab->tab.zoom = panels[p].zoom;
+                tab->tab.sort = panels[p].view.sort;
+                tab->tab.descending = panels[p].view.descending;
+                tab->tab.folderSort = panels[p].view.folders;
+                tab->tab.columnSet = panels[p].view.columns;
             }
             for (u32 t = 0; t < panels[p].tabCount; ++t) {
                 const Filter *saved = &panels[p].filters[t];
-                Prog_Tab *tab = &state->tabs[t];
-                Prog_TextEdit *filter = t ? &tab->filter : &state->filter;
+                Prog_Tab *tab = &state->panel.tabs[t];
+                Prog_TextEdit *filter = t ? &tab->tab.filter : &state->tab.filter;
                 filter->length = filter->cursor = filter->anchor = (u32)Min(saved->text.length, (u64)sizeof(filter->text) - 1);
                 MemCopy(filter->text, saved->text.value, filter->length);
                 ++filter->version;
-                *(t ? &tab->filterSticky : &state->filterSticky) = saved->sticky;
-                *(t ? &tab->expanded : &state->expanded) = saved->expanded;
-                *(t ? &tab->hideFolders : &state->hideFolders) = saved->hideFolders;
-                *(t ? &tab->hideFiles : &state->hideFiles) = saved->hideFiles;
+                *(t ? &tab->tab.filterSticky : &state->tab.filterSticky) = saved->sticky;
+                *(t ? &tab->tab.expanded : &state->tab.expanded) = saved->expanded;
+                *(t ? &tab->tab.hideFolders : &state->tab.hideFolders) = saved->hideFolders;
+                *(t ? &tab->tab.hideFiles : &state->tab.hideFiles) = saved->hideFiles;
                 const Tree *tree = &panels[p].trees[t];
-                *(t ? &tab->tree : &state->tree) = tree->on;
+                *(t ? &tab->tab.tree : &state->tab.tree) = tree->on;
                 ArrayStr folders = tree->folders.length ? StrSplit(scratch.arena, tree->folders, '\t') : (ArrayStr){0};
-                Prog_SetList(t ? &tab->treeArena : &state->treeArena, t ? &tab->treeOpen : &state->treeOpen, folders.v, folders.header.count);
-                *(t ? &tab->groupBy : &state->groupBy) = panels[p].groupBy[t];
+                Prog_SetList(t ? &tab->tab.treeArena : &state->tab.treeArena, t ? &tab->tab.treeOpen : &state->tab.treeOpen, folders.v, folders.header.count);
+                *(t ? &tab->tab.groupBy : &state->tab.groupBy) = panels[p].groupBy[t];
                 *(t ? &tab->preview.shown : &state->preview.shown) = panels[p].inspect[t];
             }
             Prog_RequestDirectory(state, panels[p].tabs[0], false, 0);
-            if (panels[p].activeTab < state->tabCount) Prog_SelectTab(state, panels[p].activeTab);
+            if (panels[p].activeTab < state->panel.tabCount) Prog_SelectTab(state, panels[p].activeTab);
         }
         for (u32 i = 0; i < Prog_MaxSplits; ++i) {
             state->splits[i] = splits[i];
@@ -255,8 +255,8 @@ function void Prog_LoadSession(Prog_State *state)
 // The layouts saved in Layouts.conf, each a "layout" line with its name, its text, and an "end" line.
 function void Prog_LoadLayouts(Prog_State *state)
 {
-    ArenaClear(&state->layoutsArena);
-    state->layoutNames = state->layoutTexts = (ArrayStr){0};
+    ArenaClear(&state->browser.layoutsArena);
+    state->browser.layoutNames = state->browser.layoutTexts = (ArrayStr){0};
     if (!state->configDirectory.length) return;
     Scratch scratch = GetScratch();
     String text = {0}, name = {0};
@@ -271,9 +271,9 @@ function void Prog_LoadLayouts(Prog_State *state)
             body = (StrBuilder){0};
             inside = true;
         } else if (inside && StrIsEqual(line, S("end"))) {
-            if (name.length && state->layoutNames.header.count < Prog_MaxLayouts) {
-                ArrayPush(&state->layoutsArena, state->layoutNames, StrCopy(&state->layoutsArena, name));
-                ArrayPush(&state->layoutsArena, state->layoutTexts, StrCopy(&state->layoutsArena, body.buffer));
+            if (name.length && state->browser.layoutNames.header.count < Prog_MaxLayouts) {
+                ArrayPush(&state->browser.layoutsArena, state->browser.layoutNames, StrCopy(&state->browser.layoutsArena, name));
+                ArrayPush(&state->browser.layoutsArena, state->browser.layoutTexts, StrCopy(&state->browser.layoutsArena, body.buffer));
             }
             inside = false;
         } else if (inside) {
@@ -332,21 +332,21 @@ function void Prog_SetLayout(Prog_State *state, String name, String text, b32 re
     Arena kept = {0};
     ArrayStr names = {0}, texts = {0};
     b32 placed = false;
-    for (u64 i = 0; i < state->layoutNames.header.count; ++i) {
-        b32 same = Prog_EqualFolded(state->layoutNames.v[i], name);
+    for (u64 i = 0; i < state->browser.layoutNames.header.count; ++i) {
+        b32 same = Prog_EqualFolded(state->browser.layoutNames.v[i], name);
         placed |= same;
         if (same && remove) continue;
-        ArrayPush(&kept, names, StrCopy(&kept, same ? name : state->layoutNames.v[i]));
-        ArrayPush(&kept, texts, StrCopy(&kept, same ? text : state->layoutTexts.v[i]));
+        ArrayPush(&kept, names, StrCopy(&kept, same ? name : state->browser.layoutNames.v[i]));
+        ArrayPush(&kept, texts, StrCopy(&kept, same ? text : state->browser.layoutTexts.v[i]));
     }
     if (!placed && !remove && names.header.count < Prog_MaxLayouts) {
         ArrayPush(&kept, names, StrCopy(&kept, name));
         ArrayPush(&kept, texts, StrCopy(&kept, text));
     }
-    ArenaRelease(&state->layoutsArena);
-    state->layoutsArena = kept;
-    state->layoutNames = names;
-    state->layoutTexts = texts;
+    ArenaRelease(&state->browser.layoutsArena);
+    state->browser.layoutsArena = kept;
+    state->browser.layoutNames = names;
+    state->browser.layoutTexts = texts;
     if (!state->configDirectory.length) return;
     Scratch scratch = GetScratch();
     StrBuilder file = {0};
@@ -362,13 +362,13 @@ function void Prog_SetLayout(Prog_State *state, String name, String text, b32 re
 function b32 Prog_ApplyLayout(Prog_State *state, String name)
 {
     String text = {0};
-    for (u64 i = 0; i < state->layoutNames.header.count && !text.length; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], name)) text = state->layoutTexts.v[i];
+    for (u64 i = 0; i < state->browser.layoutNames.header.count && !text.length; ++i) if (Prog_EqualFolded(state->browser.layoutNames.v[i], name)) text = state->browser.layoutTexts.v[i];
     if (!text.length) return false;
     Scratch scratch = GetScratch();
     text = Prog_ApplyWindowLine(StrCopy(scratch.arena, text));
     // The panels but the shown one, then its tabs but the shown one.
     Prog_KeepOnePanel(state, false);
-    for (u32 guard = 0; state->tabCount > 1 && guard < Prog_MaxTabs; ++guard) Prog_CloseTab(state, state->activeTab ? 0 : 1);
+    for (u32 guard = 0; state->panel.tabCount > 1 && guard < Prog_MaxTabs; ++guard) Prog_CloseTab(state, state->panel.activeTab ? 0 : 1);
     b32 result = Prog_RestoreSession(state, text);
     ReleaseScratch(scratch);
     return result;

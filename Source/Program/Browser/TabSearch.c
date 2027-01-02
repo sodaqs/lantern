@@ -16,7 +16,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     // It opens as the menus do, growing into place.
     Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("TabSearchReveal")));
     rowHeight = floorf(rowHeight * look.scale + 0.5f);
-    R_Rect button = state->tabListRect;
+    R_Rect button = state->browser.tabListRect;
     f32 top = button.y1 + floorf(4.0f * s + 0.5f);
     f32 room = view.y1 - top - field - line - 2 * pad - m->gap;
     u32 shownMax = (u32)MinF32(MaxF32(floorf(room / rowHeight), 1.0f), 10.0f);
@@ -24,7 +24,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     u32 shown = Min(count - first, shownMax);
     // As wide as the longest name or path, within the window.
     // "tabs" even for one.
-    String hint = StrFormat(&state->frameArena, TrF("Search %u tabs..."), state->tabCount);
+    String hint = StrFormat(&state->frameArena, TrF("Search %u tabs..."), state->panel.tabCount);
     f32 textWidth = R_TextWidth(m->font, hint) + floorf(16.0f * s + 0.5f);
     for (u32 i = 0; i < count; ++i) {
         String path = Prog_TabPath(state, matches[i]);

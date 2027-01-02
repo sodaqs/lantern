@@ -47,8 +47,8 @@ function void Prog__RequestShares(Prog_State *state)
     for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) if (state->sidebar.drives.v[i].remote.length) ArrayPush(scratch.arena, mapped, state->sidebar.drives.v[i].remote);
     for (u64 i = 0; i < mapped.header.count; ++i) ArrayPush(scratch.arena, paths, mapped.v[i]);
     for (u64 i = 0; i < state->sidebar.bookmarks.header.count; ++i) ArrayPush(scratch.arena, paths, state->sidebar.bookmarks.v[i]);
-    for (u64 i = 0; i < state->recents.header.count; ++i) ArrayPush(scratch.arena, paths, state->recents.v[i]);
-    ArrayPush(scratch.arena, paths, state->directory.path);
+    for (u64 i = 0; i < state->browser.recents.header.count; ++i) ArrayPush(scratch.arena, paths, state->browser.recents.v[i]);
+    ArrayPush(scratch.arena, paths, state->tab.directory.path);
     for (u64 i = 0; i < paths.header.count; ++i) {
         String server = Prog_PathServer(paths.v[i]);
         b32 known = !server.length;
@@ -124,7 +124,7 @@ function void Prog__RelistDrives(Prog_State *state, P_ArrayPlace before, P_Array
     u32 panel = state->currentPanel;
     for (u32 p = 0; p < state->panelCount; ++p) {
         Prog_UsePanel(state, p);
-        if (StrIsEqual(state->directory.path, Prog_ThisPC) && !state->directoryJob) Prog_Reload(state);
+        if (StrIsEqual(state->tab.directory.path, Prog_ThisPC) && !state->panel.directoryJob) Prog_Reload(state);
     }
     Prog_UsePanel(state, panel);
 }
@@ -142,11 +142,11 @@ function void Prog__LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_Ar
         if (kept) continue;
         for (u32 p = 0; p < state->panelCount; ++p) {
             Prog_UsePanel(state, p);
-            for (u32 t = 0; t < state->tabCount; ++t) {
+            for (u32 t = 0; t < state->panel.tabCount; ++t) {
                 if (!Prog_IsUnder(Prog_TabPath(state, t), root)) continue;
                 String path = Prog_NewTabPath(state, &state->frameArena, Prog_ThisPC);
                 if (Prog_IsUnder(path, root)) path = Prog_ThisPC;
-                if (t == state->activeTab) {
+                if (t == state->panel.activeTab) {
                     Prog_RequestDirectory(state, path, true, 0);
                 } else {
                     // A hidden tab is put back in its slot with the new folder.

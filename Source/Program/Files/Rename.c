@@ -2,12 +2,12 @@
 
 function void Prog_BeginRename(Prog_State *state, u64 row)
 {
-    if (state->loading || row >= state->directory.count) return;
-    const Prog_Entry *entry = &state->directory.entries[row];
+    if (state->panel.loading || row >= state->tab.directory.count) return;
+    const Prog_Entry *entry = &state->tab.directory.entries[row];
     String name = Prog_EntryLeaf(entry->file.name);
     if (entry->file.name.length >= sizeof(state->files.renameFrom)) return;
     Prog_CloseMenu(state);
-    state->filtering = false;
+    state->panel.filtering = false;
     // A new box, whose Undo has nothing of the rename before.
     Prog_TextEdit *edit = &state->files.rename;
     *edit = (Prog_TextEdit){ .version = edit->version + 1 };
@@ -25,9 +25,9 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     edit->anchor = 0;
     edit->cursor = end;
     state->files.renaming = true;
-    state->focusedRow = row;
-    state->hasFocus = true;
-    state->revealFocus = true;
+    state->tab.focusedRow = row;
+    state->tab.hasFocus = true;
+    state->panel.revealFocus = true;
 }
 
 // Renames `name` to `newName` inside `folder`, which is `prefix` below the folder shown.
@@ -60,14 +60,14 @@ function b32 Prog__RenameDone(Prog_State *state, P_Job *job)
         Prog__FolderChanged(state, input->folder);
         state->sidebar.placesTime = 0;
         // The folder shown, renamed from the sidebar, goes on showing under its new name.
-        if (Prog_IsUnder(state->directory.path, from)) {
-            String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->directory.path, from.length));
-            if (state->historyAt < state->history.header.count) state->history.v[state->historyAt] = StrCopy(&state->historyArena, shown);
-            Prog_RequestDirectory(state, shown, false, state->historyAt);
+        if (Prog_IsUnder(state->tab.directory.path, from)) {
+            String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->tab.directory.path, from.length));
+            if (state->tab.historyAt < state->tab.history.header.count) state->tab.history.v[state->tab.historyAt] = StrCopy(&state->tab.historyArena, shown);
+            Prog_RequestDirectory(state, shown, false, state->tab.historyAt);
         }
         // Reloading now, rather than on the watch, selects the new name without waiting.
         String listed = input->prefix.length ? StrFormat(&state->frameArena, "%S/%S", input->prefix, input->newName) : input->newName;
-        String shownFolder = input->prefix.length ? Prog_JoinPath(&state->frameArena, state->directory.path, input->prefix) : state->directory.path;
+        String shownFolder = input->prefix.length ? Prog_JoinPath(&state->frameArena, state->tab.directory.path, input->prefix) : state->tab.directory.path;
         // While the next item is being renamed, the selection stays with it.
         if (StrIsEqual(shownFolder, input->folder) && state->files.renaming) Prog_Reload(state);
         else if (StrIsEqual(shownFolder, input->folder) && Prog_SelectNext(state, listed)) {
@@ -86,10 +86,10 @@ function void Prog_EndRename(Prog_State *state, b32 commit)
     String listed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     String from = Prog_EntryLeaf(listed), prefix = Prog_EntryParent(listed);
     String to = Prog_EditText(&state->files.rename);
-    if (!commit || !to.length || StrIsEqual(from, to) || state->loading) return;
+    if (!commit || !to.length || StrIsEqual(from, to) || state->panel.loading) return;
     P_Job *job = Prog_JobCreate(state, &Prog_RenameJob, Prog_PanelId(state));
     Prog__RenameInput *input = job->input = ArenaPushStruct(&job->arena, Prog__RenameInput);
-    input->folder = prefix.length ? Prog_JoinPath(&job->arena, state->directory.path, prefix) : StrCopy(&job->arena, state->directory.path);
+    input->folder = prefix.length ? Prog_JoinPath(&job->arena, state->tab.directory.path, prefix) : StrCopy(&job->arena, state->tab.directory.path);
     input->prefix = StrCopy(&job->arena, prefix);
     input->name = StrCopy(&job->arena, from);
     input->newName = StrCopy(&job->arena, to);
@@ -116,8 +116,8 @@ function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
     Arena *frame = &state->frameArena;
     String renamed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     const Prog_Entry *entry = NULL;
-    for (u64 i = 0; i < state->directory.count && !entry; ++i) {
-        if (StrIsEqual(state->directory.entries[i].file.name, renamed)) entry = &state->directory.entries[i];
+    for (u64 i = 0; i < state->tab.directory.count && !entry; ++i) {
+        if (StrIsEqual(state->tab.directory.entries[i].file.name, renamed)) entry = &state->tab.directory.entries[i];
     }
     String text = {0};
     if (kind == Prog_CommandKind_RenameInsertCurrentDate) text = P_FormatFileDate(frame, P_NowUnix());
@@ -132,8 +132,8 @@ function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
             String number = StrFormat(frame, "%u", id);
             String candidate = StrFormat(frame, "%S%S%S%S%S", prefix, prefix.length ? S("/") : S(""), before, number, after);
             b32 taken = false;
-            for (u64 i = 0; i < state->directory.count && !taken; ++i) {
-                String name = state->directory.entries[i].file.name;
+            for (u64 i = 0; i < state->tab.directory.count && !taken; ++i) {
+                String name = state->tab.directory.entries[i].file.name;
                 taken = name.length == candidate.length && Prog_PathsEqual(name, candidate) && !StrIsEqual(name, renamed);
             }
             if (!taken) text = number;

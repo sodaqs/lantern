@@ -34,7 +34,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
     Arena *frame = &state->frameArena;
     const Prog_TorrentInfo *torrent = &state->torrent.info;
     f32 s = m->scale, row = m->row, gutter = Prog_ScrollGutter(m), box = floorf(16.0f * s + 0.5f);
-    String path = Prog_JoinPath(frame, state->directory.path, entry->file.name);
+    String path = Prog_JoinPath(frame, state->tab.directory.path, entry->file.name);
     b32 fixed = Prog_TorrentSlot(state, path) != UINT32_MAX || Prog_TorrentWaiting(state, path) != UINT64_MAX;
     // The files shown, which leave out the padding.
     u32 *shown = ArenaPushArray(frame, torrent->fileCount, u32), count = 0, ticked = 0;

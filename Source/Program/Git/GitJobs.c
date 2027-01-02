@@ -132,7 +132,7 @@ function b32 Prog__GitStatusDone(Prog_State *state, P_Job *job)
     const Prog__GitInput *input = job->input;
     const Prog_GitStatus *status = job->result;
     if (state->gitPanel.job == job) state->gitPanel.job = NULL;
-    b32 result = status && StrIsEqual(input->folder, state->directory.path);
+    b32 result = status && StrIsEqual(input->folder, state->tab.directory.path);
     if (result) {
         ArenaClear(&state->gitPanel.arena);
         state->gitPanel.status = (Prog_GitStatus){ .branch = StrCopy(&state->gitPanel.arena, status->branch), .root = StrCopy(&state->gitPanel.arena, status->root),
@@ -157,7 +157,7 @@ function b32 Prog__GitStatusDone(Prog_State *state, P_Job *job)
             }
         }
     }
-    if (state->gitPanel.again) Prog_RequestGitStatus(state, state->directory.path);
+    if (state->gitPanel.again) Prog_RequestGitStatus(state, state->tab.directory.path);
     return result;
 }
 
@@ -180,7 +180,7 @@ function void Prog__RepoRenewed(Prog_State *state, String root)
             Prog_NextRepoStatus(state);
         }
         if (!state->gitPanel.status.branch.length) continue;
-        if (StrIsEqual(state->gitPanel.status.root, root)) Prog_RequestGitStatus(state, state->directory.path);
+        if (StrIsEqual(state->gitPanel.status.root, root)) Prog_RequestGitStatus(state, state->tab.directory.path);
         else if (state->gitPanel.status.behind >= 0) Prog_FetchGit(state, state->gitPanel.status.root);
     }
     // The shown folders' own repositories went first; the Git columns' go after.
@@ -211,7 +211,7 @@ function b32 Prog__ReposDone(Prog_State *state, P_Job *job)
     if (state->gitPanel.reposJob != job) return false;
     b32 result = false;
     state->gitPanel.reposJob = NULL;
-    for (u64 i = 0; found && StrIsEqual(input->folder, state->directory.path) && i < found->header.count; ++i) {
+    for (u64 i = 0; found && StrIsEqual(input->folder, state->tab.directory.path) && i < found->header.count; ++i) {
         Prog_Repo repo = found->v[i].value, *known = MapsGetPtrNull(state->gitPanel.repos, found->v[i].key);
         if (known) {
             // A status asked again that failed or timed out keeps the counts it had.
@@ -226,7 +226,7 @@ function b32 Prog__ReposDone(Prog_State *state, P_Job *job)
     }
     // A status that failed or timed out counts as nothing to show, and the next one goes on.
     // The repository it asked about by name, as a fetch done meanwhile can have sent reposNext back to another.
-    Prog_Repo *asked = input->status && input->count && StrIsEqual(input->folder, state->directory.path) ? MapsGetPtrNull(state->gitPanel.repos, input->names[0]) : NULL;
+    Prog_Repo *asked = input->status && input->count && StrIsEqual(input->folder, state->tab.directory.path) ? MapsGetPtrNull(state->gitPanel.repos, input->names[0]) : NULL;
     if (asked && asked->changes < 0) asked->changes = 0;
     Prog_NextRepoStatus(state);
     Prog_NextRepoFetch(state);
@@ -276,7 +276,7 @@ function b32 Prog__GitSwitchDone(Prog_State *state, P_Job *job)
     if (error && error->code) {
         Prog_Notify(state, Prog_NoticeKind_Error, S("switch.failed"), StrFormat(&state->frameArena, TrF("Couldn't switch to \"%S\""), input->branch), error->message);
     } else {
-        Prog_RequestGitStatus(state, state->directory.path);
+        Prog_RequestGitStatus(state, state->tab.directory.path);
         Prog_Reload(state);
     }
     return true;
@@ -352,7 +352,7 @@ function void Prog__RepoJob(Prog_State *state, const String *names, u64 count, b
 {
     P_Job *job = Prog_JobCreate(state, &Prog_ReposJob, Prog_PanelId(state));
     Prog__GitInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GitInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
     input->status = status;
     input->names = ArenaPushArray(&job->arena, Max(count, (u64)1), String);
     for (u64 i = 0; i < count; ++i) input->names[i] = StrCopy(&job->arena, names[i]);
@@ -369,15 +369,15 @@ function void Prog_RequestRepos(Prog_State *state)
     state->gitPanel.reposJob = NULL;
     ArenaClear(&state->gitPanel.repoArena);
     state->gitPanel.repos = (Prog_Repos){0};
-    state->gitPanel.reposPath = StrCopy(&state->gitPanel.repoArena, state->directory.path);
+    state->gitPanel.reposPath = StrCopy(&state->gitPanel.repoArena, state->tab.directory.path);
     state->gitPanel.reposNext = state->gitPanel.reposFetchNext = 0;
     state->gitPanel.reposTime = PlatformNowMicroseconds();
-    if (!Prog_ShowsGit(state) || StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || Prog_Distant(state) || state->directory.expanded) return;
+    if (!Prog_ShowsGit(state) || StrIsEqual(state->tab.directory.path, Prog_ThisPC) || P_IsTrashFolder(state->tab.directory.path) || Prog_Distant(state) || state->tab.directory.expanded) return;
     Scratch scratch = GetScratch();
-    String *names = ArenaPushArray(scratch.arena, Max(state->directory.count, (u64)1), String);
+    String *names = ArenaPushArray(scratch.arena, Max(state->tab.directory.count, (u64)1), String);
     u64 count = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        if (state->directory.entries[i].file.kind == P_FileKind_Directory) names[count++] = state->directory.entries[i].file.name;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        if (state->tab.directory.entries[i].file.kind == P_FileKind_Directory) names[count++] = state->tab.directory.entries[i].file.name;
     }
     if (count) Prog__RepoJob(state, names, count, false);
     ReleaseScratch(scratch);
@@ -386,7 +386,7 @@ function void Prog_RequestRepos(Prog_State *state)
 // Starts on the next repository whose changes are not known yet.
 function void Prog_NextRepoStatus(Prog_State *state)
 {
-    if (state->gitPanel.reposJob || P_IsServerPath(state->directory.path) || state->directory.driveKind == P_DriveKind_Network) return;
+    if (state->gitPanel.reposJob || P_IsServerPath(state->tab.directory.path) || state->tab.directory.driveKind == P_DriveKind_Network) return;
     for (; state->gitPanel.reposNext < state->gitPanel.repos.header.count; ++state->gitPanel.reposNext) {
         if (state->gitPanel.repos.v[state->gitPanel.reposNext].value.changes >= 0 && !state->gitPanel.repos.v[state->gitPanel.reposNext].value.again) continue;
         // Asked from now, so that a fetch done while it runs asks again.
@@ -400,7 +400,7 @@ function void Prog_NextRepoStatus(Prog_State *state)
 // known, each at most every five minutes as the shown folder's own is; the status of each is asked again after.
 function void Prog_NextRepoFetch(Prog_State *state)
 {
-    if (!state->options.gitFetch || state->git.fetchJob || state->gitPanel.reposJob || !Prog_ShowsGit(state) || state->directory.driveKind == P_DriveKind_Network) return;
+    if (!state->options.gitFetch || state->git.fetchJob || state->gitPanel.reposJob || !Prog_ShowsGit(state) || state->tab.directory.driveKind == P_DriveKind_Network) return;
     if (state->gitPanel.reposNext < state->gitPanel.repos.header.count) return;
     for (; state->gitPanel.reposFetchNext < state->gitPanel.repos.header.count; ++state->gitPanel.reposFetchNext) {
         if (state->gitPanel.repos.v[state->gitPanel.reposFetchNext].value.behind < 0) continue;
@@ -428,7 +428,7 @@ function void Prog_ToggleBranches(Prog_State *state)
     if (state->git.branchesJob) P_RequestCancel(&state->git.branchesJob->cancelToken);
     P_Job *job = Prog_JobCreate(state, &Prog_GitBranchesJob, Prog_PanelId(state));
     Prog__GitInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GitInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
     state->git.branchesJob = job;
     P_JobSubmit(job);
 }
@@ -448,7 +448,7 @@ function void Prog_GitPull(Prog_State *state)
     Prog__MarkFetched(state, state->git.pullHash);
     P_Job *job = Prog_JobCreate(state, &Prog_GitPullJob, Prog_PanelId(state));
     Prog__GitInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GitInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
     input->root = StrCopy(&job->arena, state->gitPanel.status.root);
     state->git.pullJob = job;
     P_JobSubmit(job);
@@ -459,7 +459,7 @@ function void Prog_SwitchBranch(Prog_State *state, String branch)
 {
     P_Job *job = Prog_JobCreate(state, &Prog_GitSwitchJob, Prog_PanelId(state));
     Prog__GitInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GitInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
     input->branch = StrCopy(&job->arena, branch);
     P_JobSubmit(job);
 }
@@ -476,7 +476,7 @@ function void Prog_GitTick(Prog_State *state, u64 now)
         if (state->gitPanel.dirty && !state->gitPanel.job && state->gitPanel.status.root.length) {
             if (now - state->gitPanel.time >= 1500000) {
                 state->gitPanel.dirty = false;
-                Prog_RequestGitStatus(state, state->directory.path);
+                Prog_RequestGitStatus(state, state->tab.directory.path);
             } else {
                 Prog_WakeAt(state, state->gitPanel.time + 1500000);
             }

@@ -277,8 +277,8 @@ function b32 TestEndsWith(String text, String suffix)
 
 function u64 TestEntryIndex(Prog_State *state, String name)
 {
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        if (StrIsEqual(state->directory.entries[i].file.name, name)) return i;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        if (StrIsEqual(state->tab.directory.entries[i].file.name, name)) return i;
     }
     return UINT64_MAX;
 }
@@ -286,19 +286,19 @@ function u64 TestEntryIndex(Prog_State *state, String name)
 function u64 TestSelectionCount(Prog_State *state)
 {
     u64 result = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) result += (u64)state->directory.entries[i].selected;
-    Check(result == state->selectedCount);
+    for (u64 i = 0; i < state->tab.directory.count; ++i) result += (u64)state->tab.directory.entries[i].selected;
+    Check(result == state->tab.selectedCount);
     return result;
 }
 
 function b32 TestWaitDirectory(Prog_State *state)
 {
     u64 start = PlatformNowMicroseconds();
-    while (state->directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+    while (state->panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(state);
-        if (state->directoryJob) P__TestPause();
+        if (state->panel.directoryJob) P__TestPause();
     }
-    return !state->directoryJob;
+    return !state->panel.directoryJob;
 }
 
 function void TestBrowsingCommand(Prog_State *state, Prog_CommandKind kind, u64 row)
@@ -313,10 +313,10 @@ function void TestBrowsingCommand(Prog_State *state, Prog_CommandKind kind, u64 
 function void TestMarquee(Prog_State *state, KeyMods mods, u64 from, u64 to, u32 down)
 {
     ArenaClear(&state->frameArena);
-    state->gridColumns = 1;
-    state->gridPitch = (UI_Vec2){ 100, 10 };
-    state->gridItem = (R_Rect){ 0, 0, 100, 10 };
-    state->marqueeBox = from < to ? (R_Rect){ 40, (f32)from * 10 + 1, 60, (f32)to * 10 - 1 } : (R_Rect){0};
+    state->panel.gridColumns = 1;
+    state->panel.gridPitch = (UI_Vec2){ 100, 10 };
+    state->panel.gridItem = (R_Rect){ 0, 0, 100, 10 };
+    state->panel.marqueeBox = from < to ? (R_Rect){ 40, (f32)from * 10 + 1, 60, (f32)to * 10 - 1 } : (R_Rect){0};
     Prog_QueueCommand(state, Prog_CommandKind_MarqueeStart, 0, 0, 0)->mods = mods;
     Prog_QueueCommand(state, Prog_CommandKind_MarqueeSelect, 0, down, 0);
     Prog_ProcessCommands(state);
@@ -346,7 +346,7 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
     const Prog_JobType type = { .name = "Stale", .queue = Prog_Queue_Quick, .run = TestStaleJobCallback, .done = Prog__ListingDone };
     P_Job *stale = Prog_JobCreate(state, &type, Prog_JobOwner_Window);
     TestStaleJobInput *input = ArenaPushStruct(&stale->arena, TestStaleJobInput);
-    input->listing.generation = state->generation;
+    input->listing.generation = state->panel.generation;
     input->started = &started;
     input->gate = &gate;
     stale->input = input;
@@ -355,7 +355,7 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
     String empty = Prog_JoinPath(&state->frameArena, fixture->path, S("Empty"));
     Prog_RequestDirectory(state, empty, true, 0);
     Check(TestWaitDirectory(state));
-    Check(StrIsEqual(state->directory.path, empty) && !state->directory.count && !state->error.length);
+    Check(StrIsEqual(state->tab.directory.path, empty) && !state->tab.directory.count && !state->panel.error.length);
     atomic_store(&gate, true);
     u64 start = PlatformNowMicroseconds();
     b32 ready = false;
@@ -367,7 +367,7 @@ function void TestStaleCompletion(Prog_State *state, TestFileFixture *fixture)
     }
     Check(ready);
     Prog_Tick(state);
-    Check(StrIsEqual(state->directory.path, empty) && !state->directory.count && !state->error.length);
+    Check(StrIsEqual(state->tab.directory.path, empty) && !state->tab.directory.count && !state->panel.error.length);
     if (!ready) P_JobsShutdown(&state->queues[Prog_Queue_Quick]);
 }
 
@@ -760,51 +760,51 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
-    Check(StrIsEqual(state.directory.path, fixture->path) && !state.error.length);
-    Check(state.history.header.count == 1 && state.historyAt == 0);
+    Check(StrIsEqual(state.tab.directory.path, fixture->path) && !state.panel.error.length);
+    Check(state.tab.history.header.count == 1 && state.tab.historyAt == 0);
     Check(TestEntryIndex(&state, S(".hidden")) == UINT64_MAX);
-    Check(state.directory.count >= 7);
-    if (state.directory.count < 7) goto finish;
-    Check(StrIsEqual(state.directory.entries[0].file.name, S("Empty")));
-    Check(StrIsEqual(state.directory.entries[1].file.name, S("Folder2")));
-    Check(StrIsEqual(state.directory.entries[2].file.name, S("Folder10")));
+    Check(state.tab.directory.count >= 7);
+    if (state.tab.directory.count < 7) goto finish;
+    Check(StrIsEqual(state.tab.directory.entries[0].file.name, S("Empty")));
+    Check(StrIsEqual(state.tab.directory.entries[1].file.name, S("Folder2")));
+    Check(StrIsEqual(state.tab.directory.entries[2].file.name, S("Folder10")));
     Check(TestEntryIndex(&state, S("file2.txt")) < TestEntryIndex(&state, S("file10.txt")));
     Prog_SelectRow(&state, 0, 0);
     Prog_SelectRow(&state, 2, KeyMod_Shift);
-    Check(TestSelectionCount(&state) == 3 && state.anchorRow == 0 && state.focusedRow == 2);
-    u64 last = state.directory.count - 1;
+    Check(TestSelectionCount(&state) == 3 && state.tab.anchorRow == 0 && state.tab.focusedRow == 2);
+    u64 last = state.tab.directory.count - 1;
     Prog_SelectRow(&state, last, KeyMod_Control);
-    Check(TestSelectionCount(&state) == 4 && state.directory.entries[last].selected);
+    Check(TestSelectionCount(&state) == 4 && state.tab.directory.entries[last].selected);
     Prog_SelectRow(&state, 0, KeyMod_Control);
-    Check(TestSelectionCount(&state) == 3 && !state.directory.entries[0].selected);
+    Check(TestSelectionCount(&state) == 3 && !state.tab.directory.entries[0].selected);
     Prog_SelectRow(&state, 1, KeyMod_Control | KeyMod_Shift);
-    Check(TestSelectionCount(&state) == 4 && state.directory.entries[0].selected && state.anchorRow == 0 && state.focusedRow == 1);
+    Check(TestSelectionCount(&state) == 4 && state.tab.directory.entries[0].selected && state.tab.anchorRow == 0 && state.tab.focusedRow == 1);
     Prog_SelectRow(&state, 0, KeyMod_Control);
     Prog_SelectRow(&state, UINT64_MAX, 0);
-    Check(TestSelectionCount(&state) == 3 && state.focusedRow == 0);
+    Check(TestSelectionCount(&state) == 3 && state.tab.focusedRow == 0);
     // A box replaces the selection with the rows it covers; with Ctrl it toggles them against the earlier selection, with Shift it adds them.
     TestMarquee(&state, 0, 1, 3, true);
-    Check(TestSelectionCount(&state) == 2 && state.directory.entries[state.view[1]].selected && state.directory.entries[state.view[2]].selected);
-    Check(state.focusedRow == state.view[2] && state.anchorRow == state.view[1]);
+    Check(TestSelectionCount(&state) == 2 && state.tab.directory.entries[state.tab.view[1]].selected && state.tab.directory.entries[state.tab.view[2]].selected);
+    Check(state.tab.focusedRow == state.tab.view[2] && state.tab.anchorRow == state.tab.view[1]);
     TestMarquee(&state, KeyMod_Control, 0, 2, false);
-    Check(TestSelectionCount(&state) == 2 && state.directory.entries[state.view[0]].selected && state.directory.entries[state.view[2]].selected);
-    Check(state.focusedRow == state.view[0] && state.anchorRow == state.view[1]);
+    Check(TestSelectionCount(&state) == 2 && state.tab.directory.entries[state.tab.view[0]].selected && state.tab.directory.entries[state.tab.view[2]].selected);
+    Check(state.tab.focusedRow == state.tab.view[0] && state.tab.anchorRow == state.tab.view[1]);
     TestMarquee(&state, KeyMod_Shift, 3, 4, true);
-    Check(TestSelectionCount(&state) == 3 && state.directory.entries[state.view[3]].selected);
+    Check(TestSelectionCount(&state) == 3 && state.tab.directory.entries[state.tab.view[3]].selected);
     TestMarquee(&state, 0, 0, 0, true);
     Check(TestSelectionCount(&state) == 0);
     // In a grid only the items whose box the selection box touches: here the second and third of the first two lines of three.
-    state.gridColumns = 3;
-    state.gridPitch = (UI_Vec2){ 10, 10 };
-    state.gridItem = (R_Rect){ 2, 0, 8, 8 };
-    state.marqueeBox = (R_Rect){ 15, 5, 25, 12 };
+    state.panel.gridColumns = 3;
+    state.panel.gridPitch = (UI_Vec2){ 10, 10 };
+    state.panel.gridItem = (R_Rect){ 2, 0, 8, 8 };
+    state.panel.marqueeBox = (R_Rect){ 15, 5, 25, 12 };
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_MarqueeStart, 0, 0, 0);
     Prog_QueueCommand(&state, Prog_CommandKind_MarqueeSelect, 0, 1, 0);
     Prog_ProcessCommands(&state);
-    Check(TestSelectionCount(&state) == 4 && state.directory.entries[state.view[1]].selected && state.directory.entries[state.view[2]].selected);
-    Check(state.directory.entries[state.view[4]].selected && state.directory.entries[state.view[5]].selected && !state.directory.entries[state.view[3]].selected);
-    state.gridColumns = 1;
+    Check(TestSelectionCount(&state) == 4 && state.tab.directory.entries[state.tab.view[1]].selected && state.tab.directory.entries[state.tab.view[2]].selected);
+    Check(state.tab.directory.entries[state.tab.view[4]].selected && state.tab.directory.entries[state.tab.view[5]].selected && !state.tab.directory.entries[state.tab.view[3]].selected);
+    state.panel.gridColumns = 1;
     Prog_SelectRow(&state, TestEntryIndex(&state, S("file2.txt")), 0);
     Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), KeyMod_Control);
     for (u64 sort = 0; sort < Prog_Sort_Count; ++sort) {
@@ -814,18 +814,18 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             u64 file2 = TestEntryIndex(&state, S("file2.txt")), plain = TestEntryIndex(&state, S("plain.txt"));
             Check(file2 != UINT64_MAX && plain != UINT64_MAX);
             if (file2 != UINT64_MAX && plain != UINT64_MAX) {
-                Check(state.directory.entries[file2].selected && state.directory.entries[plain].selected);
-                Check(state.hasFocus && state.focusedRow == plain && state.hasAnchor && state.anchorRow == plain);
+                Check(state.tab.directory.entries[file2].selected && state.tab.directory.entries[plain].selected);
+                Check(state.tab.hasFocus && state.tab.focusedRow == plain && state.tab.hasAnchor && state.tab.anchorRow == plain);
             }
-            for (u64 i = 0; i < state.directory.count; ++i) Check((state.directory.entries[i].file.kind == P_FileKind_Directory) == (i < 3));
-            if (sort == Prog_Sort_Name) Check((TestEntryIndex(&state, S("file2.txt")) < TestEntryIndex(&state, S("file10.txt"))) == !state.descending);
+            for (u64 i = 0; i < state.tab.directory.count; ++i) Check((state.tab.directory.entries[i].file.kind == P_FileKind_Directory) == (i < 3));
+            if (sort == Prog_Sort_Name) Check((TestEntryIndex(&state, S("file2.txt")) < TestEntryIndex(&state, S("file10.txt"))) == !state.tab.descending);
             if (sort == Prog_Sort_Size) {
                 u64 previous = 0;
                 b32 hasPrevious = false;
-                for (u64 i = 0; i < state.directory.count; ++i) {
-                    P_File file = state.directory.entries[i].file;
+                for (u64 i = 0; i < state.tab.directory.count; ++i) {
+                    P_File file = state.tab.directory.entries[i].file;
                     if (file.kind != P_FileKind_File) continue;
-                    if (hasPrevious) Check(state.descending ? previous >= file.size : previous <= file.size);
+                    if (hasPrevious) Check(state.tab.descending ? previous >= file.size : previous <= file.size);
                     previous = file.size;
                     hasPrevious = true;
                 }
@@ -850,20 +850,20 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         }
     }
     // What follows goes by name, from A.
-    state.sort = Prog_Sort_Name;
-    state.descending = false;
+    state.tab.sort = Prog_Sort_Name;
+    state.tab.descending = false;
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     Check(TestWaitDirectory(&state));
     // The zoom popup sets a level, and leaves one out of range alone.
     {
-        u32 before = state.zoom;
+        u32 before = state.tab.zoom;
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomSet, Prog_ZoomLarge);
-        Check(state.zoom == Prog_ZoomLarge);
+        Check(state.tab.zoom == Prog_ZoomLarge);
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomSet, Prog_ZoomMax + 1);
-        Check(state.zoom == Prog_ZoomLarge);
+        Check(state.tab.zoom == Prog_ZoomLarge);
         // Steps of 5.5% through the icon sizes, past XL Icons too, a view at a time below them, and old files' levels read as zoom.
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomOut, 0);
-        Check(state.zoom == 595 && Prog_ZoomStepped(1000, true) == 1055 && Prog_ZoomStepped(1980, true) == Prog_ZoomMax && Prog_ZoomStepped(330, false) == 300 && Prog_ZoomStepped(300, false) == 200);
+        Check(state.tab.zoom == 595 && Prog_ZoomStepped(1000, true) == 1055 && Prog_ZoomStepped(1980, true) == Prog_ZoomMax && Prog_ZoomStepped(330, false) == 300 && Prog_ZoomStepped(300, false) == 200);
         Check(Prog_ZoomStepped(200, true) == 300 && Prog_ZoomFromSaved(2) == 200 && Prog_ZoomFromSaved(10) == 685 && Prog_ZoomFromSaved(16) == 1000 && Prog_ZoomFromSaved(650) == 650 && Prog_ZoomFromSaved(1500) == 1500);
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomSet, before);
     }
@@ -871,46 +871,46 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     // the lock at once.
     {
         Arena kept = {0};
-        String here = StrCopy(&kept, state.directory.path), empty = Prog_JoinPath(&kept, here, S("Empty"));
-        u32 ownZoom = state.zoom;
-        Prog_Sort ownSort = state.sort;
-        b32 ownDescending = state.descending;
+        String here = StrCopy(&kept, state.tab.directory.path), empty = Prog_JoinPath(&kept, here, S("Empty"));
+        u32 ownZoom = state.tab.zoom;
+        Prog_Sort ownSort = state.tab.sort;
+        b32 ownDescending = state.tab.descending;
         Prog_ViewSettings view = {0};
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
         Check(Prog_FolderView(&state, here, &view) && view.zoom == ownZoom && view.sort == ownSort && view.descending == ownDescending);
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomIn, 0);
         TestBrowsingCommand(&state, Prog_CommandKind_Sort, ownSort == Prog_Sort_Size ? Prog_Sort_Name : Prog_Sort_Size);
         Check(TestWaitDirectory(&state));
-        Prog_Sort changed = state.sort;
+        Prog_Sort changed = state.tab.sort;
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Created);
         Check(Prog_FolderView(&state, here, &view) && view.zoom == Prog_ZoomStepped(ownZoom, true) && view.sort == changed && view.columns.count == 6);
         // Unlocked and locked again, it keeps what is shown.
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
-        Check(!Prog_FolderView(&state, here, &view) && state.zoom == Prog_ZoomStepped(ownZoom, true) && state.sort == changed);
+        Check(!Prog_FolderView(&state, here, &view) && state.tab.zoom == Prog_ZoomStepped(ownZoom, true) && state.tab.sort == changed);
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
         Check(Prog_FolderView(&state, here, &view) && view.zoom == Prog_ZoomStepped(ownZoom, true) && view.sort == changed && view.columns.count == 6);
         Prog_RequestDirectory(&state, empty, true, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == ownZoom && state.sort == ownSort && state.descending == ownDescending && state.columnSet.count == 0);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == ownZoom && state.tab.sort == ownSort && state.tab.descending == ownDescending && state.tab.columnSet.count == 0);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, here) && state.zoom == Prog_ZoomStepped(ownZoom, true) && state.sort == changed && state.columnSet.count == 6);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, here) && state.tab.zoom == Prog_ZoomStepped(ownZoom, true) && state.tab.sort == changed && state.tab.columnSet.count == 6);
         // A change while locked outlasts leaving the folder.
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomIn, 0);
-        u32 zoomed = state.zoom;
+        u32 zoomed = state.tab.zoom;
         Prog_RequestDirectory(&state, empty, true, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == ownZoom);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == ownZoom);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == zoomed);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == zoomed);
         // And the grouping, which a folder without a lock leaves out.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupBySize, 0);
         Check(Prog_FolderView(&state, here, &view) && view.groupBy == Prog_GroupBy_Size);
         Prog_RequestDirectory(&state, empty, true, 0);
-        Check(TestWaitDirectory(&state) && state.groupBy == Prog_GroupBy_None && !state.groupCount);
+        Check(TestWaitDirectory(&state) && state.tab.groupBy == Prog_GroupBy_None && !state.tab.groupCount);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && state.groupBy == Prog_GroupBy_Size && state.groupCount);
+        Check(TestWaitDirectory(&state) && state.tab.groupBy == Prog_GroupBy_Size && state.tab.groupCount);
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
         Prog_RequestDirectory(&state, empty, true, 0);
         Check(TestWaitDirectory(&state) && !Prog_FolderView(&state, here, &view));
-        Check(state.zoom == ownZoom && state.sort == ownSort && state.descending == ownDescending && state.columnSet.count == 0 && state.groupBy == Prog_GroupBy_None);
+        Check(state.tab.zoom == ownZoom && state.tab.sort == ownSort && state.tab.descending == ownDescending && state.tab.columnSet.count == 0 && state.tab.groupBy == Prog_GroupBy_None);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         Check(TestWaitDirectory(&state));
         // Kept with its subfolders, the view goes into Empty too, and what changes there is kept for the whole tree. A drive's root keeps the folders below it.
@@ -920,14 +920,14 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         String computer = Prog__FolderViewTreeKey(&kept, Prog_ThisPC);
         Check(!StrIsEqual(computer, S("*")) && StrIsEqual(Prog__FolderViewTree(computer), Prog_ThisPC) && StrIsEqual(Prog__FolderViewTreeKey(&kept, S("C:/")), S("C:/*")));
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomIn, 0);
-        u32 treeZoom = state.zoom;
+        u32 treeZoom = state.tab.zoom;
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewScope, Prog_ViewScope_Tree);
         Check(Prog_FolderViewScope(&state, here, &view, NULL) == Prog_ViewScope_Tree && Prog_FolderViewScope(&state, empty, &view, NULL) == Prog_ViewScope_Inherited && view.zoom == treeZoom);
         Check(Prog_FolderViewScope(&state, Prog_ParentPath(here), &view, NULL) == Prog_ViewScope_None);
         Prog_RequestDirectory(&state, empty, true, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == treeZoom);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == treeZoom);
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomIn, 0);
-        u32 deeper = state.zoom;
+        u32 deeper = state.tab.zoom;
         Check(deeper != treeZoom && Prog_FolderView(&state, here, &view) && view.zoom == deeper && Prog_FolderViewScope(&state, empty, &view, NULL) == Prog_ViewScope_Inherited);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         Check(TestWaitDirectory(&state));
@@ -938,21 +938,21 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(Prog_ParseColumns(Prog_ColumnsText(&kept, written), &read) && read.count == 3 && read.kinds[2] == Prog_ColumnKind_Created && read.shares[1] == 0.125f);
         Check(!Prog_ParseColumns(S("size,type"), &read) && !Prog_ParseColumns(S("name,bogus"), &read));
         String old = S("2 3 1 C:/Old Folder");
-        Prog_SetList(&state.folderViewArena, &state.folderViews, &old, 1);
+        Prog_SetList(&state.browser.folderViewArena, &state.browser.folderViews, &old, 1);
         Check(Prog_FolderView(&state, S("C:/Old Folder"), &view) && view.zoom == Prog_ZoomColumns && view.columns.count == 0 && !view.groupBy);
         // A grouping is written before the columns only when there is one.
         String grouped = S("2 3 1 1 3 name C:/Grouped Folder"), plainLine = S("2 3 1 1 name C:/Plain Folder");
-        Prog_SetList(&state.folderViewArena, &state.folderViews, &grouped, 1);
+        Prog_SetList(&state.browser.folderViewArena, &state.browser.folderViews, &grouped, 1);
         Check(Prog_FolderView(&state, S("C:/Grouped Folder"), &view) && view.groupBy == Prog_GroupBy_Size && view.folders == Prog_FolderSort_Last && view.columns.count == 1);
-        Prog_SetList(&state.folderViewArena, &state.folderViews, &plainLine, 1);
+        Prog_SetList(&state.browser.folderViewArena, &state.browser.folderViews, &plainLine, 1);
         Check(Prog_FolderView(&state, S("C:/Plain Folder"), &view) && !view.groupBy && view.columns.count == 1);
-        Prog_SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
+        Prog_SetList(&state.browser.folderViewArena, &state.browser.folderViews, NULL, 0);
         // A column added from the menu in a folder without a lock locks it with that column, and the panel's own view goes without it; one
         // taken away again stays away in the lock.
-        Prog_ColumnSet ownColumns = state.columnSet;
+        Prog_ColumnSet ownColumns = state.tab.columnSet;
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Git);
         Check(Prog_FolderView(&state, here, &view) && view.columns.kinds[view.columns.count - 1] == Prog_ColumnKind_Git && Prog_ShowsGit(&state));
-        Check(state.ownView && state.ownSettings.columns.count == ownColumns.count);
+        Check(state.tab.ownView && state.tab.ownSettings.columns.count == ownColumns.count);
         // A column dragged to another place goes there, which the lock keeps.
         Prog_ColumnSet before = Prog_PanelColumns(&state);
         Prog_QueueCommand(&state, Prog_CommandKind_ColumnMove, before.count - 1, 0, 0)->target = 1;
@@ -961,7 +961,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Git);
         Check(Prog_FolderView(&state, here, &view) && !Prog_ShowsGit(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_FolderViewToggle, 0);
-        Prog_SetList(&state.folderViewArena, &state.folderViews, NULL, 0);
+        Prog_SetList(&state.browser.folderViewArena, &state.browser.folderViews, NULL, 0);
         ArenaRelease(&kept);
         // Going away and back left nothing selected.
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
@@ -969,13 +969,13 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
     // This PC lists the drives with their own columns; Up from a drive's root leads there and goes no further.
     {
         Arena kept = {0};
-        String here = StrCopy(&kept, state.directory.path), trail = StrCopy(&kept, Prog_TrailText(&state));
+        String here = StrCopy(&kept, state.tab.directory.path), trail = StrCopy(&kept, Prog_TrailText(&state));
         Prog_RequestDirectory(&state, Prog_ThisPC, true, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC) && state.directory.count >= 1);
-        Check(state.directory.count && state.directory.entries[0].drive && Prog_PanelColumns(&state).kinds[5] == Prog_ColumnKind_PercentFull);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC) && state.tab.directory.count >= 1);
+        Check(state.tab.directory.count && state.tab.directory.entries[0].drive && Prog_PanelColumns(&state).kinds[5] == Prog_ColumnKind_PercentFull);
         // A root among the drives, which on Linux need not be the first mount.
         b32 root = false;
-        for (u64 i = 0; i < state.directory.count; ++i) root |= StrIsEqual(Prog_UpPath(state.directory.entries[i].file.name), Prog_ThisPC);
+        for (u64 i = 0; i < state.tab.directory.count; ++i) root |= StrIsEqual(Prog_UpPath(state.tab.directory.entries[i].file.name), Prog_ThisPC);
         Check(!Prog_UpPath(Prog_ThisPC).length && root);
         // Up from a share's root goes to its server, which lists its shares, and from the server to This PC.
         Check(StrIsEqual(Prog_PathServer(S("//nas/media/films")), S("//nas")) && StrIsEqual(Prog_PathServer(S("//nas")), S("//nas")));
@@ -995,15 +995,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             for (u64 i = 0; i < listed.files.header.count; ++i) shown &= !TestEndsWith(listed.files.v[i].name, S("$")) && listed.files.v[i].kind == P_FileKind_Directory;
             Check(shown);
         }
-        Check(StrIsEqual(Prog_JoinPath(&kept, Prog_ThisPC, state.directory.entries[0].file.name), state.directory.entries[0].file.name));
+        Check(StrIsEqual(Prog_JoinPath(&kept, Prog_ThisPC, state.tab.directory.entries[0].file.name), state.tab.directory.entries[0].file.name));
         // The trail of visited folders stays through This PC and a parent, and goes on past the parent's crumbs.
         Check(StrIsEqual(Prog_TrailText(&state), trail));
         Prog_RequestDirectory(&state, Prog_UpPath(here), true, 0);
         Check(TestWaitDirectory(&state) && StrIsEqual(Prog_TrailText(&state), trail));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, here) && StrIsEqual(Prog_TrailText(&state), trail));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, here) && StrIsEqual(Prog_TrailText(&state), trail));
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
         ArenaRelease(&kept);
     }
@@ -1012,25 +1012,25 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         state.options.startup = Prog_Startup_Root;
         Prog_StartUp(&state);
         state.options.startup = Prog_Startup_LastSession;
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
     }
     // Back with no folder before goes up, and Forward comes back.
     {
-        ArrayStr history = state.history;
-        u64 historyAt = state.historyAt;
-        state.history = (ArrayStr){0};
-        ArrayPush(&state.historyArena, state.history, StrCopy(&state.historyArena, state.directory.path));
-        state.historyAt = 0;
-        String parent = StrCopy(&state.historyArena, Prog_UpPath(state.directory.path));
+        ArrayStr history = state.tab.history;
+        u64 historyAt = state.tab.historyAt;
+        state.tab.history = (ArrayStr){0};
+        ArrayPush(&state.tab.historyArena, state.tab.history, StrCopy(&state.tab.historyArena, state.tab.directory.path));
+        state.tab.historyAt = 0;
+        String parent = StrCopy(&state.tab.historyArena, Prog_UpPath(state.tab.directory.path));
         Check(StrIsEqual(Prog_BackPath(&state), parent));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, parent) && state.historyAt == 0 && state.history.header.count == 2);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, parent) && state.tab.historyAt == 0 && state.tab.history.header.count == 2);
         TestBrowsingCommand(&state, Prog_CommandKind_Forward, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
-        state.history = history;
-        state.historyAt = historyAt;
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
+        state.tab.history = history;
+        state.tab.historyAt = historyAt;
     }
     // A recently visited folder is marked, and sorted before the rest when asked.
     {
@@ -1038,25 +1038,25 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_RequestDirectory(&state, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2")), true, 0);
         Check(TestWaitDirectory(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path) && state.directory.count);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path) && state.tab.directory.count);
         // Every recent before the rest.
         b32 ordered = true;
-        for (u64 i = 1; i < state.directory.count; ++i) ordered &= state.directory.entries[i - 1].recent || !state.directory.entries[i].recent;
-        Check(ordered && state.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent && !state.directory.entries[TestEntryIndex(&state, S("plain.txt"))].recent);
+        for (u64 i = 1; i < state.tab.directory.count; ++i) ordered &= state.tab.directory.entries[i - 1].recent || !state.tab.directory.entries[i].recent;
+        Check(ordered && state.tab.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent && !state.tab.directory.entries[TestEntryIndex(&state, S("plain.txt"))].recent);
         state.options.showRecents = state.options.sortRecents = false;
         Prog_Reload(&state);
-        Check(TestWaitDirectory(&state) && !state.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent);
+        Check(TestWaitDirectory(&state) && !state.tab.directory.entries[TestEntryIndex(&state, S("Folder2"))].recent);
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
     }
     // Folders go first, then last, then in among the files, and first again.
     {
         TestBrowsingCommand(&state, Prog_CommandKind_CycleFolderSort, 0);
-        Check(TestWaitDirectory(&state) && state.folderSort == Prog_FolderSort_Last && state.directory.entries[0].file.kind != P_FileKind_Directory);
-        Check(state.directory.entries[state.directory.count - 1].file.kind == P_FileKind_Directory);
+        Check(TestWaitDirectory(&state) && state.tab.folderSort == Prog_FolderSort_Last && state.tab.directory.entries[0].file.kind != P_FileKind_Directory);
+        Check(state.tab.directory.entries[state.tab.directory.count - 1].file.kind == P_FileKind_Directory);
         TestBrowsingCommand(&state, Prog_CommandKind_CycleFolderSort, 0);
-        Check(TestWaitDirectory(&state) && state.folderSort == Prog_FolderSort_Mixed);
+        Check(TestWaitDirectory(&state) && state.tab.folderSort == Prog_FolderSort_Mixed);
         TestBrowsingCommand(&state, Prog_CommandKind_CycleFolderSort, 0);
-        Check(TestWaitDirectory(&state) && state.folderSort == Prog_FolderSort_First && state.directory.entries[0].file.kind == P_FileKind_Directory);
+        Check(TestWaitDirectory(&state) && state.tab.folderSort == Prog_FolderSort_First && state.tab.directory.entries[0].file.kind == P_FileKind_Directory);
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
     }
     // The header's menu shows and hides columns, moves them, resizes them and puts the defaults back; Name stays.
@@ -1080,61 +1080,61 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnToggle, Prog_ColumnKind_Created);
         Check(Prog_PanelColumns(&state).count == 4);
         TestBrowsingCommand(&state, Prog_CommandKind_ColumnsRestore, 0);
-        Check(state.columnSet.count == 0 && Prog_PanelColumns(&state).count == 5);
+        Check(state.tab.columnSet.count == 0 && Prog_PanelColumns(&state).count == 5);
     }
     Check(P__TestWriteFile(fixture, S("refresh.txt"), 4, false));
     Check(P__TestRemovePath(fixture, S("file2.txt"), false));
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     Check(TestEntryIndex(&state, S("refresh.txt")) != UINT64_MAX && TestEntryIndex(&state, S("file2.txt")) == UINT64_MAX);
-    Check(TestSelectionCount(&state) == 1 && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("plain.txt")));
+    Check(TestSelectionCount(&state) == 1 && state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("plain.txt")));
     Check(P__TestWriteFile(fixture, S("file2.txt"), 2, false));
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleHidden, 0);
-    Check(state.showHidden && TestEntryIndex(&state, S(".hidden")) != UINT64_MAX && TestSelectionCount(&state) == 1);
+    Check(state.tab.showHidden && TestEntryIndex(&state, S(".hidden")) != UINT64_MAX && TestSelectionCount(&state) == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleHidden, 0);
-    Check(!state.showHidden && TestEntryIndex(&state, S(".hidden")) == UINT64_MAX);
+    Check(!state.tab.showHidden && TestEntryIndex(&state, S(".hidden")) == UINT64_MAX);
     u64 folder = TestEntryIndex(&state, S("Folder2"));
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, folder, 2, 0);
-    Check(Prog_ProcessCommands(&state) && state.loading);
+    Check(Prog_ProcessCommands(&state) && state.panel.loading);
     Check(TestWaitDirectory(&state));
-    Check(state.directory.count == 1 && StrIsEqual(state.directory.entries[0].file.name, S("inside.txt")));
+    Check(state.tab.directory.count == 1 && StrIsEqual(state.tab.directory.entries[0].file.name, S("inside.txt")));
     // A new folder has its cursor on the first item, which selects nothing.
-    Check(state.hasFocus && state.focusedRow == 0 && !state.hasAnchor && !TestSelectionCount(&state));
-    Check(state.history.header.count == 2 && state.historyAt == 1);
+    Check(state.tab.hasFocus && state.tab.focusedRow == 0 && !state.tab.hasAnchor && !TestSelectionCount(&state));
+    Check(state.tab.history.header.count == 2 && state.tab.historyAt == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-    Check(StrIsEqual(state.directory.path, fixture->path) && state.historyAt == 0);
+    Check(StrIsEqual(state.tab.directory.path, fixture->path) && state.tab.historyAt == 0);
     TestBrowsingCommand(&state, Prog_CommandKind_Forward, 0);
-    Check(state.directory.count == 1 && state.historyAt == 1);
+    Check(state.tab.directory.count == 1 && state.tab.historyAt == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Up, 0);
-    Check(StrIsEqual(state.directory.path, fixture->path) && state.history.header.count == 3 && state.historyAt == 2);
+    Check(StrIsEqual(state.tab.directory.path, fixture->path) && state.tab.history.header.count == 3 && state.tab.historyAt == 2);
     // Going up selects the folder it came from.
-    Check(state.hasFocus && state.focusedRow == folder && state.directory.entries[folder].selected && TestSelectionCount(&state) == 1);
+    Check(state.tab.hasFocus && state.tab.focusedRow == folder && state.tab.directory.entries[folder].selected && TestSelectionCount(&state) == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
     String empty = Prog_JoinPath(&state.frameArena, fixture->path, S("Empty"));
     Prog_RequestDirectory(&state, empty, true, 0);
     Check(TestWaitDirectory(&state));
-    Check(!state.directory.count && StrIsEqual(state.directory.path, empty) && state.historyAt == 2 && state.history.header.count == 3);
-    u64 generation = state.generation;
+    Check(!state.tab.directory.count && StrIsEqual(state.tab.directory.path, empty) && state.tab.historyAt == 2 && state.tab.history.header.count == 3);
+    u64 generation = state.panel.generation;
     TestBrowsingCommand(&state, Prog_CommandKind_Forward, 0);
-    Check(state.generation == generation && state.historyAt == 2);
+    Check(state.panel.generation == generation && state.tab.historyAt == 2);
     String missing = Prog_JoinPath(&state.frameArena, fixture->path, S("missing"));
     Prog_RequestDirectory(&state, missing, true, 0);
     Check(TestWaitDirectory(&state));
-    Check(state.error.length && StrIsEqual(state.directory.path, state.history.v[2]) && state.history.header.count == 3 && state.historyAt == 2);
+    Check(state.panel.error.length && StrIsEqual(state.tab.directory.path, state.tab.history.v[2]) && state.tab.history.header.count == 3 && state.tab.historyAt == 2);
     Arena source = {0};
     String copiedPath = Prog_JoinPath(&source, fixture->path, S("Folder2"));
     Prog_RequestDirectory(&state, copiedPath, true, 0);
     MemZero((void *)copiedPath.value, copiedPath.length);
     ArenaRelease(&source);
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    Check(!state.error.length && state.directory.count == 1 && StrIsEqual(state.directory.entries[0].file.name, S("inside.txt")));
-    Check(state.history.header.count == 4 && state.historyAt == 3 && StrIsEqual(state.history.v[3], state.directory.path));
+    Check(!state.panel.error.length && state.tab.directory.count == 1 && StrIsEqual(state.tab.directory.entries[0].file.name, S("inside.txt")));
+    Check(state.tab.history.header.count == 4 && state.tab.historyAt == 3 && StrIsEqual(state.tab.history.v[3], state.tab.directory.path));
     Prog_SelectRow(&state, 0, 0);
     missing = Prog_JoinPath(&state.frameArena, fixture->path, S("missing"));
     Prog_RequestDirectory(&state, missing, true, 0);
     Check(TestWaitDirectory(&state));
-    Check(state.error.length && state.directory.count == 1 && state.directory.entries[0].selected && state.hasFocus && state.hasAnchor);
-    Check(state.history.header.count == 4 && state.historyAt == 3 && StrIsEqual(state.history.v[3], state.directory.path));
+    Check(state.panel.error.length && state.tab.directory.count == 1 && state.tab.directory.entries[0].selected && state.tab.hasFocus && state.tab.hasAnchor);
+    Check(state.tab.history.header.count == 4 && state.tab.historyAt == 3 && StrIsEqual(state.tab.history.v[3], state.tab.directory.path));
     // A crash report the last run left is offered once, with a button to report it, and marked as offered; the issue's text goes into its link
     // encoded.
     {
@@ -1155,11 +1155,11 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Check(P__TestMakeDirectory(fixture, S("Doomed")));
         String doomed = Prog_JoinPath(&state.frameArena, fixture->path, S("Doomed"));
         Prog_RequestDirectory(&state, doomed, true, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, doomed));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, doomed));
         Check(P__TestRemovePath(fixture, S("Doomed"), true));
         TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-        Check(TestWaitDirectory(&state) && !state.error.length && StrIsEqual(state.directory.path, fixture->path));
-        Check(StrIsEqual(state.history.v[state.historyAt], fixture->path));
+        Check(TestWaitDirectory(&state) && !state.panel.error.length && StrIsEqual(state.tab.directory.path, fixture->path));
+        Check(StrIsEqual(state.tab.history.v[state.tab.historyAt], fixture->path));
         // The focused item deleted, the next one takes the focus where it was, rather than the first row.
         Check(P__TestWriteFile(fixture, S("zz1.txt"), 1, false) && P__TestWriteFile(fixture, S("zz2.txt"), 1, false));
         TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
@@ -1168,7 +1168,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_SelectRow(&state, doomedRow, 0);
         Check(P__TestRemovePath(fixture, S("zz1.txt"), false));
         TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-        Check(TestWaitDirectory(&state) && state.hasFocus && state.focusedRow == doomedRow && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("zz2.txt")));
+        Check(TestWaitDirectory(&state) && state.tab.hasFocus && state.tab.focusedRow == doomedRow && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("zz2.txt")));
         Check(P__TestRemovePath(fixture, S("zz2.txt"), false));
         TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
         Check(TestWaitDirectory(&state));
@@ -1179,15 +1179,15 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         char letter = 0;
         for (char c = 'Z'; c >= 'G' && !letter; --c) if (!P_PathExists(StrFormat(&state.frameArena, "%c:/", c))) letter = c;
         if (letter) {
-            Prog_RequestDirectory(&state, StrFormat(&state.frameArena, "%c:/Gone/Folder", letter), false, state.historyAt);
-            Check(TestWaitDirectory(&state) && TestWaitDirectory(&state) && !state.error.length && StrIsEqual(state.directory.path, Prog_ThisPC));
+            Prog_RequestDirectory(&state, StrFormat(&state.frameArena, "%c:/Gone/Folder", letter), false, state.tab.historyAt);
+            Check(TestWaitDirectory(&state) && TestWaitDirectory(&state) && !state.panel.error.length && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
         }
     }
 #endif
     TestStaleCompletion(&state, fixture);
 finish:
     Prog_Release(&state);
-    Check(!state.queues[Prog_Queue_Quick].initialized && !state.directory.path.length && ArenaPos(&state.directoryArena) == 0);
+    Check(!state.queues[Prog_Queue_Quick].initialized && !state.tab.directory.path.length && ArenaPos(&state.tab.directoryArena) == 0);
 }
 
 function void TestFileIcons(TestFileFixture *fixture)
@@ -1623,7 +1623,7 @@ function void TestFileIcons(TestFileFixture *fixture)
         // The program lists the folder from the archive, and a transfer out of it takes the file out.
         Prog_State listed = {0};
         Check(Prog_Init(&listed, folder, NULL, NULL) && listed.queues[Prog_Queue_Quick].initialized);
-        Check(TestWaitDirectory(&listed) && listed.directory.archive && listed.directory.count == 2 && !listed.directory.error.code);
+        Check(TestWaitDirectory(&listed) && listed.tab.directory.archive && listed.tab.directory.count == 2 && !listed.tab.directory.error.code);
         Prog_Release(&listed);
         // A name the system's code page has no letters for goes in as it is.
         String unicode = Prog_JoinPath(&arena, out, S("ünï 日本.txt"));
@@ -1961,11 +1961,11 @@ function void TestRename(TestFileFixture *fixture)
     // The mouse's back button cancels it too, on its way back, which with no folder before goes up.
     Prog_BeginRename(&state, TestEntryIndex(&state, S("plain.txt")));
     TestRenameType(&state, S("gone"));
-    String renamedIn = StrCopy(&arena, state.directory.path);
+    String renamedIn = StrCopy(&arena, state.tab.directory.path);
     TestRenameKey(&state, Key_MouseX1, 0);
-    Check(!state.files.renaming && TestWaitDirectory(&state) && !StrIsEqual(state.directory.path, renamedIn));
+    Check(!state.files.renaming && TestWaitDirectory(&state) && !StrIsEqual(state.tab.directory.path, renamedIn));
     TestBrowsingCommand(&state, Prog_CommandKind_Forward, 0);
-    Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, renamedIn));
+    Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, renamedIn));
     Check(TestEntryIndex(&state, S("plain.txt")) != UINT64_MAX && TestEntryIndex(&state, S("gone.txt")) == UINT64_MAX);
 
     // Enter renames on a job, then the new name is selected.
@@ -1975,14 +1975,14 @@ function void TestRename(TestFileFixture *fixture)
     TestRenameKey(&state, Key_Enter, 0);
     Check(!state.files.renaming);
     u64 start = PlatformNowMicroseconds();
-    while (!state.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+    while (!state.panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(&state);
-        if (!state.directoryJob) P__TestPause();
+        if (!state.panel.directoryJob) P__TestPause();
     }
-    Check(TestWaitDirectory(&state) && !state.error.length);
+    Check(TestWaitDirectory(&state) && !state.panel.error.length);
     u64 moved = TestEntryIndex(&state, S("moved.txt"));
     Check(moved != UINT64_MAX && TestEntryIndex(&state, S("plain.txt")) == UINT64_MAX);
-    Check(moved != UINT64_MAX && state.directory.entries[moved].selected && state.selectedCount == 1 && state.focusedRow == moved);
+    Check(moved != UINT64_MAX && state.tab.directory.entries[moved].selected && state.tab.selectedCount == 1 && state.tab.focusedRow == moved);
     Check(!P_RenamePath(&arena, fixture->path, S("moved.txt"), S("plain.txt")).code);
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
 
@@ -1996,26 +1996,26 @@ function void TestRename(TestFileFixture *fixture)
     u64 position = Prog_ViewPosition(&state, plain);
     TestRenameKey(&state, Key_Tab, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    String next = position + 1 < state.viewCount ? state.directory.entries[state.view[position + 1]].file.name : (String){0};
+    String next = position + 1 < state.tab.viewCount ? state.tab.directory.entries[state.tab.view[position + 1]].file.name : (String){0};
     Check(next.length ? state.files.renaming && StrIsEqual(StrMake((const char *)state.files.renameFrom, state.files.renameFromLength), next) : !state.files.renaming);
     TestRenameKey(&state, Key_Escape, 0);
 
     // The one item a shell command adds is selected, as an archiver's new archive is, and goes into rename after one of New's.
     Check(P__TestWriteFile(fixture, S("archived.zip"), 1, false));
-    state.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
-    state.createdRenames = false;
+    state.panel.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
+    state.panel.createdRenames = false;
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    Check(!state.files.renaming && state.selectedCount == 1 && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("archived.zip")));
+    Check(!state.files.renaming && state.tab.selectedCount == 1 && state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("archived.zip")));
     Check(P__TestRemovePath(fixture, S("archived.zip"), false));
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     Check(P__TestWriteFile(fixture, S("created.txt"), 1, false));
-    state.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
-    state.createdRenames = true;
+    state.panel.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
+    state.panel.createdRenames = true;
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     Check(state.files.renaming && StrIsEqual(Prog_EditText(&state.files.rename), S("created.txt")) && state.files.rename.cursor == 7);
-    Check(state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("created.txt")));
+    Check(state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("created.txt")));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.files.renaming && !state.renameCreatedUntil);
+    Check(!state.files.renaming && !state.panel.renameCreatedUntil);
     {
         Prog_TextEdit edit = {0};
         u8 wide[2000];
@@ -2036,13 +2036,13 @@ function b32 TestFilterConsistent(Prog_State *state)
     b32 result = true;
     String filter = Prog_ShownFilter(state, &state->frameArena);
     u64 shown = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        b32 match = Prog_EntryScore(state->directory.entries[i].file.name, filter, NULL) > 0;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        b32 match = Prog_EntryScore(state->tab.directory.entries[i].file.name, filter, NULL) > 0;
         b32 inView = Prog_ViewPosition(state, i) != UINT64_MAX;
-        result &= match == inView && (inView || !state->directory.entries[i].selected);
+        result &= match == inView && (inView || !state->tab.directory.entries[i].selected);
         shown += inView != 0;
     }
-    return result && shown == state->viewCount && TestSelectionCount(state) <= state->viewCount;
+    return result && shown == state->tab.viewCount && TestSelectionCount(state) <= state->tab.viewCount;
 }
 
 function void TestFilter(TestFileFixture *fixture)
@@ -2059,37 +2059,37 @@ function void TestFilter(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
-    Check(state.viewCount == state.directory.count && state.directory.count >= 7);
+    Check(state.tab.viewCount == state.tab.directory.count && state.tab.directory.count >= 7);
 
     // Typing filters and focuses the first match; hidden rows leave the selection.
     TestBrowsingCommand(&state, Prog_CommandKind_SelectAll, 0);
     TestRenameType(&state, S("FOLDER"));
-    Check(state.filtering && state.viewCount == 2 && TestFilterConsistent(&state) && TestSelectionCount(&state) == 2 && !state.filterSwapped);
-    Check(state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("Folder2")));
+    Check(state.panel.filtering && state.tab.viewCount == 2 && TestFilterConsistent(&state) && TestSelectionCount(&state) == 2 && !state.tab.filterSwapped);
+    Check(state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("Folder2")));
     TestRenameKey(&state, Key_Down, 0);
-    Check(StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("Folder10")) && TestSelectionCount(&state) == 1);
+    Check(StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("Folder10")) && TestSelectionCount(&state) == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_SelectAll, 0);
     Check(TestSelectionCount(&state) == 2);
 
     // Backspace edits the filter instead of going up, and applying it hands the keyboard back to the list.
     TestRenameKey(&state, Key_Backspace, 0);
-    Check(StrIsEqual(Prog_EditText(&state.filter), S("FOLDE")) && StrIsEqual(state.directory.path, fixture->path));
+    Check(StrIsEqual(Prog_EditText(&state.tab.filter), S("FOLDE")) && StrIsEqual(state.tab.directory.path, fixture->path));
     TestRenameType(&state, S("r1"));
-    Check(state.viewCount == 1 && TestFilterConsistent(&state));
+    Check(state.tab.viewCount == 1 && TestFilterConsistent(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_ApplyFilter, 0);
-    Check(!state.filtering && state.filter.length == 7 && state.viewCount == 1 && !state.loading);
+    Check(!state.panel.filtering && state.tab.filter.length == 7 && state.tab.viewCount == 1 && !state.panel.loading);
 
     // A refresh keeps the filter; Escape removes it.
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    Check(state.viewCount == 1 && TestFilterConsistent(&state));
+    Check(state.tab.viewCount == 1 && TestFilterConsistent(&state));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.filter.length && !state.filtering && state.viewCount == state.directory.count);
+    Check(!state.tab.filter.length && !state.panel.filtering && state.tab.viewCount == state.tab.directory.count);
 
     // Typed with the Russian layout on, the filter finds what the same keys spell in the US one, as Go To and the sidebar's filter do, whose words are found apart from case beyond ASCII too.
     TestRenameType(&state, S("ащдвук"));
-    Check(state.filtering && state.viewCount == 2 && TestFilterConsistent(&state) && state.filterSwapped && StrIsEqual(Prog_ShownFilter(&state, &state.frameArena), S("folder")));
+    Check(state.panel.filtering && state.tab.viewCount == 2 && TestFilterConsistent(&state) && state.tab.filterSwapped && StrIsEqual(Prog_ShownFilter(&state, &state.frameArena), S("folder")));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.filter.length && state.viewCount == state.directory.count);
+    Check(!state.tab.filter.length && state.tab.viewCount == state.tab.directory.count);
     Check(Prog_FilterMatchEither(S("AppData"), S("фззвфеф"), NULL) && !Prog_FilterMatchEither(S("AppData"), S("ывф"), NULL));
     u64 found[4];
     Check(Prog_FindMatches(S("Abc abC aaa"), S("abc"), found) == 2 && found[0] == 0 && found[1] == 4 && Prog_FindMatches(S("aaaa"), S("aa"), NULL) == 2);
@@ -2097,78 +2097,78 @@ function void TestFilter(TestFileFixture *fixture)
     Check(Prog_ContainsFolded(S("Мои Документы"), S("документы")) && !Prog_ContainsFolded(S("abc"), S("д")) && !Prog_ContainsFolded(S("appdata"), S("фзз")) && Prog_StartsFolded(S("AppData"), S("app")));
 
     // The counts toggles leave out folders or files; totals include hidden items.
-    Check(state.directory.totalFolders == 3 && state.directory.totalFiles == state.directory.count - 3 + 1);
+    Check(state.tab.directory.totalFolders == 3 && state.tab.directory.totalFiles == state.tab.directory.count - 3 + 1);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFolders, 0);
-    Check(state.viewCount == state.directory.count - 3 && !state.viewFolders);
+    Check(state.tab.viewCount == state.tab.directory.count - 3 && !state.tab.viewFolders);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFolders, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFiles, 0);
-    Check(state.viewCount == 3 && state.viewFolders == 3);
+    Check(state.tab.viewCount == 3 && state.tab.viewFolders == 3);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFiles, 0);
-    Check(state.viewCount == state.directory.count);
+    Check(state.tab.viewCount == state.tab.directory.count);
 
     TestRenameType(&state, S("nothing matches this"));
-    Check(!state.viewCount && !state.hasFocus && !TestSelectionCount(&state));
+    Check(!state.tab.viewCount && !state.tab.hasFocus && !TestSelectionCount(&state));
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("folder2"));
-    Check(state.viewCount == 1 && state.hasFocus);
+    Check(state.tab.viewCount == 1 && state.tab.hasFocus);
     // Under a filter the view is in the order of the matches, and each row still finds its place in it, so that several can be selected and
     // a delete takes those and no others.
     {
         TestRenameKey(&state, Key_A, KeyMod_Control);
         TestRenameType(&state, S("txt"));
-        Check(state.viewCount >= 3);
-        for (u64 p = 0; p < state.viewCount; ++p) Check(Prog_ViewPosition(&state, state.view[p]) == p);
-        u64 first = state.view[0], third = state.view[2];
+        Check(state.tab.viewCount >= 3);
+        for (u64 p = 0; p < state.tab.viewCount; ++p) Check(Prog_ViewPosition(&state, state.tab.view[p]) == p);
+        u64 first = state.tab.view[0], third = state.tab.view[2];
         ArenaClear(&state.frameArena);
         Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, first, 1, 0);
         Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, third, 1, 0)->mods = KeyMod_Control;
         Prog_ProcessCommands(&state);
         String *paths = NULL;
         u64 picked = Prog_SelectedPaths(&state, &state.frameArena, &paths);
-        Check(state.selectedCount == 2 && picked == 2 && state.directory.entries[first].selected && state.directory.entries[third].selected);
+        Check(state.tab.selectedCount == 2 && picked == 2 && state.tab.directory.entries[first].selected && state.tab.directory.entries[third].selected);
         TestRenameKey(&state, Key_A, KeyMod_Control);
         TestRenameType(&state, S("folder2"));
-        Check(state.viewCount == 1 && state.hasFocus);
+        Check(state.tab.viewCount == 1 && state.tab.hasFocus);
     }
 
     // The clipboard and clicks in the box.
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameKey(&state, Key_X, KeyMod_Control);
-    Check(StrIsEqual(TestClipboard, S("folder2")) && !state.filter.length);
+    Check(StrIsEqual(TestClipboard, S("folder2")) && !state.tab.filter.length);
     PlatformClipboardSetText(S("fol\r\nder2"));
     TestRenameKey(&state, Key_V, KeyMod_Control);
-    Check(StrIsEqual(Prog_EditText(&state.filter), S("folder2")) && state.viewCount == 1);
+    Check(StrIsEqual(Prog_EditText(&state.tab.filter), S("folder2")) && state.tab.viewCount == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_FilterCaret, 3);
-    Check(state.filtering && state.filter.cursor == 3 && state.filter.anchor == 3);
+    Check(state.panel.filtering && state.tab.filter.cursor == 3 && state.tab.filter.anchor == 3);
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_FilterCaret, 5, 1, 0)->mods = KeyMod_Shift;
     Prog_ProcessCommands(&state);
-    Check(state.filter.anchor == 3 && state.filter.cursor == 5);
+    Check(state.tab.filter.anchor == 3 && state.tab.filter.cursor == 5);
     TestRenameKey(&state, Key_C, KeyMod_Control);
     Check(StrIsEqual(TestClipboard, S("de")));
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_FilterCaret, 2, 2, 0);
     Prog_ProcessCommands(&state);
-    Check(state.filter.anchor == 0 && state.filter.cursor == 7);
+    Check(state.tab.filter.anchor == 0 && state.tab.filter.cursor == 7);
 
     // Another folder starts unfiltered unless the filter is pinned; Enter opens the focused match.
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFilterPin, 0);
     TestRenameKey(&state, Key_Enter, 0);
-    Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.entries[0].file.name, S("inside.txt")));
-    Check(state.filter.length == 7 && !state.viewCount);
+    Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.entries[0].file.name, S("inside.txt")));
+    Check(state.tab.filter.length == 7 && !state.tab.viewCount);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleFilterPin, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_Up, 0);
-    Check(StrIsEqual(state.directory.path, fixture->path) && !state.filter.length && !state.filtering && state.viewCount == state.directory.count);
+    Check(StrIsEqual(state.tab.directory.path, fixture->path) && !state.tab.filter.length && !state.panel.filtering && state.tab.viewCount == state.tab.directory.count);
     Prog_Release(&state);
 }
 
 // Waits until the folder dropdown has its listing.
 function b32 TestWaitFilesPopup(Prog_State *state)
 {
-    for (u64 start = PlatformNowMicroseconds(); state->filesOpen && !state->filesListed && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+    for (u64 start = PlatformNowMicroseconds(); state->browser.filesOpen && !state->browser.filesListed && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
         Prog_Tick(state);
     }
-    return state->filesOpen && state->filesListed;
+    return state->browser.filesOpen && state->browser.filesListed;
 }
 
 // The folder dropdown of the path bar's crumbs: its hotkey opens the shown folder's, the keys beside move it along the crumbs with the folder
@@ -2183,22 +2183,22 @@ function void TestFilesPopup(TestFileFixture *fixture)
     Check(Prog_Init(&state, inner, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestRenameKey(&state, Key_Down, KeyMod_Alt);
-    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.filesFolder, inner) && state.filesCount == 1 && !state.filesLit && !state.filesChild.length);
+    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.browser.filesFolder, inner) && state.browser.filesCount == 1 && !state.browser.filesLit && !state.browser.filesChild.length);
     TestRenameKey(&state, Key_Left, KeyMod_Alt);
-    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.filesFolder, drop) && StrIsEqual(state.filesChild, S("Inner")) && StrIsEqual(state.directory.path, inner));
-    Check(state.filesCount == 3 && state.filesLit && StrIsEqual(state.filesItems[state.filesHighlight].file.name, S("Inner")) && StrIsEqual(state.filesItems[2].file.name, S("zeta.txt")));
+    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.browser.filesFolder, drop) && StrIsEqual(state.browser.filesChild, S("Inner")) && StrIsEqual(state.tab.directory.path, inner));
+    Check(state.browser.filesCount == 3 && state.browser.filesLit && StrIsEqual(state.browser.filesItems[state.browser.filesHighlight].file.name, S("Inner")) && StrIsEqual(state.browser.filesItems[2].file.name, S("zeta.txt")));
     TestRenameKey(&state, Key_Right, KeyMod_Alt);
-    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.filesFolder, inner));
+    Check(TestWaitFilesPopup(&state) && StrIsEqual(state.browser.filesFolder, inner));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.filesOpen);
+    Check(!state.browser.filesOpen);
     TestRenameKey(&state, Key_Down, KeyMod_Alt);
     TestRenameKey(&state, Key_Left, KeyMod_Alt);
     Check(TestWaitFilesPopup(&state));
     TestRenameType(&state, S("oth"));
     u32 rows[4];
-    Check(Prog_FilesMatches(&state, rows) == 1 && state.filesHighlight == 0 && state.filesLit);
+    Check(Prog_FilesMatches(&state, rows) == 1 && state.browser.filesHighlight == 0 && state.browser.filesLit);
     TestRenameKey(&state, Key_Enter, 0);
-    Check(TestWaitDirectory(&state) && !state.filesOpen && StrIsEqual(state.directory.path, Prog_JoinPath(&arena, drop, S("Other"))));
+    Check(TestWaitDirectory(&state) && !state.browser.filesOpen && StrIsEqual(state.tab.directory.path, Prog_JoinPath(&arena, drop, S("Other"))));
     Prog_Release(&state);
     ArenaRelease(&arena);
     Check(P__TestRemovePath(fixture, S("Drop/Inner/deep.txt"), false) && P__TestRemovePath(fixture, S("Drop/Inner"), true) && P__TestRemovePath(fixture, S("Drop/Other"), true));
@@ -2607,16 +2607,16 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     TestRenameType(&state, S("d"));
     TestRenameKey(&state, Key_L, 0);
     TestRenameType(&state, S("l"));
-    Check(StrIsEqual(Prog_EditText(&state.sidebar.filter), S("dl")) && !state.filtering && !state.filter.length);
+    Check(StrIsEqual(Prog_EditText(&state.sidebar.filter), S("dl")) && !state.panel.filtering && !state.tab.filter.length);
     Check(Prog__SidebarFinds(&state, S("Downloads")) && !Prog__SidebarFinds(&state, S("Desktop")));
-    u64 focused = state.focusedRow;
+    u64 focused = state.tab.focusedRow;
     // With nothing laid out found, Enter only keeps the filter.
     TestRenameKey(&state, Key_Enter, 0);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(!state.sidebar.filtering && state.sidebar.filter.length == 2 && StrIsEqual(state.directory.path, fixture->path));
+    Check(!state.sidebar.filtering && state.sidebar.filter.length == 2 && StrIsEqual(state.tab.directory.path, fixture->path));
     TestRenameKey(&state, Key_Down, 0);
-    Check(state.focusedRow != focused || state.directory.count < 2);
+    Check(state.tab.focusedRow != focused || state.tab.directory.count < 2);
     TestBrowsingCommand(&state, Prog_CommandKind_StartQuickAccessFilter, 0);
     TestRenameKey(&state, Key_O, 0);
     TestRenameType(&state, S("o"));
@@ -2654,7 +2654,7 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     TestRenameKey(&state, Key_F, KeyMod_Control);
     TestRenameKey(&state, Key_Q, 0);
     TestRenameType(&state, S("q"));
-    Check(state.filtering && StrIsEqual(Prog_EditText(&state.filter), S("q")) && !state.sidebar.keys && !state.sidebar.filter.length);
+    Check(state.panel.filtering && StrIsEqual(Prog_EditText(&state.tab.filter), S("q")) && !state.sidebar.keys && !state.sidebar.filter.length);
     TestBrowsingCommand(&state, Prog_CommandKind_RemoveFilter, 0);
     state.sidebar.keys = true;
     // Escape from a folder found hands the keyboard back and clears the filter.
@@ -2670,7 +2670,7 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     Check(state.sidebar.pending == 1);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(TestWaitDirectory(&state) && Prog_PathsEqual(state.directory.path, folder) && !state.sidebar.filtering && !state.sidebar.filter.length);
+    Check(TestWaitDirectory(&state) && Prog_PathsEqual(state.tab.directory.path, folder) && !state.sidebar.filtering && !state.sidebar.filter.length);
     state.sidebar.stops = NULL;
     state.sidebar.stopCount = 0;
     ArenaRelease(&arena);
@@ -2748,9 +2748,9 @@ function void TestEvenPanels(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSwap, 0);
     Check(state.splits[row].first == column && state.splits[state.splits[row].second].panel == active && fabsf(state.splits[row].ratio - 0.7f) < 1e-5f);
     Check(state.panels[state.activePanel].id == active && fabsf(state.splits[0].ratio - 1.0f / 3.0f) < 1e-5f);
-    u64 closed = state.closedTabs.header.count;
+    u64 closed = state.browser.closedTabs.header.count;
     TestBrowsingCommand(&state, Prog_CommandKind_PanelResetLayout, 0);
-    Check(state.panelCount == 1 && state.panels[0].id == active && state.splits[0].kind == Prog_SplitKind_Panel && state.closedTabs.header.count == closed + 3);
+    Check(state.panelCount == 1 && state.panels[0].id == active && state.splits[0].kind == Prog_SplitKind_Panel && state.browser.closedTabs.header.count == closed + 3);
     Check(!Prog_CommandAvailable(&state, Prog_CommandKind_PanelResetLayout) && !Prog_CommandAvailable(&state, Prog_CommandKind_PanelSwap));
     Prog_Release(&state);
 }
@@ -2818,15 +2818,15 @@ function void TestContainingPath(TestFileFixture *fixture)
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_StartExpandedSearch, 0);
     TestRenameType(&state, S("inside"));
-    Check(state.directory.expanded && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("Folder2/inside.txt")));
+    Check(state.tab.directory.expanded && state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("Folder2/inside.txt")));
     // Run while the filter is up: Enter would open the file in its program.
     TestBrowsingCommand(&state, Prog_CommandKind_OpenContainingPath, 0);
     b32 shown = false;
     for (u64 start = PlatformNowMicroseconds(); !shown && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
         Prog_Tick(&state);
         TestWaitDirectory(&state);
-        shown = TestEndsWith(state.directory.path, S("/Folder2")) && state.hasFocus && state.focusedRow < state.directory.count &&
-                StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("inside.txt"));
+        shown = TestEndsWith(state.tab.directory.path, S("/Folder2")) && state.tab.hasFocus && state.tab.focusedRow < state.tab.directory.count &&
+                StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("inside.txt"));
     }
     Check(shown);
     Prog_Release(&state);
@@ -2846,18 +2846,18 @@ function void TestExpand(TestFileFixture *fixture)
 
     // Expanded Search lists subfolders' items and starts the filter; folders get totals from the walk.
     TestBrowsingCommand(&state, Prog_CommandKind_StartExpandedSearch, 0);
-    Check(state.expanded && state.filtering && state.directory.expanded);
+    Check(state.tab.expanded && state.panel.filtering && state.tab.directory.expanded);
     u64 inside = TestEntryIndex(&state, S("Folder2/inside.txt")), folder = TestEntryIndex(&state, S("Folder2"));
-    Check(inside != UINT64_MAX && folder != UINT64_MAX && !state.measureJob);
+    Check(inside != UINT64_MAX && folder != UINT64_MAX && !state.panel.measureJob);
     if (inside == UINT64_MAX || folder == UINT64_MAX) goto finish;
-    Check(state.directory.entries[folder].measured && state.directory.entries[folder].files == 1 && state.directory.entries[folder].bytes == 5);
+    Check(state.tab.directory.entries[folder].measured && state.tab.directory.entries[folder].files == 1 && state.tab.directory.entries[folder].bytes == 5);
 
     // The filter matches names, and the folders they are in for less.
     TestRenameType(&state, S("inside"));
-    Check(state.viewCount == 1 && state.view[0] == inside && state.focusedRow == inside);
+    Check(state.tab.viewCount == 1 && state.tab.view[0] == inside && state.tab.focusedRow == inside);
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("folder2"));
-    Check(state.viewCount == 2 && state.view[0] == folder && state.view[1] == inside);
+    Check(state.tab.viewCount == 2 && state.tab.view[0] == folder && state.tab.view[1] == inside);
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("inside"));
 
@@ -2867,18 +2867,18 @@ function void TestExpand(TestFileFixture *fixture)
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("moved.txt"));
     TestRenameKey(&state, Key_Enter, 0);
-    for (u64 start = PlatformNowMicroseconds(); !state.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
+    for (u64 start = PlatformNowMicroseconds(); !state.panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
-        if (!state.directoryJob) P__TestPause();
+        if (!state.panel.directoryJob) P__TestPause();
     }
-    Check(TestWaitDirectory(&state) && !state.error.length);
+    Check(TestWaitDirectory(&state) && !state.panel.error.length);
     u64 moved = TestEntryIndex(&state, S("Folder2/moved.txt"));
-    Check(moved != UINT64_MAX && state.directory.entries[moved].selected && state.focusedRow == moved && !state.filter.length);
+    Check(moved != UINT64_MAX && state.tab.directory.entries[moved].selected && state.tab.focusedRow == moved && !state.tab.filter.length);
     Check(!P_RenamePath(&state.frameArena, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2")), S("moved.txt"), S("inside.txt")).code);
 
     // Turning it off lists the folder flat again.
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleExpandFolder, 0);
-    Check(!state.expanded && TestEntryIndex(&state, S("Folder2/inside.txt")) == UINT64_MAX && TestEntryIndex(&state, S("Folder2")) != UINT64_MAX);
+    Check(!state.tab.expanded && TestEntryIndex(&state, S("Folder2/inside.txt")) == UINT64_MAX && TestEntryIndex(&state, S("Folder2")) != UINT64_MAX);
 finish:
     Prog_Release(&state);
 }
@@ -2905,20 +2905,20 @@ function void TestWatch(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized) {
-        Check(TestWaitDirectory(&state) && state.watch.native);
+        Check(TestWaitDirectory(&state) && state.panel.watch.native);
         Check(TestEntryIndex(&state, S("watched.txt")) != UINT64_MAX);
         Check(P__TestRemovePath(fixture, S("watched.txt"), false));
         b32 gone = false, usable = true;
         for (u64 start = PlatformNowMicroseconds(); !gone && PlatformNowMicroseconds() - start < Millions(5);) {
             Prog_Tick(&state);
-            usable &= !state.loading;
+            usable &= !state.panel.loading;
             gone = TestEntryIndex(&state, S("watched.txt")) == UINT64_MAX;
             if (!gone) P__TestPause();
         }
         Check(gone && usable);
     }
     Prog_Release(&state);
-    Check(!state.watch.native);
+    Check(!state.panel.watch.native);
     P__TestRemovePath(fixture, S("watched.txt"), false);
 }
 
@@ -3160,16 +3160,16 @@ function void TestMeasure(TestFileFixture *fixture)
         Prog_State grouped = {0};
         Check(Prog_Init(&grouped, fixture->path, NULL, NULL));
         grouped.options.folderSizesSpinning = true;
-        grouped.groupBy = Prog_GroupBy_Items;
+        grouped.tab.groupBy = Prog_GroupBy_Items;
         if (grouped.queues[Prog_Queue_Quick].initialized) {
             Check(TestWaitDirectory(&grouped));
-            for (u64 start = PlatformNowMicroseconds(); grouped.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
+            for (u64 start = PlatformNowMicroseconds(); grouped.panel.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
                 Prog_Tick(&grouped);
-                if (grouped.measureJob) P__TestPause();
+                if (grouped.panel.measureJob) P__TestPause();
             }
             u64 folder = TestEntryIndex(&grouped, S("Folder2"));
-            Check(folder != UINT64_MAX && grouped.directory.entries[folder].measured && grouped.groupCount);
-            if (folder != UINT64_MAX && grouped.groupCount) Check(!StrIsEqual(grouped.groups[Prog_GroupAt(&grouped, Prog_ViewPosition(&grouped, folder))].label, Tr("Unknown")));
+            Check(folder != UINT64_MAX && grouped.tab.directory.entries[folder].measured && grouped.tab.groupCount);
+            if (folder != UINT64_MAX && grouped.tab.groupCount) Check(!StrIsEqual(grouped.tab.groups[Prog_GroupAt(&grouped, Prog_ViewPosition(&grouped, folder))].label, Tr("Unknown")));
         }
         Prog_Release(&grouped);
     }
@@ -3179,39 +3179,39 @@ function void TestMeasure(TestFileFixture *fixture)
     state.options.folderSizesSpinning = true;
     if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
-        for (u64 start = PlatformNowMicroseconds(); state.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
+        for (u64 start = PlatformNowMicroseconds(); state.panel.measureJob && PlatformNowMicroseconds() - start < Millions(5);) {
             Prog_Tick(&state);
-            if (state.measureJob) P__TestPause();
+            if (state.panel.measureJob) P__TestPause();
         }
         u64 folder = TestEntryIndex(&state, S("Folder2")), empty = TestEntryIndex(&state, S("Empty"));
         Check(folder != UINT64_MAX && empty != UINT64_MAX);
         if (folder != UINT64_MAX && empty != UINT64_MAX) {
-            Prog_Entry *entry = &state.directory.entries[folder];
+            Prog_Entry *entry = &state.tab.directory.entries[folder];
             Check(entry->measured && entry->folders == 0 && entry->files == 1 && entry->bytes == 5);
-            entry = &state.directory.entries[empty];
+            entry = &state.tab.directory.entries[empty];
             Check(entry->measured && !entry->folders && !entry->files && !entry->bytes);
             // A refresh keeps the totals of unchanged folders without walking them again.
             TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
             folder = TestEntryIndex(&state, S("Folder2"));
-            Check(folder != UINT64_MAX && state.directory.entries[folder].measured && !state.measureJob);
+            Check(folder != UINT64_MAX && state.tab.directory.entries[folder].measured && !state.panel.measureJob);
             // Size, Files and Folders sort folders by their totals, keeping the focus on the same item.
             Prog_SelectRow(&state, folder, 0);
             // A new sort by size starts with the biggest.
             TestBrowsingCommand(&state, Prog_CommandKind_Sort, Prog_Sort_Size);
-            Check(state.descending && TestEntryIndex(&state, S("Folder2")) == 0 && state.focusedRow == 0 && state.directory.entries[0].selected);
+            Check(state.tab.descending && TestEntryIndex(&state, S("Folder2")) == 0 && state.tab.focusedRow == 0 && state.tab.directory.entries[0].selected);
             TestBrowsingCommand(&state, Prog_CommandKind_Sort, Prog_Sort_Size);
-            Check(!state.descending && TestEntryIndex(&state, S("Folder2")) == 2 && TestEntryIndex(&state, S("Empty")) == 0);
-            Check(state.hasFocus && state.focusedRow == 2 && state.directory.entries[2].selected);
+            Check(!state.tab.descending && TestEntryIndex(&state, S("Folder2")) == 2 && TestEntryIndex(&state, S("Empty")) == 0);
+            Check(state.tab.hasFocus && state.tab.focusedRow == 2 && state.tab.directory.entries[2].selected);
             TestBrowsingCommand(&state, Prog_CommandKind_SortByItemCount, 0);
-            Check(state.sort == Prog_Sort_Items && state.descending && TestEntryIndex(&state, S("Folder2")) == 0);
+            Check(state.tab.sort == Prog_Sort_Items && state.tab.descending && TestEntryIndex(&state, S("Folder2")) == 0);
             TestBrowsingCommand(&state, Prog_CommandKind_Sort, Prog_Sort_Files);
             TestBrowsingCommand(&state, Prog_CommandKind_Sort, Prog_Sort_Files);
-            Check(!state.descending && TestEntryIndex(&state, S("Folder2")) == 2);
+            Check(!state.tab.descending && TestEntryIndex(&state, S("Folder2")) == 2);
             // A folder measured after the listing moves into place.
-            state.directory.entries[0].measured = true;
-            state.directory.entries[0].files = 9;
+            state.tab.directory.entries[0].measured = true;
+            state.tab.directory.entries[0].files = 9;
             Prog_SortByTotals(&state);
-            Check(state.directory.entries[2].files == 9 && state.directory.entries[state.focusedRow].selected);
+            Check(state.tab.directory.entries[2].files == 9 && state.tab.directory.entries[state.tab.focusedRow].selected);
         }
     }
     Prog_Release(&state);
@@ -3397,9 +3397,9 @@ function void TestFileCommand(Prog_State *state, Prog_CommandKind kind)
     ArenaClear(&state->frameArena);
     Prog_QueueCommand(state, kind, 0, 1, 0);
     Prog_ProcessCommands(state);
-    for (u64 start = PlatformNowMicroseconds(); !state->directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
+    for (u64 start = PlatformNowMicroseconds(); !state->panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(state);
-        if (!state->directoryJob) P__TestPause();
+        if (!state->panel.directoryJob) P__TestPause();
     }
     Check(TestWaitDirectory(state));
 }
@@ -3411,11 +3411,11 @@ function b32 TestWaitCount(Prog_State *state, u64 count)
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5);) {
         b32 transferring = false;
         for (u32 i = 0; i < Prog_MaxTransfers; ++i) transferring |= state->files.transfers[i].job != NULL;
-        if (state->directory.count == count && !state->directoryJob && !transferring) break;
+        if (state->tab.directory.count == count && !state->panel.directoryJob && !transferring) break;
         Prog_Tick(state);
         P__TestPause();
     }
-    return state->directory.count == count;
+    return state->tab.directory.count == count;
 }
 
 #if defined(__linux__)
@@ -3444,21 +3444,21 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, root, NULL, NULL));
     if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
-    Check(TestWaitDirectory(&state) && state.directory.count == 1);
+    Check(TestWaitDirectory(&state) && state.tab.directory.count == 1);
 
     // A new folder is selected and renamed once it shows up.
     TestFileCommand(&state, Prog_CommandKind_CreateFolder);
     u64 folder = TestEntryIndex(&state, S("New folder"));
-    Check(folder != UINT64_MAX && state.files.renaming && state.focusedRow == folder && StrIsEqual(Prog_EditText(&state.files.rename), S("New folder")));
+    Check(folder != UINT64_MAX && state.files.renaming && state.tab.focusedRow == folder && StrIsEqual(Prog_EditText(&state.files.rename), S("New folder")));
     // The inspector listing it in its own panel leaves the rename going.
     Prog_ListInInspector(&state, Prog_JoinPath(&arena, root, S("New folder")));
     u32 inner = Prog_InspectorPanel(&state, state.panels[state.currentPanel].id, false);
     Check(inner != UINT32_MAX);
-    for (u64 start = PlatformNowMicroseconds(); state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
+    for (u64 start = PlatformNowMicroseconds(); state.panels[inner].panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
-        if (state.panels[inner].directoryJob) P__TestPause();
+        if (state.panels[inner].panel.directoryJob) P__TestPause();
     }
-    Check(!state.panels[inner].directoryJob && state.files.renaming);
+    Check(!state.panels[inner].panel.directoryJob && state.files.renaming);
     Prog_DropInspectorPanel(&state, state.panels[state.currentPanel].id);
     TestRenameKey(&state, Key_Escape, 0);
 
@@ -3467,43 +3467,43 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     TestRenameKey(&state, Key_C, KeyMod_Control);
     Check(TestClipboardFiles.header.count == 1 && !TestClipboardCut && StrIsEqual(TestClipboardFiles.v[0], Prog_JoinPath(&arena, root, S("a.txt"))));
     TestFileCommand(&state, Prog_CommandKind_Paste);
-    Check(TestWaitCount(&state, 3) && !state.error.length);
+    Check(TestWaitCount(&state, 3) && !state.panel.error.length);
     // What was pasted is selected, and only that.
     Check(TestWaitDirectory(&state));
-    Check(state.selectedCount == 1 && !state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected);
+    Check(state.tab.selectedCount == 1 && !state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected);
     // The keyboard goes with it, off the item copied.
-    Check(state.hasFocus && state.directory.entries[state.focusedRow].selected);
+    Check(state.tab.hasFocus && state.tab.directory.entries[state.tab.focusedRow].selected);
     Prog_SelectRow(&state, TestEntryIndex(&state, S("a.txt")), 0);
     TestFileCommand(&state, Prog_CommandKind_Duplicate);
-    Check(TestWaitCount(&state, 4) && !state.error.length);
+    Check(TestWaitCount(&state, 4) && !state.panel.error.length);
     // Gone on to another item before it is done, the user keeps it rather than having the copy picked.
     Prog_SelectRow(&state, TestEntryIndex(&state, S("a.txt")), 0);
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_Duplicate, 0, 1, 0);
     Prog_ProcessCommands(&state);
     Prog_SelectRow(&state, TestEntryIndex(&state, S("New folder")), 0);
-    Check(TestWaitCount(&state, 5) && TestWaitDirectory(&state) && !state.error.length);
-    Check(state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("New folder")) && state.selectedCount == 1);
+    Check(TestWaitCount(&state, 5) && TestWaitDirectory(&state) && !state.panel.error.length);
+    Check(state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("New folder")) && state.tab.selectedCount == 1);
 
     // Cut and Paste in another folder moves.
     Prog_SelectRow(&state, TestEntryIndex(&state, S("a.txt")), 0);
     TestRenameKey(&state, Key_X, KeyMod_Control);
-    Check(TestClipboardCut && Prog__EntryCut(&state, &state.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
+    Check(TestClipboardCut && Prog__EntryCut(&state, &state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
     // Copying something else over it leaves it undimmed, and cutting it again dims it.
     TestRenameKey(&state, Key_C, KeyMod_Control);
-    Check(!Prog__EntryCut(&state, &state.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
+    Check(!Prog__EntryCut(&state, &state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
     TestRenameKey(&state, Key_X, KeyMod_Control);
-    Check(Prog__EntryCut(&state, &state.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
+    Check(Prog__EntryCut(&state, &state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))]));
     TestBrowsingCommand(&state, Prog_CommandKind_SelectRow, TestEntryIndex(&state, S("New folder")));
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, TestEntryIndex(&state, S("New folder")), 2, 0);
     Prog_ProcessCommands(&state);
-    Check(TestWaitDirectory(&state) && !state.directory.count);
+    Check(TestWaitDirectory(&state) && !state.tab.directory.count);
     TestFileCommand(&state, Prog_CommandKind_Paste);
-    Check(!state.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX);
+    Check(!state.panel.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX);
     Check(!TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && !state.files.cutPaths.header.count);
     // Into a folder with nothing to focus, what was pasted is selected, though the listing has put the keyboard on it by itself.
-    Check(TestWaitCount(&state, 1) && TestWaitDirectory(&state) && state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected);
+    Check(TestWaitCount(&state, 1) && TestWaitDirectory(&state) && state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected);
 
     // Pasting where the name is taken asks first, and the answer is carried out: here the file is replaced. Windows leaves taken names to the shell's own question.
 #if defined(__linux__)
@@ -3525,7 +3525,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         Check(!P_WriteFile(&arena, other, S("newest")).code);
         ArrayStr dropped = {0};
         ArrayPush(&arena, dropped, other);
-        P__KeepDroppedFiles(&dropped, state.directory.path, false);
+        P__KeepDroppedFiles(&dropped, state.tab.directory.path, false);
         ArenaClear(&state.frameArena);
         Prog_ProcessCommands(&state);
         asked = TestAskingTransfer(&state);
@@ -3534,7 +3534,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
             TestRenameKey(&state, Key_Escape, 0);
             TestWaitTransfer(&state, asked);
         }
-        Check(TestWaitCount(&state, 1) && P_ReadFile(&arena, inside, &contents) && StrIsEqual(contents, S("newer")) && !state.error.length);
+        Check(TestWaitCount(&state, 1) && P_ReadFile(&arena, inside, &contents) && StrIsEqual(contents, S("newer")) && !state.panel.error.length);
         P_CancelToken token = {0};
         Check(!P_DeleteItems(&arena, &other, 1, false, &token).code);
         // The refresh the folder's watch defers for the files that changed comes before the next steps.
@@ -3550,15 +3550,15 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_CopyAsPath, 0);
     Check(StrIsEqual(TestClipboard, P_NativePath(&arena, Prog_JoinPath(&arena, Prog_JoinPath(&arena, root, S("New folder")), S("a.txt")))));
     // With nothing selected it copies the shown folder's path.
-    for (u64 i = 0; i < state.directory.count; ++i) state.directory.entries[i].selected = false;
-    state.selectedCount = 0;
+    for (u64 i = 0; i < state.tab.directory.count; ++i) state.tab.directory.entries[i].selected = false;
+    state.tab.selectedCount = 0;
     TestBrowsingCommand(&state, Prog_CommandKind_CopyAsPath, 0);
-    Check(StrIsEqual(TestClipboard, P_NativePath(&arena, state.directory.path)));
+    Check(StrIsEqual(TestClipboard, P_NativePath(&arena, state.tab.directory.path)));
     // The path menu's Copy Path copies the crumb it opened on, a folder above the shown one too; This PC has no path to copy.
     {
         u64 shownEnd = 0;
-        String crumbs = Prog_CrumbsPath(&state, &shownEnd), parent = Prog_ParentPath(state.directory.path);
-        Check(StrIsEqual(Prog_CrumbTarget(&state, shownEnd), state.directory.path) && StrIsEqual(Prog_CrumbTarget(&state, 0), Prog_ThisPC));
+        String crumbs = Prog_CrumbsPath(&state, &shownEnd), parent = Prog_ParentPath(state.tab.directory.path);
+        Check(StrIsEqual(Prog_CrumbTarget(&state, shownEnd), state.tab.directory.path) && StrIsEqual(Prog_CrumbTarget(&state, 0), Prog_ThisPC));
         TestBrowsingCommand(&state, Prog_CommandKind_PathCopy, parent.length);
         Check(crumbs.length && StrIsEqual(TestClipboard, P_NativePath(&arena, parent)));
         PlatformClipboardSetText(S("kept"));
@@ -3569,7 +3569,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     // Pasting with nothing selected or on the clipboard does nothing.
     PlatformClipboardSetText(S("not files"));
     TestBrowsingCommand(&state, Prog_CommandKind_Paste, 0);
-    Check(!state.error.length);
+    Check(!state.panel.error.length);
 
     // Shift+Delete deletes for good, only once Enter confirms; Escape keeps everything.
     String inside = Prog_JoinPath(&arena, root, S("New folder"));
@@ -3583,7 +3583,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(!state.files.confirmingDelete && TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")));
     TestRenameKey(&state, Key_Delete, KeyMod_Shift);
     TestRenameKey(&state, Key_Enter, 0);
-    Check(!state.files.confirmingDelete && TestWaitCount(&state, 1) && !state.error.length);
+    Check(!state.files.confirmingDelete && TestWaitCount(&state, 1) && !state.panel.error.length);
     Check(!TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")) && TestHasFile(&arena, fixture, S("Commands/New folder"), S("a.txt")));
 
     // Ctrl+Space selects the focused item alone, without changing the rest; Ctrl+F6 copies the selection into the next panel's folder.
@@ -3593,11 +3593,11 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_ScrollSelectFirst, 0, 0, 0)->panel = state.panels[0].id;
     Prog_ProcessCommands(&state);
-    Check(state.activePanel == 0 && TestEndsWith(state.directory.path, S("/New folder")));
-    for (u64 i = 0; i < state.directory.count; ++i) state.directory.entries[i].selected = false;
-    state.selectedCount = 0;
+    Check(state.activePanel == 0 && TestEndsWith(state.tab.directory.path, S("/New folder")));
+    for (u64 i = 0; i < state.tab.directory.count; ++i) state.tab.directory.entries[i].selected = false;
+    state.tab.selectedCount = 0;
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleCursorSelection, 0);
-    Check(state.selectedCount == 1 && state.directory.entries[state.focusedRow].selected);
+    Check(state.tab.selectedCount == 1 && state.tab.directory.entries[state.tab.focusedRow].selected);
     TestBrowsingCommand(&state, Prog_CommandKind_SelectionCopyNextPanel, 0);
     for (u64 start = PlatformNowMicroseconds(); !TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
@@ -3605,7 +3605,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     }
     Check(TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && TestHasFile(&arena, fixture, S("Commands/New folder"), S("a.txt")));
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleCursorSelection, 0);
-    Check(state.selectedCount == 0);
+    Check(state.tab.selectedCount == 0);
 
 #if defined(__linux__)
     // Trash goes to a trash inside the fixture, never the real one.
@@ -3615,19 +3615,19 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     setenv("XDG_DATA_HOME", P__FilePathCString(&arena, data), 1);
     Prog_SelectRow(&state, TestEntryIndex(&state, S("a.txt")), 0);
     TestFileCommand(&state, Prog_CommandKind_Trash);
-    Check(!state.error.length && TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
+    Check(!state.panel.error.length && TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
     // Undo takes it back out of the trash, selected, and Redo sends it there again.
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    Check(TestWaitDirectory(&state) && !state.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && !TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
-    Check(state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected && state.files.redo.header.count == 1);
+    Check(TestWaitDirectory(&state) && !state.panel.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && !TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
+    Check(state.tab.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected && state.files.redo.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
     // A new item undone goes to the trash, and Redo takes it back out, as Explorer's Redo makes it again, selected.
     String made = {0};
-    Check(!P_CreateItem(&arena, state.directory.path, S("Remade"), true, &made).code);
-    String remade = Prog_JoinPath(&arena, state.directory.path, made);
+    Check(!P_CreateItem(&arena, state.tab.directory.path, S("Remade"), true, &made).code);
+    String remade = Prog_JoinPath(&arena, state.tab.directory.path, made);
     Prog_PushUndo(&state, Prog_UndoKind_Create, NULL, &remade, 1);
     u64 steps = state.files.undo.header.count;
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
@@ -3637,7 +3637,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
     for (u64 start = PlatformNowMicroseconds(); !P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     for (u64 start = PlatformNowMicroseconds(); state.files.undo.header.count != steps && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    Check(P_PathExists(remade) && !state.error.length && state.files.undo.header.count == steps && !state.files.redo.header.count);
+    Check(P_PathExists(remade) && !state.panel.error.length && state.files.undo.header.count == steps && !state.files.redo.header.count);
     if (saved.length) setenv("XDG_DATA_HOME", P__FilePathCString(&arena, saved), 1);
     else unsetenv("XDG_DATA_HOME");
 
@@ -3661,9 +3661,9 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         ArenaClear(&state.frameArena);
         Prog_QueueCommand(&state, Prog_CommandKind_ContextMenuInvoke, newFolder, 1, 0);
         Prog_ProcessCommands(&state);
-        for (u64 start = PlatformNowMicroseconds(); !state.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
+        for (u64 start = PlatformNowMicroseconds(); !state.panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5);) {
             Prog_Tick(&state);
-            if (!state.directoryJob) P__TestPause();
+            if (!state.panel.directoryJob) P__TestPause();
         }
         Check(TestWaitDirectory(&state) && !state.menu.open && state.files.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
         TestRenameKey(&state, Key_Escape, 0);
@@ -3745,7 +3745,7 @@ function void TestSidebarTree(TestFileFixture *fixture)
     Prog_SidebarTreeToggle(&state, node);
     Check(!state.sidebar.treeNodes.v[node].open);
     Prog_RequestDirectory(&state, root, true, 0);
-    Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, root) && TestWaitTree(&state, root));
+    Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, root) && TestWaitTree(&state, root));
     folder = &state.sidebar.treeNodes.v[node];
     Check(!folder->open && folder->childCount == 4 && StrIsEqual(state.sidebar.treeNodes.v[folder->children[0]].path, Prog_JoinPath(&arena, root, S(".dot"))));
 finish:
@@ -3989,19 +3989,19 @@ function void TestSidebarNames(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
-    Check(state.sidebar.userGroupCount == 1 && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")) && state.layoutSaving && state.sidebar.nameFor == 1 && state.sidebar.nameGroup == 0);
-    Check(StrIsEqual(Prog_EditText(&state.layoutName), S("New group")) && state.layoutName.anchor == 0 && state.layoutName.cursor == state.layoutName.length);
+    Check(state.sidebar.userGroupCount == 1 && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")) && state.browser.layoutSaving && state.sidebar.nameFor == 1 && state.sidebar.nameGroup == 0);
+    Check(StrIsEqual(Prog_EditText(&state.browser.layoutName), S("New group")) && state.browser.layoutName.anchor == 0 && state.browser.layoutName.cursor == state.browser.layoutName.length);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 2);
-    Check(!state.layoutSaving && !state.sidebar.nameFor && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")));
+    Check(!state.browser.layoutSaving && !state.sidebar.nameFor && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
     Check(state.sidebar.userGroupCount == 2 && StrIsEqual(state.sidebar.userGroups[1].name, S("New group (2)")) && state.sidebar.nameGroup == 1);
-    Prog_EditReplace(&state.layoutName, (const u8 *)"Work", 4);
+    Prog_EditReplace(&state.browser.layoutName, (const u8 *)"Work", 4);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
-    Check(!state.layoutSaving && StrIsEqual(state.sidebar.userGroups[1].name, S("Work")));
+    Check(!state.browser.layoutSaving && StrIsEqual(state.sidebar.userGroups[1].name, S("Work")));
     // Its title's Rename edits it again, and an empty name leaves it as it was.
     TestBrowsingCommand(&state, Prog_CommandKind_GroupRename, Prog_Group_Count + 1);
-    Check(state.layoutSaving && state.sidebar.nameFor == 1 && StrIsEqual(Prog_EditText(&state.layoutName), S("Work")));
-    Prog_EditReplace(&state.layoutName, (const u8 *)"", 0);
+    Check(state.browser.layoutSaving && state.sidebar.nameFor == 1 && StrIsEqual(Prog_EditText(&state.browser.layoutName), S("Work")));
+    Prog_EditReplace(&state.browser.layoutName, (const u8 *)"", 0);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     Check(StrIsEqual(state.sidebar.userGroups[1].name, S("Work")));
     String made = {0};
@@ -4010,8 +4010,8 @@ function void TestSidebarNames(TestFileFixture *fixture)
     ArrayPush(&arena, folders, Prog_JoinPath(&arena, fixture->path, made));
     Prog_UserGroupAdd(&state, 1, &folders, UINT64_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_SidebarRename, Prog_Group_Count + 1);
-    Check(state.layoutSaving && state.sidebar.nameFor == 2 && StrIsEqual(Prog_EditText(&state.layoutName), S("Renamable")) && state.layoutName.cursor == 9 && !state.layoutName.anchor);
-    Prog_EditReplace(&state.layoutName, (const u8 *)"Renamed", 7);
+    Check(state.browser.layoutSaving && state.sidebar.nameFor == 2 && StrIsEqual(Prog_EditText(&state.browser.layoutName), S("Renamable")) && state.browser.layoutName.cursor == 9 && !state.browser.layoutName.anchor);
+    Prog_EditReplace(&state.browser.layoutName, (const u8 *)"Renamed", 7);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     String renamed = Prog_JoinPath(&arena, fixture->path, S("Renamed"));
     b32 followed = false;
@@ -4024,7 +4024,7 @@ function void TestSidebarNames(TestFileFixture *fixture)
     // A place is not renamed from the sidebar.
     if (state.sidebar.places.header.count) {
         TestBrowsingCommand(&state, Prog_CommandKind_SidebarRename, Prog_Group_Places);
-        Check(!state.layoutSaving);
+        Check(!state.browser.layoutSaving);
     }
     Prog_Release(&state);
     ArenaRelease(&arena);
@@ -4213,11 +4213,11 @@ function void TestOpenFlags(TestFileFixture *fixture)
     if (state.queues[Prog_Queue_Quick].initialized) {
         Check(TestWaitDirectory(&state));
         Prog_OpenPaths(&state, StrFormat(&state.frameArena, "--replace\n%S/Empty\n%S/Folder2", fixture->path, fixture->path));
-        Check(TestWaitDirectory(&state) && state.tabCount == 2 && state.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 0), S("/Empty")) && TestEndsWith(Prog_TabPath(&state, 1), S("/Folder2")));
+        Check(TestWaitDirectory(&state) && state.panel.tabCount == 2 && state.panel.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 0), S("/Empty")) && TestEndsWith(Prog_TabPath(&state, 1), S("/Folder2")));
         u32 panels = state.panelCount;
         Prog_OpenPaths(&state, StrFormat(&state.frameArena, "--split\n--inspect\n%S/plain.txt", fixture->path));
-        Check(TestWaitDirectory(&state) && state.panelCount == panels + 1 && StrIsEqual(state.directory.path, fixture->path) && state.preview.shown);
-        Check(state.hasFocus && state.focusedRow < state.directory.count && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("plain.txt")));
+        Check(TestWaitDirectory(&state) && state.panelCount == panels + 1 && StrIsEqual(state.tab.directory.path, fixture->path) && state.preview.shown);
+        Check(state.tab.hasFocus && state.tab.focusedRow < state.tab.directory.count && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("plain.txt")));
     }
     Prog_Release(&state);
 }
@@ -4237,14 +4237,14 @@ function void TestTreeFileCommands(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
     Check(TestWaitDirectory(&state));
     Prog_TreeToggle(&state, S("Sub"));
-    Check(TestWaitDirectory(&state) && state.treeWatches.count == 1);
+    Check(TestWaitDirectory(&state) && state.panel.treeWatches.count == 1);
     Prog_SelectRow(&state, TestEntryIndex(&state, S("Sub")), 0);
     TestFileCommand(&state, Prog_CommandKind_CreateFolder);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("Sub/New folder")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
         Prog_Tick(&state);
     }
     Check(TestHasFile(&arena, fixture, S("TreeOps/Sub"), S("New folder")) && !TestHasFile(&arena, fixture, S("TreeOps"), S("New folder")));
-    Check(state.files.renaming && state.focusedRow == TestEntryIndex(&state, S("Sub/New folder")));
+    Check(state.files.renaming && state.tab.focusedRow == TestEntryIndex(&state, S("Sub/New folder")));
     TestRenameKey(&state, Key_Escape, 0);
     Check(!P_CreateItem(&arena, Prog_JoinPath(&arena, root, S("Sub")), S("outside.txt"), false, &created).code);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("Sub/outside.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
@@ -4253,7 +4253,7 @@ function void TestTreeFileCommands(TestFileFixture *fixture)
     Check(TestEntryIndex(&state, S("Sub/outside.txt")) != UINT64_MAX);
 finish:
     Prog_Release(&state);
-    Check(!state.treeWatches.count);
+    Check(!state.panel.treeWatches.count);
     TestRemoveTree(&arena, fixture, S("TreeOps"));
     ArenaRelease(&arena);
 }
@@ -4298,7 +4298,7 @@ function void TestMcp(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state)) {
         answer = Prog_ControlAnswer(&state, &arena, S("{\"name\":\"select\",\"arguments\":{\"names\":[\"plain.txt\",\"Folder2\",\"missing\"]}}"));
-        Check(StrIsEqual(answer, S("{\"selected\":2}")) && state.selectedCount == 2);
+        Check(StrIsEqual(answer, S("{\"selected\":2}")) && state.tab.selectedCount == 2);
         answer = Prog_ControlAnswer(&state, &arena, S("{\"name\":\"get_state\",\"arguments\":{}}"));
         Check(StrIndexStr(answer, S("\"selectedCount\":2"), SSF_None).exists && StrIndexStr(answer, S("\"plain.txt\""), SSF_None).exists);
         Check(StrIndexStr(answer, Prog_JsonQuote(&arena, P_NativePath(&arena, fixture->path)), SSF_None).exists);
@@ -4306,18 +4306,18 @@ function void TestMcp(TestFileFixture *fixture)
         Check(StrIndexStr(answer, S("\"ToggleTreeView\""), SSF_None).exists);
         Check(StrIndexStr(Prog_ControlAnswer(&state, &arena, S("{\"name\":\"run_command\",\"arguments\":{\"name\":\"NoSuchCommand\"}}")), S("\"error\""), SSF_None).exists);
         answer = Prog_ControlAnswer(&state, &arena, S("{\"name\":\"run_command\",\"arguments\":{\"name\":\"ToggleTreeView\"}}"));
-        b32 tree = state.tree;
+        b32 tree = state.tab.tree;
         Prog_ProcessCommands(&state);
-        Check(StrIndexStr(answer, S("\"ran\""), SSF_None).exists && state.tree != tree);
-        if (state.tree != tree) TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
+        Check(StrIndexStr(answer, S("\"ran\""), SSF_None).exists && state.tab.tree != tree);
+        if (state.tab.tree != tree) TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
         Check(TestWaitDirectory(&state));
         // A folder opens with the items named selected once it is listed.
         String folder = Prog_JoinPath(&arena, fixture->path, S("Folder2"));
         answer = Prog_ControlAnswer(&state, &arena, StrFormat(&arena, "{\"name\":\"open_path\",\"arguments\":{\"path\":%S,\"select\":[\"inside.txt\"]}}",
                                                               Prog_JsonQuote(&arena, P_NativePath(&arena, folder))));
-        Check(StrIndexStr(answer, S("\"folder\""), SSF_None).exists && TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
+        Check(StrIndexStr(answer, S("\"folder\""), SSF_None).exists && TestWaitDirectory(&state) && TestEndsWith(state.tab.directory.path, S("/Folder2")));
         u64 inside = TestEntryIndex(&state, S("inside.txt"));
-        Check(inside != UINT64_MAX && state.directory.entries[inside].selected);
+        Check(inside != UINT64_MAX && state.tab.directory.entries[inside].selected);
         Check(StrIndexStr(Prog_ControlAnswer(&state, &arena, S("{\"name\":\"open_path\",\"arguments\":{\"path\":\"/no/such/folder\"}}")), S("\"error\""), SSF_None).exists);
         // A path naming an environment variable opens where it points, as typed in the path bar.
 #if defined(_WIN32)
@@ -4328,7 +4328,7 @@ function void TestMcp(TestFileFixture *fixture)
         String named = S("$LANTERN_TEST_DIR/Folder2");
 #endif
         answer = Prog_ControlAnswer(&state, &arena, StrFormat(&arena, "{\"name\":\"open_path\",\"arguments\":{\"path\":%S}}", Prog_JsonQuote(&arena, named)));
-        Check(!StrIndexStr(answer, S("\"error\""), SSF_None).exists && TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
+        Check(!StrIndexStr(answer, S("\"error\""), SSF_None).exists && TestWaitDirectory(&state) && TestEndsWith(state.tab.directory.path, S("/Folder2")));
         Check(StrIndexStr(Prog_ControlAnswer(&state, &arena, S("{\"name\":\"search\",\"arguments\":{\"query\":\"documents\"}}")), S("\"results\":["), SSF_None).exists);
         Check(StrIndexStr(Prog_ControlAnswer(&state, &arena, S("{\"name\":\"nope\"}")), S("\"error\""), SSF_None).exists);
     }
@@ -4343,22 +4343,22 @@ function void TestTabs(TestFileFixture *fixture)
     if (!state.queues[Prog_Queue_Quick].initialized) return;
     Check(TestWaitDirectory(&state));
     u64 plain = TestEntryIndex(&state, S("plain.txt")), empty = TestEntryIndex(&state, S("Empty"));
-    Check(plain != UINT64_MAX && empty != UINT64_MAX && state.tabCount == 1);
+    Check(plain != UINT64_MAX && empty != UINT64_MAX && state.panel.tabCount == 1);
     Prog_SelectRow(&state, plain, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_OpenRowInTab, empty);
-    Check(state.tabCount == 2 && state.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 1), S("/Empty")));
+    Check(state.panel.tabCount == 2 && state.panel.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 1), S("/Empty")));
     TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 1);
-    Check(state.activeTab == 1 && TestEndsWith(state.directory.path, S("/Empty")) && state.directory.count == 0 && state.historyAt == 0);
+    Check(state.panel.activeTab == 1 && TestEndsWith(state.tab.directory.path, S("/Empty")) && state.tab.directory.count == 0 && state.tab.historyAt == 0);
     TestBrowsingCommand(&state, Prog_CommandKind_TabSelectNext, 0);
-    Check(state.activeTab == 0 && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.panel.activeTab == 0 && StrIsEqual(state.tab.directory.path, fixture->path));
     plain = TestEntryIndex(&state, S("plain.txt"));
-    Check(plain != UINT64_MAX && state.directory.entries[plain].selected && TestSelectionCount(&state) == 1);
+    Check(plain != UINT64_MAX && state.tab.directory.entries[plain].selected && TestSelectionCount(&state) == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_CloseTabAt, 1);
-    Check(state.tabCount == 1 && state.closedTabs.header.count == 1);
+    Check(state.panel.tabCount == 1 && state.browser.closedTabs.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_TabReopen, 0);
-    Check(state.tabCount == 2 && state.activeTab == 1 && TestEndsWith(state.directory.path, S("/Empty")) && !state.closedTabs.header.count);
+    Check(state.panel.tabCount == 2 && state.panel.activeTab == 1 && TestEndsWith(state.tab.directory.path, S("/Empty")) && !state.browser.closedTabs.header.count);
     TestBrowsingCommand(&state, Prog_CommandKind_TabShiftLeft, 0);
-    Check(state.activeTab == 0 && TestEndsWith(state.directory.path, S("/Empty")) && StrIsEqual(Prog_TabPath(&state, 1), fixture->path));
+    Check(state.panel.activeTab == 0 && TestEndsWith(state.tab.directory.path, S("/Empty")) && StrIsEqual(Prog_TabPath(&state, 1), fixture->path));
     // Search Tabs finds tabs by their folder's name first and shows the one picked.
     TestBrowsingCommand(&state, Prog_CommandKind_TabList, 0);
     u32 tabMatches[Prog_MaxTabs];
@@ -4368,75 +4368,75 @@ function void TestTabs(TestFileFixture *fixture)
     Check(Prog_TabMatches(&state, tabMatches) >= 1 && tabMatches[0] == 0);
     TestBrowsingCommand(&state, Prog_CommandKind_TabSelectNext, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-    Check(!state.palette.open && state.activeTab == 0 && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(!state.palette.open && state.panel.activeTab == 0 && TestEndsWith(state.tab.directory.path, S("/Empty")));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.tabCount == 1 && state.activeTab == 0 && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.panel.tabCount == 1 && state.panel.activeTab == 0 && StrIsEqual(state.tab.directory.path, fixture->path));
     // The last tab closes the window.
     u32 closes = TestWindowCalls[2];
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.tabCount == 1 && TestWindowCalls[2] == closes + 1);
+    Check(state.panel.tabCount == 1 && TestWindowCalls[2] == closes + 1);
     // A new tab shows This PC by default, or the current folder when the settings say so.
     TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-    Check(state.tabCount == 2 && state.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
+    Check(state.panel.tabCount == 2 && state.panel.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
     // It starts in the settings' view by name, Details unless they say otherwise, whatever the shown tab's zoom and sort.
     {
-        u32 zoom = state.zoom;
-        Prog_Sort sort = state.sort;
-        state.zoom = Prog_ZoomIcons, state.sort = Prog_Sort_Size, state.descending = true;
+        u32 zoom = state.tab.zoom;
+        Prog_Sort sort = state.tab.sort;
+        state.tab.zoom = Prog_ZoomIcons, state.tab.sort = Prog_Sort_Size, state.tab.descending = true;
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == 0 && state.sort == Prog_Sort_Name && !state.descending);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == 0 && state.tab.sort == Prog_Sort_Name && !state.tab.descending);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         // The folder's hidden one stays out of the groups counted below, as hidden files show by default.
         Prog_ApplySettings(&state, S("newtab.view = list\nfiles.hidden = false\n"));
         Check(Prog_OptionValue(&state, Prog_Option_NewTabView) == Prog_NewTabView_List);
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-        Check(TestWaitDirectory(&state) && state.zoom == Prog_ZoomList && state.sort == Prog_Sort_Name);
+        Check(TestWaitDirectory(&state) && state.tab.zoom == Prog_ZoomList && state.tab.sort == Prog_Sort_Name);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         state.options.newTabView = Prog_NewTabView_Details;
-        state.zoom = zoom, state.sort = (u8)sort, state.descending = false;
+        state.tab.zoom = zoom, state.tab.sort = (u8)sort, state.tab.descending = false;
     }
     // In the same folder too, the order, the folders' place and the grouping start over.
     {
-        Prog_Sort sort = state.sort;
-        u8 folderSort = state.folderSort, groupBy = state.groupBy;
-        state.sort = Prog_Sort_Size, state.descending = true, state.folderSort = Prog_FolderSort_Mixed, state.groupBy = Prog_GroupBy_Type;
+        Prog_Sort sort = state.tab.sort;
+        u8 folderSort = state.tab.folderSort, groupBy = state.tab.groupBy;
+        state.tab.sort = Prog_Sort_Size, state.tab.descending = true, state.tab.folderSort = Prog_FolderSort_Mixed, state.tab.groupBy = Prog_GroupBy_Type;
         state.options.newTab = Prog_NewTab_Current;
         TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-        Check(TestWaitDirectory(&state) && state.sort == Prog_Sort_Name && !state.descending && state.folderSort == Prog_FolderSort_First && state.groupBy == Prog_GroupBy_None);
+        Check(TestWaitDirectory(&state) && state.tab.sort == Prog_Sort_Name && !state.tab.descending && state.tab.folderSort == Prog_FolderSort_First && state.tab.groupBy == Prog_GroupBy_None);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-        state.sort = (u8)sort, state.descending = false, state.folderSort = folderSort, state.groupBy = groupBy;
+        state.tab.sort = (u8)sort, state.tab.descending = false, state.tab.folderSort = folderSort, state.tab.groupBy = groupBy;
     }
     state.options.newTab = Prog_NewTab_Current;
     TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
     state.options.newTab = Prog_NewTab_Root;
-    Check(state.tabCount == 2 && state.activeTab == 1 && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.panel.tabCount == 2 && state.panel.activeTab == 1 && StrIsEqual(state.tab.directory.path, fixture->path));
     // Each tab keeps its own zoom.
     {
         Check(TestWaitDirectory(&state));
-        u32 shared = state.zoom;
+        u32 shared = state.tab.zoom;
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomIn, 0);
-        u32 zoomed = state.zoom;
+        u32 zoomed = state.tab.zoom;
         Prog_SelectTab(&state, 0);
-        Check(zoomed != shared && state.zoom == shared);
+        Check(zoomed != shared && state.tab.zoom == shared);
         Prog_SelectTab(&state, 1);
-        Check(state.zoom == zoomed);
+        Check(state.tab.zoom == zoomed);
         TestBrowsingCommand(&state, Prog_CommandKind_ZoomSet, shared);
     }
     // Tabs on a drive whose medium went away, such as an ejected disc, go where a new tab would, the hidden one in its slot.
     {
         P_Place lost = { .path = fixture->path, .totalBytes = 1 }, empty = { .path = fixture->path };
         Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){0});
-        Check(StrIsEqual(state.directory.path, fixture->path));
+        Check(StrIsEqual(state.tab.directory.path, fixture->path));
         Prog__LeaveLostDrives(&state, (P_ArrayPlace){ .header.count = 1, .v = &lost }, (P_ArrayPlace){ .header.count = 1, .v = &empty });
-        Check(state.tabCount == 2 && state.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
+        Check(state.panel.tabCount == 2 && state.panel.activeTab == 1 && TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
         Check(StrIsEqual(Prog_TabPath(&state, 0), Prog_ThisPC));
         Prog_RequestDirectory(&state, fixture->path, true, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
     }
     // Edit Path starts Go To on the shown folder, its path selected and nothing highlighted.
     TestBrowsingCommand(&state, Prog_CommandKind_EditPath, 0);
-    String shownPath = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, state.directory.path, S("")));
+    String shownPath = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, state.tab.directory.path, S("")));
     Check(state.palette.open && state.palette.mode == Prog_PaletteMode_GoTo && StrIsEqual(Prog_EditText(&state.palette.text), shownPath));
     Check(state.palette.text.anchor == 0 && state.palette.text.cursor == state.palette.text.length && state.palette.highlight == UINT32_MAX);
     // Escape closes the palette at once, with its text, rather than clearing it first.
@@ -4500,7 +4500,7 @@ function void TestTabs(TestFileFixture *fixture)
         Prog_EditReplace(&state.palette.text, (const u8 *)"em", 2);
     }
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-    Check(!state.palette.open && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(!state.palette.open && TestEndsWith(state.tab.directory.path, S("/Empty")));
     // Ctrl+Enter shows the folder picked in its parent, selected there.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = StrFormat(&state.frameArena, "%S/em", fixture->path);
@@ -4510,7 +4510,7 @@ function void TestTabs(TestFileFixture *fixture)
     Check(Prog_ProcessCommands(&state));
     Check(TestWaitDirectory(&state));
     u64 shownEmpty = TestEntryIndex(&state, S("Empty"));
-    Check(StrIsEqual(state.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.directory.entries[shownEmpty].selected);
+    Check(StrIsEqual(state.tab.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.tab.directory.entries[shownEmpty].selected);
     // The folder listed for it is let go of once it has been closed a while, and not before.
     Prog_DropUnseen(&state);
     Check(state.goTo.listed && state.goTo.unseen);
@@ -4524,28 +4524,28 @@ function void TestTabs(TestFileFixture *fixture)
     Prog__KeepHighlight(&state);
     Check(state.palette.highlight == UINT32_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-    Check(TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
+    Check(TestWaitDirectory(&state) && TestEndsWith(state.tab.directory.path, S("/Folder2")));
     Prog_RequestDirectory(&state, fixture->path, true, 0);
     Check(TestWaitDirectory(&state));
     // A tree unfolds a folder in place, its items right after it, named by their path from the folder shown; folded, they go again, and
     // another folder starts folded.
     {
         TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
-        Check(TestWaitDirectory(&state) && state.tree && state.directory.tree);
-        u64 before = state.directory.count;
+        Check(TestWaitDirectory(&state) && state.tab.tree && state.tab.directory.tree);
+        u64 before = state.tab.directory.count;
         Prog_TreeToggle(&state, S("Folder2"));
-        Check(TestWaitDirectory(&state) && Prog_TreeIsOpen(&state, S("Folder2")) && state.directory.count > before);
+        Check(TestWaitDirectory(&state) && Prog_TreeIsOpen(&state, S("Folder2")) && state.tab.directory.count > before);
         u64 at = TestEntryIndex(&state, S("Folder2"));
-        Check(at + 1 < state.directory.count && StrIsEqual(Prog_EntryParent(state.directory.entries[at + 1].file.name), S("Folder2")));
+        Check(at + 1 < state.tab.directory.count && StrIsEqual(Prog_EntryParent(state.tab.directory.entries[at + 1].file.name), S("Folder2")));
         Prog_TreeToggle(&state, S("Folder2"));
-        Check(TestWaitDirectory(&state) && !Prog_TreeIsOpen(&state, S("Folder2")) && state.directory.count == before);
+        Check(TestWaitDirectory(&state) && !Prog_TreeIsOpen(&state, S("Folder2")) && state.tab.directory.count == before);
         Prog_TreeToggle(&state, S("Folder2"));
-        Check(TestWaitDirectory(&state) && state.treeOpen.header.count == 1);
+        Check(TestWaitDirectory(&state) && state.tab.treeOpen.header.count == 1);
         Prog_RequestDirectory(&state, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2")), true, 0);
-        Check(TestWaitDirectory(&state) && !state.treeOpen.header.count);
+        Check(TestWaitDirectory(&state) && !state.tab.treeOpen.header.count);
         TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
         Prog_RequestDirectory(&state, fixture->path, true, 0);
-        Check(TestWaitDirectory(&state) && !state.tree && !state.directory.tree);
+        Check(TestWaitDirectory(&state) && !state.tab.tree && !state.tab.directory.tree);
     }
     // Open All In Tree unfolds a folder with every folder inside it, Close In Tree folds it keeping those unfolded for when it is unfolded again, and Close All In Tree folds them too.
     {
@@ -4562,7 +4562,7 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_OpenAllInTree, 0);
         // The folders found inside are unfolded as the listing comes, and listed again with them.
         Prog_Reload(&state);
-        Check(TestWaitDirectory(&state) && state.tree && Prog_TreeIsOpen(&state, S("Nest")) && Prog_TreeIsOpen(&state, S("Nest/Inner")));
+        Check(TestWaitDirectory(&state) && state.tab.tree && Prog_TreeIsOpen(&state, S("Nest")) && Prog_TreeIsOpen(&state, S("Nest/Inner")));
         Check(TestEntryIndex(&state, S("Nest/Inner/Deep")) != UINT64_MAX);
         Prog_SelectRow(&state, TestEntryIndex(&state, S("Nest")), 0);
         TestBrowsingCommand(&state, Prog_CommandKind_CloseInTree, 0);
@@ -4577,77 +4577,77 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_OpenAllInTree, 0);
         Check(TestWaitDirectory(&state));
         u64 deep = 0;
-        for (u64 i = 0; i < state.directory.count; ++i) if (StrIsEqual(state.directory.entries[i].file.name, S("Nest/Inner/Deep"))) ++deep;
-        Check(deep == 1 && !state.treeAll.header.count);
+        for (u64 i = 0; i < state.tab.directory.count; ++i) if (StrIsEqual(state.tab.directory.entries[i].file.name, S("Nest/Inner/Deep"))) ++deep;
+        Check(deep == 1 && !state.tab.treeAll.header.count);
         // A file folds the folder it is in, and with everything, the folders inside that.
         Prog_SelectRow(&state, TestEntryIndex(&state, S("Nest/Inner/leaf.txt")), 0);
         TestBrowsingCommand(&state, Prog_CommandKind_CloseInTree, 0);
         Check(!Prog_TreeIsOpen(&state, S("Nest/Inner")) && Prog_TreeIsOpen(&state, S("Nest")));
         Prog_SelectRow(&state, TestEntryIndex(&state, S("Nest/Inner")), 0);
         TestBrowsingCommand(&state, Prog_CommandKind_CloseAllInTree, 0);
-        Check(!state.treeOpen.header.count);
+        Check(!state.tab.treeOpen.header.count);
         TestBrowsingCommand(&state, Prog_CommandKind_ToggleTreeView, 0);
         Check(!P_DeleteItems(&nestArena, &nest, 1, false, NULL).code);
         Prog_Reload(&state);
-        Check(TestWaitDirectory(&state) && !state.tree && TestEntryIndex(&state, S("Nest")) == UINT64_MAX);
+        Check(TestWaitDirectory(&state) && !state.tab.tree && TestEntryIndex(&state, S("Nest")) == UINT64_MAX);
         ArenaRelease(&nestArena);
     }
     // Grouped by type, the view runs group after group, each holding the items of its type; a folded group keeps its heading and count and
     // leaves its items out until it is shown again.
     {
-        u64 all = state.viewCount;
+        u64 all = state.tab.viewCount;
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByType, 0);
-        Check(state.groupBy == Prog_GroupBy_Type && state.groupCount >= 2 && state.viewCount == all);
+        Check(state.tab.groupBy == Prog_GroupBy_Type && state.tab.groupCount >= 2 && state.tab.viewCount == all);
         u64 next = 0;
         b32 runs = true;
-        for (u32 g = 0; g < state.groupCount; ++g) {
-            const Prog_ListGroup *group = &state.groups[g];
+        for (u32 g = 0; g < state.tab.groupCount; ++g) {
+            const Prog_ListGroup *group = &state.tab.groups[g];
             runs &= group->start == next && group->count == group->total && group->count;
-            for (u64 p = group->start; p < group->start + group->count; ++p) runs &= StrIsEqual(state.directory.entries[state.view[p]].type, group->label);
+            for (u64 p = group->start; p < group->start + group->count; ++p) runs &= StrIsEqual(state.tab.directory.entries[state.tab.view[p]].type, group->label);
             next += group->count;
         }
-        Check(runs && next == all && state.directory.entries[state.view[0]].file.kind == P_FileKind_Directory);
-        u64 folded = state.groups[0].total;
+        Check(runs && next == all && state.tab.directory.entries[state.tab.view[0]].file.kind == P_FileKind_Directory);
+        u64 folded = state.tab.groups[0].total;
         TestBrowsingCommand(&state, Prog_CommandKind_GroupToggle, 0);
-        Check(!state.groups[0].count && state.groups[0].total == folded && state.viewCount == all - folded && state.groups[1].start == 0);
+        Check(!state.tab.groups[0].count && state.tab.groups[0].total == folded && state.tab.viewCount == all - folded && state.tab.groups[1].start == 0);
         Check(Prog_GroupAt(&state, 0) == 1);
         TestBrowsingCommand(&state, Prog_CommandKind_GroupToggle, 0);
-        Check(state.viewCount == all && state.groups[0].count == folded);
+        Check(state.tab.viewCount == all && state.tab.groups[0].count == folded);
         // By size the folders stand apart, first as they are in the list, and the small files are tiny.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupBySize, 0);
         u64 plain = TestEntryIndex(&state, S("plain.txt"));
-        Check(state.groupCount >= 2 && StrIsEqual(state.groups[0].label, S("Folders")) && state.groups[0].count == state.viewFolders);
-        Check(StrIsEqual(state.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("Tiny (under 16 kB)")));
+        Check(state.tab.groupCount >= 2 && StrIsEqual(state.tab.groups[0].label, S("Folders")) && state.tab.groups[0].count == state.tab.viewFolders);
+        Check(StrIsEqual(state.tab.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("Tiny (under 16 kB)")));
         // By date, what was made just now is today's, which comes first.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByDateModified, 0);
-        Check(Prog_GroupAt(&state, Prog_ViewPosition(&state, plain)) == 0 && StrIsEqual(state.groups[0].label, S("Today")));
+        Check(Prog_GroupAt(&state, Prog_ViewPosition(&state, plain)) == 0 && StrIsEqual(state.tab.groups[0].label, S("Today")));
         // By name, by the first letter, the others last; by count the files stand apart from the folders, unknown until they are measured.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByName, 0);
-        Check(StrIsEqual(state.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("I - P")));
-        Check(StrIsEqual(state.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, TestEntryIndex(&state, S("Folder2"))))].label, S("A - H")) && StrIsEqual(state.groups[0].label, S("A - H")));
+        Check(StrIsEqual(state.tab.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("I - P")));
+        Check(StrIsEqual(state.tab.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, TestEntryIndex(&state, S("Folder2"))))].label, S("A - H")) && StrIsEqual(state.tab.groups[0].label, S("A - H")));
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByItemCount, 0);
-        Check(StrIsEqual(state.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("Files")) && state.viewCount == all);
+        Check(StrIsEqual(state.tab.groups[Prog_GroupAt(&state, Prog_ViewPosition(&state, plain))].label, S("Files")) && state.tab.viewCount == all);
         // Collapse All folds every group to its heading, and Expand All shows them again.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupCollapseAll, 0);
-        Check(state.groupCount >= 2 && !state.viewCount && !state.groups[state.groupCount - 1].count && state.groups[0].total);
+        Check(state.tab.groupCount >= 2 && !state.tab.viewCount && !state.tab.groups[state.tab.groupCount - 1].count && state.tab.groups[0].total);
         TestBrowsingCommand(&state, Prog_CommandKind_GroupExpandAll, 0);
-        Check(state.viewCount == all && !state.groupsFolded.header.count);
+        Check(state.tab.viewCount == all && !state.tab.groupsFolded.header.count);
         // In a grid two across, a line down from a group's last line goes to the next group's first, and up from there to the last item above
         // when that line is short.
         TestBrowsingCommand(&state, Prog_CommandKind_GroupBySize, 0);
-        Check(state.groups[0].count == 3 && state.groups[1].count >= 2);
+        Check(state.tab.groups[0].count == 3 && state.tab.groups[1].count >= 2);
         Check(Prog_GroupedLineStep(&state, 1, 2, true) == 2 && Prog_GroupedLineStep(&state, 2, 2, true) == 3 && Prog_GroupedLineStep(&state, 4, 2, false) == 2);
         // The grouping and the sort shown are checked, and only they.
         Check(Prog_CommandChecked(&state, Prog_CommandKind_GroupBySize) && !Prog_CommandChecked(&state, Prog_CommandKind_GroupByType));
-        Check(Prog_CommandChecked(&state, Prog_CommandKind_SortByName) == (state.sort == Prog_Sort_Name) && !Prog_CommandChecked(&state, Prog_CommandKind_Refresh));
+        Check(Prog_CommandChecked(&state, Prog_CommandKind_SortByName) == (state.tab.sort == Prog_Sort_Name) && !Prog_CommandChecked(&state, Prog_CommandKind_Refresh));
         TestBrowsingCommand(&state, Prog_CommandKind_GroupByNone, 0);
-        Check(!state.groupCount && state.viewCount == all && Prog_CommandChecked(&state, Prog_CommandKind_GroupByNone));
+        Check(!state.tab.groupCount && state.tab.viewCount == all && Prog_CommandChecked(&state, Prog_CommandKind_GroupByNone));
     }
     // Go To opens in a window of its own where the platform has one, unless the settings keep it inside; its key opens and closes it alike.
     {
         Arena goArena = {0};
-        String home = StrCopy(&goArena, state.directory.path), empty = Prog_JoinPath(&goArena, home, S("Empty")), file = Prog_JoinPath(&goArena, home, S("plain.txt"));
-        u32 tabs = state.tabCount, raises = TestRaises;
+        String home = StrCopy(&goArena, state.tab.directory.path), empty = Prog_JoinPath(&goArena, home, S("Empty")), file = Prog_JoinPath(&goArena, home, S("plain.txt"));
+        u32 tabs = state.panel.tabCount, raises = TestRaises;
         TestHasPanel = true;
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
         Check(state.goTo.apart && !state.palette.open && state.palette.mode == Prog_PaletteMode_GoTo);
@@ -4662,31 +4662,31 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
         Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(!state.goTo.apart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs && TestRaises == raises);
+        Check(!state.goTo.apart && StrIsEqual(state.tab.directory.path, empty) && state.panel.tabCount == tabs && TestRaises == raises);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
-        Check(StrIsEqual(state.directory.path, home));
+        Check(StrIsEqual(state.tab.directory.path, home));
         // From another program it brings Lantern forward with the folder in a tab of its own, and the one shown already as it is.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
         Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(!state.goTo.apart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs + 1 && TestRaises == raises + 1);
+        Check(!state.goTo.apart && StrIsEqual(state.tab.directory.path, empty) && state.panel.tabCount == tabs + 1 && TestRaises == raises + 1);
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
         Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(state.tabCount == tabs + 1 && TestRaises == raises + 2);
+        Check(state.panel.tabCount == tabs + 1 && TestRaises == raises + 2);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         // Ctrl shows a file in its folder there; the folder is the shown one's, so its tab is another.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
         Prog_EditReplace(&state.palette.text, (const u8 *)file.value, (u32)file.length);
         Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, 0)->mods = KeyMod_Control;
         Prog_ProcessCommands(&state);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, home) && state.tabCount == tabs + 1 && TestRaises == raises + 3);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, home) && state.panel.tabCount == tabs + 1 && TestRaises == raises + 3);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         // Another window taking the keyboard closes it, and its keys never reach the lists.
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
         PlatformEvent typed[] = { { .kind = PlatformEventKind_Text, .codepoint = 'e', .panel = true }, { .kind = PlatformEventKind_FocusChanged, .panel = true } };
         Prog_HandleGoToInput(&state, TestUIEvents(typed, CArrayCount(typed)));
-        Check(StrIsEqual(Prog_EditText(&state.palette.text), S("e")) && !state.filter.length);
+        Check(StrIsEqual(Prog_EditText(&state.palette.text), S("e")) && !state.tab.filter.length);
         Prog_ProcessCommands(&state);
         Check(!state.goTo.apart);
         // Turned off, it opens inside, and the key for any program brings Lantern forward with it.
@@ -4697,7 +4697,7 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         Prog_ApplySettings(&state, (String){0});
         TestHasPanel = false;
-        Check(Prog_OptionIsDefault(&state, Prog_Option_GoToWindow) && state.tabCount == tabs && StrIsEqual(state.directory.path, home));
+        Check(Prog_OptionIsDefault(&state, Prog_Option_GoToWindow) && state.panel.tabCount == tabs && StrIsEqual(state.tab.directory.path, home));
         ArenaRelease(&goArena);
     }
     // The drive index walks everything below the drives, writing itself to the cache folder as it goes, and Go To finds folders and files by name.
@@ -5051,7 +5051,7 @@ function void TestColumnEdgeDrag(TestFileFixture *fixture)
             TestWindowFrame(&state, NULL, 0, now++);
             edge = UI_Find(UI_KeyFromStr(seed, StrFormat(&state.frameArena, "HeaderEdge/%u", c)));
             f32 at = edge ? (edge->rect.x0 + edge->rect.x1) * 0.5f : 0;
-            Check(!state.columnDrag && at > to - 2 && at < to + 2);
+            Check(!state.panel.columnDrag && at > to - 2 && at < to + 2);
         }
     }
     // Held far past where the column beside it stops, frame after frame, the others keep their widths, in a window wide enough that
@@ -5125,7 +5125,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, S("note.txt")), note.buffer).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.preview.shown = true;
         state.inspector.hideNumbers = true;
@@ -5198,7 +5198,7 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, path, S("first line\n")).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.preview.shown = true;
         String contents[] = { S("first line\n"), S("first line\nsecond line\n"), S("another\nthird line\nand more\n") };
@@ -5238,7 +5238,7 @@ function void TestLongLine(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, path, script.buffer).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.preview.shown = true;
         u64 now = 1;
@@ -5294,17 +5294,17 @@ function void TestAudioRows(TestFileFixture *fixture)
     for (u32 i = 0; i < 3; ++i) Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[i]), S("x")).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 3) {
         Prog__AudioRows(&state);
-        const u32 *rows = state.directory.audioRows;
-        Check(state.directory.audioCount == 2 && rows[0] == 0 && rows[1] == 2);
+        const u32 *rows = state.tab.directory.audioRows;
+        Check(state.tab.directory.audioCount == 2 && rows[0] == 0 && rows[1] == 2);
         Prog__AudioRows(&state);
-        Check(state.directory.audioRows == rows);
+        Check(state.tab.directory.audioRows == rows);
         Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, names[3]), S("x")).code);
         Prog_Reload(&state);
-        Check(TestWaitDirectory(&state) && state.directory.count == 4 && !state.directory.audioFound);
+        Check(TestWaitDirectory(&state) && state.tab.directory.count == 4 && !state.tab.directory.audioFound);
         Prog__AudioRows(&state);
-        Check(state.directory.audioCount == 3 && state.directory.audioRows[2] == 3);
+        Check(state.tab.directory.audioCount == 3 && state.tab.directory.audioRows[2] == 3);
     }
     Prog_Release(&state);
     TestRemoveTree(&arena, fixture, S("Audio"));
@@ -5348,7 +5348,7 @@ function void TestVideoStrip(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 2) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 2) {
         u64 now = 1000000;
         state.preview.shown = true;
         Prog_SelectRow(&state, 0, 0);
@@ -5473,7 +5473,7 @@ function void TestDraft(TestFileFixture *fixture)
 
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 3) {
         u64 now = 1;
         state.preview.shown = true;
         // The first, the second with the first gone through on the way, and that one again after it was let go of out of sight.
@@ -5550,7 +5550,7 @@ function void TestUnseen(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, folder, S("large.bmp")), StrMake((const char *)bitmap, size)).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, folder, NULL, NULL));
-    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
+    if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.tab.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
         state.preview.shown = true;
         u64 now = 1;
@@ -5573,8 +5573,8 @@ function void TestUnseen(TestFileFixture *fixture)
                 state.preview.shown = false;
             } else if (pass == 1) {
                 TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-                Check(state.tabCount == 2 && state.activeTab == 1);
-                since = &state.tabs[0].preview.unseen, texture = &state.tabs[0].preview.texture, dropped = &state.tabs[0].preview.dropped;
+                Check(state.panel.tabCount == 2 && state.panel.activeTab == 1);
+                since = &state.panel.tabs[0].preview.unseen, texture = &state.panel.tabs[0].preview.texture, dropped = &state.panel.tabs[0].preview.dropped;
             } else {
                 break;
             }
@@ -5617,29 +5617,29 @@ function void TestPanels(TestFileFixture *fixture)
     Check(TestWaitDirectory(&state));
     // A split opens where a new tab would: This PC by default, and here the folder shown.
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
-    Check(state.panelCount == 2 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, Prog_ThisPC));
+    Check(state.panelCount == 2 && TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, Prog_ThisPC));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.panelCount == 1 && TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.panelCount == 1 && TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
     state.options.newTab = Prog_NewTab_Current;
     u64 first = state.panels[0].id;
     // It starts in Details by name, as a new tab does, whatever the panel it splits shows.
-    u32 splitZoom = state.zoom;
-    state.zoom = Prog_ZoomIcons, state.sort = Prog_Sort_Size;
+    u32 splitZoom = state.tab.zoom;
+    state.tab.zoom = Prog_ZoomIcons, state.tab.sort = Prog_Sort_Size;
     TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
-    Check(state.panelCount == 2 && state.activePanel == 1 && state.currentPanel == 1 && StrIsEqual(state.directory.path, fixture->path));
-    Check(TestWaitDirectory(&state) && state.zoom == 0 && state.sort == Prog_Sort_Name && state.panels[0].zoom == Prog_ZoomIcons);
-    state.panels[0].zoom = splitZoom, state.panels[0].sort = Prog_Sort_Name;
+    Check(state.panelCount == 2 && state.activePanel == 1 && state.currentPanel == 1 && StrIsEqual(state.tab.directory.path, fixture->path));
+    Check(TestWaitDirectory(&state) && state.tab.zoom == 0 && state.tab.sort == Prog_Sort_Name && state.panels[0].tab.zoom == Prog_ZoomIcons);
+    state.panels[0].tab.zoom = splitZoom, state.panels[0].tab.sort = Prog_Sort_Name;
     Check(state.splits[0].kind == Prog_SplitKind_Horizontal && Prog__FirstPanelOf(&state, 0) == first);
     u64 empty = TestEntryIndex(&state, S("Empty"));
     Check(empty != UINT64_MAX);
     Prog_OpenRow(&state, empty);
-    Check(TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(TestWaitDirectory(&state) && TestEndsWith(state.tab.directory.path, S("/Empty")));
     // The first panel kept its folder.
     ArenaClear(&state.frameArena);
     Prog_Command *select = Prog_QueueCommand(&state, Prog_CommandKind_ScrollSelectFirst, 0, 0, 0);
     select->panel = first;
     Prog_ProcessCommands(&state);
-    Check(state.activePanel == 0 && StrIsEqual(state.directory.path, fixture->path) && state.hasFocus);
+    Check(state.activePanel == 0 && StrIsEqual(state.tab.directory.path, fixture->path) && state.tab.hasFocus);
     // With hover.focus on, the panel the pointer moves over takes the keyboard; one Tab switched to keeps it while the pointer rests, until it moves again.
     Prog_ApplySettings(&state, S("hover.focus = on"));
     TestPanelsFrame(&state, true, 1100, 400, 1);
@@ -5679,12 +5679,12 @@ function void TestPanels(TestFileFixture *fixture)
     Check(state.activePanel == 0 && state.preview.shown);
     // A new tab opens with its inspector closed, which leaves the other tab's open.
     TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-    Check(state.activeTab == 1 && !state.preview.shown);
+    Check(state.panel.activeTab == 1 && !state.preview.shown);
     Prog_SelectTab(&state, 0);
-    Check(state.preview.shown && !state.tabs[1].preview.shown);
+    Check(state.preview.shown && !state.panel.tabs[1].preview.shown);
     Prog_CloseTab(&state, 1);
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
-    Check(!state.preview.shown && state.tabCount == 1);
+    Check(!state.preview.shown && state.panel.tabCount == 1);
     // The inspector lists the folder in focus in a panel of its own, which no split holds and the session leaves out.
     // A click in it gives it the keyboard; hiding the inspector closes it and gives the keyboard back.
     {
@@ -5695,23 +5695,23 @@ function void TestPanels(TestFileFixture *fixture)
         u32 inner = Prog_InspectorPanel(&state, owner, false);
         Check(inner != UINT32_MAX && state.preview.folder);
         u64 start = PlatformNowMicroseconds();
-        while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+        while (inner != UINT32_MAX && state.panels[inner].panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
             Prog_Tick(&state);
         }
-        Check(inner != UINT32_MAX && state.panels[inner].directory.count == 1 && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
+        Check(inner != UINT32_MAX && state.panels[inner].tab.directory.count == 1 && TestEndsWith(state.panels[inner].tab.directory.path, S("/Folder2")));
         if (inner != UINT32_MAX) {
             // Its contents size is its zoom.
             TestBrowsingCommand(&state, Prog_CommandKind_InspectorIncreaseContentsSize, 0);
-            Check(state.panels[inner].zoom == Prog_ZoomList && state.zoom == 0);
+            Check(state.panels[inner].tab.zoom == Prog_ZoomList && state.tab.zoom == 0);
             TestBrowsingCommand(&state, Prog_CommandKind_InspectorDecreaseContentsSize, 0);
-            Check(state.panels[inner].zoom == 0);
+            Check(state.panels[inner].tab.zoom == 0);
             ArenaClear(&state.frameArena);
             Prog_QueueCommand(&state, Prog_CommandKind_ScrollSelectFirst, 0, 0, 0)->panel = state.panels[inner].id;
             Prog_ProcessCommands(&state);
             // The inspector is still its owner's tab's.
             const Prog_Panel *owning = &state.panels[Prog_PanelIndex(&state, owner)];
-            Check(state.activePanel == inner && state.hasFocus && StrIsEqual(owning->preview.path, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2"))));
+            Check(state.activePanel == inner && state.tab.hasFocus && StrIsEqual(owning->preview.path, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2"))));
             String session = Prog_SessionText(&state.frameArena, &state);
             u32 panels = 0;
             for (u64 i = 0; i + 6 <= session.length; ++i) panels += StrIsEqual(StrFromTo(session, i, (i64)i + 6), S("panel ")) ? 1 : 0;
@@ -5726,11 +5726,11 @@ function void TestPanels(TestFileFixture *fixture)
         Prog_ProcessCommands(&state);
         inner = Prog_InspectorPanel(&state, owner, false);
         start = PlatformNowMicroseconds();
-        while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+        while (inner != UINT32_MAX && state.panels[inner].panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
             Prog_Tick(&state);
         }
-        Check(state.preview.shown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
+        Check(state.preview.shown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].tab.directory.path, S("/Folder2")));
     }
     // A name to select waits for its own panel's next listing, which an inspector's folder list listed first leaves alone.
     {
@@ -5742,40 +5742,40 @@ function void TestPanels(TestFileFixture *fixture)
         u32 inner = Prog_InspectorPanel(&state, state.panels[state.activePanel].id, false);
         Check(Prog_SelectNext(&state, S("plain.txt")) && inner != UINT32_MAX);
         u64 start = PlatformNowMicroseconds();
-        while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+        while (inner != UINT32_MAX && state.panels[inner].panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
             Prog_Tick(&state);
         }
-        Check(state.selectLength == 9);
+        Check(state.browser.selectLength == 9);
         Prog_Reload(&state);
         start = PlatformNowMicroseconds();
-        while (state.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
+        while (state.panel.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
             Prog_Tick(&state);
         }
-        Check(!state.selectLength && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("plain.txt")));
+        Check(!state.browser.selectLength && state.tab.hasFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("plain.txt")));
         TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
         Prog_ProcessCommands(&state);
         // An item shown in its folder scrolls into sight, though the tab would start scrolled where a session left it.
-        state.pickScrollSet = true;
-        state.revealFocus = false;
+        state.panel.pickScrollSet = true;
+        state.panel.revealFocus = false;
         Prog_ShowInFolder(&state, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2")), false);
-        Check(TestWaitDirectory(&state) && state.revealFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("Folder2")));
+        Check(TestWaitDirectory(&state) && state.panel.revealFocus && StrIsEqual(state.tab.directory.entries[state.tab.focusedRow].file.name, S("Folder2")));
         // With no room for another tab, showing an item in one says so and leaves the shown tab as it was.
         Arena full = {0};
-        u32 tabs = state.tabCount, active = state.activeTab;
-        while (state.tabCount < Prog_MaxTabs) Check(Prog_OpenTab(&state, fixture->path, state.tabCount, false));
-        String shown = StrCopy(&full, state.directory.path);
+        u32 tabs = state.panel.tabCount, active = state.panel.activeTab;
+        while (state.panel.tabCount < Prog_MaxTabs) Check(Prog_OpenTab(&state, fixture->path, state.panel.tabCount, false));
+        String shown = StrCopy(&full, state.tab.directory.path);
         u32 notices = state.noticeCount;
         Check(!Prog_ShowInFolder(&state, Prog_JoinPath(&full, fixture->path, S("Folder2/inside.txt")), true));
-        Check(state.tabCount == Prog_MaxTabs && StrIsEqual(state.directory.path, shown) && !state.selectLength && state.noticeCount == notices + 1);
+        Check(state.panel.tabCount == Prog_MaxTabs && StrIsEqual(state.tab.directory.path, shown) && !state.browser.selectLength && state.noticeCount == notices + 1);
         Check(StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("No room for another tab")));
-        while (state.tabCount > tabs) {
-            Prog_SelectTab(&state, state.tabCount - 1);
+        while (state.panel.tabCount > tabs) {
+            Prog_SelectTab(&state, state.panel.tabCount - 1);
             TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         }
         Prog_SelectTab(&state, active);
-        Check(TestWaitDirectory(&state) && state.tabCount == tabs);
+        Check(TestWaitDirectory(&state) && state.panel.tabCount == tabs);
         ArenaRelease(&full);
     }
     // The palette lists its groups, opens one from its title, finds commands across them by their label and description, and runs the highlighted one.
@@ -5828,99 +5828,99 @@ function void TestPanels(TestFileFixture *fixture)
     // Folders measured once have their totals at once when shown again, while they are measured anew.
     {
         u64 start = PlatformNowMicroseconds();
-        while ((state.measureJob || !state.sizes.header.count) && PlatformNowMicroseconds() - start < Millions(5)) {
+        while ((state.panel.measureJob || !state.browser.sizes.header.count) && PlatformNowMicroseconds() - start < Millions(5)) {
             Prog_Tick(&state);
             P__TestPause();
         }
-        Check(state.sizes.header.count > 0);
+        Check(state.browser.sizes.header.count > 0);
         u64 empty = TestEntryIndex(&state, S("Empty"));
         Prog_OpenRow(&state, empty);
         Check(TestWaitDirectory(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         u64 folder = TestEntryIndex(&state, S("Folder2"));
-        Check(folder != UINT64_MAX && state.directory.entries[folder].measured);
+        Check(folder != UINT64_MAX && state.tab.directory.entries[folder].measured);
         start = PlatformNowMicroseconds();
-        while (state.measureJob && PlatformNowMicroseconds() - start < Millions(5)) {
+        while (state.panel.measureJob && PlatformNowMicroseconds() - start < Millions(5)) {
             Prog_Tick(&state);
             P__TestPause();
         }
-        Check(!state.directory.entries[TestEntryIndex(&state, S("Folder2"))].remeasure);
+        Check(!state.tab.directory.entries[TestEntryIndex(&state, S("Folder2"))].remeasure);
     }
     // The keyboard moves to the panel beside the active one in the last layout.
-    state.panelRect = (R_Rect){ 0, 0, 500, 800 };
-    state.panels[1].panelRect = (R_Rect){ 501, 0, 1000, 800 };
+    state.panel.rect = (R_Rect){ 0, 0, 500, 800 };
+    state.panels[1].panel.rect = (R_Rect){ 501, 0, 1000, 800 };
     TestBrowsingCommand(&state, Prog_CommandKind_PanelRight, 0);
-    Check(state.activePanel == 1 && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(state.activePanel == 1 && TestEndsWith(state.tab.directory.path, S("/Empty")));
     TestBrowsingCommand(&state, Prog_CommandKind_PanelUp, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelLeft, 0);
-    Check(state.activePanel == 0 && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.activePanel == 0 && StrIsEqual(state.tab.directory.path, fixture->path));
     TestBrowsingCommand(&state, Prog_CommandKind_SplitBottom, 0);
     Check(state.panelCount == 3 && state.activePanel == 2 && state.splits[0].kind == Prog_SplitKind_Horizontal);
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.panelCount == 2 && state.splits[0].kind == Prog_SplitKind_Horizontal && StrIsEqual(state.directory.path, fixture->path));
+    Check(state.panelCount == 2 && state.splits[0].kind == Prog_SplitKind_Horizontal && StrIsEqual(state.tab.directory.path, fixture->path));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.panelCount == 1 && state.splits[0].kind == Prog_SplitKind_Panel && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(state.panelCount == 1 && state.splits[0].kind == Prog_SplitKind_Panel && TestEndsWith(state.tab.directory.path, S("/Empty")));
     // The last panel's last tab closes the window.
     u32 closes = TestWindowCalls[2];
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
-    Check(state.panelCount == 1 && state.tabCount == 1 && TestWindowCalls[2] == closes + 1);
+    Check(state.panelCount == 1 && state.panel.tabCount == 1 && TestWindowCalls[2] == closes + 1);
     // Folders a later run hands over open in new tabs after the shown one, the last of them shown; none only brings the window forward.
     {
         String handed = StrFormat(&state.frameArena, "%S\n%S/Empty\n", fixture->path, fixture->path);
         Prog_OpenPaths(&state, handed);
-        Check(state.tabCount == 3 && state.activeTab == 2 && TestEndsWith(Prog_TabPath(&state, 2), S("/Empty")) && StrIsEqual(Prog_TabPath(&state, 1), fixture->path));
+        Check(state.panel.tabCount == 3 && state.panel.activeTab == 2 && TestEndsWith(Prog_TabPath(&state, 2), S("/Empty")) && StrIsEqual(Prog_TabPath(&state, 1), fixture->path));
         Prog_OpenPaths(&state, S(""));
-        Check(state.tabCount == 3);
+        Check(state.panel.tabCount == 3);
         Prog_SelectTab(&state, 0);
         TestBrowsingCommand(&state, Prog_CommandKind_TabCloseOthers, 0);
-        Check(state.tabCount == 1 && TestWaitDirectory(&state));
+        Check(state.panel.tabCount == 1 && TestWaitDirectory(&state));
     }
     // Dragged tabs: within their strip they change place, into another panel they move there, and beside a panel they make a new one; Ctrl copies.
     u64 alone = state.panels[0].id;
     Prog_OpenTab(&state, fixture->path, 1, false);
-    Check(state.tabCount == 2);
+    Check(state.panel.tabCount == 2);
     Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = alone, .slot = 2, .fromPanel = alone, .fromSlot = 0 });
-    Check(state.tabCount == 2 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path) && TestEndsWith(Prog_TabPath(&state, 1), S("/Empty")));
+    Check(state.panel.tabCount == 2 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path) && TestEndsWith(Prog_TabPath(&state, 1), S("/Empty")));
     // The moved tab keeps its zoom, from its own fields or the panel's while it is shown.
-    if (state.activeTab == 1) state.zoom = Prog_ZoomIcons;
-    else state.tabs[1].zoom = Prog_ZoomIcons;
+    if (state.panel.activeTab == 1) state.tab.zoom = Prog_ZoomIcons;
+    else state.panel.tabs[1].tab.zoom = Prog_ZoomIcons;
     Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Right, .panel = alone, .fromPanel = alone, .fromSlot = 1 });
-    Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && TestEndsWith(state.directory.path, S("/Empty")));
-    Check(state.zoom == Prog_ZoomIcons);
-    state.zoom = 0;
-    Check(state.panels[0].tabCount == 1);
+    Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && TestEndsWith(state.tab.directory.path, S("/Empty")));
+    Check(state.tab.zoom == Prog_ZoomIcons);
+    state.tab.zoom = 0;
+    Check(state.panels[0].panel.tabCount == 1);
     // The moved tab keeps its history, so Back still leads where it came from.
-    Check(state.history.header.count == 2 && state.historyAt == 1 && StrIsEqual(state.history.v[0], fixture->path));
+    Check(state.tab.history.header.count == 2 && state.tab.historyAt == 1 && StrIsEqual(state.tab.history.v[0], fixture->path));
     u64 right = state.panels[1].id;
     Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Into, .panel = right, .fromPanel = alone, .fromSlot = 0, .copy = true });
-    Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && state.tabCount == 2 && state.panels[0].tabCount == 1);
+    Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && state.panel.tabCount == 2 && state.panels[0].panel.tabCount == 1);
     // The session records the layout and tabs, and a fresh state rebuilds them; broken text changes nothing.
     {
         Arena sessionArena = {0};
         // With a panel's columns, its folders after its files and its inspector's own view, which come back too.
-        state.columnSet = Prog_PanelColumns(&state);
-        state.columnSet.kinds[state.columnSet.count++] = Prog_ColumnKind_Created;
-        state.folderSort = Prog_FolderSort_Last;
-        state.inspectorView = (Prog_ViewSettings){ .zoom = Prog_ZoomColumns, .sort = Prog_Sort_Size, .descending = true, .columns = { .count = 2, .kinds = { Prog_ColumnKind_Name, Prog_ColumnKind_Size } } };
+        state.tab.columnSet = Prog_PanelColumns(&state);
+        state.tab.columnSet.kinds[state.tab.columnSet.count++] = Prog_ColumnKind_Created;
+        state.tab.folderSort = Prog_FolderSort_Last;
+        state.panel.inspectorView = (Prog_ViewSettings){ .zoom = Prog_ZoomColumns, .sort = Prog_Sort_Size, .descending = true, .columns = { .count = 2, .kinds = { Prog_ColumnKind_Name, Prog_ColumnKind_Size } } };
         // And its tabs' filters, which their first listings keep.
-        MemCopy(state.filter.text, "al pha", 6);
-        state.filter.length = 6;
-        state.hideFiles = true;
+        MemCopy(state.tab.filter.text, "al pha", 6);
+        state.tab.filter.length = 6;
+        state.tab.hideFiles = true;
         // And the sidebar's width, dragged past its widest, which it is held to.
         Prog_QueueCommand(&state, Prog_CommandKind_ResizeSidebar, 0, 0, 0)->target = 900000;
         // And its Miller columns.
         Prog_QueueCommand(&state, Prog_CommandKind_ToggleMillerColumns, 0, 0, 0);
         Prog_ProcessCommands(&state);
-        Check(state.sidebar.width == Prog_SidebarMax && state.miller);
+        Check(state.sidebar.width == Prog_SidebarMax && state.panel.miller);
         // And a tab's tree, with its unfolded folders.
-        state.tree = true;
-        state.groupBy = Prog_GroupBy_Size;
+        state.tab.tree = true;
+        state.tab.groupBy = Prog_GroupBy_Size;
         String unfolded[] = { S("Folder2"), S("Folder2/a b") };
-        Prog_SetList(&state.treeArena, &state.treeOpen, unfolded, CArrayCount(unfolded));
+        Prog_SetList(&state.tab.treeArena, &state.tab.treeOpen, unfolded, CArrayCount(unfolded));
         // And the inspector, open in the shown tab and not in the other.
         state.preview.shown = true;
         // A last tab closed above would have taken the window, which a test goes on past.
-        state.closedLastTab = false;
+        state.browser.closedLastTab = false;
         String text = Prog_SessionText(&sessionArena, &state);
         Prog_State restored = {0};
         Check(Prog_Init(&restored, fixture->path, NULL, NULL));
@@ -5929,29 +5929,29 @@ function void TestPanels(TestFileFixture *fixture)
         Check(restored.panelCount == state.panelCount && restored.activePanel == state.activePanel && restored.splits[0].kind == state.splits[0].kind);
         Check(restored.sidebar.width == Prog_SidebarMax);
         Check(StrIsEqual(Prog_SessionText(&sessionArena, &restored), text));
-        Check(StrIsEqual(Prog_EditText(&restored.filter), S("al pha")) && restored.hideFiles && !restored.filterSticky);
-        Check(restored.columnSet.count == 6 && restored.folderSort == Prog_FolderSort_Last && restored.inspectorView.zoom == Prog_ZoomColumns && restored.inspectorView.columns.count == 2);
-        Check(restored.miller && restored.tree && restored.treeOpen.header.count == 2 && StrIsEqual(restored.treeOpen.v[1], S("Folder2/a b")));
-        Check(restored.groupBy == Prog_GroupBy_Size);
-        Check(restored.preview.shown && !restored.tabs[restored.activeTab ? 0 : 1].preview.shown);
+        Check(StrIsEqual(Prog_EditText(&restored.tab.filter), S("al pha")) && restored.tab.hideFiles && !restored.tab.filterSticky);
+        Check(restored.tab.columnSet.count == 6 && restored.tab.folderSort == Prog_FolderSort_Last && restored.panel.inspectorView.zoom == Prog_ZoomColumns && restored.panel.inspectorView.columns.count == 2);
+        Check(restored.panel.miller && restored.tab.tree && restored.tab.treeOpen.header.count == 2 && StrIsEqual(restored.tab.treeOpen.v[1], S("Folder2/a b")));
+        Check(restored.tab.groupBy == Prog_GroupBy_Size);
+        Check(restored.preview.shown && !restored.panel.tabs[restored.panel.activeTab ? 0 : 1].preview.shown);
         // A layout keeps the same, and puts a window that has other tabs back the way it was; a deleted one no longer applies.
         Prog_SetLayout(&restored, S("Two"), Prog_LayoutText(&sessionArena, &state), false);
-        Prog_OpenTab(&restored, fixture->path, restored.tabCount, true);
+        Prog_OpenTab(&restored, fixture->path, restored.panel.tabCount, true);
         // What is selected in the shown tab goes with its rows.
-        Check(TestWaitDirectory(&restored) && restored.directory.count);
+        Check(TestWaitDirectory(&restored) && restored.tab.directory.count);
         Prog_SelectRow(&restored, 0, 0);
-        Check(restored.hasFocus && restored.selectedCount == 1);
-        Check(restored.layoutNames.header.count == 1 && Prog_ApplyLayout(&restored, S("two")) && TestWaitDirectory(&restored) && restored.panelCount == state.panelCount);
+        Check(restored.tab.hasFocus && restored.tab.selectedCount == 1);
+        Check(restored.browser.layoutNames.header.count == 1 && Prog_ApplyLayout(&restored, S("two")) && TestWaitDirectory(&restored) && restored.panelCount == state.panelCount);
         Check(StrIsEqual(Prog_SessionText(&sessionArena, &restored), text));
         Prog_SetLayout(&restored, S("TWO"), (String){0}, true);
-        Check(!restored.layoutNames.header.count && !Prog_ApplyLayout(&restored, S("Two")));
+        Check(!restored.browser.layoutNames.header.count && !Prog_ApplyLayout(&restored, S("Two")));
         Prog_Release(&restored);
         ArenaRelease(&sessionArena);
-        state.miller = false;
+        state.panel.miller = false;
     }
     // Moving a panel's only tab away closes that panel.
     Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = right, .slot = 0, .fromPanel = alone, .fromSlot = 0 });
-    Check(TestWaitDirectory(&state) && state.panelCount == 1 && state.tabCount == 3 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path));
+    Check(TestWaitDirectory(&state) && state.panelCount == 1 && state.panel.tabCount == 3 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path));
     Prog_Release(&state);
 }
 
@@ -5995,7 +5995,7 @@ function void TestSettings(void)
         // A path 200 folders deep has a crumb for every one of them.
         String built = S("/root");
         for (u32 i = 0; i < 200; ++i) built = StrFormat(&options.frameArena, "%S/a", built);
-        options.directory.path = built;
+        options.tab.directory.path = built;
         options.options.noTrail = true;
         String path;
         u64 shownEnd, *ends;
@@ -6142,15 +6142,15 @@ function void TestSettings(void)
         Prog_Entry file = { .file = { .name = S("Report.final.pdf"), .kind = P_FileKind_File } }, folder = { .file = { .name = S("v1.2"), .kind = P_FileKind_Directory } };
         Prog_Entry dot = { .file = { .name = S(".gitignore"), .kind = P_FileKind_File } };
         Check(StrIsEqual(Prog_EntryName(&look, &file), S("Report.final")) && StrIsEqual(Prog_EntryName(&look, &folder), S("v1.2")) && StrIsEqual(Prog_EntryName(&look, &dot), S(".gitignore")));
-        Check(look.showHidden && Prog_OptionValue(&look, Prog_Option_ShowHiddenFiles));
+        Check(look.tab.showHidden && Prog_OptionValue(&look, Prog_Option_ShowHiddenFiles));
         // Thumbnails and folder sizes by the kind of drive: by default local thumbnails, and sizes on solid-state drives only.
         Check(Prog_ShowsThumbnails(&look) && Prog_MeasuresFolders(&look) && Prog_OptionValue(&look, Prog_Option_LoadThumbnails) == 1);
-        look.directory.driveKind = P_DriveKind_Network;
+        look.tab.directory.driveKind = P_DriveKind_Network;
         Check(!Prog_ShowsThumbnails(&look) && !Prog_MeasuresFolders(&look));
         Prog_ApplySettings(&look, S("thumbnails = always\nfolders.size.network = on\nfolders.size.ssd = off\ncheckboxes = on\n"));
         Check(look.options.showCheckboxes && Prog_OptionValue(&look, Prog_Option_ShowCheckboxes));
         Check(Prog_ShowsThumbnails(&look) && Prog_MeasuresFolders(&look) && Prog_OptionValue(&look, Prog_Option_LoadThumbnails) == 2);
-        look.directory.driveKind = P_DriveKind_SolidState;
+        look.tab.directory.driveKind = P_DriveKind_SolidState;
         Check(!Prog_MeasuresFolders(&look));
         Prog_ApplySettings(&look, S("font = Consolas\ninspector.font = Cascadia Mono\n"));
         Check(StrIsEqual(StrMake(look.options.font.text, look.options.font.length), S("Consolas")) && StrIsEqual(StrMake(look.options.inspectorFont.text, look.options.inspectorFont.length), S("Cascadia Mono")));
@@ -6333,9 +6333,9 @@ function void TestSidebar(TestFileFixture *fixture)
         String from = S("/a/Downloads"), to = S("/a/Downloads1");
         Prog_FollowMoved(&moved, &from, &to, 1);
         Check(StrIsEqual(moved.sidebar.bookmarks.v[0], S("/a/Downloads1")) && StrIsEqual(moved.sidebar.bookmarks.v[1], S("/a/Other")) && StrIsEqual(moved.sidebar.bookmarks.v[2], S("/a/DownloadsX")));
-        Check(StrIsEqual(moved.recents.v[0], S("/a/Downloads1/file.txt")) && StrIsEqual(moved.recents.v[1], S("/a/Downloadsy")));
+        Check(StrIsEqual(moved.browser.recents.v[0], S("/a/Downloads1/file.txt")) && StrIsEqual(moved.browser.recents.v[1], S("/a/Downloadsy")));
         ArenaRelease(&moved.sidebar.bookmarkArena);
-        ArenaRelease(&moved.recentArena);
+        ArenaRelease(&moved.browser.recentArena);
     }
 
     String file = Prog_JoinPath(&arena, fixture->path, S("settings.txt"));
@@ -6358,19 +6358,19 @@ function void TestSidebar(TestFileFixture *fixture)
         // A first run starts with the user's folders bookmarked.
         u64 seeded = state.sidebar.bookmarks.header.count;
         // The folder it starts on is not counted as opened.
-        Check(seeded <= 4 && state.recents.header.count == 0);
+        Check(seeded <= 4 && state.browser.recents.header.count == 0);
         TestBrowsingCommand(&state, Prog_CommandKind_BookmarksToggle, 0);
         Check(state.sidebar.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
         u64 empty = TestEntryIndex(&state, S("Empty"));
         Check(empty != UINT64_MAX);
         Prog_OpenRow(&state, empty);
         Check(TestWaitDirectory(&state));
-        Check(state.recents.header.count == 1 && TestEndsWith(state.recents.v[0], S("/Empty")) && !state.recentRanks[0].file);
+        Check(state.browser.recents.header.count == 1 && TestEndsWith(state.browser.recents.v[0], S("/Empty")) && !state.browser.recentRanks[0].file);
         ArenaClear(&state.frameArena);
         Prog_Command *open = Prog_QueueCommand(&state, Prog_CommandKind_SidebarOpen, Prog_Group_Bookmarks, 1, 0);
         open->target = seeded;
         Prog_ProcessCommands(&state);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
         // Saves run in jobs; releasing the state waits for them.
         Prog_Release(&state);
         state = (Prog_State){0};
@@ -6379,7 +6379,7 @@ function void TestSidebar(TestFileFixture *fixture)
         state.options.checkUpdates = false;
         Check(state.sidebar.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
         // Opened as often, the later ranks first.
-        Check(state.recents.header.count == 2 && StrIsEqual(state.recents.v[0], fixture->path) && TestEndsWith(state.recents.v[1], S("/Empty")));
+        Check(state.browser.recents.header.count == 2 && StrIsEqual(state.browser.recents.v[0], fixture->path) && TestEndsWith(state.browser.recents.v[1], S("/Empty")));
         TestBrowsingCommand(&state, Prog_CommandKind_RemoveBookmark, seeded);
         Check(state.sidebar.bookmarks.header.count == seeded && !Prog_IsBookmarked(&state, fixture->path));
         // Dropped folders are pinned where the drop points; one already pinned moves there.
@@ -6395,14 +6395,14 @@ function void TestSidebar(TestFileFixture *fixture)
         Prog_OpenRow(&state, TestEntryIndex(&state, S("Empty")));
         Check(TestWaitDirectory(&state));
         TestBrowsingCommand(&state, Prog_CommandKind_Up, 0);
-        Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, fixture->path));
-        Check(TestEndsWith(state.recents.v[0], S("/Empty")) && StrIsEqual(state.recents.v[1], fixture->path) && state.recentRanks[1].score == Prog_RecentScoreNew);
+        Check(TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, fixture->path));
+        Check(TestEndsWith(state.browser.recents.v[0], S("/Empty")) && StrIsEqual(state.browser.recents.v[1], fixture->path) && state.browser.recentRanks[1].score == Prog_RecentScoreNew);
         // A recent folder that is gone is dropped by the next check, and the others stay.
         Prog_AddRecent(&state, Prog_JoinPath(&arena, fixture->path, S("Gone")), false, false);
-        u64 before = state.recents.header.count;
+        u64 before = state.browser.recents.header.count;
         Prog_CheckRecents(&state);
-        for (u64 start = PlatformNowMicroseconds(); state.recentsCheckJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-        Check(!state.recentsCheckJob && state.recents.header.count == before - 1 && TestEndsWith(state.recents.v[0], S("/Empty")));
+        for (u64 start = PlatformNowMicroseconds(); state.browser.recentsCheckJob && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+        Check(!state.browser.recentsCheckJob && state.browser.recents.header.count == before - 1 && TestEndsWith(state.browser.recents.v[0], S("/Empty")));
         Prog_Release(&state);
     }
     Check(P__TestRemovePath(fixture, S("Config/Bookmarks.conf"), false));

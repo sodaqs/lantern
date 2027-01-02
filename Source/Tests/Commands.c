@@ -27,8 +27,8 @@ function void TestCommandsTabs(TestStage *t)
 {
     Prog_State *state = t->state;
     for (u32 i = 0; i < 8; ++i) TestScreenRun(t, Prog_CommandKind_TabDuplicate, 0, 0);
-    state->tabDropped = (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .fromPanel = Prog_PanelId(state), .panel = Prog_PanelId(state), .slot = state->tabCount };
-    Prog_EditReplace(&state->typed, (const u8 *)"t", 1);
+    state->browser.tabDropped = (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .fromPanel = Prog_PanelId(state), .panel = Prog_PanelId(state), .slot = state->panel.tabCount };
+    Prog_EditReplace(&state->browser.typed, (const u8 *)"t", 1);
 }
 
 // A press on the text shown, and some of it selected.
@@ -90,8 +90,8 @@ function void TestCommandsHosts(TestStage *t)
 function void TestCommandsRefused(TestStage *t)
 {
     TestScreenKey(t, Key_Escape, 0);
-    t->state->directory.path = S("sftp://ann@example.com:2222/var/www");
-    t->state->directory.offline = true;
+    t->state->tab.directory.path = S("sftp://ann@example.com:2222/var/www");
+    t->state->tab.directory.offline = true;
 }
 
 function void TestCommandsSidebar(TestStage *t)

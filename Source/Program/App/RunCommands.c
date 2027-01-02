@@ -23,14 +23,14 @@ function b32 Prog_ProcessCommands(Prog_State *state)
 {
     b32 changed = state->commandFirst != NULL;
     // A closed split's panel goes once it has slid out.
-    if (state->closingPanel && UI->nowMicroseconds - state->closingSince >= Prog_ClosingMicroseconds) {
+    if (state->browser.closingPanel && UI->nowMicroseconds - state->browser.closingSince >= Prog_ClosingMicroseconds) {
         Prog_FinishClosingPanel(state);
         changed = true;
     }
     for (Prog_Command *command = state->commandFirst; command; command = command->next) {
         // Input in another panel's UI makes that panel active first; input in a panel gone or sliding out goes nowhere.
         u32 from = command->panel ? Prog_PanelIndex(state, command->panel) : UINT32_MAX;
-        if (command->panel && (from == UINT32_MAX || command->panel == state->closingPanel)) continue;
+        if (command->panel && (from == UINT32_MAX || command->panel == state->browser.closingPanel)) continue;
         if (from != UINT32_MAX && from != state->activePanel) Prog_ActivatePanel(state, from);
         Assert(command->kind > Prog_CommandKind_None && command->kind < Prog_CommandKind_Count);
         Prog_CommandHandlers[command->kind].run(state, command);

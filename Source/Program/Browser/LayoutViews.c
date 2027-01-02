@@ -50,11 +50,11 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
         UI_Block *list = Prog_Box(UI_Flex(), UI_Pixels(listHeight), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
         UI_Parent(list) {
             if (!count) {
-                Prog_Label(state->layoutNames.header.count ? Tr("No layout has that name") : Tr("No layouts saved yet; Save Layout keeps one"), UI_Flex(), row - line,
+                Prog_Label(state->browser.layoutNames.header.count ? Tr("No layout has that name") : Tr("No layouts saved yet; Save Layout keeps one"), UI_Flex(), row - line,
                            floorf(8.0f * s + 0.5f), theme->textDim, 0);
             }
             for (u32 i = 0; i < count; ++i) {
-                String name = state->layoutNames.v[matches[i]];
+                String name = state->browser.layoutNames.v[matches[i]];
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Layout/%S", name));
                 b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;
                 f32 face = row - line;
@@ -122,7 +122,7 @@ function b32 Prog_LayoutButton(Prog_State *state, String key, String label, b32 
 function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
 {
     // A name in the sidebar is edited in its row.
-    if (!state->layoutSaving || state->sidebar.nameFor) return;
+    if (!state->browser.layoutSaving || state->sidebar.nameFor) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("LayoutSaveCatcher"), Prog_CommandKind_LayoutSaveButton, 2);
@@ -135,9 +135,9 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
     f32 x = floorf((view.x1 - view.x0 - width) * 0.5f), top = 2 * m->bar + floorf(11.2f * s + 0.5f);
     Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .noBlur = true, .fill = theme->background.a < 1 ? Prog_ReadableFill() : theme->background };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("LayoutSave")), &popup, UI_Flag_LeftMouseClickable, m);
-    String name = Prog_TrimSpaces(Prog_EditText(&state->layoutName));
+    String name = Prog_TrimSpaces(Prog_EditText(&state->browser.layoutName));
     b32 taken = false;
-    for (u64 i = 0; i < state->layoutNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->layoutNames.v[i], name);
+    for (u64 i = 0; i < state->browser.layoutNames.header.count && !taken; ++i) taken = Prog_EqualFolded(state->browser.layoutNames.v[i], name);
     UI_Parent(panel) {
         UI_Block *title = Prog_Box(UI_Flex(), UI_Pixels(head), UI_Layout_Horizontal, Prog_ReadableFill(), 0);
         UI_Parent(title) Prog_Label(Tr("Save layout"), UI_Flex(), head, 0, theme->text, 0.5f);
@@ -145,14 +145,14 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextChildrenPadding((UI_Padding){ floorf(8.8f * s + 0.5f), 0, floorf(8.8f * s + 0.5f), 0 });
         UI_Block *box = Prog_Box(UI_Flex(), UI_Pixels(field), UI_Layout_Horizontal, theme->inner, UI_Flag_Clip);
         UI_Parent(box) {
-            if (!state->layoutName.length) {
+            if (!state->browser.layoutName.length) {
                 UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
                 UI_SetNextPrefHeight(UI_Pixels(m->line));
                 UI_SetNextColors((UI_Colors){ .text = theme->textDim });
                 UI_SetNextText(Tr("Type a new or existing layout name to update..."));
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
             }
-            Prog_EditContents(&state->layoutName, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+            Prog_EditContents(&state->browser.layoutName, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
         }
         Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
         // The buttons end as far from the outline as from the inside of the box.
@@ -175,12 +175,12 @@ function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
 // What the layouts ask before overwriting or deleting one, over everything, with a button to go ahead and one not to.
 function void Prog_LayoutQuestion(Prog_State *state, const Prog_Metrics *m)
 {
-    if (!state->layoutAsk) return;
+    if (!state->browser.layoutAsk) return;
     // A long name is cut in its middle, so that the question keeps its end.
-    String name = Prog_EllipsizeMiddle(&state->frameArena, m->font, StrMake((const char *)state->layoutAskName, state->layoutAskLength), m->line * 14);
-    b32 deleting = state->layoutAsk == Prog_LayoutAsk_Delete || state->layoutAsk == Prog_LayoutAsk_DeleteScheme, switching = state->layoutAsk == Prog_LayoutAsk_SwitchBranch;
+    String name = Prog_EllipsizeMiddle(&state->frameArena, m->font, StrMake((const char *)state->browser.layoutAskName, state->browser.layoutAskLength), m->line * 14);
+    b32 deleting = state->browser.layoutAsk == Prog_LayoutAsk_Delete || state->browser.layoutAsk == Prog_LayoutAsk_DeleteScheme, switching = state->browser.layoutAsk == Prog_LayoutAsk_SwitchBranch;
     String title = switching ? StrFormat(&state->frameArena, TrN(state->gitPanel.status.changes, "%u change not committed. Switch to \"%S\" and take it along?", "%u changes not committed. Switch to \"%S\" and take them along?"), state->gitPanel.status.changes, name)
-                 : state->layoutAsk == Prog_LayoutAsk_DeleteScheme ? StrFormat(&state->frameArena, TrF("Delete the custom theme \"%S\"?"), name)
+                 : state->browser.layoutAsk == Prog_LayoutAsk_DeleteScheme ? StrFormat(&state->frameArena, TrF("Delete the custom theme \"%S\"?"), name)
                  : deleting ? StrFormat(&state->frameArena, TrF("Delete the layout \"%S\"?"), name) : StrFormat(&state->frameArena, TrF("Overwrite the existing layout \"%S\"?"), name);
     // Deleting cannot be undone; overwriting and switching only warn.
     R_Color tint = deleting ? Prog_CurrentTheme()->danger : Prog_GitInk(Prog_GitMark_Modified);

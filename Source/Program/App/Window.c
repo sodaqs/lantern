@@ -7,8 +7,8 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
     const Prog_Split *split = &state->splits[node];
     if (split->kind == Prog_SplitKind_Panel) {
         // The zoomed panel is drawn over the others; its place here stays empty.
-        if (split->panel == state->zoomShownPanel) {
-            state->zoomFrom = rect;
+        if (split->panel == state->browser.zoomShownPanel) {
+            state->browser.zoomFrom = rect;
             Prog_Spacer(UI_Pixels(rect.x1 - rect.x0), UI_Pixels(rect.y1 - rect.y0));
             return;
         }
@@ -19,13 +19,13 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
     if (split->kind != Prog_SplitKind_Horizontal && split->kind != Prog_SplitKind_Vertical) return;
     b32 across = split->kind == Prog_SplitKind_Horizontal;
     f32 length = across ? rect.x1 - rect.x0 : rect.y1 - rect.y0, line = m->separator, ratio = split->ratio > 0 ? split->ratio : 0.5f;
-    b32 closesFirst = state->closingPanel && state->splits[split->first].kind == Prog_SplitKind_Panel && state->splits[split->first].panel == state->closingPanel;
-    b32 closesSecond = state->closingPanel && state->splits[split->second].kind == Prog_SplitKind_Panel && state->splits[split->second].panel == state->closingPanel;
+    b32 closesFirst = state->browser.closingPanel && state->splits[split->first].kind == Prog_SplitKind_Panel && state->splits[split->first].panel == state->browser.closingPanel;
+    b32 closesSecond = state->browser.closingPanel && state->splits[split->second].kind == Prog_SplitKind_Panel && state->splits[split->second].panel == state->browser.closingPanel;
     f32 first = floorf(MaxF32(0, length - line) * ratio + 0.5f);
     if (closesFirst || closesSecond) {
         // The side that stays fills the split at once, with the window's buttons and corners its own, and the closing side slides off over it
         // past its edge, at its own size, uncovering it.
-        f32 t = MinF32(1, (f32)(UI->nowMicroseconds - state->closingSince) / (f32)Prog_ClosingMicroseconds), eased = 1 - (1 - t) * (1 - t) * (1 - t);
+        f32 t = MinF32(1, (f32)(UI->nowMicroseconds - state->browser.closingSince) / (f32)Prog_ClosingMicroseconds), eased = 1 - (1 - t) * (1 - t) * (1 - t);
         UI_KeepAnimating();
         R_Rect gone = rect;
         if (closesSecond) { if (across) gone.x0 = rect.x0 + first + line; else gone.y0 = rect.y0 + first + line; }
@@ -186,11 +186,11 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->iconsPending = 0;
     state->hotToolbarCommand = Prog_CommandKind_None;
     state->inspector.permissionsPath = (String){0};
-    state->tabGhost = NULL;
-    state->foreignOver = false;
-    state->hasHoverRow = false;
-    state->hoverSpacePanel = 0;
-    state->hoverMenuPath = (String){0};
+    state->browser.tabGhost = NULL;
+    state->browser.foreignOver = false;
+    state->browser.hasHoverRow = false;
+    state->browser.hoverSpacePanel = 0;
+    state->browser.hoverMenuPath = (String){0};
     state->tooltipKey = 0;
     state->tooltipAbove = false;
     state->tooltipPath = (String){0};
@@ -203,17 +203,17 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->sidebar.userGroupDropShown = state->sidebar.userGroupDropShownIn = 0;
     ArenaClear(&state->dropPlaceArena);
     state->dropPlace = (String){0};
-    state->pointerPanel = 0;
+    state->browser.pointerPanel = 0;
     Prog_EnsureTab(state);
     // A dragged tab is let go where the last build found it would go; Ctrl, held now, copies it.
-    if (state->tabDrag && UI->activeKey != state->tabDragKey) {
-        state->tabDrag = false;
-        state->tabDropped = state->tabDrop;
-        state->tabDropped.copy = (UI->mods & KeyMod_Control) != 0;
-        if (state->tabDropped.kind != Prog_TabDrop_None) Prog_QueueCommand(state, Prog_CommandKind_TabDrop, 0, 0, 0)->panel = 0;
+    if (state->browser.tabDrag && UI->activeKey != state->browser.tabDragKey) {
+        state->browser.tabDrag = false;
+        state->browser.tabDropped = state->browser.tabDrop;
+        state->browser.tabDropped.copy = (UI->mods & KeyMod_Control) != 0;
+        if (state->browser.tabDropped.kind != Prog_TabDrop_None) Prog_QueueCommand(state, Prog_CommandKind_TabDrop, 0, 0, 0)->panel = 0;
     }
-    if (state->tabDragCancelled && UI->activeKey != state->tabDragKey) state->tabDragCancelled = false;
-    state->tabDrop.kind = Prog_TabDrop_None;
+    if (state->browser.tabDragCancelled && UI->activeKey != state->browser.tabDragKey) state->browser.tabDragCancelled = false;
+    state->browser.tabDrop.kind = Prog_TabDrop_None;
     Prog_Metrics metrics = Prog_FrameMetrics(state, font, icons, scale);
     UI->squareCorners = state->options.squareCorners;
     UI->reverseScroll = state->options.reverseScroll;
@@ -285,19 +285,19 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // A zoomed panel grows from its place to the whole area, easing, and shrinks back when unzoomed; the others are not built while it
     // covers them. Moving the keyboard to another panel unzooms it.
     u64 owner = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
-    if (state->zoomedPanel && (owner != state->zoomedPanel || Prog_PanelIndex(state, state->zoomedPanel) == UINT32_MAX)) state->zoomedPanel = 0;
-    if (state->zoomedPanel) state->zoomShownPanel = state->zoomedPanel;
-    f32 zoomed = UI_Animate(UI_KeyFromStr(0, S("PanelZoom")), state->zoomedPanel ? 1.0f : 0.0f, 0);
-    u32 zoomIndex = state->zoomShownPanel ? Prog_PanelIndex(state, state->zoomShownPanel) : UINT32_MAX;
-    if (zoomIndex == UINT32_MAX || (!state->zoomedPanel && zoomed < 0.001f)) {
-        state->zoomShownPanel = 0;
+    if (state->browser.zoomedPanel && (owner != state->browser.zoomedPanel || Prog_PanelIndex(state, state->browser.zoomedPanel) == UINT32_MAX)) state->browser.zoomedPanel = 0;
+    if (state->browser.zoomedPanel) state->browser.zoomShownPanel = state->browser.zoomedPanel;
+    f32 zoomed = UI_Animate(UI_KeyFromStr(0, S("PanelZoom")), state->browser.zoomedPanel ? 1.0f : 0.0f, 0);
+    u32 zoomIndex = state->browser.zoomShownPanel ? Prog_PanelIndex(state, state->browser.zoomShownPanel) : UINT32_MAX;
+    if (zoomIndex == UINT32_MAX || (!state->browser.zoomedPanel && zoomed < 0.001f)) {
+        state->browser.zoomShownPanel = 0;
         zoomIndex = UINT32_MAX;
     }
     // The Settings screen takes the panels' place while it shows.
     if (state->settings.open) Prog_SettingsScreen(state, area, scale, m);
     else if (zoomIndex == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
     if (zoomIndex != UINT32_MAX && !state->settings.open) {
-        R_Rect from = state->zoomFrom, rect = {
+        R_Rect from = state->browser.zoomFrom, rect = {
             floorf(from.x0 + (area.x0 - from.x0) * zoomed + 0.5f), floorf(from.y0 + (area.y0 - from.y0) * zoomed + 0.5f),
             floorf(from.x1 + (area.x1 - from.x1) * zoomed + 0.5f), floorf(from.y1 + (area.y1 - from.y1) * zoomed + 0.5f),
         };
@@ -323,7 +323,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog_SidebarToggle(state, side, m);
     }
     // A name being edited in the sidebar whose row is out of sight, folded away or with the sidebar gone, is dropped; one still sliding in is not.
-    if (state->layoutSaving && state->sidebar.nameFor && !state->sidebar.nameShown && (sidebar >= full || state->sidebar.hidden || state->sidebar.uiHidden)) {
+    if (state->browser.layoutSaving && state->sidebar.nameFor && !state->sidebar.nameShown && (sidebar >= full || state->sidebar.hidden || state->sidebar.uiHidden)) {
         Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0)->panel = 0;
     }
     state->sidebar.nameShown = false;
@@ -332,26 +332,26 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // until the pointer moves. A panel's inspector counts as the panel; nothing switches while a press, a text box or a popup has the input.
     b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
     state->focusMouse = UI->mouse;
-    if (!state->options.clickToFocus && moved && UI->mouseKnown && state->pointerPanel && !UI->activeKey && !state->tabDrag && !state->files.dragging && !state->files.renaming && !state->filtering &&
-        !state->preview.filtering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->files.confirmingDelete && !state->settings.hotkeyKind) {
-        u64 under = Prog__FocusOwner(state, state->pointerPanel);
+    if (!state->options.clickToFocus && moved && UI->mouseKnown && state->browser.pointerPanel && !UI->activeKey && !state->browser.tabDrag && !state->files.dragging && !state->files.renaming && !state->panel.filtering &&
+        !state->preview.filtering && !state->menu.open && !state->palette.open && !state->browser.typesOpen && !state->browser.zoomShown && !state->files.confirmingDelete && !state->settings.hotkeyKind) {
+        u64 under = Prog__FocusOwner(state, state->browser.pointerPanel);
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }
     // The dragged tab's path and traits, for the window it may be dropped on to open.
-    b32 outside = state->tabDrag && !UI_Contains(view, UI->mouse);
+    b32 outside = state->browser.tabDrag && !UI_Contains(view, UI->mouse);
     String dragged = {0};
-    u32 draggedFrom = outside ? Prog_PanelIndex(state, state->tabDrop.fromPanel) : UINT32_MAX;
+    u32 draggedFrom = outside ? Prog_PanelIndex(state, state->browser.tabDrop.fromPanel) : UINT32_MAX;
     if (draggedFrom != UINT32_MAX) {
         Prog_UsePanel(state, draggedFrom);
-        if (state->tabDrop.fromSlot < state->tabCount) {
-            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->tabDrop.fromSlot), Prog_TabTraits(state, state->tabDrop.fromSlot));
+        if (state->browser.tabDrop.fromSlot < state->panel.tabCount) {
+            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->browser.tabDrop.fromSlot), Prog_TabTraits(state, state->browser.tabDrop.fromSlot));
         }
         Prog_UsePanel(state, state->activePanel);
     }
     PlatformDragHover(outside, dragged);
-    if (state->tabDrag) {
-        if (!UI_Contains(view, UI->mouse)) state->tabDrop.kind = Prog_TabDrop_Window;
-        state->tabDropOther = state->tabDrop.kind == Prog_TabDrop_Window && PlatformOtherWindowAtPointer(S(""));
+    if (state->browser.tabDrag) {
+        if (!UI_Contains(view, UI->mouse)) state->browser.tabDrop.kind = Prog_TabDrop_Window;
+        state->browser.tabDropOther = state->browser.tabDrop.kind == Prog_TabDrop_Window && PlatformOtherWindowAtPointer(S(""));
         Prog_TabGhost(state, scale, m);
     }
     Prog_Notices(state, Prog_Transfers(state, sidebar, m), m);

@@ -486,7 +486,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_AlternatingRows: return state->options.alternatingRows;
         case Prog_Option_InactiveOpacity: return 60 + state->options.inactiveShift;
         case Prog_Option_ShowFileExtension: return !state->options.hideExtensions;
-        case Prog_Option_ShowHiddenFiles: return state->showHidden;
+        case Prog_Option_ShowHiddenFiles: return state->tab.showHidden;
         case Prog_Option_ShowSystemFiles: return state->options.showSystem;
         case Prog_Option_LongPaths: return state->settings.longPaths;
         case Prog_Option_ShortenedPaths: return !state->options.fullPaths;
@@ -521,7 +521,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_SortRecents: return state->options.sortRecents;
         case Prog_Option_LoadOnStartup: {
             String layout = StrMake((const char *)state->options.startupLayout, state->options.startupLayoutLength);
-            for (u64 i = 0; layout.length && i < state->layoutNames.header.count; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], layout)) return Prog_Startup_Count + (i32)i;
+            for (u64 i = 0; layout.length && i < state->browser.layoutNames.header.count; ++i) if (Prog_EqualFolded(state->browser.layoutNames.v[i], layout)) return Prog_Startup_Count + (i32)i;
             return state->options.startup;
         }
         case Prog_Option_NewTabShow: return state->options.newTab;
@@ -627,7 +627,7 @@ function const String *Prog_OptionChoices(const Prog_State *state, Prog_Option o
     *count = desc->choiceCount;
     // The schemes take the custom ones after the built-in ones.
     b32 schemes = option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme;
-    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->layoutNames : schemes ? &state->settings.schemeNames : option == Prog_Option_Language ? &state->languageNames : NULL;
+    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->browser.layoutNames : schemes ? &state->settings.schemeNames : option == Prog_Option_Language ? &state->languageNames : NULL;
     if (!more || !more->header.count) return desc->choices;
     String *all = ArenaPushArray(arena, desc->choiceCount + more->header.count, String);
     for (u32 i = 0; i < desc->choiceCount; ++i) all[i] = desc->choices[i];

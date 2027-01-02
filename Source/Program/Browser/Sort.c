@@ -184,13 +184,13 @@ function Prog_Entry *Prog_SortEntries(Prog_Entry *entries, Prog_Entry *buffer, u
 // Groups the list again by the folders' totals, when it is grouped by them, waiting out a menu or a drag, which refer to rows, as the sort does.
 function void Prog_RegroupByTotals(Prog_State *state)
 {
-    Prog_GroupBy by = (Prog_GroupBy)state->groupBy;
+    Prog_GroupBy by = (Prog_GroupBy)state->tab.groupBy;
     if (by != Prog_GroupBy_Items && by != Prog_GroupBy_FolderUsage && by != Prog_GroupBy_VolumeUsage) return;
     if (state->menu.open || state->files.dragging) {
-        state->sortPending = true;
+        state->panel.sortPending = true;
         return;
     }
-    state->sortPending = false;
+    state->panel.sortPending = false;
     Prog_ApplyFilter(state, false);
 }
 
@@ -198,26 +198,26 @@ function void Prog_RegroupByTotals(Prog_State *state)
 // Focus, anchor and selection stay on the same items.
 function b32 Prog_SortByTotals(Prog_State *state)
 {
-    Prog_Directory *directory = &state->directory;
+    Prog_Directory *directory = &state->tab.directory;
     Prog_Sort sort = directory->sort;
     if (sort != Prog_Sort_Size && sort != Prog_Sort_Folders && sort != Prog_Sort_Files && sort != Prog_Sort_Items) {
-        state->sortPending = false;
+        state->panel.sortPending = false;
         return false;
     }
     // An open menu or a drag refers to rows by index.
     if (state->menu.open || state->files.dragging) {
-        state->sortPending = true;
+        state->panel.sortPending = true;
         return false;
     }
-    state->sortPending = false;
+    state->panel.sortPending = false;
     // A tree's order goes by its folders, which the check of neighbors does not see, so it is sorted again.
     b32 sorted = !directory->tree;
     for (u64 i = 1; i < directory->count && sorted; ++i) {
         sorted = Prog__CompareEntries(&directory->entries[i - 1], &directory->entries[i], sort, directory->descending, directory->folderSort) <= 0;
     }
     if (sorted) return false;
-    String focus = state->hasFocus ? directory->entries[state->focusedRow].file.name : (String){0};
-    String anchor = state->hasAnchor ? directory->entries[state->anchorRow].file.name : (String){0};
+    String focus = state->tab.hasFocus ? directory->entries[state->tab.focusedRow].file.name : (String){0};
+    String anchor = state->tab.hasAnchor ? directory->entries[state->tab.anchorRow].file.name : (String){0};
     Scratch scratch = GetScratch();
     Prog_Entry *buffer = ArenaPushArrayNoZero(scratch.arena, directory->count, Prog_Entry);
     Prog_Entry *result = Prog_SortEntries(directory->entries, buffer, directory->count, sort, directory->descending, directory->folderSort, NULL);
@@ -226,12 +226,12 @@ function b32 Prog_SortByTotals(Prog_State *state)
     ReleaseScratch(scratch);
     for (u64 i = 0; i < directory->count; ++i) {
         String name = directory->entries[i].file.name;
-        if (state->hasFocus && StrIsEqual(name, focus)) state->focusedRow = i;
-        if (state->hasAnchor && StrIsEqual(name, anchor)) state->anchorRow = i;
+        if (state->tab.hasFocus && StrIsEqual(name, focus)) state->tab.focusedRow = i;
+        if (state->tab.hasAnchor && StrIsEqual(name, anchor)) state->tab.anchorRow = i;
     }
-    state->hasHoverRow = false;
+    state->browser.hasHoverRow = false;
     // Measure results for the old order are matched by name.
-    ++state->listing;
+    ++state->panel.listing;
     Prog_ApplyFilter(state, false);
     return true;
 }

@@ -55,8 +55,8 @@ function void Prog_OnGoTo(Prog_State *state, const Prog_Command *command)
     ArenaClear(&state->goTo.historyArena);
     state->goTo.history = (ArrayStr){0};
     state->goTo.historyAt = 0;
-    if (edit && state->directory.path.length) {
-        Prog_GoToSetText(state, P_NativePath(&state->frameArena, Prog_JoinPath(&state->frameArena, state->directory.path, S(""))), false);
+    if (edit && state->tab.directory.path.length) {
+        Prog_GoToSetText(state, P_NativePath(&state->frameArena, Prog_JoinPath(&state->frameArena, state->tab.directory.path, S(""))), false);
         state->palette.text.anchor = 0;
         state->palette.highlight = UINT32_MAX;
     }
@@ -126,9 +126,9 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         if (outside && (inPanel || !item.file)) {
             PlatformWindowRaise();
             if (inPanel) Prog_ShowInFolder(state, item.path, true);
-            else if (item.path.length && !StrIsEqual(item.path, state->directory.path)) Prog_OpenTab(state, item.path, state->activeTab + 1, true);
+            else if (item.path.length && !StrIsEqual(item.path, state->tab.directory.path)) Prog_OpenTab(state, item.path, state->panel.activeTab + 1, true);
         } else if (inPanel && Prog_SelectNext(state, name)) {
-            Prog_RequestDirectory(state, parent, !StrIsEqual(parent, state->directory.path), 0);
+            Prog_RequestDirectory(state, parent, !StrIsEqual(parent, state->tab.directory.path), 0);
         } else {
             Prog_GoToOpen(state, item);
         }
@@ -160,7 +160,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u32 count = Prog_LayoutMatches(state, found);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
-        if (chosen < count) state->settings.open = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->layoutNames.v[found[chosen]]));
+        if (chosen < count) state->settings.open = false, Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->browser.layoutNames.v[found[chosen]]));
         return;
     }
     Prog_PaletteRow rows[Prog_MaxPaletteRows];

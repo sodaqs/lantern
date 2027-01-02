@@ -33,10 +33,10 @@ function void Prog__NameLabel(String name, u64 prefix, const u8 *marks, UI_Size 
 // The totals counted so far of the shown folder's subfolder `entry` while it is being measured; `complete` once its tree is all counted.
 function b32 Prog__LiveTotals(const Prog_State *state, const Prog_Entry *entry, P_DirectoryTotals *totals)
 {
-    const Prog__MeasureInput *input = state->measureJob ? state->measureJob->input : NULL;
-    if (!input || input->listing != state->listing || entry < state->directory.entries || entry >= state->directory.entries + state->directory.count) return false;
+    const Prog__MeasureInput *input = state->panel.measureJob ? state->panel.measureJob->input : NULL;
+    if (!input || input->listing != state->panel.listing || entry < state->tab.directory.entries || entry >= state->tab.directory.entries + state->tab.directory.count) return false;
     // The rows measured are in listing order.
-    u64 row = (u64)(entry - state->directory.entries), low = 0, high = input->count;
+    u64 row = (u64)(entry - state->tab.directory.entries), low = 0, high = input->count;
     while (low < high) {
         u64 middle = (low + high) / 2;
         if (input->rows[middle] < row) low = middle + 1;
@@ -104,8 +104,8 @@ function void Prog__EntryValues(Prog_State *state, const Prog_Entry *entry, Stri
     // The share of the folder's or the drive's bytes, as a whole percent.
     u64 bytes = entry->file.kind == P_FileKind_Directory ? (entry->measured ? entry->bytes : 0) : entry->file.size;
     String folderUsage = {0}, volumeUsage = {0};
-    if (state->listBytes && (entry->file.kind != P_FileKind_Directory || entry->measured)) folderUsage = StrFormat(frame, "%u%%", (u32)((f64)bytes * 100.0 / (f64)state->listBytes + 0.5));
-    if (state->volumeBytes && (entry->file.kind != P_FileKind_Directory || entry->measured)) volumeUsage = StrFormat(frame, "%u%%", (u32)((f64)bytes * 100.0 / (f64)state->volumeBytes + 0.5));
+    if (state->browser.listBytes && (entry->file.kind != P_FileKind_Directory || entry->measured)) folderUsage = StrFormat(frame, "%u%%", (u32)((f64)bytes * 100.0 / (f64)state->browser.listBytes + 0.5));
+    if (state->browser.volumeBytes && (entry->file.kind != P_FileKind_Directory || entry->measured)) volumeUsage = StrFormat(frame, "%u%%", (u32)((f64)bytes * 100.0 / (f64)state->browser.volumeBytes + 0.5));
     String created = entry->file.metadataValid && entry->file.createdTimeUnix ? P_FormatFileTime(frame, entry->file.createdTimeUnix) : (String){0};
     String accessed = entry->file.metadataValid && entry->file.accessedTimeUnix ? P_FormatFileTime(frame, entry->file.accessedTimeUnix) : (String){0};
     String result[Prog_ColumnId_Count] = { entry->file.name, Prog_Tr(entry->type), Prog_EntryModified(frame, entry), folders, files, size, created, accessed, folderUsage, volumeUsage };
@@ -192,7 +192,7 @@ function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry)
 {
     if (!state->files.cutPaths.header.count) return false;
     Scratch scratch = GetScratch();
-    b32 result = MapsGet(state->files.cutPaths, b32, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
+    b32 result = MapsGet(state->files.cutPaths, b32, Prog_JoinPath(scratch.arena, state->tab.directory.path, entry->file.name));
     ReleaseScratch(scratch);
     return result;
 }
@@ -242,10 +242,10 @@ function void Prog__ItemIcon(Prog_State *state, const Prog_Entry *entry, f32 siz
     const P_Place *drive = entry->drive ? Prog_PathDrive(state, entry->file.name) : NULL;
     const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
     if (spinner) UI_KeepAnimating();
-    const Prog_Icon *icon = spinner ? spinner : !thumbnail ? Prog_FileIcon(state, state->directory.path, entry)
-                          : Prog_ShowsThumbnails(state) ? Prog_ThumbnailIcon(state, state->directory.path, entry, (i32)size) : NULL;
-    if (thumbnail && !icon) icon = Prog_ThumbnailStandIn(state, state->directory.path, entry, (i32)size);
-    if (!thumbnail) Prog_WarmThumbnail(state, state->directory.path, entry);
+    const Prog_Icon *icon = spinner ? spinner : !thumbnail ? Prog_FileIcon(state, state->tab.directory.path, entry)
+                          : Prog_ShowsThumbnails(state) ? Prog_ThumbnailIcon(state, state->tab.directory.path, entry, (i32)size) : NULL;
+    if (thumbnail && !icon) icon = Prog_ThumbnailStandIn(state, state->tab.directory.path, entry, (i32)size);
+    if (!thumbnail) Prog_WarmThumbnail(state, state->tab.directory.path, entry);
     if (thumbnail && !icon) {
         Prog_Spacer(UI_Pixels(width), UI_Pixels(height));
     } else if (icon) {
@@ -315,51 +315,51 @@ function void Prog__RepoTag(Prog_State *state, const Prog_Repo *repo, UI_Block *
 // A drag that began away from the item's icon and name (`onName` false) instead asks, through the result, for a box selection.
 function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_Key key, b32 onName, b32 renaming)
 {
-    Prog_Entry *entry = &state->directory.entries[index];
-    if (state->hasFocus && state->focusedRow == index) state->focusedRowRect = block->rect;
-    if (UI->hotKey == key && !state->loading && Prog_PanelId(state) != state->closingPanel) {
-        state->hoverRow = index;
-        state->hoverPanel = Prog_PanelId(state);
-        state->hasHoverRow = true;
+    Prog_Entry *entry = &state->tab.directory.entries[index];
+    if (state->tab.hasFocus && state->tab.focusedRow == index) state->panel.focusedRowRect = block->rect;
+    if (UI->hotKey == key && !state->panel.loading && Prog_PanelId(state) != state->browser.closingPanel) {
+        state->browser.hoverRow = index;
+        state->browser.hoverPanel = Prog_PanelId(state);
+        state->browser.hasHoverRow = true;
     }
     UI_Interaction interaction = UI_InteractionFromBlock(block);
     // A plain press inside a multi-selection keeps it so that it can be dragged; the click narrows it, unless the press became a box selection.
-    if (interaction.pressed && state->marqueeKey == key) state->marqueeKey = 0;
-    b32 keepSelection = entry->selected && state->selectedCount > 1 && !interaction.mods && interaction.pressCount == 1;
+    if (interaction.pressed && state->panel.marqueeKey == key) state->panel.marqueeKey = 0;
+    b32 keepSelection = entry->selected && state->tab.selectedCount > 1 && !interaction.mods && interaction.pressCount == 1;
     b32 result = false;
     // A plain click on the name of the item that alone is selected and focused renames it once the double-click time passes without another
     // press, as in Explorer; a drag or a double click does not.
     if (interaction.pressed) {
         b32 slow = interaction.button == MouseButton_Left && interaction.pressCount == 1 && !interaction.mods && onName && !renaming && !state->options.singleClick && !state->options.noClickRename &&
-                   entry->selected && state->selectedCount == 1 && state->hasFocus && state->focusedRow == index;
-        state->listSlowRow = slow ? index + 1 : 0;
+                   entry->selected && state->tab.selectedCount == 1 && state->tab.hasFocus && state->tab.focusedRow == index;
+        state->browser.listSlowRow = slow ? index + 1 : 0;
     }
-    if (interaction.clicked && interaction.button == MouseButton_Left && state->listSlowRow == index + 1 && state->marqueeKey != key) {
-        state->listRenameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
-        state->listRenamePress = UI->lastPressTime;
-        state->listRenamePanel = Prog_PanelId(state);
-        state->listRenameListing = state->listing;
-        state->listRenameRow = index;
-        state->listSlowRow = 0;
+    if (interaction.clicked && interaction.button == MouseButton_Left && state->browser.listSlowRow == index + 1 && state->panel.marqueeKey != key) {
+        state->browser.listRenameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
+        state->browser.listRenamePress = UI->lastPressTime;
+        state->browser.listRenamePanel = Prog_PanelId(state);
+        state->browser.listRenameListing = state->panel.listing;
+        state->browser.listRenameRow = index;
+        state->browser.listSlowRow = 0;
     }
     // Clicks inside the name being edited stay in the box instead of reopening or dragging the item.
     if (renaming && UI_Contains(state->files.renameRect, UI->mouse)) {
-    } else if (!state->loading && interaction.pressed && interaction.button == MouseButton_Right) {
+    } else if (!state->panel.loading && interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_QueueCommand(state, Prog_CommandKind_ContextMenuAt, index, interaction.pressCount, interaction.pressOrder);
-    } else if (!state->loading && state->options.singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
-               state->marqueeKey != key && (!state->options.singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
+    } else if (!state->panel.loading && state->options.singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
+               state->panel.marqueeKey != key && (!state->options.singleClickFoldersOnly || entry->file.kind == P_FileKind_Directory)) {
         // A single click opens it, as a double click would.
         Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 2, interaction.clickOrder);
-    } else if (!state->loading && (((state->options.actOnRelease ? interaction.clicked : interaction.pressed) && !keepSelection) ||
-                                   (interaction.clicked && keepSelection && interaction.button == MouseButton_Left && state->marqueeKey != key))) {
+    } else if (!state->panel.loading && (((state->options.actOnRelease ? interaction.clicked : interaction.pressed) && !keepSelection) ||
+                                   (interaction.clicked && keepSelection && interaction.button == MouseButton_Left && state->panel.marqueeKey != key))) {
         b32 onPress = interaction.pressed && !state->options.actOnRelease;
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, interaction.pressCount, onPress ? interaction.pressOrder : interaction.clickOrder);
         command->mods = interaction.mods;
-    } else if (!state->loading && state->options.hoverToSelect && UI->hotKey == key && !UI->activeKey && !entry->selected && !state->marquee) {
+    } else if (!state->panel.loading && state->options.hoverToSelect && UI->hotKey == key && !UI->activeKey && !entry->selected && !state->panel.marquee) {
         Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 1, 0);
     }
-    if (!state->loading && !renaming && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left) {
-        if (!onName) result = !state->marquee;
+    if (!state->panel.loading && !renaming && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left) {
+        if (!onName) result = !state->panel.marquee;
         else if (entry->selected) Prog_QueueCommand(state, Prog_CommandKind_DragSelection, index, 0, 0);
     }
     return result;
@@ -469,8 +469,8 @@ function void Prog_FullnessCell(String value, f32 width, f32 height, f32 left, c
 // In place of a selected item's icon while several are selected, when asked: a checked box that takes it out of the selection.
 function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 height, const Prog_Metrics *m)
 {
-    const Prog_Entry *entry = &state->directory.entries[index];
-    if (!state->options.showCheckboxes || !entry->selected || state->selectedCount < 2 || state->panels[state->currentPanel].inspectorOf) return false;
+    const Prog_Entry *entry = &state->tab.directory.entries[index];
+    if (!state->options.showCheckboxes || !entry->selected || state->tab.selectedCount < 2 || state->panels[state->currentPanel].inspectorOf) return false;
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 box = floorf(16.0f * m->scale + 0.5f);
     UI_SetNextPrefWidth(UI_Pixels(width));
@@ -488,7 +488,7 @@ function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 hei
         UI_SetNextText(Icon_Check);
         UI_Block *check = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | UI_Flag_DrawText);
         UI_Interaction toggle = UI_InteractionFromBlock(check);
-        if (toggle.clicked && !state->loading) Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 1, toggle.clickOrder)->mods = KeyMod_Control;
+        if (toggle.clicked && !state->panel.loading) Prog_QueueCommand(state, Prog_CommandKind_SelectRow, index, 1, toggle.clickOrder)->mods = KeyMod_Control;
     }
     return true;
 }
@@ -497,9 +497,9 @@ function b32 Prog__ItemCheckbox(Prog_State *state, u64 index, f32 width, f32 hei
 function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, const Prog_Columns *columns, b32 nameOnly, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Prog_Entry *entry = &state->directory.entries[index];
-    b32 focused = state->hasFocus && state->focusedRow == index;
-    b32 hot = UI->hotKey == key && !state->loading && !state->tabDrag;
+    Prog_Entry *entry = &state->tab.directory.entries[index];
+    b32 focused = state->tab.hasFocus && state->tab.focusedRow == index;
+    b32 hot = UI->hotKey == key && !state->panel.loading && !state->browser.tabDrag;
     b32 highlighted = entry->selected || hot;
     f32 height = m->row - Prog__RowLine(m);
     // Every other row tinted, when asked.
@@ -508,11 +508,11 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextCornerRadius(m->radius);
-    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->listWash) });
-    UI_Block *row = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
+    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->browser.listWash) });
+    UI_Block *row = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->panel.loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     b32 renaming = Prog__ItemRenaming(state, entry);
     // A tree's item stands in by its depth, after an arrow that unfolds a folder; the name shows without the folders it is in.
-    b32 tree = state->directory.tree;
+    b32 tree = state->tab.directory.tree;
     u64 depth = 0;
     for (u64 c = 0; tree && c < entry->file.name.length; ++c) depth += entry->file.name.value[c] == '/';
     f32 arrow = tree ? floorf(16.0f * m->scale + 0.5f) : 0, treeIndent = tree ? (f32)depth * floorf(16.0f * m->scale + 0.5f) + arrow : 0;
@@ -527,10 +527,10 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
     b32 counting = entry->file.kind == P_FileKind_Directory && !entry->measured && Prog__LiveTotals(state, entry, &live) && !live.complete;
     UI_Parent(row) {
         Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
-        look.wash = state->listWash;
+        look.wash = state->browser.listWash;
         Prog__ItemBox(look, UI_Percent(1), m);
         // Paths copied flash the items they came from.
-        if (entry->selected) Prog_CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Percent(1), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
+        if (entry->selected) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Percent(1), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
         if (Prog__MarksRecents(state) && entry->recent) Prog_IconBlock(Icon_Clock, Prog__RecentGutter(m->scale), height, theme->text, 0.5f, m);
         else if (Prog__MarksRecents(state)) Prog_Spacer(UI_Pixels(Prog__RecentGutter(m->scale)), UI_Pixels(height));
         if (tree) {
@@ -572,10 +572,10 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 continue;
             }
             R_Color color = Prog__ItemInk(state, entry, hot, i == Prog_ColumnId_Name);
-            if (i == Prog_ColumnId_Name && (state->filter.length || state->directory.expanded)) {
+            if (i == Prog_ColumnId_Name && (state->tab.filter.length || state->tab.directory.expanded)) {
                 String leaf = Prog_EntryLeaf(entry->file.name);
                 u64 prefix = entry->file.name.length - leaf.length;
-                u8 *marks = state->filter.length ? ArenaPushArrayNoZero(&state->frameArena, Max(entry->file.name.length, (u64)1), u8) : NULL;
+                u8 *marks = state->tab.filter.length ? ArenaPushArrayNoZero(&state->frameArena, Max(entry->file.name.length, (u64)1), u8) : NULL;
                 if (marks) Prog_EntryScore(entry->file.name, Prog_ShownFilter(state, &state->frameArena), marks);
                 // A tree shows where an item is by its depth instead.
                 f32 after = R_TextWidth(m->font, leaf) + (!tree && prefix > 1 ? floorf(24.0f * m->scale + 0.5f) + R_TextWidth(m->detail, StrFromTo(entry->file.name, 0, (i64)prefix - 1)) : 0);
@@ -649,9 +649,9 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
 function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key, f32 width, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Prog_Entry *entry = &state->directory.entries[index];
-    b32 focused = state->hasFocus && state->focusedRow == index;
-    b32 hot = UI->hotKey == key && !state->loading && !state->tabDrag;
+    Prog_Entry *entry = &state->tab.directory.entries[index];
+    b32 focused = state->tab.hasFocus && state->tab.focusedRow == index;
+    b32 hot = UI->hotKey == key && !state->panel.loading && !state->browser.tabDrag;
     b32 highlighted = entry->selected || hot;
     f32 height = m->row - Prog__RowLine(m);
     b32 tinted = state->options.alternatingRows && (line & 1);
@@ -659,16 +659,16 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextCornerRadius(m->radius);
-    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->listWash) });
-    UI_Block *cell = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
+    UI_SetNextColors((UI_Colors){ .background = Prog_DropWashed(theme->alternateRow, state->browser.listWash) });
+    UI_Block *cell = UI_AddBlockFromKey(key, (tinted ? UI_Flag_DrawBackground : 0) | (!state->panel.loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     b32 renaming = Prog__ItemRenaming(state, entry);
     b32 onName = UI->pressOrigin.x < cell->rect.x0 + m->iconSlot + R_TextWidth(m->font, entry->file.name) + m->gap;
     b32 result = Prog__ItemInput(state, index, cell, key, onName, renaming);
     UI_Parent(cell) {
         Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
-        look.wash = state->listWash;
+        look.wash = state->browser.listWash;
         Prog__ItemBox(look, UI_Pixels(width), m);
-        if (entry->selected) Prog_CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
+        if (entry->selected) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
         if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
         if (renaming) Prog_RenameBox(state, UI_Flex(), false, m);
         else Prog_Label(Prog_EntryName(state, entry), UI_Flex(), height, m->gap, Prog__ItemInk(state, entry, hot, true), 0);

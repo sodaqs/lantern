@@ -5,12 +5,12 @@
 function u64 Prog_GroupedLineStep(const Prog_State *state, u64 position, u64 step, b32 down)
 {
     u32 at = Prog_GroupAt(state, position);
-    const Prog_ListGroup *group = &state->groups[at];
+    const Prog_ListGroup *group = &state->tab.groups[at];
     u64 within = position - group->start, column = within % step;
     if (!down && within >= step) return position - step;
     if (down && group->count && within / step < (group->count - 1) / step) return Min(position + step, group->start + group->count - 1);
-    for (u32 next = at; down ? ++next < state->groupCount : next-- > 0;) {
-        const Prog_ListGroup *other = &state->groups[next];
+    for (u32 next = at; down ? ++next < state->tab.groupCount : next-- > 0;) {
+        const Prog_ListGroup *other = &state->tab.groups[next];
         if (!other->count) continue;
         u64 line = down ? other->start : other->start + (other->count - 1) / step * step;
         return Min(line + column, other->start + other->count - 1);

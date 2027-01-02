@@ -116,7 +116,7 @@ function b32 Prog__DeleteDone(Prog_State *state, P_Job *job)
 // The bin holds other items now: its listing, which has no watcher to see it, is read again, even after work that failed halfway, and its icon.
 function void Prog__BinChanged(Prog_State *state, String bin, P_FileError error)
 {
-    if (error.code && P_IsTrashFolder(state->directory.path)) Prog_Reload(state);
+    if (error.code && P_IsTrashFolder(state->tab.directory.path)) Prog_Reload(state);
     Prog_ReloadFolderIcon(state, P_TrashFolder(&state->frameArena));
     Prog__FolderChanged(state, bin);
     Prog__WorkSettled(state, error);
@@ -184,7 +184,7 @@ function b32 Prog__CreateDone(Prog_State *state, P_Job *job)
     if (made && !error.code) {
         // It is selected once the listing shows it, and renamed.
         String name = Prog_ListedName(&state->frameArena, state, input->folder, made->name), path = Prog_JoinPath(&state->frameArena, input->folder, made->name);
-        if (name.length && Prog_SelectNext(state, name)) state->selectRename = true;
+        if (name.length && Prog_SelectNext(state, name)) state->browser.selectRename = true;
         Prog_PushUndo(state, Prog_UndoKind_Create, NULL, &path, 1);
     }
     Prog__WorkSettled(state, error);

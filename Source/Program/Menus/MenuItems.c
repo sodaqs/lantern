@@ -10,7 +10,7 @@ function u32 Prog_GroupingCommands(const Prog_State *state, u16 *kinds)
                                       Prog_CommandKind_GroupByDateDeleted, Prog_CommandKind_GroupByOriginalLocation, Prog_CommandKind_GroupByFreeSpace,
                                       Prog_CommandKind_GroupByFileSystem, Prog_CommandKind_GroupByPercentFull };
     for (u32 i = 0; i < CArrayCount(all); ++i) {
-        if (Prog_GroupingApplies(state->directory.path, Prog_GroupingOf((Prog_CommandKind)all[i]))) kinds[count++] = all[i];
+        if (Prog_GroupingApplies(state->tab.directory.path, Prog_GroupingOf((Prog_CommandKind)all[i]))) kinds[count++] = all[i];
     }
     return count;
 }
@@ -19,7 +19,7 @@ function u32 Prog_GroupingCommands(const Prog_State *state, u16 *kinds)
 // grouping, which the view menu and the palette check; false for the rest.
 function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
 {
-    u32 zoom = state->zoom;
+    u32 zoom = state->tab.zoom;
     switch (kind) {
         case Prog_CommandKind_ViewDetails: return zoom == 0;
         case Prog_CommandKind_ViewList: return zoom == Prog_ZoomList;
@@ -27,25 +27,25 @@ function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_ViewMediumIcons: return zoom >= Prog_ZoomIcons && zoom < Prog_ZoomLarge;
         case Prog_CommandKind_ViewLargeIcons: return zoom >= Prog_ZoomLarge && zoom < Prog_ZoomXL;
         case Prog_CommandKind_ViewXLIcons: return zoom >= Prog_ZoomXL;
-        case Prog_CommandKind_ToggleMillerColumns: return state->miller;
-        case Prog_CommandKind_ToggleTreeView: return state->tree;
+        case Prog_CommandKind_ToggleMillerColumns: return state->panel.miller;
+        case Prog_CommandKind_ToggleTreeView: return state->tab.tree;
         case Prog_CommandKind_GroupByNone: case Prog_CommandKind_GroupByType: case Prog_CommandKind_GroupByDateModified: case Prog_CommandKind_GroupBySize:
         case Prog_CommandKind_GroupByName: case Prog_CommandKind_GroupByDateCreated: case Prog_CommandKind_GroupByDateAccessed: case Prog_CommandKind_GroupByItemCount:
         case Prog_CommandKind_GroupByDateDeleted: case Prog_CommandKind_GroupByOriginalLocation: case Prog_CommandKind_GroupByFreeSpace:
         case Prog_CommandKind_GroupByFileSystem: case Prog_CommandKind_GroupByPercentFull: case Prog_CommandKind_GroupByVolumeUsage:
-        case Prog_CommandKind_GroupByFolderUsage: return state->groupBy == Prog_GroupingOf(kind);
-        case Prog_CommandKind_SortByName: return state->sort == Prog_Sort_Name;
-        case Prog_CommandKind_SortBySize: return state->sort == Prog_Sort_Size;
-        case Prog_CommandKind_SortByDateCreated: return state->sort == Prog_Sort_Created;
-        case Prog_CommandKind_SortByDateModified: return state->sort == Prog_Sort_Modified;
-        case Prog_CommandKind_SortByDateAccessed: return state->sort == Prog_Sort_Accessed;
-        case Prog_CommandKind_SortByItemCount: return state->sort == Prog_Sort_Items;
-        case Prog_CommandKind_SortByType: return state->sort == Prog_Sort_Type;
-        case Prog_CommandKind_SortByDateDeleted: return state->sort == Prog_Sort_Deleted;
-        case Prog_CommandKind_SortByOriginalLocation: return state->sort == Prog_Sort_Original;
-        case Prog_CommandKind_SortByFreeSpace: return state->sort == Prog_Sort_FreeSpace;
-        case Prog_CommandKind_SortByPercentFull: return state->sort == Prog_Sort_PercentFull;
-        case Prog_CommandKind_SortByFileSystem: return state->sort == Prog_Sort_FileSystem;
+        case Prog_CommandKind_GroupByFolderUsage: return state->tab.groupBy == Prog_GroupingOf(kind);
+        case Prog_CommandKind_SortByName: return state->tab.sort == Prog_Sort_Name;
+        case Prog_CommandKind_SortBySize: return state->tab.sort == Prog_Sort_Size;
+        case Prog_CommandKind_SortByDateCreated: return state->tab.sort == Prog_Sort_Created;
+        case Prog_CommandKind_SortByDateModified: return state->tab.sort == Prog_Sort_Modified;
+        case Prog_CommandKind_SortByDateAccessed: return state->tab.sort == Prog_Sort_Accessed;
+        case Prog_CommandKind_SortByItemCount: return state->tab.sort == Prog_Sort_Items;
+        case Prog_CommandKind_SortByType: return state->tab.sort == Prog_Sort_Type;
+        case Prog_CommandKind_SortByDateDeleted: return state->tab.sort == Prog_Sort_Deleted;
+        case Prog_CommandKind_SortByOriginalLocation: return state->tab.sort == Prog_Sort_Original;
+        case Prog_CommandKind_SortByFreeSpace: return state->tab.sort == Prog_Sort_FreeSpace;
+        case Prog_CommandKind_SortByPercentFull: return state->tab.sort == Prog_Sort_PercentFull;
+        case Prog_CommandKind_SortByFileSystem: return state->tab.sort == Prog_Sort_FileSystem;
         default: return false;
     }
 }
@@ -55,7 +55,7 @@ function b32 Prog_CommandChecked(const Prog_State *state, Prog_CommandKind kind)
 function String Prog_CrumbTarget(Prog_State *state, u64 row)
 {
     String trail = state->options.noTrail ? (String){0} : Prog_TrailText(state);
-    String path = trail.length ? trail : state->directory.path;
+    String path = trail.length ? trail : state->tab.directory.path;
     if (row == 0) return Prog_ThisPC;
     if (row == Prog_NetworkCrumb) return P_NetworkFolder();
     if (row > path.length) return (String){0};
@@ -69,7 +69,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
 {
     Scratch scratch = GetScratch();
     u32 crumbs = command->kind == Prog_CommandKind_CrumbsMenu ? (u32)Min(command->row, (u64)UINT32_MAX - 64) : 0;
-    u32 capacity = Max(Max(Prog_MaxTabs, (u32)state->history.header.count), crumbs) + 32, count = 0;
+    u32 capacity = Max(Max(Prog_MaxTabs, (u32)state->tab.history.header.count), crumbs) + 32, count = 0;
     Prog_MenuCommand *items = ArenaPushArray(scratch.arena, capacity, Prog_MenuCommand);
 #define Prog__Item(...) (count < capacity ? (void)(items[count++] = (Prog_MenuCommand){ __VA_ARGS__ }) : (void)0)
     switch (command->kind) {
@@ -80,7 +80,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             u16 groupings[Prog_GroupBy_Count];
             u32 groupingCount = Prog_GroupingCommands(state, groupings);
             for (u32 i = 0; i < groupingCount; ++i) Prog__Item(.kind = groupings[i], .checked = Prog_CommandChecked(state, (Prog_CommandKind)groupings[i]));
-            if (state->groupCount) {
+            if (state->tab.groupCount) {
                 Prog__Item(.kind = Prog_CommandKind_GroupCollapseAll);
                 Prog__Item(.kind = Prog_CommandKind_GroupExpandAll);
             }
@@ -107,7 +107,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             u32 total = Prog_CrumbEnds(state, scratch.arena, &path, &shownEnd, &ends);
             b32 drive;
             Prog_CrumbStart(state, path, &drive);
-            if (drive || StrIsEqual(state->directory.path, Prog_ThisPC)) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = 0, .label = Tr("This PC"), .icon = Icon_Monitor);
+            if (drive || StrIsEqual(state->tab.directory.path, Prog_ThisPC)) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = 0, .label = Tr("This PC"), .icon = Icon_Monitor);
             if (Prog_PathServer(path).length && P_NetworkFolder().length) Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = Prog_NetworkCrumb, .label = Tr("Network"), .icon = Icon_FolderFilled);
             for (u32 i = 0; i < total && i < command->row; ++i) {
                 Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = ends[i], .label = Prog_CrumbLabel(state, path, ends[i], drive, i == 0), .icon = Icon_FolderFilled);
@@ -115,12 +115,12 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         } break;
         case Prog_CommandKind_HistoryMenu: {
             // Newest first, as browsers list it.
-            for (u64 i = state->history.header.count; i-- > 0;) Prog__Item(.kind = Prog_CommandKind_HistoryGo, .row = i, .label = state->history.v[i], .checked = i == state->historyAt);
+            for (u64 i = state->tab.history.header.count; i-- > 0;) Prog__Item(.kind = Prog_CommandKind_HistoryGo, .row = i, .label = state->tab.history.v[i], .checked = i == state->tab.historyAt);
         } break;
         // The inspector's: its details and a folder's disk usage, where it goes, then the bookmark and the kept view of the folder it shows, which
         // act on the inspector's own panel for that folder.
         case Prog_CommandKind_InspectorMenu: {
-            const Prog_Entry *entry = !state->loading && state->hasFocus && state->focusedRow < state->directory.count ? &state->directory.entries[state->focusedRow] : NULL;
+            const Prog_Entry *entry = !state->panel.loading && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count ? &state->tab.directory.entries[state->tab.focusedRow] : NULL;
             b32 archive = entry && Prog_PreviewsArchive(state, entry);
             b32 measurable = entry && !archive && (entry->file.kind == P_FileKind_Directory || entry->file.kind == P_FileKind_Drive);
             b32 folder = entry && (entry->file.kind == P_FileKind_Directory || archive);
@@ -139,7 +139,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             if (inner != UINT32_MAX) {
                 u64 id = state->panels[inner].id;
                 Prog_UsePanel(state, inner);
-                String path = state->directory.path;
+                String path = state->tab.directory.path;
                 b32 bookmarked = Prog_IsBookmarked(state, path);
                 Prog_ViewSettings kept;
                 Prog_ViewScope scope = path.length ? Prog_FolderViewScope(state, path, &kept, NULL) : Prog_ViewScope_None;
@@ -157,12 +157,12 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         } break;
         // The panel's views, its splits, its tabs, the app, then what the listing shows.
         case Prog_CommandKind_PanelMenu: {
-            Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->directory.expanded);
+            Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->tab.directory.expanded);
             Prog__Item(.kind = Prog_CommandKind_TogglePreview, .icon = Icon_ScanEye, .toggle = true, .checked = state->preview.shown);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_SplitRight, .icon = Icon_UnfoldHorizontal);
             Prog__Item(.kind = Prog_CommandKind_SplitBottom, .icon = Icon_UnfoldVertical);
-            Prog__Item(.kind = Prog_CommandKind_TogglePanelZoom, .icon = Icon_Maximize2, .toggle = true, .checked = state->zoomedPanel != 0);
+            Prog__Item(.kind = Prog_CommandKind_TogglePanelZoom, .icon = Icon_Maximize2, .toggle = true, .checked = state->browser.zoomedPanel != 0);
             Prog__Item(.kind = Prog_CommandKind_ToggleHideUI, .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.uiHidden);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_TabNew, .icon = Icon_SquarePlus);
@@ -171,14 +171,14 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             Prog__Item(.kind = Prog_CommandKind_OpenOptions, .icon = Icon_Settings);
             Prog__Item(.kind = Prog_CommandKind_CopyAsPath, .icon = Icon_Copy);
             Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->showHidden);
+            Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->tab.showHidden);
             Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebar.hidden);
             // The shown folder's bookmark and how its view is kept, which the toolbar no longer has buttons for.
-            b32 folder = state->directory.path.length != 0;
+            b32 folder = state->tab.directory.path.length != 0;
             Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->directory.path), .disabled = (b8)!folder);
+            Prog__Item(.kind = Prog_CommandKind_BookmarksToggle, .icon = Icon_Bookmark, .toggle = true, .checked = Prog_IsBookmarked(state, state->tab.directory.path), .disabled = (b8)!folder);
             Prog_ViewSettings kept;
-            Prog_ViewScope scope = folder ? Prog_FolderViewScope(state, state->directory.path, &kept, NULL) : Prog_ViewScope_None;
+            Prog_ViewScope scope = folder ? Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL) : Prog_ViewScope_None;
             Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
             Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
                        .checked = scope == Prog_ViewScope_None, .disabled = (b8)(!folder || scope == Prog_ViewScope_Inherited));
@@ -223,7 +223,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
                 Prog__Item(.kind = Prog_CommandKind_PlacesRestore, .icon = Icon_RotateCcw, .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesOrder.header.count));
             }
             if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->sidebar.bookmarks.header.count);
-            if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->recents.header.count);
+            if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->browser.recents.header.count);
             if (group == Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_ConnectToServer, .icon = Icon_Server);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
@@ -234,7 +234,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             u64 at = command->row;
             String target = Prog_CrumbTarget(state, at);
             b32 folder = target.length && !StrIsEqual(target, Prog_ThisPC);
-            Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled, .disabled = (b8)(!target.length || StrIsEqual(target, state->directory.path)));
+            Prog__Item(.kind = Prog_CommandKind_NavigatePrefix, .row = at, .label = Tr("Open"), .icon = Icon_FolderFilled, .disabled = (b8)(!target.length || StrIsEqual(target, state->tab.directory.path)));
             Prog__Item(.kind = Prog_CommandKind_PanelHeaderDirInTab, .row = at, .label = Tr("Open in New Tab"), .icon = Icon_SquarePlus, .disabled = (b8)!target.length, .mouse = Tr("Middle Click"));
             Prog__Item(.kind = Prog_CommandKind_PathOpenInWindow, .row = at, .label = Tr("Open in New Window"), .icon = Icon_AppWindow, .disabled = (b8)!target.length);
             Prog__Item(.kind = Prog_CommandKind_PathOpenInRightSplit, .row = at, .label = Tr("Open in Right Split"), .icon = Icon_UnfoldHorizontal, .disabled = (b8)!target.length);
@@ -242,7 +242,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_EditPath, .icon = Icon_Pencil);
             // Copy As Path's hotkey copies the shown folder's path while nothing is selected, so it shows for that one then.
-            b32 copies = folder && !state->selectedCount && StrIsEqual(target, state->directory.path);
+            b32 copies = folder && !state->tab.selectedCount && StrIsEqual(target, state->tab.directory.path);
             Prog__Item(.kind = Prog_CommandKind_PathCopy, .row = at, .label = Tr("Copy Path"), .icon = Icon_Copy, .disabled = (b8)!folder,
                        .hotkeysOf = copies ? Prog_CommandKind_CopyAsPath : Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_None);
@@ -252,7 +252,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         // The lock button's: how the shown folder's view is kept, chosen as a radio button; a kept view takes in what is changed in it.
         case Prog_CommandKind_FolderViewMenu: {
             Prog_ViewSettings kept;
-            Prog_ViewScope scope = Prog_FolderViewScope(state, state->directory.path, &kept, NULL);
+            Prog_ViewScope scope = Prog_FolderViewScope(state, state->tab.directory.path, &kept, NULL);
             Prog__Item(.kind = Prog_CommandKind_FolderViewMenu, .label = Tr("Saved view settings"), .disabled = true);
             Prog__Item(.kind = Prog_CommandKind_FolderViewScope, .row = Prog_ViewScope_None, .label = Tr("None"), .icon = Icon_LockKeyholeOpen, .toggle = true, .radio = true,
                        .checked = scope == Prog_ViewScope_None, .disabled = (b8)(scope == Prog_ViewScope_Inherited));
@@ -367,10 +367,10 @@ function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
 // taking it out here or into a folder named after it.
 function void Prog__MenuAddArchive(Prog_State *state)
 {
-    if (!state->menu.rowCount || Prog_Distant(state) || P_IsTrashFolder(state->directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
+    if (!state->menu.rowCount || Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path) || !P_ArchiveWritable(S("a.zip"))) return;
     Arena *arena = &state->menu.arena;
-    const Prog_Entry *first = &state->directory.entries[state->menu.rows[0]];
-    String stem = state->menu.rowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog_NameStem(first->file.name)) : Prog_EntryLeaf(state->directory.path);
+    const Prog_Entry *first = &state->tab.directory.entries[state->menu.rows[0]];
+    String stem = state->menu.rowCount == 1 ? (first->file.kind == P_FileKind_Directory ? first->file.name : Prog_NameStem(first->file.name)) : Prog_EntryLeaf(state->tab.directory.path);
     b32 archive = state->menu.rowCount == 1 && first->file.kind != P_FileKind_Directory && Prog_IsArchiveName(first->file.name);
     P_MenuItem children[4];
     u32 childCount = 0;
@@ -402,13 +402,13 @@ function void Prog__MenuAddLast(Prog_State *state, P_MenuItem item);
 // Compress Video after the Archive submenu, when a video is among the items, Convert Audio when an audio file is, and Download Torrent for a .torrent.
 function void Prog__MenuAddVideo(Prog_State *state)
 {
-    if (Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) return;
+    if (Prog_Distant(state) || P_IsTrashFolder(state->tab.directory.path)) return;
     b32 video = false, torrent = false;
-    for (u32 i = 0; i < state->menu.rowCount; ++i) video |= Prog_IsVideo(state->directory.entries[state->menu.rows[i]].file.name);
-    for (u32 i = 0; i < state->menu.rowCount; ++i) torrent |= Prog_IsTorrent(state->directory.entries[state->menu.rows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount; ++i) video |= Prog_IsVideo(state->tab.directory.entries[state->menu.rows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount; ++i) torrent |= Prog_IsTorrent(state->tab.directory.entries[state->menu.rows[i]].file.name);
     b32 audio = false;
     Prog_LookUpPrograms(state);
-    for (u32 i = 0; i < state->menu.rowCount && state->hasFfmpeg; ++i) audio |= Prog_IsAudio(state->directory.entries[state->menu.rows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount && state->hasFfmpeg; ++i) audio |= Prog_IsAudio(state->tab.directory.entries[state->menu.rows[i]].file.name);
     if (video) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_CompressVideo), .action = P_MenuAction_CompressVideo });
     if (audio) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_ConvertAudio), .action = P_MenuAction_ConvertAudio });
     if (torrent) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_DownloadTorrent), .action = P_MenuAction_DownloadTorrent });

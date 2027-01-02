@@ -4,10 +4,10 @@
 function void Prog_EnsureTab(Prog_State *state)
 {
     Prog_EnsurePanel(state);
-    if (!state->tabs) state->tabs = ArenaPushArray(&state->tabArena, Prog_MaxTabs, Prog_Tab);
-    if (state->tabCount) return;
-    state->tabCount = 1;
-    state->tabs[0].id = ++state->nextTabId;
+    if (!state->panel.tabs) state->panel.tabs = ArenaPushArray(&state->panel.tabArena, Prog_MaxTabs, Prog_Tab);
+    if (state->panel.tabCount) return;
+    state->panel.tabCount = 1;
+    state->panel.tabs[0].id = ++state->nextTabId;
 }
 
 // `{0}` state has one panel, current and active, filling the whole layout.
@@ -55,7 +55,7 @@ function void Prog_ActivatePanel(Prog_State *state, u32 index)
     if (index != state->activePanel) {
         if (state->files.renaming) Prog_EndRename(state, true);
         Prog_CloseMenu(state);
-        state->hasHoverRow = false;
+        state->browser.hasHoverRow = false;
     }
     Prog_UsePanel(state, index);
     state->activePanel = index;
@@ -63,34 +63,34 @@ function void Prog_ActivatePanel(Prog_State *state, u32 index)
 
 function void Prog_ReleaseCurrentPanel(Prog_State *state)
 {
-    for (u32 i = 0; state->millerColumns && i < Prog_MillerSlots; ++i) {
-        Prog_MillerColumn *column = &state->millerColumns->v[i];
+    for (u32 i = 0; state->panel.millerColumns && i < Prog_MillerSlots; ++i) {
+        Prog_MillerColumn *column = &state->panel.millerColumns->v[i];
         if (column->job) P_RequestCancel(&column->job->cancelToken);
         P_DirectoryWatchStop(&column->watch);
         ArenaRelease(&column->arena);
         ArenaRelease(&column->pathArena);
     }
-    ArenaRelease(&state->millerArena);
-    if (state->directoryJob) P_RequestCancel(&state->directoryJob->cancelToken);
-    if (state->measureJob) P_RequestCancel(&state->measureJob->cancelToken);
-    P_DirectoryWatchStop(&state->watch);
-    ArenaRelease(&state->watch.arena);
+    ArenaRelease(&state->panel.millerArena);
+    if (state->panel.directoryJob) P_RequestCancel(&state->panel.directoryJob->cancelToken);
+    if (state->panel.measureJob) P_RequestCancel(&state->panel.measureJob->cancelToken);
+    P_DirectoryWatchStop(&state->panel.watch);
+    ArenaRelease(&state->panel.watch.arena);
     P_DirectoryWatchStop(&state->gitPanel.watch);
     P_DirectoryWatchStop(&state->gitPanel.dirWatch);
     Prog__StopTreeWatches(state);
-    ArenaRelease(&state->directoryArena);
-    ArenaRelease(&state->historyArena);
-    ArenaRelease(&state->treeArena);
-    ArenaRelease(&state->treeAllArena);
-    ArenaRelease(&state->groupArena);
-    ArenaRelease(&state->viewArena);
-    ArenaRelease(&state->errorArena);
-    ArenaRelease(&state->pickArena);
+    ArenaRelease(&state->tab.directoryArena);
+    ArenaRelease(&state->tab.historyArena);
+    ArenaRelease(&state->tab.treeArena);
+    ArenaRelease(&state->tab.treeAllArena);
+    ArenaRelease(&state->tab.groupArena);
+    ArenaRelease(&state->tab.viewArena);
+    ArenaRelease(&state->panel.errorArena);
+    ArenaRelease(&state->panel.pickArena);
     Prog_ReleasePreview(&state->preview);
-    for (u32 i = 0; i < state->tabCount; ++i) {
-        if (i != state->activeTab) Prog__ReleaseTab(&state->tabs[i]);
+    for (u32 i = 0; i < state->panel.tabCount; ++i) {
+        if (i != state->panel.activeTab) Prog__ReleaseTab(&state->panel.tabs[i]);
     }
-    ArenaRelease(&state->tabArena);
+    ArenaRelease(&state->panel.tabArena);
 #define Prog__ZeroField(type, name) state->name = (type){0};
     Prog_TabFields(Prog__ZeroField)
     Prog_PanelFields(Prog__ZeroField)
@@ -198,7 +198,7 @@ function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, 
     Prog_EnsureTab(state);
     if (state->panelCount >= Prog_MaxPanels || index >= state->panelCount || !path.length) return UINT32_MAX;
     // Halves too narrow or too short to show a list in are not made; a panel not laid out yet has no size to go by.
-    R_Rect rect = index == state->currentPanel ? state->panelRect : state->panels[index].panelRect;
+    R_Rect rect = index == state->currentPanel ? state->panel.rect : state->panels[index].panel.rect;
     // The scale the UI was last built at, the settings' included.
     f32 unit = state->iconScale > 0 ? state->iconScale : 1;
     f32 room = kind == Prog_SplitKind_Horizontal ? rect.x1 - rect.x0 : rect.y1 - rect.y0, least = (kind == Prog_SplitKind_Horizontal ? 240.0f : 160.0f) * unit;
@@ -221,8 +221,8 @@ function u32 Prog_SplitPanel(Prog_State *state, u32 index, Prog_SplitKind kind, 
     state->panels[at] = (Prog_Panel){
         .id = ++state->nextPanelId,
         .splitMicroseconds = PlatformNowMicroseconds(),
-        .showHidden = current ? state->showHidden : state->panels[index].showHidden,
-        .zoom = Prog_DefaultView(state).zoom,
+        .tab.showHidden = current ? state->tab.showHidden : state->panels[index].tab.showHidden,
+        .tab.zoom = Prog_DefaultView(state).zoom,
     };
     state->splits[added] = (Prog_Split){ .kind = Prog_SplitKind_Panel, .panel = state->panels[at].id };
     state->splits[leaf] = (Prog_Split){ .kind = (u8)kind, .first = (u8)(before ? added : kept), .second = (u8)(before ? kept : added), .ratio = 0.5f };
@@ -242,13 +242,13 @@ function u32 Prog_InspectorPanel(Prog_State *state, u64 owner, b32 make)
     u32 from = Prog_PanelIndex(state, owner);
     if (!make || from == UINT32_MAX || state->panelCount >= Prog_MaxPanels) return UINT32_MAX;
     b32 current = from == state->currentPanel;
-    Prog_ViewSettings view = current ? state->inspectorView : state->panels[from].inspectorView;
+    Prog_ViewSettings view = current ? state->panel.inspectorView : state->panels[from].panel.inspectorView;
     u32 at = state->panelCount++;
     state->panels[at] = (Prog_Panel){
         .id = ++state->nextPanelId,
         .inspectorOf = owner,
-        .zoom = view.zoom, .sort = view.sort, .descending = view.descending, .folderSort = view.folders, .columnSet = view.columns, .groupBy = view.groupBy,
-        .showHidden = current ? state->showHidden : state->panels[from].showHidden,
+        .tab.zoom = view.zoom, .tab.sort = view.sort, .tab.descending = view.descending, .tab.folderSort = view.folders, .tab.columnSet = view.columns, .tab.groupBy = view.groupBy,
+        .tab.showHidden = current ? state->tab.showHidden : state->panels[from].tab.showHidden,
     };
     return at;
 }
@@ -281,7 +281,7 @@ function void Prog_DropInspectorPanel(Prog_State *state, u64 owner)
     // The owner keeps how it listed folders, for the next time.
     Prog_ViewSettings view = Prog_CurrentView(state);
     Prog_UsePanel(state, Prog_PanelIndex(state, owner));
-    state->inspectorView = view;
+    state->panel.inspectorView = view;
     Prog_UsePanel(state, index);
     Prog_ReleaseCurrentPanel(state);
     Prog_UsePanel(state, Prog_PanelIndex(state, current));
@@ -330,9 +330,9 @@ function void Prog_ClosePanelSliding(Prog_State *state, u32 index)
 {
     if (index >= state->panelCount) return;
     u64 id = state->panels[index].id;
-    if (state->closingPanel == id) return;
+    if (state->browser.closingPanel == id) return;
     // One closing already is let go first.
-    if (state->closingPanel) {
+    if (state->browser.closingPanel) {
         Prog_FinishClosingPanel(state);
         index = Prog_PanelIndex(state, id);
         if (index == UINT32_MAX) return;
@@ -341,8 +341,8 @@ function void Prog_ClosePanelSliding(Prog_State *state, u32 index)
         Prog_ClosePanel(state, index);
         return;
     }
-    state->closingPanel = id;
-    state->closingSince = UI->nowMicroseconds;
+    state->browser.closingPanel = id;
+    state->browser.closingSince = UI->nowMicroseconds;
     // The side it leaves to takes the keyboard at once.
     u32 leaf = Prog_SplitOf(state, id);
     for (u32 i = 0; i < Prog_MaxSplits && leaf != UINT32_MAX; ++i) {
@@ -369,15 +369,15 @@ function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
         u32 index = Prog_PanelIndex(state, keep) == 0 ? 1 : 0;
         if (remember) {
             Prog_UsePanel(state, index);
-            for (u32 i = 0; i < state->tabCount; ++i) {
+            for (u32 i = 0; i < state->panel.tabCount; ++i) {
                 String path = Prog_TabPath(state, i);
-                if (path.length) ArrayPush(&state->closedArena, state->closedTabs, StrCopy(&state->closedArena, path));
+                if (path.length) ArrayPush(&state->browser.closedArena, state->browser.closedTabs, StrCopy(&state->browser.closedArena, path));
             }
         }
         Prog_ClosePanel(state, index);
     }
     Prog_ActivatePanel(state, 0);
-    state->zoomedPanel = 0;
+    state->browser.zoomedPanel = 0;
 }
 
 function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
@@ -385,13 +385,13 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
     u32 from = Prog_PanelIndex(state, drop.fromPanel), into = Prog_PanelIndex(state, drop.panel);
     if (from == UINT32_MAX) return;
     Prog_ActivatePanel(state, from);
-    if (drop.fromSlot >= state->tabCount) return;
+    if (drop.fromSlot >= state->panel.tabCount) return;
     String path = StrCopy(&state->frameArena, Prog_TabPath(state, drop.fromSlot));
     if (!path.length) return;
     String traits = Prog_TabTraits(state, drop.fromSlot);
-    b32 shown = drop.fromSlot == state->activeTab;
-    ArrayStr history = shown ? state->history : state->tabs[drop.fromSlot].history;
-    u64 historyAt = shown ? state->historyAt : state->tabs[drop.fromSlot].historyAt;
+    b32 shown = drop.fromSlot == state->panel.activeTab;
+    ArrayStr history = shown ? state->tab.history : state->panel.tabs[drop.fromSlot].tab.history;
+    u64 historyAt = shown ? state->tab.historyAt : state->panel.tabs[drop.fromSlot].tab.historyAt;
     String *saved = ArenaPushArray(&state->frameArena, history.header.count + 1, String);
     for (u64 i = 0; i < history.header.count; ++i) saved[i] = StrCopy(&state->frameArena, history.v[i]);
     // A tab that has not listed its folder yet has no history of it.
@@ -400,7 +400,7 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
         history.header.count = 1;
         historyAt = 0;
     }
-    b32 alone = state->tabCount == 1;
+    b32 alone = state->panel.tabCount == 1;
     switch (drop.kind) {
         case Prog_TabDrop_Strip:
         case Prog_TabDrop_Into: {
@@ -411,13 +411,13 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
                 return;
             }
             Prog_ActivatePanel(state, into);
-            u32 at = Min(drop.kind == Prog_TabDrop_Into ? state->tabCount : drop.slot, state->tabCount);
-            u32 count = state->tabCount;
+            u32 at = Min(drop.kind == Prog_TabDrop_Into ? state->panel.tabCount : drop.slot, state->panel.tabCount);
+            u32 count = state->panel.tabCount;
             Prog_OpenTab(state, path, at, false);
-            if (state->tabCount == count) return;
-            Prog_Tab *tab = &state->tabs[at];
-            Prog_SetList(&tab->historyArena, &tab->history, saved, history.header.count);
-            tab->historyAt = historyAt;
+            if (state->panel.tabCount == count) return;
+            Prog_Tab *tab = &state->panel.tabs[at];
+            Prog_SetList(&tab->tab.historyArena, &tab->tab.history, saved, history.header.count);
+            tab->tab.historyAt = historyAt;
             Prog_SelectTab(state, at);
             Prog_ApplyTabTraits(state, traits);
         } break;
@@ -431,8 +431,8 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
             b32 before = drop.kind == Prog_TabDrop_Left || drop.kind == Prog_TabDrop_Top;
             if (Prog_SplitPanel(state, into, across ? Prog_SplitKind_Horizontal : Prog_SplitKind_Vertical, before, path) == UINT32_MAX) return;
             // The listing on its way finds `path` already in the history, where it adds nothing.
-            Prog_SetList(&state->historyArena, &state->history, saved, history.header.count);
-            state->historyAt = historyAt;
+            Prog_SetList(&state->tab.historyArena, &state->tab.history, saved, history.header.count);
+            state->tab.historyAt = historyAt;
             Prog_ApplyTabTraits(state, traits);
         } break;
         case Prog_TabDrop_Window: {
@@ -461,12 +461,12 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
 function void Prog_FocusPanelToward(Prog_State *state, i32 dx, i32 dy)
 {
     Prog_ActivatePanel(state, state->activePanel);
-    R_Rect from = state->panelRect;
+    R_Rect from = state->panel.rect;
     u32 best = UINT32_MAX;
     f32 bestGap = 0, bestOverlap = 0;
     for (u32 i = 0; i < state->panelCount; ++i) {
         if (i == state->currentPanel || state->panels[i].inspectorOf) continue;
-        R_Rect r = state->panels[i].panelRect;
+        R_Rect r = state->panels[i].panel.rect;
         f32 gap = dx > 0 ? r.x0 - from.x1 : dx < 0 ? from.x0 - r.x1 : dy > 0 ? r.y0 - from.y1 : from.y0 - r.y1;
         f32 overlap = dx ? MinF32(r.y1, from.y1) - MaxF32(r.y0, from.y0) : MinF32(r.x1, from.x1) - MaxF32(r.x0, from.x0);
         if (gap < -1 || overlap <= 0) continue;

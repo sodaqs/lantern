@@ -87,19 +87,19 @@ function u64 Prog__SelectNames(Prog_State *state, Arena *arena, const Prog_Json 
         if (name.length) MapsPut(arena, wanted, name, true);
     }
     u64 first = UINT64_MAX;
-    state->selectedCount = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        Prog_Entry *entry = &state->directory.entries[i];
+    state->tab.selectedCount = 0;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        Prog_Entry *entry = &state->tab.directory.entries[i];
         entry->selected = MapsGet(wanted, b32, entry->file.name) && Prog_ViewPosition(state, i) != UINT64_MAX;
-        state->selectedCount += entry->selected != 0;
+        state->tab.selectedCount += entry->selected != 0;
         if (entry->selected && first == UINT64_MAX) first = i;
     }
     if (first != UINT64_MAX) {
-        state->hasFocus = state->hasAnchor = true;
-        state->focusedRow = state->anchorRow = first;
-        state->revealFocus = true;
+        state->tab.hasFocus = state->tab.hasAnchor = true;
+        state->tab.focusedRow = state->tab.anchorRow = first;
+        state->panel.revealFocus = true;
     }
-    return state->selectedCount;
+    return state->tab.selectedCount;
 }
 
 // What the active panel shows: its folder, the keyboard's item, the selection, the tabs and the panels.
@@ -107,25 +107,25 @@ function String Prog__ToolState(Prog_State *state, Arena *arena)
 {
     Prog_UsePanel(state, state->activePanel);
     StrBuilder out = {0};
-    String folder = state->directory.path;
+    String folder = state->tab.directory.path;
     b32 thisPC = StrIsEqual(folder, Prog_ThisPC);
     StrBuildStr(arena, &out, StrFormat(arena, "{\"folder\":%S,\"title\":%S,\"loading\":%s,\"items\":%" PRIu64 ",\"shown\":%" PRIu64,
                                        Prog_JsonQuote(arena, thisPC ? folder : P_NativePath(arena, folder)), Prog_JsonQuote(arena, Prog_PathName(state, folder)),
-                                       state->loading ? "true" : "false", state->directory.count, state->viewCount));
-    String focused = state->hasFocus && state->focusedRow < state->directory.count ? state->directory.entries[state->focusedRow].file.name : (String){0};
+                                       state->panel.loading ? "true" : "false", state->tab.directory.count, state->tab.viewCount));
+    String focused = state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count ? state->tab.directory.entries[state->tab.focusedRow].file.name : (String){0};
     StrBuildStr(arena, &out, StrFormat(arena, ",\"focused\":%S", focused.length ? Prog_JsonQuote(arena, focused) : S("null")));
     // At most a thousand of the selected, which the count says the whole of.
-    StrBuildStr(arena, &out, StrFormat(arena, ",\"selectedCount\":%" PRIu64 ",\"selected\":[", state->selectedCount));
+    StrBuildStr(arena, &out, StrFormat(arena, ",\"selectedCount\":%" PRIu64 ",\"selected\":[", state->tab.selectedCount));
     u64 listed = 0;
-    for (u64 i = 0; i < state->directory.count && listed < 1000; ++i) {
-        if (!state->directory.entries[i].selected) continue;
-        StrBuildStr(arena, &out, StrFormat(arena, "%s%S", listed++ ? "," : "", Prog_JsonQuote(arena, state->directory.entries[i].file.name)));
+    for (u64 i = 0; i < state->tab.directory.count && listed < 1000; ++i) {
+        if (!state->tab.directory.entries[i].selected) continue;
+        StrBuildStr(arena, &out, StrFormat(arena, "%s%S", listed++ ? "," : "", Prog_JsonQuote(arena, state->tab.directory.entries[i].file.name)));
     }
     StrBuildStr(arena, &out, S("],\"tabs\":["));
-    for (u32 t = 0; t < state->tabCount; ++t) {
+    for (u32 t = 0; t < state->panel.tabCount; ++t) {
         String path = Prog_TabPath(state, t);
         String shown = StrIsEqual(path, Prog_ThisPC) ? path : P_NativePath(arena, path);
-        StrBuildStr(arena, &out, StrFormat(arena, "%s{\"folder\":%S,\"active\":%s}", t ? "," : "", Prog_JsonQuote(arena, shown), t == state->activeTab ? "true" : "false"));
+        StrBuildStr(arena, &out, StrFormat(arena, "%s{\"folder\":%S,\"active\":%s}", t ? "," : "", Prog_JsonQuote(arena, shown), t == state->panel.activeTab ? "true" : "false"));
     }
     StrBuildStr(arena, &out, StrFormat(arena, "],\"panels\":%u,\"activePanel\":%u}", state->panelCount, state->activePanel));
     return out.buffer;
@@ -144,24 +144,24 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog_Json 
     Prog_UsePanel(state, state->activePanel);
     b32 newTab = Prog__JsonTrue(Prog_JsonGet(arguments, S("newTab")));
     // A full panel is the agent's to hear of, not a notice in the user's window.
-    if (newTab && state->tabCount >= Prog_MaxTabs) return Prog__ToolError(arena, StrFormat(arena, "The panel has its most tabs, %u, open; close one first.", Prog_MaxTabs));
+    if (newTab && state->panel.tabCount >= Prog_MaxTabs) return Prog__ToolError(arena, StrFormat(arena, "The panel has its most tabs, %u, open; close one first.", Prog_MaxTabs));
     if (!server && !StrIsEqual(path, Prog_ThisPC) && !P_IsDirectory(path)) {
         if (!Prog_ShowInFolder(state, path, newTab)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot show %S in its folder.", given));
         return S("{\"opened\":\"file\"}");
     }
     if (newTab) {
-        if (!Prog_OpenTab(state, path, state->activeTab + 1, true)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot open %S in a new tab.", given));
+        if (!Prog_OpenTab(state, path, state->panel.activeTab + 1, true)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot open %S in a new tab.", given));
     } else {
         Prog_RequestDirectory(state, path, true, 0);
     }
     // What to select comes with the listing, as a paste's new items do.
     const Prog_Json *select = Prog_JsonGet(arguments, S("select"));
     if (select && select->kind == '[' && select->count) {
-        ArenaClear(&state->pickArena);
-        state->pickNames = (ArrayStr){0};
+        ArenaClear(&state->panel.pickArena);
+        state->panel.pickNames = (ArrayStr){0};
         for (u64 i = 0; i < select->count; ++i) {
             String name = Prog_JsonText(arena, select->items[i]);
-            if (name.length) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, name));
+            if (name.length) ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, name));
         }
     }
     return S("{\"opened\":\"folder\"}");
@@ -235,7 +235,7 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog_Jso
         i32 score = Prog_GoToScore(state, state->sidebar.drives.v[i].name, state->sidebar.drives.v[i].path, query, (String){0});
         if (score > 0) Prog__Hit(state->sidebar.drives.v[i].path, score, false);
     }
-    const ArrayStr *lists[] = { &state->sidebar.bookmarks, &state->recents };
+    const ArrayStr *lists[] = { &state->sidebar.bookmarks, &state->browser.recents };
     for (u32 l = 0; l < CArrayCount(lists); ++l) {
         for (u64 i = 0; i < lists[l]->header.count; ++i) {
             String path = lists[l]->v[i];

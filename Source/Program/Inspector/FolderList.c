@@ -52,19 +52,19 @@ function void Prog__InspectorList(Prog_State *state, const Prog_Metrics *m)
         return;
     }
     {
-        state->panelRect = rect;
-        if (UI_Contains(rect, UI->mouse)) state->pointerPanel = state->panels[inner].id;
-        Prog_Columns columns = Prog_ColumnsFor(state, m->scale, rect.x1 - rect.x0 - 2 * m->inset - (state->listScrolls ? Prog_ScrollGutter(m) : 0));
+        state->panel.rect = rect;
+        if (UI_Contains(rect, UI->mouse)) state->browser.pointerPanel = state->panels[inner].id;
+        Prog_Columns columns = Prog_ColumnsFor(state, m->scale, rect.x1 - rect.x0 - 2 * m->inset - (state->panel.listScrolls ? Prog_ScrollGutter(m) : 0));
         UI_Parent(body) {
             UI_Block *column = Prog_Box(UI_Flex(), UI_Flex(), UI_Layout_Vertical, theme->background, 0);
             UI_Parent(column) {
-                if (Prog_ZoomView(state->zoom) == Prog_View_Details) {
+                if (Prog_ZoomView(state->tab.zoom) == Prog_View_Details) {
                     Prog_Header(state, &columns, m);
                     Prog_Box(UI_Flex(), UI_Pixels(floorf(4.8f * m->scale + 0.5f)), UI_Layout_Horizontal, theme->background, 0);
                 }
                 Prog_List(state, &columns, m);
             }
-            if (state->options.showStatusBar || state->filtering || state->filter.length) Prog_StatusBar(state, m);
+            if (state->options.showStatusBar || state->panel.filtering || state->tab.filter.length) Prog_StatusBar(state, m);
         }
     }
     Prog__LeaveInspectorPanel(state, owner);

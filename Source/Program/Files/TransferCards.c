@@ -26,13 +26,13 @@ function String Prog_Clock(Arena *arena, u64 milliseconds)
 // folder, or else the one in the window's corner; while a panel is zoomed over the others, that one. UINT32_MAX for the window's corner.
 function u32 Prog__CardPanel(const Prog_State *state, u64 targetHash, R_Rect view)
 {
-    if (state->zoomShownPanel) return Prog_PanelIndex(state, state->zoomShownPanel);
+    if (state->browser.zoomShownPanel) return Prog_PanelIndex(state, state->browser.zoomShownPanel);
     u32 result = UINT32_MAX;
     for (u32 n = 0; n < state->panelCount; ++n) {
         u32 i = (state->currentPanel + n) % state->panelCount;
         const Prog_Panel *panel = &state->panels[i];
-        String path = i == state->currentPanel ? state->directory.path : panel->directory.path;
-        R_Rect rect = i == state->currentPanel ? state->panelRect : panel->panelRect;
+        String path = i == state->currentPanel ? state->tab.directory.path : panel->tab.directory.path;
+        R_Rect rect = i == state->currentPanel ? state->panel.rect : panel->panel.rect;
         if (panel->inspectorOf || rect.x1 <= rect.x0) continue;
         if (targetHash && MapHashBytes(path.value, path.length) == targetHash) return i;
         if (rect.x1 >= view.x1 - 1 && rect.y1 >= view.y1 - 1) result = i;
@@ -65,7 +65,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
     u32 windowStack = Prog_MaxPanels, sidebarStack = Prog_MaxPanels + 1;
     Prog_CardStack stacks[Prog_MaxPanels + 2];
     for (u32 k = 0; k <= windowStack; ++k) {
-        R_Rect corner = k == state->currentPanel ? state->panelRect : k < state->panelCount ? state->panels[k].panelRect : view;
+        R_Rect corner = k == state->currentPanel ? state->panel.rect : k < state->panelCount ? state->panels[k].panel.rect : view;
         stacks[k] = (Prog_CardStack){ corner, m->inset, corner.y1 - view.y0 - m->pill - m->inset };
     }
     f32 edge = view.x0 + sidebar - m->separator;

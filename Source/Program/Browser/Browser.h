@@ -438,6 +438,253 @@ typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; f32 wash; }
 // How many lines a name takes in the icon views at most.
 #define Prog_IconNameLines 2
 
+// What the open folders, their tabs and their panels share.
+typedef struct Prog_BrowserState {
+    u64 hoverPanel;           // the panel of the row under the pointer, and the panel under the pointer, in the last build
+    u64 pointerPanel;
+    // A dragged tab, whose block is tabDragKey; the build finds tabDrop, where it would go, and the release drops it there.
+    b32 tabDrag;
+    b32 tabDragCancelled;  // Escape ended the drag; the held tab does not start another until it is let go
+    UI_Key tabDragKey;
+    Prog_TabDropTarget tabDrop;
+    Prog_TabDropTarget tabDropped;  // the drop that TabDrop carries out
+    b32 tabDropOther;         // it is over another of the program's windows, which letting go hands it to
+    UI_Block *tabGhost;       // it, while the pointer is outside the window, for the frame to draw on its own and show at it
+    UI_Vec2 tabGhostHot;      // where the pointer is in it
+    // Another window's tab dragged over this one, at foreignPoint, and the strip slot it would go into, as the last build found it.
+    b32 foreignDrag;
+    UI_Vec2 foreignPoint;
+    b32 foreignOver;
+    u64 foreignPanel;
+    u32 foreignSlot;
+    Arena closedArena;        // paths of closed tabs, for Reopen Closed Tab
+    ArrayStr closedTabs;
+    b8 closedLastTab;         // the window closes with its last tab, which the session saves as a new tab, as the settings open one
+    f32 listWash;             // how far the list being built is washed toward the selection color, as under a drag into its folder
+    b32 hasHoverRow;
+    u64 hoverRow;             // row under the pointer in the last build
+    u64 gridMoveTime;         // when the grid's layout last changed, which its items glide from for a moment
+    // The views on a slider over the active panel's view button: shown while the pointer is over the button or the popup, and for a moment
+    // after each Ctrl+wheel step.
+    u64 zoomWheelTime;        // when Ctrl+wheel last zoomed the list, in microseconds
+    b32 zoomShown;
+    R_Rect zoomAnchor;        // the active panel's view button in the last layout
+    R_Rect zoomBox;           // the popup in the last layout
+    u64 hoverSpacePanel;      // the panel whose list's empty space is under the pointer in the last build, 0 for none
+    String hoverMenuPath;     // the sidebar place or Miller column item under the pointer in the last build, in frameArena
+    u8 selectText[1024];      // select this name in the next listing of panel selectPanel, which Prog_SelectNext sets
+    u32 selectLength;
+    u64 selectPanel;
+    b32 selectRename;         // and rename it, for items Lantern just created
+    b32 inspectorSliding;     // the inspector being drawn slides open or shut, at widths it does not keep
+    b32 inspectorBelow;       // the last frame put the inspector under its list, which Toggle Inspector Layout turns around
+    u32 fitColumn;            // the active panel's column, by its place + 1, that the next build sizes to its values; UINT32_MAX all of them
+    u64 listBytes, volumeBytes;  // what the usage columns of the list being built are shares of: its items' bytes and its drive's
+    R_Rect tabListRect;       // the tab list's button in the last layout
+    Arena sizeArena;          // what folders were measured to hold
+    Prog_SizeMap sizes;
+    // Saved layouts, kept in Layouts.conf: their names, and their texts, a window line before a session's.
+    Arena layoutsArena;
+    ArrayStr layoutNames, layoutTexts;
+    // The Save Layout box while open, with the name typed into it.
+    b32 layoutSaving;
+    Prog_TextEdit layoutName;
+    // What the layouts ask first, about the layout named layoutAskName.
+    enum8(Prog_LayoutAsk) layoutAsk;
+    u8 layoutAskName[256];
+    u32 layoutAskLength;
+    UI_Vec2 hotkeyMenuAt;     // where a menu its hotkey opens opens, under the title bar at its right
+    f32 hotkeyMenuRight;      // and the right edge it lines up with
+    UI_Vec2 tabMenuAt;        // and the tab menu, under the active panel's shown tab
+    UI_Vec2 pathMenuAt;       // and the path menu, under the active panel's path bar
+    // Select Typed Item: what was typed so far, and when its last character came; a pause starts it over.
+    Prog_TextEdit typed;
+    u64 typedTime;
+    // The Types popup over the active panel's listing: what is typed in its box, its highlighted row, and the header of the Type column it
+    // hangs under. The listing's types, with how many items have each and the first of them for its icon, are gathered in typesArena
+    // for each listing it shows, typesListing.
+    b32 typesOpen;
+    Prog_TextEdit typesSearch;
+    u32 typesHighlight;
+    R_Rect typesAnchor;
+    Arena typesArena;
+    u64 typesListing;
+    String *typeNames;
+    u64 *typeCounts;
+    u64 *typeFirsts;
+    u32 typeCount;
+    // The folder dropdown under a crumb of the path bar: the crumb's folder and the one the path goes on into from it, which its listing marks;
+    // a box that finds in the listing once a job brings it, and the highlighted row, unlit until the keyboard moves it or the marked one is lit.
+    b32 filesOpen;
+    Arena filesArena;            // filesFolder and filesChild
+    String filesFolder, filesChild;
+    Arena filesListArena;        // the job's, which holds filesItems
+    Prog_Entry *filesItems;
+    u64 filesCount;
+    b32 filesListed;
+    P_Job *filesJob;
+    Prog_TextEdit filesSearch;
+    u32 filesHighlight;          // among the rows the search finds
+    b32 filesLit;
+    b32 filesReveal;             // the highlight scrolls into sight at the next build
+    R_Rect filesAnchor;          // the open crumb, as the last build laid it out
+    f32 filesWidest;             // the widest name of the listing, measured once it arrives
+    UI_Vec2 filesMouse;          // where the pointer was at the last build
+    // A tree's folder unfolding or folding up eases open or shut: the panel and when it began, the folder's place in the view and how many
+    // rows came or go; until an unfolded one's listing comes, the folder and how many rows the view had. One folding up keeps the listing,
+    // its rows easing shut in it, and is listed again once they have.
+    u64 treeEasePanel, treeEaseStart, treeEaseRow, treeEaseRows, treeEaseBefore;
+    b32 treeEaseOpening, treeEasePending, treeEaseFolding, treeEaseRelisted;
+    u8 treeEaseName[1024];
+    u32 treeEaseNameLength;
+    // A list group's heading clicked eases its items open or shut: the panel, when it began and the group; one folding up keeps its items
+    // in the view until they are shut, and asks once for the view without them.
+    u64 groupEasePanel, groupEaseStart;
+    u32 groupEaseIndex;
+    b32 groupEaseFolding, groupEaseSettling;
+    // A slow second click on the name of the list's one selected item renames it, once the double-click time passes without another press: the
+    // row pressed while it was so, and the rename asked for, with the press that asked for it, its panel and the listing it was in.
+    u64 listSlowRow;
+    u64 listRenameAt, listRenamePress, listRenamePanel, listRenameListing, listRenameRow;
+    // The panel zoomed to fill the panels' area (an id, 0 for none), the one shown zoomed while it grows or shrinks back, and its place in
+    // the layout, which it grows from.
+    u64 zoomedPanel, zoomShownPanel;
+    R_Rect zoomFrom;
+    // A split's panel sliding out as it closes (an id, 0 for none), since closingSince, removed once it is out.
+    u64 closingPanel;
+    u64 closingSince;
+    // The recents, best first: the more often one is opened the higher it ranks, and among equals the later; one listed without being opened
+    // drops a step each listing after its tenth, and every tenth open all the others do.
+    Arena recentArena;
+    ArrayStr recents;
+    Prog_RecentRank *recentRanks; // one for each of the recents
+    u32 recentOrdinal;        // the last one's, counting up across runs
+    P_Job *recentsCheckJob;   // looking for recents that are gone, at most one at a time; a request meanwhile checks again after it
+    b32 recentsCheckAgain;
+    u64 recentsCheckTime;
+    b32 requestPassing;       // the next Prog_RequestDirectory passes through its folder, as Up does
+    // The folders whose view is kept, a line each of their zoom, sort, whether it is descending and their path, saved as FolderViews.conf.
+    Arena folderViewArena;
+    ArrayStr folderViews;
+} Prog_BrowserState;
+
+// What each tab has of its own of the folder it shows. The shown tab's is in Prog_State, and switching swaps it with the tab's slot, so that a
+// tab keeps its listing, selection, filter, scroll and view.
+typedef struct Prog_BrowserTab {
+    Arena directoryArena;
+    Prog_Directory directory;
+    Arena historyArena;
+    ArrayStr history;
+    u64 historyAt;
+    u64 focusedRow, anchorRow, selectedCount;
+    b32 hasFocus, hasAnchor;
+    b32 showHidden;
+    enum8(Prog_Sort) sort;
+    b32 descending;
+    enum8(Prog_FolderSort) folderSort;
+    u32 zoom;                 // up to Prog_ZoomMax
+    Prog_ColumnSet columnSet; // the details columns; see Prog_PanelColumns
+    // While a locked folder's view applies, the tab's own, which the next folder without one gets back.
+    b32 ownView;
+    Prog_ViewSettings ownSettings;
+    // The filter keeps the rows it lets through in `view`, best match first and in listing order within a score; rows it hides are never
+    // selected, so commands cannot act on them.
+    Prog_TextEdit filter;
+    b32 filterSwapped, filterSticky, expanded;
+    b32 tree;
+    Arena treeArena;
+    ArrayStr treeOpen;
+    Arena treeAllArena;
+    ArrayStr treeAll;         // the folders the next listing unfolds with everything inside them, which it takes
+    b32 treeNested;
+    // The view runs group after group, as `groups` says, and the groups folded away, by their labels in groupsFolded, leave their items out of it.
+    enum8(Prog_GroupBy) groupBy;
+    Arena groupArena;
+    ArrayStr groupsFolded;
+    b32 hideFolders, hideFiles;
+    Prog_TypeFilter types;
+    Arena viewArena;
+    u64 *view;
+    u64 *viewAt;
+    u64 viewCount;
+    u64 viewFolders;
+    Prog_ListGroup *groups;
+    u32 groupCount;
+    UI_Vec2 scroll;
+    Prog_Trail trail;
+} Prog_BrowserTab;
+
+// The watches of a tree's unfolded folders, each a thread of its own, so only the first few are watched.
+#define Prog_TreeWatchMax 16
+typedef struct Prog_TreeWatches {
+    P_DirectoryWatch v[Prog_TreeWatchMax];
+    u32 count;
+} Prog_TreeWatches;
+
+// What each panel has of its own, besides its tabs. The current panel's is in Prog_State, and Prog_UsePanel swaps it with the panel's slot, so
+// that every panel keeps its own listing, jobs, watch and layout.
+typedef struct Prog_BrowserPanel {
+    Arena errorArena;
+    String error;             // the last failure
+    b32 errorListing;
+    P_Job *directoryJob;      // the listing on its way
+    u64 generation;
+    b32 loading;
+    b32 revealFocus, centerFocus, resetScroll, restoreScroll;  // scroll changes the next build makes
+    f32 revealHeight;         // the list's height a reveal was made in, which reveals again while it changes
+    u64 pageRows;             // lines visible in the last layout, for Page Up and Down
+    // The panel's Prog_MaxTabs tab slots, in tabArena from the first use; the shown one's slot holds nothing while it is shown.
+    Arena tabArena;
+    struct Prog_Tab *tabs;
+    u32 tabCount, activeTab;
+    // The list's last layout, in its coordinates (x from its left edge, y from the top of its content): items per line (1 in Details and List),
+    // the step from one cell to the next, and the first cell's item box; and how tall a group's heading was.
+    u64 gridColumns;
+    UI_Vec2 gridPitch;
+    R_Rect gridItem;
+    f32 groupHeading;
+    // The box selection; the key is the block the drag began on, kept after it so that its release is not a click.
+    b32 marquee;
+    UI_Key marqueeKey;
+    UI_Vec2 marqueeAnchor;
+    R_Rect marqueeBox;
+    KeyMods marqueeAdds;
+    b32 filtering;            // the filter box has the keyboard
+    R_Rect filterRect;        // its last layout
+    // Folder totals; each adopted listing gets a new id, and totals that arrive while a menu or drag holds the rows still sort and group later.
+    u64 listing;
+    P_Job *measureJob;
+    b32 sortPending;
+    // The shown folder's watch, and a change it saw that waits for the listing under way; and its tree's unfolded folders'.
+    P_DirectoryWatch watch;
+    b32 watchDirty;
+    Prog_TreeWatches treeWatches;
+    R_Rect focusedRowRect;    // last layout of the focused row, to place a keyboard-opened menu
+    // Until then, select the one item a listing of this folder adds, and rename it with createdRenames.
+    u64 renameCreatedUntil;
+    b32 createdRenames;
+    R_Rect rect;              // the panel's last layout, for moving between panels with the keyboard
+    u64 listStarted, listTook;  // when the last listing was asked for and, once it arrived, how long it took
+    f32 statusRight;          // how wide the status bar's counts, view and zoom were in the last layout, which the filter box leaves room for
+    b32 listScrolls;          // its items ran past the bottom in the last layout
+    Prog_ViewSettings inspectorView;  // how its inspector lists folders, kept while the inspector's panel is closed
+    // Miller columns are on, and the folders they list, made in millerArena once they first show.
+    b32 miller;
+    Arena millerArena;
+    Prog_MillerColumns *millerColumns;
+    // A moved tab's selection, and its scroll, which its first listing here takes.
+    Arena pickArena;
+    ArrayStr pickNames;
+    f32 pickScroll;
+    b32 pickScrollSet;
+    u64 pathFlashTime, itemsFlashTime;
+    u32 columnDrag;
+    UI_Key columnDragKey;
+    f32 columnGrab;
+    u32 columnDropAt;
+    u64 columnSlideUntil;
+} Prog_BrowserPanel;
+
 // Listing.c
 function void Prog_BrowserSettle(Prog_State *state);
 function void Prog__FilesRun(P_Job *job);

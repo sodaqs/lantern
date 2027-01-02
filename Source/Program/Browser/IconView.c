@@ -17,9 +17,9 @@ function f32 Prog__DriveCellExtra(f32 iconSize, const Prog_Metrics *m)
 function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width, f32 height, f32 iconSize, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Prog_Entry *entry = &state->directory.entries[index];
-    b32 focused = state->hasFocus && state->focusedRow == index;
-    b32 hot = UI->hotKey == key && !state->loading && !state->tabDrag;
+    Prog_Entry *entry = &state->tab.directory.entries[index];
+    b32 focused = state->tab.hasFocus && state->tab.focusedRow == index;
+    b32 hot = UI->hotKey == key && !state->panel.loading && !state->browser.tabDrag;
     b32 highlighted = entry->selected || hot;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -30,7 +30,7 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
     Prog_ItemLook look = Prog_ItemLookOf(entry->selected, hot, focused);
     UI_SetNextBorderThickness(m->stroke);
     UI_SetNextColors((UI_Colors){ .background = look.fill, .border = look.border });
-    UI_Block *cell = UI_AddBlockFromKey(key, look.flags | (!state->loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
+    UI_Block *cell = UI_AddBlockFromKey(key, look.flags | (!state->panel.loading ? UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable : 0));
     b32 renaming = Prog__ItemRenaming(state, entry);
     // The whole cell is the item, so presses on it drag the files; the box selection starts from the space between cells.
     Prog__ItemInput(state, index, cell, key, true, renaming);
@@ -39,7 +39,7 @@ function void Prog__IconCell(Prog_State *state, u64 index, UI_Key key, f32 width
     f32 text = width - m->gap;
     UI_Parent(cell) {
         // Over the whole cell, as its light is, rather than inside its padding, from its last layout; a cell new this frame has none yet.
-        if (entry->selected && cell->rect.x1 > cell->rect.x0) Prog_CopyFlash(state->itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -cell->props.childrenPadding.left, -cell->props.childrenPadding.top },
+        if (entry->selected && cell->rect.x1 > cell->rect.x0) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -cell->props.childrenPadding.left, -cell->props.childrenPadding.top },
                                              UI_Pixels(cell->rect.x1 - cell->rect.x0), UI_Pixels(cell->rect.y1 - cell->rect.y0), m->radius * 2);
         Prog__ItemIcon(state, entry, iconSize, width, iconSize, 0.5f, 0, highlighted, m);
         // While several are selected, when asked, a checked box in the cell's corner takes it out of the selection, as the rows' does.

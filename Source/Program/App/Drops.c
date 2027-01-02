@@ -6,15 +6,15 @@
 function void Prog_AimDrop(Prog_State *state)
 {
     // Files dragged onto the window go into the folder under the pointer, else into the folder of the panel under it.
-    u32 dropPanel = Prog_PanelIndex(state, state->hasHoverRow ? state->hoverPanel : state->pointerPanel);
+    u32 dropPanel = Prog_PanelIndex(state, state->browser.hasHoverRow ? state->browser.hoverPanel : state->browser.pointerPanel);
     if (dropPanel != UINT32_MAX) Prog_UsePanel(state, dropPanel);
-    String drop = state->loading ? (String){0} : state->directory.path;
+    String drop = state->panel.loading ? (String){0} : state->tab.directory.path;
     b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false;
-    if (!state->loading && state->hasHoverRow && state->hoverRow < state->directory.count) {
-        const Prog_Entry *entry = &state->directory.entries[state->hoverRow];
+    if (!state->panel.loading && state->browser.hasHoverRow && state->browser.hoverRow < state->tab.directory.count) {
+        const Prog_Entry *entry = &state->tab.directory.entries[state->browser.hoverRow];
         // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
         b32 runs = Prog_RunsDropped(entry) && !Prog_Distant(state);
-        String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
+        String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, entry->file.name);
         if ((entry->file.kind == P_FileKind_Directory || runs) && !Prog_Dragged(state, path)) {
             drop = path;
             intoPanel = false;
@@ -38,7 +38,7 @@ function void Prog_AimDrop(Prog_State *state)
     if (spring.length && !state->springFired && UI->nowMicroseconds - state->springSince >= Prog_SpringMicroseconds) {
         u32 into = dropPanel != UINT32_MAX ? dropPanel : state->activePanel;
         Prog_UsePanel(state, into);
-        if (!StrIsEqual(spring, state->directory.path)) Prog_RequestDirectory(state, spring, true, 0);
+        if (!StrIsEqual(spring, state->tab.directory.path)) Prog_RequestDirectory(state, spring, true, 0);
         Prog_UsePanel(state, state->activePanel);
         // Once only, until the drag moves to another folder.
         state->springFired = true;
@@ -72,10 +72,10 @@ function b32 Prog_TakeDrops(Prog_State *state)
         u32 current = state->currentPanel;
         for (u32 panel = 0; panel < state->panelCount; ++panel) {
             Prog_UsePanel(state, panel);
-            if (!Prog_SamePath(state->directory.path, dropFolder)) continue;
-            ArenaClear(&state->pickArena);
-            state->pickNames = (ArrayStr){0};
-            for (u64 i = 0; i < landed.header.count; ++i) ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, landed.v[i]));
+            if (!Prog_SamePath(state->tab.directory.path, dropFolder)) continue;
+            ArenaClear(&state->panel.pickArena);
+            state->panel.pickNames = (ArrayStr){0};
+            for (u64 i = 0; i < landed.header.count; ++i) ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, landed.v[i]));
         }
         Prog_UsePanel(state, current);
         result = true;

@@ -33,7 +33,7 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
 {
     Scratch scratch = GetScratch();
     for (u32 list = 0; list < 2; ++list) {
-        ArrayStr paths = list ? state->recents : state->sidebar.bookmarks;
+        ArrayStr paths = list ? state->browser.recents : state->sidebar.bookmarks;
         String *followed = ArenaPushArray(scratch.arena, Max(paths.header.count, (u64)1), String);
         b32 changed = false;
         for (u64 i = 0; i < paths.header.count; ++i) {
@@ -42,7 +42,7 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
         }
         if (!changed) continue;
         if (list) {
-            Prog_SetRecents(state, followed, state->recentRanks, paths.header.count);
+            Prog_SetRecents(state, followed, state->browser.recentRanks, paths.header.count);
             if (state->options.storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
         } else {
             Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, followed, paths.header.count);

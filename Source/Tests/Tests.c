@@ -702,26 +702,26 @@ function void TestRecentsRanking(void)
     Prog_SetRecents(&state, paths, ranks, 12);
     u64 shown[Prog_ShownRecentCount];
     u32 count = Prog_ShownRecents(&state, shown);
-    Check(count == Prog_ShownRecentCount && StrIsEqual(state.recents.v[shown[count - 1]], S("/r/11")));
+    Check(count == Prog_ShownRecentCount && StrIsEqual(state.browser.recents.v[shown[count - 1]], S("/r/11")));
     b32 dropped = true;
-    for (u32 n = 0; n < count; ++n) dropped &= !StrIsEqual(state.recents.v[shown[n]], S("/r/1")) && !StrIsEqual(state.recents.v[shown[n]], S("/r/0"));
+    for (u32 n = 0; n < count; ++n) dropped &= !StrIsEqual(state.browser.recents.v[shown[n]], S("/r/1")) && !StrIsEqual(state.browser.recents.v[shown[n]], S("/r/0"));
     Check(dropped);
     // A hidden one is left out while hidden items are, and its slot goes to the next best.
-    for (u64 i = 0; i < state.recents.header.count; ++i) state.recentRanks[i].hidden = (b8)StrIsEqual(state.recents.v[i], S("/r/11"));
+    for (u64 i = 0; i < state.browser.recents.header.count; ++i) state.browser.recentRanks[i].hidden = (b8)StrIsEqual(state.browser.recents.v[i], S("/r/11"));
     count = Prog_ShownRecents(&state, shown);
-    Check(count == Prog_ShownRecentCount && StrIsEqual(state.recents.v[shown[count - 1]], S("/r/1")));
-    state.showHidden = true;
+    Check(count == Prog_ShownRecentCount && StrIsEqual(state.browser.recents.v[shown[count - 1]], S("/r/1")));
+    state.tab.showHidden = true;
     count = Prog_ShownRecents(&state, shown);
-    Check(StrIsEqual(state.recents.v[shown[count - 1]], S("/r/11")));
-    state.recentRanks[state.recents.header.count - 1].hidden = false;
+    Check(StrIsEqual(state.browser.recents.v[shown[count - 1]], S("/r/11")));
+    state.browser.recentRanks[state.browser.recents.header.count - 1].hidden = false;
     // The twentieth open.
-    state.recentOrdinal = 19;
+    state.browser.recentOrdinal = 19;
     Prog_AddRecent(&state, S("/r/0"), false, false);
-    for (u64 i = 0; i < state.recents.header.count; ++i) {
-        u8 expected = StrIsEqual(state.recents.v[i], S("/r/0")) ? Prog_RecentScoreMax : StrIsEqual(state.recents.v[i], S("/r/11")) ? Prog_RecentScoreNew - 1 : Prog_RecentScoreMax - 1;
-        Check(state.recentRanks[i].score == expected);
+    for (u64 i = 0; i < state.browser.recents.header.count; ++i) {
+        u8 expected = StrIsEqual(state.browser.recents.v[i], S("/r/0")) ? Prog_RecentScoreMax : StrIsEqual(state.browser.recents.v[i], S("/r/11")) ? Prog_RecentScoreNew - 1 : Prog_RecentScoreMax - 1;
+        Check(state.browser.recentRanks[i].score == expected);
     }
-    ArenaRelease(&state.recentArena);
+    ArenaRelease(&state.browser.recentArena);
     ArenaRelease(&arena);
 }
 

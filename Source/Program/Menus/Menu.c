@@ -306,20 +306,20 @@ function void Prog_MenuEnter(Prog_State *state)
 function String Prog_RowsFolder(Prog_State *state, Arena *arena, u64 *rows, u64 *count, String *names)
 {
     // This PC's drives are named by their paths, which their menus take whole.
-    if (StrIsEqual(state->directory.path, Prog_ThisPC)) {
-        for (u64 i = 0; i < *count; ++i) names[i] = state->directory.entries[rows[i]].file.name;
+    if (StrIsEqual(state->tab.directory.path, Prog_ThisPC)) {
+        for (u64 i = 0; i < *count; ++i) names[i] = state->tab.directory.entries[rows[i]].file.name;
         return (String){0};
     }
-    String parent = *count ? Prog_EntryParent(state->directory.entries[rows[0]].file.name) : (String){0};
+    String parent = *count ? Prog_EntryParent(state->tab.directory.entries[rows[0]].file.name) : (String){0};
     u64 kept = 0;
     for (u64 i = 0; i < *count; ++i) {
-        String name = state->directory.entries[rows[i]].file.name;
+        String name = state->tab.directory.entries[rows[i]].file.name;
         if (!StrIsEqual(Prog_EntryParent(name), parent)) continue;
         rows[kept] = rows[i];
         names[kept++] = Prog_EntryLeaf(name);
     }
     *count = kept;
-    return parent.length ? Prog_JoinPath(arena, state->directory.path, parent) : state->directory.path;
+    return parent.length ? Prog_JoinPath(arena, state->tab.directory.path, parent) : state->tab.directory.path;
 }
 
 // The quick actions' names in menus.quick.order, and their commands, which label them.

@@ -51,10 +51,10 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     P_FileError error = P_OpenUrl(frame, url);
     if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("crash.open"), Tr("Couldn't open the issue page"), error.message);
     // The report's folder in a new tab, the report selected, ready to be dragged onto the issue.
-    Prog_OpenTab(state, folder, state->activeTab + 1, true);
-    ArenaClear(&state->pickArena);
-    state->pickNames = (ArrayStr){0};
-    ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, attached.length ? attached : name));
+    Prog_OpenTab(state, folder, state->panel.activeTab + 1, true);
+    ArenaClear(&state->panel.pickArena);
+    state->panel.pickNames = (ArrayStr){0};
+    ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, attached.length ? attached : name));
 }
 
 function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind) { return state->updates.latest.version.length && !state->updates.job && !state->updates.ready; }

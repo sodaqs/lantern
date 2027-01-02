@@ -176,9 +176,9 @@ function b32 Prog__OpenedWaits(const Prog_State *state, String root)
 // not sent back yet.
 function u32 Prog_OpenedMark(Prog_State *state, const Prog_Entry *entry)
 {
-    if (!state->opened.files.header.count || entry->file.kind == P_FileKind_Directory || !P_IsServerPath(state->directory.path)) return 0;
+    if (!state->opened.files.header.count || entry->file.kind == P_FileKind_Directory || !P_IsServerPath(state->tab.directory.path)) return 0;
     Scratch scratch = GetScratch();
-    const Prog_OpenedFile *file = Prog_OpenedOf(state, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
+    const Prog_OpenedFile *file = Prog_OpenedOf(state, Prog_JoinPath(scratch.arena, state->tab.directory.path, entry->file.name));
     ReleaseScratch(scratch);
     return !file || !file->copy.length ? 0 : file->unsent ? 2 : 1;
 }
@@ -233,7 +233,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     }
     P_Job *job = Prog_JobCreate(state, &Prog_ServerOpenJob, Prog_JobOwner_Window);
     Prog__ServerOpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__ServerOpenInput);
-    input->order = (P_FileOrder){ state->directory.sort, (b8)state->directory.descending };
+    input->order = (P_FileOrder){ state->tab.directory.sort, (b8)state->tab.directory.descending };
     input->path = StrCopy(&job->arena, path);
     input->copy = StrCopy(&job->arena, file->copy);
     input->folder = StrCopy(&job->arena, file->folder);
@@ -413,7 +413,7 @@ function void Prog_AnswerQuit(Prog_State *state, b32 quits)
     state->opened.quitAsked = 0;
     state->opened.quitAnyway = (b8)quits;
     if (quits) PlatformWindowClose();
-    else state->closedLastTab = false;
+    else state->browser.closedLastTab = false;
 }
 
 // Follows the files opened from servers that were moved or renamed there.

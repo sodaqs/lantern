@@ -797,8 +797,8 @@ function void TestUICommandEventOrder(void)
 {
     Prog_State state = {0};
     Prog_Entry entries[2] = {0};
-    state.directory.entries = entries;
-    state.directory.count = CArrayCount(entries);
+    state.tab.directory.entries = entries;
+    state.tab.directory.count = CArrayCount(entries);
     Prog_ApplyFilter(&state, false);
     PlatformEvent clicks[] = {
         {.kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = 20, .y = 60},
@@ -819,48 +819,48 @@ function void TestUICommandEventOrder(void)
             Check(upperInteraction.pressed && upperInteraction.clicked && upperInteraction.pressOrder == 3 && upperInteraction.clickOrder == 4);
             Check(lowerInteraction.pressed && lowerInteraction.clicked && lowerInteraction.pressOrder == 1 && lowerInteraction.clickOrder == 2);
             Check(state.commandFirst->row == 1 && state.commandLast->row == 0);
-            Check(Prog_ProcessCommands(&state) && state.hasFocus && state.focusedRow == 0 && entries[0].selected && !entries[1].selected);
+            Check(Prog_ProcessCommands(&state) && state.tab.hasFocus && state.tab.focusedRow == 0 && entries[0].selected && !entries[1].selected);
         }
     }
     UI_Release(&state.ui);
     ArenaRelease(&state.frameArena);
-    ArenaRelease(&state.viewArena);
+    ArenaRelease(&state.tab.viewArena);
 }
 
 function void TestProgramCommands(void)
 {
     Prog_State state = {0};
     Prog_Entry entries[8] = {0};
-    state.directory.entries = entries;
-    state.directory.count = CArrayCount(entries);
+    state.tab.directory.entries = entries;
+    state.tab.directory.count = CArrayCount(entries);
     Prog_ApplyFilter(&state, false);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, 7, 1, 0);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, 3, 1, 1);
-    Check(state.hasFocus && state.focusedRow == 0 && !entries[7].selected);
+    Check(state.tab.hasFocus && state.tab.focusedRow == 0 && !entries[7].selected);
     Check(state.commandFirst->row == 7 && state.commandLast->row == 3);
     Check(Prog_ProcessCommands(&state));
-    Check(state.hasFocus && state.focusedRow == 3 && entries[3].selected && !entries[7].selected);
+    Check(state.tab.hasFocus && state.tab.focusedRow == 3 && entries[3].selected && !entries[7].selected);
     Check(state.commandFirst == NULL && state.commandLast == NULL && !Prog_ProcessCommands(&state));
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, 100, 1, 0);
     Check(Prog_ProcessCommands(&state));
-    Check(state.hasFocus && state.focusedRow == 3 && entries[3].selected);
+    Check(state.tab.hasFocus && state.tab.focusedRow == 3 && entries[3].selected);
     Check(state.commandFirst == NULL && state.commandLast == NULL);
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, 2, 1, 3);
     Prog_QueueCommand(&state, Prog_CommandKind_SelectRow, 7, 1, 1);
     Check(state.commandFirst->row == 7 && state.commandLast->row == 2);
-    Check(Prog_ProcessCommands(&state) && state.focusedRow == 2 && entries[2].selected && !entries[7].selected);
+    Check(Prog_ProcessCommands(&state) && state.tab.focusedRow == 2 && entries[2].selected && !entries[7].selected);
     ArenaClear(&state.frameArena);
-    state.pageRows = 4;
+    state.panel.pageRows = 4;
     Prog_QueueCommand(&state, Prog_CommandKind_ScrollScrollSelectDown, 0, 0, 0);
-    Check(Prog_ProcessCommands(&state) && state.focusedRow == 5 && entries[5].selected && !entries[2].selected);
+    Check(Prog_ProcessCommands(&state) && state.tab.focusedRow == 5 && entries[5].selected && !entries[2].selected);
     Prog_QueueCommand(&state, Prog_CommandKind_ScrollScrollSelectDown, 0, 0, 0);
-    Check(Prog_ProcessCommands(&state) && state.focusedRow == 7);
+    Check(Prog_ProcessCommands(&state) && state.tab.focusedRow == 7);
     Prog_QueueCommand(&state, Prog_CommandKind_ScrollScrollSelectUp, 0, 0, 0);
-    Check(Prog_ProcessCommands(&state) && state.focusedRow == 4);
+    Check(Prog_ProcessCommands(&state) && state.tab.focusedRow == 4);
     ArenaRelease(&state.frameArena);
-    ArenaRelease(&state.viewArena);
+    ArenaRelease(&state.tab.viewArena);
 }
 
 // Go To scores, worked out by hand from its rules.
@@ -1045,30 +1045,30 @@ function void TestThumbnailSlots(void)
 function void TestProgramVirtualRows(void)
 {
     Prog_State state = {0};
-    state.directory.path = S("/fixture");
-    state.directory.count = 1000;
-    state.directory.entries = ArenaPushArray(&state.directoryArena, state.directory.count, Prog_Entry);
-    for (u64 i = 0; i < state.directory.count; ++i) {
-        state.directory.entries[i].file.name = StrFormat(&state.directoryArena, "item-%u.txt", (u32)i);
-        state.directory.entries[i].type = S("txt file");
+    state.tab.directory.path = S("/fixture");
+    state.tab.directory.count = 1000;
+    state.tab.directory.entries = ArenaPushArray(&state.tab.directoryArena, state.tab.directory.count, Prog_Entry);
+    for (u64 i = 0; i < state.tab.directory.count; ++i) {
+        state.tab.directory.entries[i].file.name = StrFormat(&state.tab.directoryArena, "item-%u.txt", (u32)i);
+        state.tab.directory.entries[i].type = S("txt file");
     }
     Prog_ApplyFilter(&state, false);
     // The panel's blocks are keyed from its seed.
     Prog_EnsureTab(&state);
     UI_Key listKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("Files"));
-    UI_Key directoryKey = UI_KeyFromStr(listKey, state.directory.path);
+    UI_Key directoryKey = UI_KeyFromStr(listKey, state.tab.directory.path);
     for (u32 frame = 0; frame < 2; ++frame) {
         if (frame) {
-            state.hasFocus = true;
-            state.focusedRow = state.directory.count - 1;
-            state.revealFocus = true;
+            state.tab.hasFocus = true;
+            state.tab.focusedRow = state.tab.directory.count - 1;
+            state.panel.revealFocus = true;
         }
         TestUIBegin(&state.ui, &state.frameArena, (PlatformEventList){0}, frame);
         Prog_BuildUI(&state, &TestUIFont, &TestUIFont, 1);
         UI_EndFrame();
         UI_Block *list = UI_Find(listKey);
         // The rows, and past them the overscroll's room, which once laid out is half the view.
-        f32 tall = (f32)state.directory.count * Prog_RowHeight(&TestUIFont, 1), view = list ? list->rect.y1 - list->rect.y0 : 0;
+        f32 tall = (f32)state.tab.directory.count * Prog_RowHeight(&TestUIFont, 1), view = list ? list->rect.y1 - list->rect.y0 : 0;
         Check(list && (list->contentSize.y == tall || (frame && list->contentSize.y == tall + floorf(view * 0.5f))));
         if (!list) break;
         u64 rows = 0, retained = 0;
@@ -1085,13 +1085,13 @@ function void TestProgramVirtualRows(void)
             }
         }
         Check(rows > 0 && rows < 20 && retained == rows);
-        u64 row = frame ? state.directory.count - 1 : 0;
-        UI_Block *visible = UI_Find(UI_KeyFromStr(directoryKey, state.directory.entries[row].file.name));
+        u64 row = frame ? state.tab.directory.count - 1 : 0;
+        UI_Block *visible = UI_Find(UI_KeyFromStr(directoryKey, state.tab.directory.entries[row].file.name));
         Check(visible && visible->clipRect.y1 > visible->clipRect.y0);
         if (frame) {
-            Check(list->scrollOffset.y > 0 && !state.revealFocus);
+            Check(list->scrollOffset.y > 0 && !state.panel.revealFocus);
             Check(visible && visible->first && FlagIntersects(visible->first->flags, UI_Flag_DrawBorder));
-            Check(!UI_Find(UI_KeyFromStr(directoryKey, state.directory.entries[0].file.name)));
+            Check(!UI_Find(UI_KeyFromStr(directoryKey, state.tab.directory.entries[0].file.name)));
         }
     }
     Prog_Release(&state);

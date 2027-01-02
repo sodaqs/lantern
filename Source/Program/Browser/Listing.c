@@ -299,7 +299,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     if (Prog_IsServerAddress(path)) {
         // A server is connected to first, and its folder opens once it is; the folders a run starts with show meanwhile, as they come back on
         // their own. An address without a folder opens the one the server starts in, which only connecting tells.
-        b32 bare = path.length == Prog_ServerRoot(path).length, first = !state->directory.path.length;
+        b32 bare = path.length == Prog_ServerRoot(path).length, first = !state->tab.directory.path.length;
         if (!P_IsServerPath(path) || bare || (addHistory && !first && P_ServerStateOf(path) != P_ServerState_On)) {
             // The path may be the server's own text, which connecting makes anew.
             path = StrCopy(&state->frameArena, path);
@@ -311,47 +311,47 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     Prog__FollowTrail(state, path);
     // Going to a folder that holds the shown one, by Up, Back or the path, selects the folder it came from; This PC
     // selects the drive.
-    String from = state->directory.path, child = {0};
+    String from = state->tab.directory.path, child = {0};
     if (StrIsEqual(path, Prog_ThisPC) && StrIsEqual(Prog_UpPath(from), Prog_ThisPC)) child = from;
     else if (!StrIsEqual(from, path) && Prog_IsUnder(from, path)) {
         child = StrFrom(from, path.length + (path.value[path.length - 1] == '/' ? 0 : 1));
         Index slash = StrIndexChar(child, '/', SSF_None);
         if (slash.exists) child = StrFromTo(child, 0, (i64)slash.value);
     }
-    if (child.length && !state->selectLength) Prog_SelectNext(state, child);
+    if (child.length && !state->browser.selectLength) Prog_SelectNext(state, child);
     // Another folder brings its kept view, or the panel's own back; a reload keeps what is shown.
-    if (!StrIsEqual(path, state->directory.path)) Prog__ApplyFolderView(state, path);
-    if (state->directoryJob) P_RequestCancel(&state->directoryJob->cancelToken);
+    if (!StrIsEqual(path, state->tab.directory.path)) Prog__ApplyFolderView(state, path);
+    if (state->panel.directoryJob) P_RequestCancel(&state->panel.directoryJob->cancelToken);
     P_Job *job = Prog_JobCreate(state, &Prog_ListingJob, Prog_PanelId(state));
     Prog_ListInput *input = job->input = ArenaPushStruct(&job->arena, Prog_ListInput);
     input->path = StrCopy(&job->arena, path);
-    input->generation = ++state->generation;
-    input->sort = state->sort;
-    input->descending = state->descending;
-    input->folderSort = state->folderSort;
+    input->generation = ++state->panel.generation;
+    input->sort = state->tab.sort;
+    input->descending = state->tab.descending;
+    input->folderSort = state->tab.folderSort;
     input->showSystem = state->options.showSystem;
     // Another folder starts flat unless the filter is pinned.
-    if (state->directory.path.length && !StrIsEqual(path, state->directory.path) && !state->filterSticky) state->expanded = false;
+    if (state->tab.directory.path.length && !StrIsEqual(path, state->tab.directory.path) && !state->tab.filterSticky) state->tab.expanded = false;
     // A tree starts folded in another folder.
-    if (state->directory.path.length && !StrIsEqual(path, state->directory.path)) {
-        Prog_SetList(&state->treeArena, &state->treeOpen, NULL, 0);
-        Prog_SetList(&state->treeAllArena, &state->treeAll, NULL, 0);
-        Prog_SetList(&state->groupArena, &state->groupsFolded, NULL, 0);
+    if (state->tab.directory.path.length && !StrIsEqual(path, state->tab.directory.path)) {
+        Prog_SetList(&state->tab.treeArena, &state->tab.treeOpen, NULL, 0);
+        Prog_SetList(&state->tab.treeAllArena, &state->tab.treeAll, NULL, 0);
+        Prog_SetList(&state->tab.groupArena, &state->tab.groupsFolded, NULL, 0);
         // The groupings only the bin or This PC have end with leaving them.
-        if (!Prog_GroupingApplies(path, (Prog_GroupBy)state->groupBy)) state->groupBy = Prog_GroupBy_None;
+        if (!Prog_GroupingApplies(path, (Prog_GroupBy)state->tab.groupBy)) state->tab.groupBy = Prog_GroupBy_None;
     }
-    input->showHidden = state->showHidden;
-    input->expanded = state->expanded;
-    input->tree = state->tree && !state->expanded;
+    input->showHidden = state->tab.showHidden;
+    input->expanded = state->tab.expanded;
+    input->tree = state->tab.tree && !state->tab.expanded;
     // Only the unfolded folders whose folders above are unfolded too show; the rest wait, kept unfolded, for those to be.
-    if (input->tree && state->treeOpen.header.count) {
-        input->treeOpen = ArenaPushArray(&job->arena, state->treeOpen.header.count, String);
+    if (input->tree && state->tab.treeOpen.header.count) {
+        input->treeOpen = ArenaPushArray(&job->arena, state->tab.treeOpen.header.count, String);
         input->treeOpenCount = Prog__TreeShownFolders(&job->arena, state, input->treeOpen);
     }
-    if (input->tree && state->treeAll.header.count) {
-        input->treeAllCount = state->treeAll.header.count;
+    if (input->tree && state->tab.treeAll.header.count) {
+        input->treeAllCount = state->tab.treeAll.header.count;
         input->treeAll = ArenaPushArray(&job->arena, input->treeAllCount, String);
-        for (u64 i = 0; i < input->treeAllCount; ++i) input->treeAll[i] = StrCopy(&job->arena, state->treeAll.v[i]);
+        for (u64 i = 0; i < input->treeAllCount; ++i) input->treeAll[i] = StrCopy(&job->arena, state->tab.treeAll.v[i]);
     }
     if (input->expanded) {
         input->partial = ArenaPushStruct(&job->arena, Prog_Partial);
@@ -369,28 +369,28 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     if (StrIsEqual(path, Prog_ThisPC)) {
         for (u64 i = 0; i < state->sidebar.drivesSeen.header.count; ++i) ArrayPush(&job->arena, input->drivesSeen, StrCopy(&job->arena, state->sidebar.drivesSeen.v[i]));
     }
-    input->passing = state->requestPassing;
-    state->requestPassing = false;
+    input->passing = state->browser.requestPassing;
+    state->browser.requestPassing = false;
     // The recents inside the folder, by name, for the listing to mark and sort first.
     if (state->options.showRecents || state->options.sortRecents) {
-        input->recentNames = ArenaPushArray(&job->arena, Max(state->recents.header.count, (u64)1), String);
-        for (u64 i = 0; i < state->recents.header.count; ++i) {
-            String recent = state->recents.v[i];
+        input->recentNames = ArenaPushArray(&job->arena, Max(state->browser.recents.header.count, (u64)1), String);
+        for (u64 i = 0; i < state->browser.recents.header.count; ++i) {
+            String recent = state->browser.recents.v[i];
             if (StrIsEqual(Prog_UpPath(recent), path)) input->recentNames[input->recentCount++] = StrCopy(&job->arena, Prog_EntryLeaf(recent));
         }
         input->sortRecents = state->options.sortRecents;
     }
-    state->directoryJob = job;
-    state->listStarted = PlatformNowMicroseconds();
+    state->panel.directoryJob = job;
+    state->panel.listStarted = PlatformNowMicroseconds();
     // A walk through the whole tree counts the folders itself, so counting them at the same time would only slow it down.
-    if (input->expanded && state->measureJob) {
-        P_RequestCancel(&state->measureJob->cancelToken);
-        state->measureJob = NULL;
+    if (input->expanded && state->panel.measureJob) {
+        P_RequestCancel(&state->panel.measureJob->cancelToken);
+        state->panel.measureJob = NULL;
     }
     // Refreshing the shown folder keeps its rows usable until the new listing replaces them.
-    state->loading = !StrIsEqual(path, state->directory.path);
-    ArenaClear(&state->errorArena);
-    state->error = (String){0};
+    state->panel.loading = !StrIsEqual(path, state->tab.directory.path);
+    ArenaClear(&state->panel.errorArena);
+    state->panel.error = (String){0};
     P_JobSubmit(job);
 }
 
@@ -425,9 +425,9 @@ function void Prog__FilesRun(P_Job *job)
 // Whether a panel walks the tree of an expanded listing.
 function b32 Prog_AnyWalking(const Prog_State *state)
 {
-    b32 result = state->directoryJob && ((const Prog_ListInput *)state->directoryJob->input)->expanded;
+    b32 result = state->panel.directoryJob && ((const Prog_ListInput *)state->panel.directoryJob->input)->expanded;
     for (u32 i = 0; i < state->panelCount; ++i) {
-        const P_Job *job = i != state->currentPanel ? state->panels[i].directoryJob : NULL;
+        const P_Job *job = i != state->currentPanel ? state->panels[i].panel.directoryJob : NULL;
         if (job) result |= ((const Prog_ListInput *)job->input)->expanded;
     }
     return result;
@@ -436,7 +436,7 @@ function b32 Prog_AnyWalking(const Prog_State *state)
 // The rows an expanded listing found so far, while its walk goes on.
 function b32 Prog__TakeFoundSoFar(Prog_State *state)
 {
-    Prog_ListInput *walking = state->directoryJob ? state->directoryJob->input : NULL;
+    Prog_ListInput *walking = state->panel.directoryJob ? state->panel.directoryJob->input : NULL;
     if (!walking || !walking->partial) return false;
     Prog_Partial *partial = walking->partial;
     P_MutexLock(&partial->mutex);
@@ -454,13 +454,13 @@ function b32 Prog__TakeFoundSoFar(Prog_State *state)
 function b32 Prog__WatchFolder(Prog_State *state, u64 now)
 {
     b32 result = false;
-    if (P_DirectoryWatchTakeChanged(&state->watch)) state->watchDirty = true;
-    for (u32 i = 0; i < state->treeWatches.count; ++i) {
-        if (P_DirectoryWatchTakeChanged(&state->treeWatches.v[i])) state->watchDirty = true;
+    if (P_DirectoryWatchTakeChanged(&state->panel.watch)) state->panel.watchDirty = true;
+    for (u32 i = 0; i < state->panel.treeWatches.count; ++i) {
+        if (P_DirectoryWatchTakeChanged(&state->panel.treeWatches.v[i])) state->panel.watchDirty = true;
     }
     // A Miller column whose folder changed is listed again while it shows, else once it shows again.
-    for (u32 i = 0; state->millerColumns && i < Prog_MillerSlots; ++i) {
-        Prog_MillerColumn *column = &state->millerColumns->v[i];
+    for (u32 i = 0; state->panel.millerColumns && i < Prog_MillerSlots; ++i) {
+        Prog_MillerColumn *column = &state->panel.millerColumns->v[i];
         if (P_DirectoryWatchTakeChanged(&column->watch)) {
             column->stale = true;
             result = true;
@@ -469,10 +469,10 @@ function b32 Prog__WatchFolder(Prog_State *state, u64 now)
     // A change while the folder is being listed reloads it once that is done, which wakes the window. A folder that keeps changing is
     // left alone for four times as long as its last listing took, two seconds at most unless that took longer, so that a big one is not
     // listed over and over.
-    if (state->watchDirty && !state->directoryJob) {
-        u64 next = state->listStarted + state->listTook + Min(state->listTook * 4, Max(state->listTook, (u64)2000000));
+    if (state->panel.watchDirty && !state->panel.directoryJob) {
+        u64 next = state->panel.listStarted + state->panel.listTook + Min(state->panel.listTook * 4, Max(state->panel.listTook, (u64)2000000));
         if (now >= next) {
-            state->watchDirty = false;
+            state->panel.watchDirty = false;
             Prog_Reload(state);
         } else {
             Prog_WakeAt(state, next);
@@ -498,20 +498,20 @@ function b32 Prog_BrowserTick(Prog_State *state, u64 now)
 function void Prog_BrowserSettle(Prog_State *state)
 {
     // Groups held by a menu or a drag come once they are done, but not while folders are still being measured, whose last measure groups them.
-    if (state->sortPending && !Prog_SortByTotals(state) && !state->measureJob) Prog_RegroupByTotals(state);
+    if (state->panel.sortPending && !Prog_SortByTotals(state) && !state->panel.measureJob) Prog_RegroupByTotals(state);
     // A view of another kind, as a zoom to the icons, shows a tree's nested items or leaves them out.
-    if (state->directory.tree && state->treeNested != Prog_TreeShowsNested(state)) Prog_ApplyFilter(state, false);
+    if (state->tab.directory.tree && state->tab.treeNested != Prog_TreeShowsNested(state)) Prog_ApplyFilter(state, false);
     // The Types popup lists the active panel's types, the new ones once the listing changes under it.
-    if (state->typesOpen) Prog_GatherTypes(state);
+    if (state->browser.typesOpen) Prog_GatherTypes(state);
     // The folder dropdown closes once its crumb is gone from the path bar, as after going to another folder.
-    if (state->filesOpen && !state->loading) {
+    if (state->browser.filesOpen && !state->panel.loading) {
         String path;
         u64 shownEnd, *ends;
         u32 count = Prog_CrumbEnds(state, &state->frameArena, &path, &shownEnd, &ends);
         // This PC's crumb is there before a drive's.
         b32 there = false;
-        if (count && StrIsEqual(state->filesFolder, Prog_ThisPC)) Prog_CrumbStart(state, path, &there);
-        for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog_CrumbFolder(path, ends[i]), state->filesFolder);
+        if (count && StrIsEqual(state->browser.filesFolder, Prog_ThisPC)) Prog_CrumbStart(state, path, &there);
+        for (u32 i = 0; i < count && !there; ++i) there = StrIsEqual(Prog_CrumbFolder(path, ends[i]), state->browser.filesFolder);
         if (!there) Prog_CloseFilesPopup(state);
     }
     Prog_KeepLockedView(state);

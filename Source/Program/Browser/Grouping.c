@@ -89,13 +89,13 @@ function b32 Prog_GroupingApplies(String path, Prog_GroupBy by)
 function b32 Prog__Grouped(const Prog_State *state)
 {
     // One that groups nothing in the shown folder, as a folder's kept view may bring, leaves it ungrouped.
-    Prog_GroupBy by = (Prog_GroupBy)state->groupBy;
-    return by != Prog_GroupBy_None && Prog_GroupingApplies(state->directory.path, by) && !(state->directory.tree && state->treeNested);
+    Prog_GroupBy by = (Prog_GroupBy)state->tab.groupBy;
+    return by != Prog_GroupBy_None && Prog_GroupingApplies(state->tab.directory.path, by) && !(state->tab.directory.tree && state->tab.treeNested);
 }
 
 function b32 Prog__GroupFolded(const Prog_State *state, String label)
 {
-    for (u64 i = 0; i < state->groupsFolded.header.count; ++i) if (StrIsEqual(state->groupsFolded.v[i], label)) return true;
+    for (u64 i = 0; i < state->tab.groupsFolded.header.count; ++i) if (StrIsEqual(state->tab.groupsFolded.v[i], label)) return true;
     return false;
 }
 
@@ -131,8 +131,8 @@ function const P_Place *Prog_PlaceHolding(const P_ArrayPlace *places, String pat
 function u64 Prog_ListBytes(const Prog_State *state)
 {
     u64 result = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        const Prog_Entry *entry = &state->tab.directory.entries[i];
         result += entry->file.kind == P_FileKind_Directory ? (entry->measured ? entry->bytes : 0) : entry->file.size;
     }
     return result;
@@ -141,7 +141,7 @@ function u64 Prog_ListBytes(const Prog_State *state)
 // The size of the drive the shown folder is on, which the volume usage is a share of; 0 when it is on none of the drives.
 function u64 Prog_VolumeBytes(const Prog_State *state)
 {
-    const P_Place *drive = Prog_PlaceHolding(&state->sidebar.drives, state->directory.path);
+    const P_Place *drive = Prog_PlaceHolding(&state->sidebar.drives, state->tab.directory.path);
     return drive ? drive->totalBytes : 0;
 }
 
@@ -151,10 +151,10 @@ function u64 Prog_VolumeBytes(const Prog_State *state)
 // A folded group keeps its heading only.
 function void Prog__GroupView(Prog_State *state, Arena *scratch)
 {
-    state->groups = NULL;
-    state->groupCount = 0;
-    if (!Prog__Grouped(state) || !state->viewCount) return;
-    Prog_GroupBy by = (Prog_GroupBy)state->groupBy;
+    state->tab.groups = NULL;
+    state->tab.groupCount = 0;
+    if (!Prog__Grouped(state) || !state->tab.viewCount) return;
+    Prog_GroupBy by = (Prog_GroupBy)state->tab.groupBy;
     b32 dates = by == Prog_GroupBy_Modified || by == Prog_GroupBy_Created || by == Prog_GroupBy_Accessed || by == Prog_GroupBy_Deleted;
     b32 named = by == Prog_GroupBy_Type || by == Prog_GroupBy_FileSystem || by == Prog_GroupBy_Original;
     b32 drives = by == Prog_GroupBy_PercentFull || by == Prog_GroupBy_FreeSpace, usage = by == Prog_GroupBy_VolumeUsage || by == Prog_GroupBy_FolderUsage;
@@ -175,9 +175,9 @@ function void Prog__GroupView(Prog_State *state, Arena *scratch)
     u64 listBytes = by == Prog_GroupBy_FolderUsage ? Prog_ListBytes(state) : 0, volumeBytes = by == Prog_GroupBy_VolumeUsage ? Prog_VolumeBytes(state) : 0;
     // Each item's group, by its label's index; a named group is made as its first item comes.
     struct { MapHeader header; struct { String key; u32 value; } *v; } names = {0};
-    u32 *of = ArenaPushArrayNoZero(scratch, state->viewCount, u32);
-    for (u64 p = 0; p < state->viewCount; ++p) {
-        const Prog_Entry *entry = &state->directory.entries[state->view[p]];
+    u32 *of = ArenaPushArrayNoZero(scratch, state->tab.viewCount, u32);
+    for (u64 p = 0; p < state->tab.viewCount; ++p) {
+        const Prog_Entry *entry = &state->tab.directory.entries[state->tab.view[p]];
         b32 folder = entry->file.kind == P_FileKind_Directory;
         u32 id = 0;
         if (named) {
@@ -190,7 +190,7 @@ function void Prog__GroupView(Prog_State *state, Arena *scratch)
                 id = *known;
             } else {
                 id = (u32)labels.header.count;
-                ArrayPush(scratch, labels, by == Prog_GroupBy_Original ? P_NativePath(&state->viewArena, name) : name);
+                ArrayPush(scratch, labels, by == Prog_GroupBy_Original ? P_NativePath(&state->tab.viewArena, name) : name);
                 MapsPut(scratch, names, name, id);
             }
         } else if (dates) {
@@ -233,11 +233,11 @@ function void Prog__GroupView(Prog_State *state, Arena *scratch)
     u32 count = (u32)labels.header.count;
     b8 *seen = ArenaPushArray(scratch, count, b8);
     u32 *place = ArenaPushArray(scratch, count, u32);
-    for (u64 p = 0; p < state->viewCount; ++p) {
+    for (u64 p = 0; p < state->tab.viewCount; ++p) {
         if (seen[of[p]]) continue;
         seen[of[p]] = true;
-        b32 folders = apart && state->directory.entries[state->view[p]].file.kind == P_FileKind_Directory;
-        place[of[p]] = of[p] == unknown ? 3 : !folders || state->folderSort == Prog_FolderSort_Mixed ? 1 : state->folderSort == Prog_FolderSort_First ? 0 : 2;
+        b32 folders = apart && state->tab.directory.entries[state->tab.view[p]].file.kind == P_FileKind_Directory;
+        place[of[p]] = of[p] == unknown ? 3 : !folders || state->tab.folderSort == Prog_FolderSort_Mixed ? 1 : state->tab.folderSort == Prog_FolderSort_First ? 0 : 2;
     }
     // Then by name or by their own order, turned round while the list is sorted the other way by the same thing.
     local_persist const u8 sorts[Prog_GroupBy_Count] = {
@@ -247,7 +247,7 @@ function void Prog__GroupView(Prog_State *state, Arena *scratch)
         [Prog_GroupBy_FileSystem] = Prog_Sort_FileSystem, [Prog_GroupBy_PercentFull] = Prog_Sort_PercentFull, [Prog_GroupBy_VolumeUsage] = Prog_Sort_Size,
         [Prog_GroupBy_FolderUsage] = Prog_Sort_Size,
     };
-    b32 reverse = state->sort == sorts[by] && (dates ? !state->descending : state->descending);
+    b32 reverse = state->tab.sort == sorts[by] && (dates ? !state->tab.descending : state->tab.descending);
     u32 *order = ArenaPushArrayNoZero(scratch, count, u32), *rank = ArenaPushArrayNoZero(scratch, count, u32);
     // ponytail: insertion sort, fine for the few hundred types a folder has at most.
     for (u32 id = 0; id < count; ++id) {
@@ -267,40 +267,40 @@ function void Prog__GroupView(Prog_State *state, Arena *scratch)
     for (u32 r = 0; r < count; ++r) rank[order[r]] = r;
     // Each group's items gathered in the view's order, which the folded ones leave out of it.
     u64 *firsts = ArenaPushArray(scratch, count + 1, u64), *cursors = ArenaPushArrayNoZero(scratch, count, u64);
-    for (u64 p = 0; p < state->viewCount; ++p) ++firsts[rank[of[p]] + 1];
+    for (u64 p = 0; p < state->tab.viewCount; ++p) ++firsts[rank[of[p]] + 1];
     for (u32 r = 0; r < count; ++r) firsts[r + 1] += firsts[r];
     MemCopy(cursors, firsts, count * sizeof(u64));
-    u64 *sorted = ArenaPushArrayNoZero(scratch, state->viewCount, u64);
-    for (u64 p = 0; p < state->viewCount; ++p) sorted[cursors[rank[of[p]]]++] = state->view[p];
-    state->groups = ArenaPushArray(&state->viewArena, count, Prog_ListGroup);
+    u64 *sorted = ArenaPushArrayNoZero(scratch, state->tab.viewCount, u64);
+    for (u64 p = 0; p < state->tab.viewCount; ++p) sorted[cursors[rank[of[p]]]++] = state->tab.view[p];
+    state->tab.groups = ArenaPushArray(&state->tab.viewArena, count, Prog_ListGroup);
     u64 shown = 0;
     for (u32 r = 0; r < count; ++r) {
         u64 total = firsts[r + 1] - firsts[r];
         if (!total) continue;
         String label = labels.v[order[r]];
         b32 folded = Prog__GroupFolded(state, label);
-        state->groups[state->groupCount++] = (Prog_ListGroup){ .label = label, .start = shown, .count = folded ? 0 : total, .total = total };
+        state->tab.groups[state->tab.groupCount++] = (Prog_ListGroup){ .label = label, .start = shown, .count = folded ? 0 : total, .total = total };
         for (u64 i = firsts[r]; i < firsts[r + 1]; ++i) {
-            if (folded) state->directory.entries[sorted[i]].selected = false;
-            else state->view[shown++] = sorted[i];
+            if (folded) state->tab.directory.entries[sorted[i]].selected = false;
+            else state->tab.view[shown++] = sorted[i];
         }
     }
-    state->viewCount = shown;
-    state->viewFolders = state->selectedCount = 0;
+    state->tab.viewCount = shown;
+    state->tab.viewFolders = state->tab.selectedCount = 0;
     for (u64 p = 0; p < shown; ++p) {
-        const Prog_Entry *entry = &state->directory.entries[state->view[p]];
-        state->viewFolders += entry->file.kind == P_FileKind_Directory;
-        state->selectedCount += entry->selected != 0;
+        const Prog_Entry *entry = &state->tab.directory.entries[state->tab.view[p]];
+        state->tab.viewFolders += entry->file.kind == P_FileKind_Directory;
+        state->tab.selectedCount += entry->selected != 0;
     }
 }
 
 // The group view position `position` is in: the last one whose items start at it or before.
 function u32 Prog_GroupAt(const Prog_State *state, u64 position)
 {
-    u32 low = 0, high = state->groupCount;
+    u32 low = 0, high = state->tab.groupCount;
     while (high - low > 1) {
         u32 middle = low + (high - low) / 2;
-        if (state->groups[middle].start <= position) low = middle;
+        if (state->tab.groups[middle].start <= position) low = middle;
         else high = middle;
     }
     return low;
@@ -309,24 +309,24 @@ function u32 Prog_GroupAt(const Prog_State *state, u64 position)
 // Folds group `index` away, leaving its heading, or shows its items again.
 function void Prog_GroupToggle(Prog_State *state, u32 index)
 {
-    if (index >= state->groupCount) return;
+    if (index >= state->tab.groupCount) return;
     Scratch scratch = GetScratch();
-    String label = state->groups[index].label;
+    String label = state->tab.groups[index].label;
     b32 folded = Prog__GroupFolded(state, label);
-    String *kept = ArenaPushArray(scratch.arena, state->groupsFolded.header.count + 1, String);
+    String *kept = ArenaPushArray(scratch.arena, state->tab.groupsFolded.header.count + 1, String);
     u64 count = 0;
-    for (u64 i = 0; i < state->groupsFolded.header.count; ++i) if (!StrIsEqual(state->groupsFolded.v[i], label)) kept[count++] = state->groupsFolded.v[i];
+    for (u64 i = 0; i < state->tab.groupsFolded.header.count; ++i) if (!StrIsEqual(state->tab.groupsFolded.v[i], label)) kept[count++] = state->tab.groupsFolded.v[i];
     if (!folded) kept[count++] = label;
     // Its items ease open in the view, or ease shut in it before the view leaves them out.
-    b32 eases = state->ui.animate && (folded || state->groups[index].count);
+    b32 eases = state->ui.animate && (folded || state->tab.groups[index].count);
     if (eases) {
-        state->groupEasePanel = Prog_PanelId(state);
-        state->groupEaseStart = PlatformNowMicroseconds();
-        state->groupEaseIndex = index;
-        state->groupEaseFolding = !folded;
-        state->groupEaseSettling = false;
+        state->browser.groupEasePanel = Prog_PanelId(state);
+        state->browser.groupEaseStart = PlatformNowMicroseconds();
+        state->browser.groupEaseIndex = index;
+        state->browser.groupEaseFolding = !folded;
+        state->browser.groupEaseSettling = false;
     }
-    Prog_SetList(&state->groupArena, &state->groupsFolded, kept, count);
+    Prog_SetList(&state->tab.groupArena, &state->tab.groupsFolded, kept, count);
     ReleaseScratch(scratch);
     if (!eases || folded) Prog_ApplyFilter(state, false);
 }

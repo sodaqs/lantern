@@ -6,8 +6,8 @@ function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
     String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 2; ++tier) {
-        for (u32 i = 0; i < state->layoutNames.header.count && i < Prog_MaxLayouts; ++i) {
-            String name = state->layoutNames.v[i];
+        for (u32 i = 0; i < state->browser.layoutNames.header.count && i < Prog_MaxLayouts; ++i) {
+            String name = state->browser.layoutNames.v[i];
             b32 named = Prog_ContainsFolded(name, text), letters = !named && Prog_FilterMatch(name, text, NULL);
             if ((tier == 0 && named) || (tier == 1 && letters)) out[count++] = i;
         }
@@ -18,14 +18,14 @@ function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
 // Asks about the layout named `name` before going on.
 function void Prog_AskLayout(Prog_State *state, Prog_LayoutAsk ask, String name)
 {
-    state->layoutAsk = (u8)ask;
-    state->layoutAskLength = (u32)Min(name.length, (u64)sizeof(state->layoutAskName));
-    MemCopy(state->layoutAskName, name.value, state->layoutAskLength);
+    state->browser.layoutAsk = (u8)ask;
+    state->browser.layoutAskLength = (u32)Min(name.length, (u64)sizeof(state->browser.layoutAskName));
+    MemCopy(state->browser.layoutAskName, name.value, state->browser.layoutAskLength);
 }
 
 function b32 Prog__LayoutNamed(const Prog_State *state, String name)
 {
-    for (u64 i = 0; i < state->layoutNames.header.count; ++i) if (Prog_EqualFolded(state->layoutNames.v[i], name)) return true;
+    for (u64 i = 0; i < state->browser.layoutNames.header.count; ++i) if (Prog_EqualFolded(state->browser.layoutNames.v[i], name)) return true;
     return false;
 }
 
@@ -33,9 +33,9 @@ function b32 Prog__LayoutNamed(const Prog_State *state, String name)
 // that has it, and Cancel closes the box.
 function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
 {
-    String name = Prog_TrimSpaces(Prog_EditText(&state->layoutName));
+    String name = Prog_TrimSpaces(Prog_EditText(&state->browser.layoutName));
     if (button == 2) {
-        state->layoutSaving = false;
+        state->browser.layoutSaving = false;
         state->sidebar.nameFor = 0;
         return;
     }
@@ -43,7 +43,7 @@ function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
     // Groups.conf.
     if (state->sidebar.nameFor) {
         u8 naming = state->sidebar.nameFor;
-        state->layoutSaving = false;
+        state->browser.layoutSaving = false;
         state->sidebar.nameFor = 0;
         if (!name.length) return;
         if (naming == 2) {
@@ -62,18 +62,18 @@ function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
         return;
     }
     Prog_SetLayout(state, StrCopy(&state->frameArena, name), Prog_LayoutText(&state->frameArena, state), false);
-    state->layoutSaving = false;
+    state->browser.layoutSaving = false;
 }
 
 function void Prog_LayoutAnswer(Prog_State *state, b32 yes)
 {
-    String name = StrCopy(&state->frameArena, StrMake((const char *)state->layoutAskName, state->layoutAskLength));
-    Prog_LayoutAsk ask = (Prog_LayoutAsk)state->layoutAsk;
-    state->layoutAsk = Prog_LayoutAsk_None;
+    String name = StrCopy(&state->frameArena, StrMake((const char *)state->browser.layoutAskName, state->browser.layoutAskLength));
+    Prog_LayoutAsk ask = (Prog_LayoutAsk)state->browser.layoutAsk;
+    state->browser.layoutAsk = Prog_LayoutAsk_None;
     if (!yes) return;
     if (ask == Prog_LayoutAsk_Overwrite) {
         Prog_SetLayout(state, name, Prog_LayoutText(&state->frameArena, state), false);
-        state->layoutSaving = false;
+        state->browser.layoutSaving = false;
     }
     if (ask == Prog_LayoutAsk_Delete) Prog_SetLayout(state, name, (String){0}, true);
     if (ask == Prog_LayoutAsk_SwitchBranch) Prog_SwitchBranch(state, name);

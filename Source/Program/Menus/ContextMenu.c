@@ -15,14 +15,14 @@ global const Prog_JobType Prog_WarmMenuJob = { .name = "WarmMenu", .queue = Prog
 // The first folder listed in the run has a menu of it built and dropped, off this thread, as what the system loads for its first one takes a while.
 function void Prog_WarmMenu(Prog_State *state)
 {
-    if (state->opening || !state->menu.warm || !state->directory.count) return;
+    if (state->opening || !state->menu.warm || !state->tab.directory.count) return;
     state->menu.warm = false;
     u64 file = 0;
-    while (file + 1 < state->directory.count && state->directory.entries[file].file.kind == P_FileKind_Directory) ++file;
+    while (file + 1 < state->tab.directory.count && state->tab.directory.entries[file].file.kind == P_FileKind_Directory) ++file;
     P_Job *job = Prog_JobCreate(state, &Prog_WarmMenuJob, Prog_JobOwner_Window);
     Prog__WarmMenuInput *input = job->input = ArenaPushStruct(&job->arena, Prog__WarmMenuInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
-    input->name = StrCopy(&job->arena, state->directory.entries[file].file.name);
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
+    input->name = StrCopy(&job->arena, state->tab.directory.entries[file].file.name);
     P_JobSubmit(job);
 }
 
@@ -34,23 +34,23 @@ function void Prog_PrepareMenu(Prog_State *state)
 {
     if (state->menu.open || state->setup.open) return;
     String folder = {0}, name = {0};
-    if (state->hoverMenuPath.length) {
-        if (Prog_PathMenuArgs(state->hoverMenuPath, &folder, &name)) P_ContextMenuPrepare(folder, &name, 1);
+    if (state->browser.hoverMenuPath.length) {
+        if (Prog_PathMenuArgs(state->browser.hoverMenuPath, &folder, &name)) P_ContextMenuPrepare(folder, &name, 1);
         return;
     }
-    if (state->loading || Prog_Distant(state) || !state->directory.path.length) return;
+    if (state->panel.loading || Prog_Distant(state) || !state->tab.directory.path.length) return;
     enum { most = 64 };
     u64 rows[most], count = 0;
-    b32 hovered = state->hasHoverRow && state->hoverPanel == state->panels[state->activePanel].id && state->hoverRow < state->directory.count;
-    b32 space = !hovered && state->hoverSpacePanel == state->panels[state->activePanel].id;
-    b32 selection = !space && (hovered ? state->directory.entries[state->hoverRow].selected && state->selectedCount > 1 : state->selectedCount != 0);
+    b32 hovered = state->browser.hasHoverRow && state->browser.hoverPanel == state->panels[state->activePanel].id && state->browser.hoverRow < state->tab.directory.count;
+    b32 space = !hovered && state->browser.hoverSpacePanel == state->panels[state->activePanel].id;
+    b32 selection = !space && (hovered ? state->tab.directory.entries[state->browser.hoverRow].selected && state->tab.selectedCount > 1 : state->tab.selectedCount != 0);
     if (selection) {
-        if (state->selectedCount > most) return;
-        for (u64 i = 0; i < state->directory.count && count < state->selectedCount; ++i) if (state->directory.entries[i].selected) rows[count++] = i;
+        if (state->tab.selectedCount > most) return;
+        for (u64 i = 0; i < state->tab.directory.count && count < state->tab.selectedCount; ++i) if (state->tab.directory.entries[i].selected) rows[count++] = i;
     } else if (hovered) {
-        rows[count++] = state->hoverRow;
-    } else if (!space && state->hasFocus && state->focusedRow < state->directory.count) {
-        rows[count++] = state->focusedRow;
+        rows[count++] = state->browser.hoverRow;
+    } else if (!space && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count) {
+        rows[count++] = state->tab.focusedRow;
     }
     String names[most];
     folder = Prog_RowsFolder(state, &state->frameArena, rows, &count, names);
@@ -60,23 +60,23 @@ function void Prog_PrepareMenu(Prog_State *state)
 function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
-    if (state->loading) return;
+    if (state->panel.loading) return;
     b32 mouse = command->kind == Prog_CommandKind_ContextMenuAt;
-    b32 background = mouse && command->row >= state->directory.count;
-    if (mouse && !background && !state->directory.entries[command->row].selected) Prog_SelectRow(state, command->row, 0);
+    b32 background = mouse && command->row >= state->tab.directory.count;
+    if (mouse && !background && !state->tab.directory.entries[command->row].selected) Prog_SelectRow(state, command->row, 0);
     if (background) {
-        for (u64 i = 0; i < state->directory.count; ++i) state->directory.entries[i].selected = false;
-        state->selectedCount = 0;
+        for (u64 i = 0; i < state->tab.directory.count; ++i) state->tab.directory.entries[i].selected = false;
+        state->tab.selectedCount = 0;
     }
     // The keyboard acts on the selection, else on the focused row, else on the folder.
-    u64 count = background ? 0 : state->selectedCount ? state->selectedCount : state->hasFocus ? 1 : 0;
+    u64 count = background ? 0 : state->tab.selectedCount ? state->tab.selectedCount : state->tab.hasFocus ? 1 : 0;
     state->menu.rows = ArenaPushArray(&state->menu.arena, Max(count, (u64)1), u64);
     String *names = ArenaPushArray(&state->menu.arena, Max(count, (u64)1), String);
-    if (count && !state->selectedCount) {
-        state->menu.rows[state->menu.rowCount++] = state->focusedRow;
+    if (count && !state->tab.selectedCount) {
+        state->menu.rows[state->menu.rowCount++] = state->tab.focusedRow;
     } else if (count) {
-        for (u64 i = 0; i < state->directory.count; ++i) {
-            if (state->directory.entries[i].selected) state->menu.rows[state->menu.rowCount++] = i;
+        for (u64 i = 0; i < state->tab.directory.count; ++i) {
+            if (state->tab.directory.entries[i].selected) state->menu.rows[state->menu.rowCount++] = i;
         }
     }
     String folder = Prog_RowsFolder(state, &state->menu.arena, state->menu.rows, &state->menu.rowCount, names);
@@ -92,14 +92,14 @@ function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
     // In the bin its items start with putting them back, and its background with putting everything back, as in Explorer.
     b32 restores = false;
     for (u32 i = 0; i < state->menu.content.rootCount; ++i) restores |= StrIsEqual(state->menu.content.items[i].verb, S("undelete"));
-    if (P_IsTrashFolder(state->directory.path) && !restores && (state->menu.rowCount || state->directory.count)) {
+    if (P_IsTrashFolder(state->tab.directory.path) && !restores && (state->menu.rowCount || state->tab.directory.count)) {
         Prog_MenuPrepend(state, state->menu.rowCount ? (P_MenuItem){ .label = Tr("Restore"), .action = P_MenuAction_Restore }
                                                      : (P_MenuItem){ .label = Tr("Restore all items"), .action = P_MenuAction_RestoreAll }, (String){0});
     }
     Prog__MenuAddArchive(state);
     Prog__MenuAddVideo(state);
-    b32 folders = state->menu.rowCount != 0 && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path);
-    for (u32 i = 0; i < state->menu.rowCount; ++i) folders &= state->directory.entries[state->menu.rows[i]].file.kind == P_FileKind_Directory;
+    b32 folders = state->menu.rowCount != 0 && !Prog_Distant(state) && !P_IsTrashFolder(state->tab.directory.path);
+    for (u32 i = 0; i < state->menu.rowCount; ++i) folders &= state->tab.directory.entries[state->menu.rows[i]].file.kind == P_FileKind_Directory;
     Prog_MenuAddGroups(state, folders);
     if (state->menu.open) Prog__MenuAddViews(state);
     // A menu left with nothing in it does not open.
@@ -109,13 +109,13 @@ function void Prog_OpenMenu(Prog_State *state, const Prog_Command *command)
     }
     // With the quick actions on, the selection's menu leaves their items to the row of buttons at its edge.
     // Not in an archive, the bin or This PC, whose items are not cut, copied, renamed and deleted as files are.
-    state->menu.quick = state->options.menuQuickActions && state->menu.rowCount && !Prog_Distant(state) && !P_IsTrashFolder(state->directory.path) &&
-                       !StrIsEqual(state->directory.path, Prog_ThisPC) && !P_IsVirtualFolder(state->directory.path);
+    state->menu.quick = state->options.menuQuickActions && state->menu.rowCount && !Prog_Distant(state) && !P_IsTrashFolder(state->tab.directory.path) &&
+                       !StrIsEqual(state->tab.directory.path, Prog_ThisPC) && !P_IsVirtualFolder(state->tab.directory.path);
     Prog_ApplyMenuPins(state);
     b32 atRow = !mouse && state->menu.rowCount;
-    state->menu.at = atRow ? (UI_Vec2){ state->focusedRowRect.x0 + 24, state->focusedRowRect.y1 } : state->ui.mouse;
+    state->menu.at = atRow ? (UI_Vec2){ state->panel.focusedRowRect.x0 + 24, state->panel.focusedRowRect.y1 } : state->ui.mouse;
     state->menu.flips = true;
-    state->menu.above = atRow ? state->focusedRowRect.y0 : state->menu.at.y;
+    state->menu.above = atRow ? state->panel.focusedRowRect.y0 : state->menu.at.y;
     // It starts on its first item, from the mouse too.
     state->menu.highlight = UINT32_MAX;
     Prog_MenuMove(state, 1);
@@ -154,7 +154,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
         String target = StrCopy(&state->frameArena, state->menu.target);
         Prog_CloseMenu(state);
         if (Prog_SelectNext(state, Prog_FolderName(target))) {
-            state->selectRename = true;
+            state->browser.selectRename = true;
             Prog_RequestDirectory(state, Prog_ParentPath(target), true, 0);
         }
         return;
@@ -187,7 +187,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
     }
     if (item.action == P_MenuAction_AddToGroup) {
         ArrayStr folders = {0};
-        for (u32 i = 0; i < state->menu.rowCount; ++i) ArrayPush(&state->frameArena, folders, Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->menu.rows[i]].file.name));
+        for (u32 i = 0; i < state->menu.rowCount; ++i) ArrayPush(&state->frameArena, folders, Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->menu.rows[i]].file.name));
         Prog_CloseMenu(state);
         Prog_UserGroupAdd(state, item.id, &folders, UINT64_MAX);
         return;
@@ -222,7 +222,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
             Prog_OpenRow(state, state->menu.rows[0]);
         } else {
             for (u64 i = 0; i < state->menu.rowCount; ++i) {
-                if (state->directory.entries[state->menu.rows[i]].file.kind != P_FileKind_Directory) Prog_OpenRow(state, state->menu.rows[i]);
+                if (state->tab.directory.entries[state->menu.rows[i]].file.kind != P_FileKind_Directory) Prog_OpenRow(state, state->menu.rows[i]);
             }
         }
     } else {
@@ -230,18 +230,18 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
         // as Explorer does.
         u32 owner = Prog_MenuOwner(state, index);
         b32 creates = !StrIsEqual(item.verb, S("paste")) && !StrIsEqual(item.verb, S("openwith")) && !StrIsEqual(item.verb, S("eject")) && !StrIsEqual(item.verb, S("setdefault")) && !StrIsEqual(item.verb, S("action")) && !StrIsEqual(item.verb, S("script")) && !StrIsEqual(item.verb, S("openroot"));
-        state->renameCreatedUntil = creates ? PlatformNowMicroseconds() + Millions(5) : 0;
-        state->createdRenames = owner != UINT32_MAX && StrIsEqual(state->menu.content.items[owner].verb, S("new"));
+        state->panel.renameCreatedUntil = creates ? PlatformNowMicroseconds() + Millions(5) : 0;
+        state->panel.createdRenames = owner != UINT32_MAX && StrIsEqual(state->menu.content.items[owner].verb, S("new"));
         P_FileError error = P_ContextMenuInvoke(&state->frameArena, &state->menu.content, item.id);
-        ArenaClear(&state->errorArena);
+        ArenaClear(&state->panel.errorArena);
         if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("menu.failed"), StrFormat(&state->frameArena, TrF("%S failed"), item.label), error.message);
         // The watch would catch the change too; reloading now shows it without waiting.
         Prog_Reload(state);
         // The bin has no watch, and the shell moves its items on after the command returns, so a job waits for them to leave it.
-        if (!error.code && state->menu.rowCount && P_IsTrashFolder(state->directory.path)) {
+        if (!error.code && state->menu.rowCount && P_IsTrashFolder(state->tab.directory.path)) {
             String *paths = ArenaPushArray(&state->frameArena, state->menu.rowCount, String);
-            for (u64 i = 0; i < state->menu.rowCount; ++i) paths[i] = Prog_JoinPath(&state->frameArena, state->directory.path, state->directory.entries[state->menu.rows[i]].file.name);
-            Prog_AwaitLeftBin(state, paths, state->menu.rowCount, state->directory.path);
+            for (u64 i = 0; i < state->menu.rowCount; ++i) paths[i] = Prog_JoinPath(&state->frameArena, state->tab.directory.path, state->tab.directory.entries[state->menu.rows[i]].file.name);
+            Prog_AwaitLeftBin(state, paths, state->menu.rowCount, state->tab.directory.path);
         }
     }
     Prog_CloseMenu(state);

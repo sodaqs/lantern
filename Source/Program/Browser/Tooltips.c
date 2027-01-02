@@ -92,7 +92,7 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
     }
     if (state->options.noTooltips || !state->tooltipKey || ((state->menu.open || state->palette.open) && !state->tooltipAbove)) return;
     // None while something is dragged.
-    if (state->tabDrag || state->files.dragging || P_DropPending()) return;
+    if (state->browser.tabDrag || state->files.dragging || P_DropPending()) return;
     u64 waited = UI_TimeSince(UI_KeyFromStr(state->tooltipKey, S("TooltipWait")));
     if (waited < 700000) {
         UI_WakeAt(UI->nowMicroseconds + 700000 - waited);

@@ -155,8 +155,8 @@ function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here)
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
         if (panel == current && !here) continue;
         Prog_UsePanel(state, panel);
-        if (!StrIsEqual(state->directory.path, path) && !(state->directory.expanded && Prog_IsUnder(path, state->directory.path))) continue;
-        state->watchDirty = true;
+        if (!StrIsEqual(state->tab.directory.path, path) && !(state->tab.directory.expanded && Prog_IsUnder(path, state->tab.directory.path))) continue;
+        state->panel.watchDirty = true;
         Prog_WakeAt(state, PlatformNowMicroseconds());
     }
     Prog_UsePanel(state, current);
@@ -165,30 +165,30 @@ function void Prog_ServerListsChanged(Prog_State *state, String path, b32 here)
 // The folder shown, listed, brings its subfolders as they are now to the tree, so that one without any loses its arrow, and one first shown has its node from then on; an expanded listing's nested items are no subfolders.
 function void Prog_TreeListed(Prog_State *state)
 {
-    String path = state->directory.path;
-    if (!state->options.sidebarTree || state->directory.expanded || state->directory.archive || !Prog_TreeFolder(path) || !Prog__TreeRoot(state, path).length) return;
+    String path = state->tab.directory.path;
+    if (!state->options.sidebarTree || state->tab.directory.expanded || state->tab.directory.archive || !Prog_TreeFolder(path) || !Prog__TreeRoot(state, path).length) return;
     u32 node = Prog_TreeNodeOf(state, path, true);
     // A listing leaves out the hidden and system folders the panel does not show; where the tree knows of some, it lists the folder whole itself.
     const Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     for (u32 i = 0; i < folder->childCount; ++i) {
         const Prog_TreeNode *child = &state->sidebar.treeNodes.v[folder->children[i]];
-        if ((child->hidden && !state->showHidden) || (child->system && !state->options.showSystem)) {
+        if ((child->hidden && !state->tab.showHidden) || (child->system && !state->options.showSystem)) {
             Prog__TreeList(state, node);
             return;
         }
     }
     Scratch scratch = GetScratch();
     u64 count = 0;
-    String *names = ArenaPushArray(scratch.arena, Max(state->directory.count, (u64)1), String);
-    u64 *marks = ArenaPushArray(scratch.arena, Max(state->directory.count, (u64)1), u64);
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        const P_File *file = &state->directory.entries[i].file;
+    String *names = ArenaPushArray(scratch.arena, Max(state->tab.directory.count, (u64)1), String);
+    u64 *marks = ArenaPushArray(scratch.arena, Max(state->tab.directory.count, (u64)1), u64);
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        const P_File *file = &state->tab.directory.entries[i].file;
         if (file->kind != P_FileKind_Directory || StrIndexChar(file->name, '/', SSF_None).exists) continue;
         names[count] = file->name;
         marks[count++] = (file->hidden ? 1u : 0u) | (file->system ? 2u : 0u);
     }
     Prog__SortNames(scratch.arena, names, marks, count);
-    Prog__TreeTake(state, state->directory.path, names, marks, count);
+    Prog__TreeTake(state, state->tab.directory.path, names, marks, count);
     ReleaseScratch(scratch);
 }
 
@@ -239,8 +239,8 @@ function void Prog__TreeUpdate(Prog_State *state)
     if (!state->sidebar.treeListings && (state->sidebar.treeNodes.header.count > 2 * state->sidebar.treeKept + 4096 || ArenaPos(&state->sidebar.treeArena) > 2 * state->sidebar.treeKeptBytes + (UINT64_C(8) << 20))) {
         Prog__TreeCompact(state);
     }
-    String path = state->directory.path;
-    if (StrIsEqual(path, state->sidebar.treeFollowed) || state->directory.archive || !Prog_TreeFolder(path)) return;
+    String path = state->tab.directory.path;
+    if (StrIsEqual(path, state->sidebar.treeFollowed) || state->tab.directory.archive || !Prog_TreeFolder(path)) return;
     String root = Prog__TreeRoot(state, path);
     if (!root.length) return;
     state->sidebar.treeFollowed = StrCopy(&state->sidebar.treeArena, path);
@@ -265,7 +265,7 @@ function void Prog__TreeUpdate(Prog_State *state)
 // Whether the sidebar's tree shows its folder `folder`, as the panel would: a hidden or system one only with those files shown, or holding the folder shown, so that the way down to it shows whole.
 function b32 Prog__TreeShows(const Prog_State *state, const Prog_TreeNode *folder)
 {
-    return ((!folder->hidden || state->showHidden) && (!folder->system || state->options.showSystem)) || Prog_UnderRoot(state->directory.path, folder->path);
+    return ((!folder->hidden || state->tab.showHidden) && (!folder->system || state->options.showSystem)) || Prog_UnderRoot(state->tab.directory.path, folder->path);
 }
 
 // Whether the tree's folder `node` has a subfolder to show, once listed.

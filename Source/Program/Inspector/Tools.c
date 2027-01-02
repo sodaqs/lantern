@@ -34,7 +34,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, bar = footer ? m->pill : Prog_StripHeight(m), apart = floorf(6.4f * s + 0.5f);
     Arena *frame = &state->frameArena;
-    String path = Prog_JoinPath(frame, state->directory.path, entry->file.name);
+    String path = Prog_JoinPath(frame, state->tab.directory.path, entry->file.name);
     u64 hash = MapHashBytes(path.value, path.length);
     b32 audio = Prog_IsAudio(entry->file.name), video = Prog_IsVideo(entry->file.name);
     // Playing an audio file is in the toolbar, a video's in the controls over it; compressing a video and a torrent's download are in the

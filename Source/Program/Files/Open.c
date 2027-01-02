@@ -56,7 +56,7 @@ function void Prog_OpenFile(Prog_State *state, String path)
     }
     P_Job *job = Prog_JobCreate(state, &Prog_OpenJob, Prog_PanelId(state));
     Prog__OpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__OpenInput);
-    input->order = (P_FileOrder){ state->directory.sort, (b8)state->directory.descending };
+    input->order = (P_FileOrder){ state->tab.directory.sort, (b8)state->tab.directory.descending };
     input->path = StrCopy(&job->arena, path);
     for (u32 i = 0; Prog_ArchiveSplit(path, &archive, &inner) && inner.length && i < Prog_MaxTransfers; ++i) {
         Prog_Transfer *transfer = &state->files.transfers[i];
@@ -96,7 +96,7 @@ function b32 Prog__TargetDone(Prog_State *state, P_Job *job)
 {
     const Prog__TargetInput *input = job->input;
     const String *real = job->result;
-    if (real && input->generation == state->generation) Prog_ShowInFolder(state, *real, input->inTab);
+    if (real && input->generation == state->panel.generation) Prog_ShowInFolder(state, *real, input->inTab);
     return true;
 }
 
@@ -109,16 +109,16 @@ function void Prog_ShowTarget(Prog_State *state, String path, b32 inTab)
     P_Job *job = Prog_JobCreate(state, &Prog_TargetJob, Prog_PanelId(state));
     Prog__TargetInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TargetInput);
     input->path = StrCopy(&job->arena, path);
-    input->generation = state->generation;
+    input->generation = state->panel.generation;
     input->inTab = inTab;
     P_JobSubmit(job);
 }
 
 function void Prog_OpenRow(Prog_State *state, u64 row)
 {
-    if (state->loading || row >= state->directory.count) return;
-    Prog_Entry *entry = &state->directory.entries[row];
-    String path = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
+    if (state->panel.loading || row >= state->tab.directory.count) return;
+    Prog_Entry *entry = &state->tab.directory.entries[row];
+    String path = Prog_JoinPath(&state->frameArena, state->tab.directory.path, entry->file.name);
     // An archive opens as a folder when no program of its own is set to open it, one inside another too.
     if (entry->file.kind == P_FileKind_Directory || (Prog_IsArchiveName(entry->file.name) && !P_IsServerPath(path) && !P_OpensInApp(path))) {
         Prog_RequestDirectory(state, path, true, 0);
@@ -139,14 +139,14 @@ function void Prog_Reveal(Prog_State *state, String folder, String item, b32 ins
         u32 p = (state->activePanel + n) % state->panelCount;
         if (state->panels[p].inspectorOf) continue;
         Prog_UsePanel(state, p);
-        for (u32 t = 0; t < state->tabCount && panel == UINT32_MAX; ++t) {
-            u32 at = (state->activeTab + t) % state->tabCount;
+        for (u32 t = 0; t < state->panel.tabCount && panel == UINT32_MAX; ++t) {
+            u32 at = (state->panel.activeTab + t) % state->panel.tabCount;
             if (Prog_SamePath(Prog_TabPath(state, at), folder)) panel = p, tab = at;
         }
     }
     Prog_ActivatePanel(state, panel != UINT32_MAX ? panel : state->activePanel);
     if (panel != UINT32_MAX) Prog_SelectTab(state, tab);
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
-    else if (!Prog_SamePath(Prog_TabPath(state, state->activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
+    else if (!Prog_SamePath(Prog_TabPath(state, state->panel.activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
     if (inspect) state->preview.shown = true;
 }

@@ -446,9 +446,9 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     // Hidden items too, which the shown tab takes when the file changes them, listing its folder again; that includes a listing still on
     // its way, as the first one is when the settings load.
     if ((showHidden ? 2u : 1u) != state->settings.fileHidden) {
-        b32 changed = state->showHidden != showHidden;
+        b32 changed = state->tab.showHidden != showHidden;
         state->settings.fileHidden = showHidden ? 2 : 1;
-        state->showHidden = showHidden;
+        state->tab.showHidden = showHidden;
         if (changed) Prog_Reload(state);
     }
     if (inspectorLayout + 1u != state->settings.fileLayout) {

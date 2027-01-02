@@ -14,10 +14,10 @@ function void Prog_OnLanguageCreate(Prog_State *state, const Prog_Command *comma
     Prog_SetOptionText(state, Prog_Option_Language, name);
     // The file selected in its folder in a new tab, to open in the editor of one's choice, as no program opens .lang files yet.
     String file = StrFormat(frame, "%S.lang", name);
-    Prog_OpenTab(state, state->configDirectory, state->activeTab + 1, true);
-    ArenaClear(&state->pickArena);
-    state->pickNames = (ArrayStr){0};
-    ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, file));
+    Prog_OpenTab(state, state->configDirectory, state->panel.activeTab + 1, true);
+    ArenaClear(&state->panel.pickArena);
+    state->panel.pickNames = (ArrayStr){0};
+    ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, file));
     Prog_Notify(state, Prog_NoticeKind_Info, S("language.created"), Tr("Custom language ready"),
                 StrFormat(frame, TrF("Open %S in a text editor and write the translations; each save shows at once."), file));
 }

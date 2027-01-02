@@ -35,7 +35,7 @@ function String Prog_GoToPath(Prog_State *state, String typed)
     if (!typed.length) return typed;
     u8 separator = (u8)P_NativePath(&state->frameArena, S("/")).value[0];
     b32 absolute = typed.value[0] == '/' || typed.value[0] == separator || (typed.length >= 2 && typed.value[1] == ':');
-    String path = P_AbsolutePath(&state->frameArena, absolute ? typed : StrFormat(&state->frameArena, "%S/%S", state->directory.path, typed));
+    String path = P_AbsolutePath(&state->frameArena, absolute ? typed : StrFormat(&state->frameArena, "%S/%S", state->tab.directory.path, typed));
     // Without the separator typed last, except at a root such as "C:/" or "/".
     while (path.length > 1 && path.value[path.length - 1] == '/' && path.value[path.length - 2] != ':') --path.length;
     return path;
@@ -94,7 +94,7 @@ function void Prog__GoToBlock(Prog_GoToLook *look, u64 block)
         // A root's name is its whole path.
         if (index->parents[entry] == UINT32_MAX) name = Prog_FolderName(name);
         if (!Prog__HoldsWords(name, look->text) && !(look->other.length && Prog__HoldsWords(name, look->other))) continue;
-        if (!look->state->showHidden && Prog__GoToHidden(index, entry)) continue;
+        if (!look->state->tab.showHidden && Prog__GoToHidden(index, entry)) continue;
         char made[1024];
         i32 score = Prog_GoToScore(look->state, name, Prog__IndexPathTo(made, sizeof(made), index, entry), look->text, look->other);
         if (score <= 0 || (u32)Prog_GoToShortRanks + Prog__GoToRank(score) >= look->floor) continue;
@@ -252,21 +252,21 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     u64 grouped = 0;
     for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) grouped += state->sidebar.userGroups[g].folders.header.count;
     if (cut < 0 && text.length) {
-        u64 recents = state->recents.header.count, bookmarks = state->sidebar.bookmarks.header.count, places = state->sidebar.places.header.count;
+        u64 recents = state->browser.recents.header.count, bookmarks = state->sidebar.bookmarks.header.count, places = state->sidebar.places.header.count;
         u64 searched = state->sidebar.searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->sidebar.drives.header.count;
         u64 servers = state->servers.count, known = drives + servers + state->servers.sshHosts.count;
         Arena *arena = &state->goTo.foundArena;
         // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
         const Prog_Index *index = !state->goTo.drives ? NULL : state->index.done || !state->index.last.count ? &state->index.drives : &state->index.last;
         String last = StrMake((const char *)state->goTo.foundText, state->goTo.foundTextLength);
-        if (!state->goTo.pool || !StrIsEqual(last, text) || state->goTo.nearby != nearby + known || state->goTo.showHidden != state->showHidden || state->goTo.index != index) {
+        if (!state->goTo.pool || !StrIsEqual(last, text) || state->goTo.nearby != nearby + known || state->goTo.showHidden != state->tab.showHidden || state->goTo.index != index) {
             ArenaClear(arena);
             state->goTo.pool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
             state->goTo.ranks = ArenaPushArray(arena, Prog_GoToPool, u16);
             state->goTo.pooled = 0;
             state->goTo.floor = Prog_GoToRanks;
             state->goTo.nearby = nearby + known;
-            state->goTo.showHidden = state->showHidden;
+            state->goTo.showHidden = state->tab.showHidden;
             state->goTo.index = index;
             state->goTo.scanAt = 0;
             state->goTo.scanFrame = UINT64_MAX;
@@ -312,8 +312,8 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 } else if (i < places + searched + recents) {
                     u64 r = i - places - searched;
                     if (Prog_RecentLeftOut(state, r)) continue;
-                    path = state->recents.v[r];
-                    file = state->recentRanks[r].file;
+                    path = state->browser.recents.v[r];
+                    file = state->browser.recentRanks[r].file;
                 } else if (i < places + searched + recents + bookmarks) {
                     path = state->sidebar.bookmarks.v[i - places - searched - recents];
                 } else if (i < nearby) {
@@ -416,7 +416,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 }
                 continue;
             }
-            const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->recents : section == Prog_GoToSection_Bookmarks ? &state->sidebar.bookmarks
+            const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->browser.recents : section == Prog_GoToSection_Bookmarks ? &state->sidebar.bookmarks
                                                                                                                              : &state->sidebar.userGroups[section - Prog_GoToSection_Count].folders;
             u64 limit = section == Prog_GoToSection_Recents ? recents : list->header.count;
             for (u32 tier = 0; tier < 2; ++tier) {
@@ -448,7 +448,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         P_Job *job = Prog_JobCreate(state, &Prog_GoToJob, Prog_JobOwner_Window);
         Prog__GoToInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GoToInput);
         input->folder = StrCopy(&job->arena, path);
-        input->showHidden = state->showHidden;
+        input->showHidden = state->tab.showHidden;
         state->goTo.job = job;
         P_JobSubmit(job);
     }
@@ -534,7 +534,7 @@ function void Prog_GoToOpen(Prog_State *state, Prog_GoToItem item)
         return;
     }
     if (!item.file) {
-        if (item.path.length && !StrIsEqual(item.path, state->directory.path)) Prog_RequestDirectory(state, item.path, true, 0);
+        if (item.path.length && !StrIsEqual(item.path, state->tab.directory.path)) Prog_RequestDirectory(state, item.path, true, 0);
         return;
     }
     Prog_OpenFile(state, item.path);

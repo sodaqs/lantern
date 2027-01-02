@@ -5,8 +5,8 @@ function void Prog__TypesFunnel(Prog_State *state, f32 width, const Prog_Metrics
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     UI_Key key = UI_KeyFromStr(0, S("Header/Types"));
-    b32 solid = state->types.length != 0;
-    R_Color color = UI->hotKey == key || (state->typesOpen && state->currentPanel == state->activePanel) ? theme->text : theme->icon;
+    b32 solid = state->tab.types.length != 0;
+    R_Color color = UI->hotKey == key || (state->browser.typesOpen && state->currentPanel == state->activePanel) ? theme->text : theme->icon;
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(m->row));
     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
@@ -143,7 +143,7 @@ function void Prog__ExpandButton(Prog_State *state, b32 on, const Prog_Metrics *
     // On whole pixels from where the button and the filter's pill were laid out last, since they can sit between them: a pixel right of the
     // button's middle and a pixel above the pill's, which keeps it in place while the button moves as the filter opens, as there.
     f32 x = floorf(button->rect.x0 + (width - 20 * unit) * 0.5f + unit) - button->rect.x0;
-    f32 y = floorf(state->filterRect.y0 + (m->pill - 21 * unit) * 0.5f - unit + 0.5f) - button->rect.y0;
+    f32 y = floorf(state->panel.filterRect.y0 + (m->pill - 21 * unit) * 0.5f - unit + 0.5f) - button->rect.y0;
     UI_Parent(button) {
         for (u32 row = 0; row < CArrayCount(flat); ++row) {
             for (u32 at = 0; pixels[row][at];) {
@@ -269,12 +269,12 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
     UI_Block *toolbar = Prog_Box(UI_Flex(), UI_Pixels(bar), UI_Layout_Horizontal, theme->background, 0);
     UI_Parent(toolbar) {
         Prog_Spacer(UI_Pixels(floorf(4.8f * m->scale + 0.5f)), UI_Pixels(bar));
-        String back = Prog_BackPath(state), up = Prog_UpPath(state->directory.path);
-        b32 forward = state->historyAt + 1 < state->history.header.count;
+        String back = Prog_BackPath(state), up = Prog_UpPath(state->tab.directory.path);
+        b32 forward = state->tab.historyAt + 1 < state->tab.history.header.count;
         Prog__GoButton(state, NoTr("Back"), Icon_ArrowLeft, Prog_CommandKind_Back, back.length != 0, back, m);
-        Prog__GoButton(state, NoTr("Forward"), Icon_ArrowRight, Prog_CommandKind_Forward, forward, forward ? state->history.v[state->historyAt + 1] : (String){0}, m);
+        Prog__GoButton(state, NoTr("Forward"), Icon_ArrowRight, Prog_CommandKind_Forward, forward, forward ? state->tab.history.v[state->tab.historyAt + 1] : (String){0}, m);
         Prog__GoButton(state, S("Up"), Icon_ArrowUp, Prog_CommandKind_Up, up.length != 0, up, m);
-        Prog_MenuButton(state, S("HistoryMenu"), Icon_ChevronDown, Prog_CommandKind_HistoryMenu, state->history.header.count > 1, 0, m);
+        Prog_MenuButton(state, S("HistoryMenu"), Icon_ChevronDown, Prog_CommandKind_HistoryMenu, state->tab.history.header.count > 1, 0, m);
         // The folder's bookmark and its kept view are in the panel menu, not here.
         Prog_Spacer(UI_Pixels(floorf(6.4f * m->scale + 0.5f)), UI_Pixels(bar));
         Prog_Box(UI_Pixels(m->separator), UI_Pixels(floorf(m->line * 1.25f + 0.5f)), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -289,7 +289,7 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
         // A right click opens the path's menu for the crumb under the pointer, or the shown folder away from the crumbs; a left click away from them edits the path.
         UI_Interaction strip = UI_InteractionFromBlock(crumbs);
         u64 hovered = UINT64_MAX;
-        if (state->currentPanel == state->activePanel) state->pathMenuAt = (UI_Vec2){ crumbs->rect.x0, crumbs->rect.y1 };
+        if (state->currentPanel == state->activePanel) state->browser.pathMenuAt = (UI_Vec2){ crumbs->rect.x0, crumbs->rect.y1 };
         UI_Parent(crumbs) {
             b32 fromStart = false;
             hovered = Prog__Breadcrumbs(state, crumbs->rect.x1 - crumbs->rect.x0, &fromStart, m);
@@ -297,7 +297,7 @@ function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)
             // A path copied flashes the path bar.
             if (crumbs->rect.x1 > crumbs->rect.x0) {
                 f32 inset = floorf(3.2f * m->scale + 0.5f);
-                Prog_CopyFlash(state->pathFlashTime, theme->selection, 0.45f, (UI_Vec2){ 0, inset }, UI_Pixels(crumbs->rect.x1 - crumbs->rect.x0), UI_Pixels(bar - 2 * inset), floorf(4.0f * m->scale + 0.5f));
+                Prog_CopyFlash(state->panel.pathFlashTime, theme->selection, 0.45f, (UI_Vec2){ 0, inset }, UI_Pixels(crumbs->rect.x1 - crumbs->rect.x0), UI_Pixels(bar - 2 * inset), floorf(4.0f * m->scale + 0.5f));
             }
         }
         if (strip.pressed && strip.button == MouseButton_Right) {

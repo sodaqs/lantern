@@ -444,8 +444,8 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
             u32 current = state->currentPanel;
             Prog_UsePanel(state, panel == UINT32_MAX ? state->activePanel : panel);
             state->settings.open = false;
-            if (inTab) Prog_OpenTab(state, reply->folder, state->activeTab + 1, true);
-            else if (!StrIsEqual(state->directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
+            if (inTab) Prog_OpenTab(state, reply->folder, state->panel.activeTab + 1, true);
+            else if (!StrIsEqual(state->tab.directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
             Prog_UsePanel(state, current);
         }
         return true;

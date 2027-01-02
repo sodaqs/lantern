@@ -13,7 +13,7 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     u16 mode = entry->file.mode;
-    state->inspector.permissionsPath = Prog_JoinPath(frame, state->directory.path, entry->file.name);
+    state->inspector.permissionsPath = Prog_JoinPath(frame, state->tab.directory.path, entry->file.name);
     local_persist const char letters[3] = { 'r', 'w', 'x' };
     f32 cell = floorf(14.4f * s + 0.5f), apart = floorf(6.4f * s + 0.5f), gap = MaxF32(1, floorf(1.6f * s + 0.5f));
     UI_SetNextPrefWidth(UI_Pixels(9 * cell + 2 * apart + 6 * gap));
@@ -164,7 +164,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     f32 top = floorf(3.2f * s + 0.5f), bottom = floorf(6.4f * s + 0.5f), left = floorf(13.6f * s + 0.5f), right = floorf(12.8f * s + 0.5f), radius = floorf(8.0f * s + 0.5f);
     Arena *frame = &state->frameArena;
     b32 folder = entry->file.kind == P_FileKind_Directory;
-    String path = P_NativePath(frame, Prog_JoinPath(frame, state->directory.path, entry->file.name));
+    String path = P_NativePath(frame, Prog_JoinPath(frame, state->tab.directory.path, entry->file.name));
     String none = S("--");
     String size = folder ? (entry->measured ? Prog_FormatSize(frame, entry->bytes) : none) : Prog_FormatSize(frame, entry->file.size);
     String created = entry->file.createdTimeUnix ? P_FormatFileTime(frame, entry->file.createdTimeUnix) : none;

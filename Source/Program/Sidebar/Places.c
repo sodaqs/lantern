@@ -190,7 +190,7 @@ function String Prog_SidebarPath(const Prog_State *state, Prog_Group group, u64 
 {
     if (group == Prog_Group_Tree) return (index & UINT32_MAX) < state->sidebar.treeNodes.header.count ? state->sidebar.treeNodes.v[index & UINT32_MAX].path : (String){0};
     switch (group) {
-        case Prog_Group_Recents: return index < state->recents.header.count ? state->recents.v[index] : (String){0};
+        case Prog_Group_Recents: return index < state->browser.recents.header.count ? state->browser.recents.v[index] : (String){0};
         case Prog_Group_Bookmarks: {
             if (index < state->sidebar.bookmarks.header.count) return state->sidebar.bookmarks.v[index];
             const P_Place *pinned = Prog__PinnedBookmark(state, index);
@@ -229,17 +229,17 @@ function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64
     Prog_CloseMenu(state);
     state->palette.open = false;
     if (state->files.renaming) Prog_EndRename(state, true);
-    state->layoutSaving = true;
+    state->browser.layoutSaving = true;
     state->sidebar.nameFor = naming;
     state->sidebar.nameGroup = group;
     state->sidebar.nameIndex = index;
     ArenaClear(&state->sidebar.nameArena);
     state->sidebar.namePath = StrCopy(&state->sidebar.nameArena, path);
     state->sidebar.nameSince = state->ui.lastPressTime;
-    state->layoutName = (Prog_TextEdit){0};
-    u32 length = (u32)Min(text.length, (u64)sizeof(state->layoutName.text) - 1);
-    MemCopy(state->layoutName.text, text.value, length);
-    state->layoutName.length = state->layoutName.cursor = length;
+    state->browser.layoutName = (Prog_TextEdit){0};
+    u32 length = (u32)Min(text.length, (u64)sizeof(state->browser.layoutName.text) - 1);
+    MemCopy(state->browser.layoutName.text, text.value, length);
+    state->browser.layoutName.length = state->browser.layoutName.cursor = length;
 }
 
 // A new group's name: "New group", numbered past one a group of the user's has.

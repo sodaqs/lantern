@@ -202,11 +202,11 @@ function void TestHotkeyDispatch(void)
             { .kind = PlatformEventKind_Text, .codepoint = 'a' },
         };
         Prog_HandleInput(&typing, TestUIEvents(keys, CArrayCount(keys)));
-        Check(typing.commandFirst && typing.commandFirst->kind == Prog_CommandKind_TogglePreview && StrIsEqual(Prog_EditText(&typing.filter), S("a")));
+        Check(typing.commandFirst && typing.commandFirst->kind == Prog_CommandKind_TogglePreview && StrIsEqual(Prog_EditText(&typing.tab.filter), S("a")));
         typing.preview.filtering = true;
         PlatformEvent more[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' }, { .kind = PlatformEventKind_KeyDown, .key = Key_Space }, { .kind = PlatformEventKind_Text, .codepoint = ' ' } };
         Prog_HandleInput(&typing, TestUIEvents(more, CArrayCount(more)));
-        Check(StrIsEqual(Prog_EditText(&typing.preview.filter), S("x ")) && StrIsEqual(Prog_EditText(&typing.filter), S("a")));
+        Check(StrIsEqual(Prog_EditText(&typing.preview.filter), S("x ")) && StrIsEqual(Prog_EditText(&typing.tab.filter), S("a")));
         ArenaRelease(&typing.frameArena);
     }
 
@@ -217,7 +217,7 @@ function void TestHotkeyDispatch(void)
         PlatformEvent keys[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_J }, { .kind = PlatformEventKind_Text, .codepoint = 'j' },
                                  { .kind = PlatformEventKind_KeyDown, .key = Key_F, .mods = KeyMod_Shift }, { .kind = PlatformEventKind_Text, .codepoint = 'F' } };
         Prog_HandleInput(&filtering, TestUIEvents(keys, CArrayCount(keys)));
-        Check(!filtering.commandFirst && StrIsEqual(Prog_EditText(&filtering.filter), S("jF")));
+        Check(!filtering.commandFirst && StrIsEqual(Prog_EditText(&filtering.tab.filter), S("jF")));
         ArenaRelease(&filtering.frameArena);
 
         Prog_State hotkeys = { .options.characterKeys = Prog_CharacterKeys_TriggerHotkey };
@@ -230,7 +230,7 @@ function void TestHotkeyDispatch(void)
         Prog_HandleInput(&hotkeys, TestUIEvents(more, CArrayCount(more)));
         Prog_Command *first = hotkeys.commandFirst;
         Check(first && first->kind == Prog_CommandKind_ScrollSelectNext && first->next && first->next->kind == Prog_CommandKind_ScrollSelectFirst && !first->next->next);
-        Check(!hotkeys.filter.length && !hotkeys.filtering);
+        Check(!hotkeys.tab.filter.length && !hotkeys.panel.filtering);
         ArenaRelease(&hotkeys.frameArena);
 
         Prog_Hotkey parsed = {0};
@@ -250,7 +250,7 @@ function void TestHotkeyDispatch(void)
         Prog_HandleInput(&keys, TestUIEvents(press, CArrayCount(press)));
         Prog_Command *bind = keys.commandFirst;
         Check(bind && bind->kind == Prog_CommandKind_HotkeyBind && bind->row == Prog_CommandKind_CopySelection && bind->target == 1 && bind->pressCount == Key_F7);
-        Check(bind && bind->mods == KeyMod_Control && !bind->next && !keys.filter.length);
+        Check(bind && bind->mods == KeyMod_Control && !bind->next && !keys.tab.filter.length);
         Prog_ProcessCommands(&keys);
         const Prog_Hotkey *found = Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_F7, KeyMod_Control);
         Check(found && found->command == Prog_CommandKind_CopySelection && !Prog_FindHotkey(&keys, Prog_HotkeyScope_Browser, Key_None, Key_Y, 0));
@@ -316,7 +316,7 @@ function void TestHotkeyDispatch(void)
         Prog_HandleInput(&escape, TestUIEvents(keys, CArrayCount(keys)));
         Check(escape.commandFirst && escape.commandFirst->kind == Prog_CommandKind_DeselectAll);
         escape.commandFirst = escape.commandLast = NULL;
-        escape.filtering = true;
+        escape.panel.filtering = true;
         Prog_HandleInput(&escape, TestUIEvents(keys, CArrayCount(keys)));
         Check(escape.commandFirst && escape.commandFirst->kind == Prog_CommandKind_RemoveFilter && !escape.commandFirst->next);
         ArenaRelease(&escape.frameArena);
@@ -336,7 +336,7 @@ function void TestHotkeyDispatch(void)
                 case 3: escape.menu.open = true, expected = Prog_CommandKind_ContextMenuClose; break;
                 case 4: escape.files.renaming = true, expected = Prog_CommandKind_RenameCancel; break;
                 case 5: escape.preview.filtering = true, expected = Prog_CommandKind_InspectorRemoveFilter; break;
-                case 6: escape.typesOpen = true, expected = Prog_CommandKind_TypesPopupClose; break;
+                case 6: escape.browser.typesOpen = true, expected = Prog_CommandKind_TypesPopupClose; break;
                 case 7: {
                     escape.files.transfers[0].job = &waiting;
                     atomic_store(&escape.files.transfers[0].progress.asking, true);
@@ -354,7 +354,7 @@ function void TestHotkeyDispatch(void)
         Prog_State options = {0};
         PlatformEvent keys[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Comma, .mods = KeyMod_Control }, { .kind = PlatformEventKind_Text, .codepoint = ',' } };
         Prog_HandleInput(&options, TestUIEvents(keys, CArrayCount(keys)));
-        Check(options.commandFirst && options.commandFirst->kind == Prog_CommandKind_OpenOptions && !options.filter.length);
+        Check(options.commandFirst && options.commandFirst->kind == Prog_CommandKind_OpenOptions && !options.tab.filter.length);
         ArenaRelease(&options.frameArena);
     }
 

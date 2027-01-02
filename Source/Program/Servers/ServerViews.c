@@ -5,8 +5,8 @@ function void Prog_ServerBanner(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    const Prog_Server *server = Prog_ServerOf(state, state->directory.path);
-    String name = Prog_ServerName(state, state->directory.path), text = {0}, button = Tr("Connect");
+    const Prog_Server *server = Prog_ServerOf(state, state->tab.directory.path);
+    String name = Prog_ServerName(state, state->tab.directory.path), text = {0}, button = Tr("Connect");
     b32 connecting = server && server->job, lost = server && server->lost;
     u64 now = UI->nowMicroseconds;
     if (connecting) {

@@ -219,7 +219,7 @@ function void Prog__ShowPlaced(Prog_State *state, const Prog_TransferInput *inpu
     String packed = input->op == Prog_TransferOp_Pack && placed.header.count == 1 ? Prog_EntryLeaf(placed.v[0]) : (String){0};
     if (packed.length) packed = Prog_ListedName(frame, state, input->path, packed);
     if (packed.length && Prog_SelectNext(state, packed)) {
-        state->selectRename = true;
+        state->browser.selectRename = true;
         return;
     }
     // The first item placed, past any merged into one already there, which has no place of its own.
@@ -230,12 +230,12 @@ function void Prog__ShowPlaced(Prog_State *state, const Prog_TransferInput *inpu
     if (Prog_WentOn(state, frame, input->focusedAtStart)) return;
     // What was pasted into the folder shown is selected, all of it; a torrent fetched for its files to be chosen shows them in the inspector.
     if (input->op == Prog_TransferOp_TorrentFetch) state->preview.shown = true;
-    ArenaClear(&state->pickArena);
-    state->pickNames = (ArrayStr){0};
+    ArenaClear(&state->panel.pickArena);
+    state->panel.pickNames = (ArrayStr){0};
     for (u64 i = 0; i < placed.header.count; ++i) {
         if (!placed.v[i].length) continue;
         String name = Prog_ListedName(frame, state, input->path, Prog_FolderName(placed.v[i]));
-        ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, name));
+        ArrayPush(&state->panel.pickArena, state->panel.pickNames, StrCopy(&state->panel.pickArena, name));
     }
 }
 

@@ -89,7 +89,7 @@ function const Prog_Icon *Prog__LookUpIcon(Prog_State *state, Arena *arena, Prog
     Prog_Icon *icon = MapsGetPtrNull(*map, key);
     if (icon == NULL) {
         // Requests outlive the frame when nothing submits them before the next one.
-        b8 slowDisk = size != state->iconSize && !plain && state->directory.driveKind == P_DriveKind_Spinning;
+        b8 slowDisk = size != state->iconSize && !plain && state->tab.directory.driveKind == P_DriveKind_Spinning;
         Prog_IconRequest request = { .path = StrCopy(&state->iconArena, path), .key = StrCopy(&state->iconArena, key), .kind = (u8)kind, .size = size,
                                      .exact = (b8)(exact != 0), .plain = (b8)(plain != 0), .slowDisk = slowDisk };
         Prog_Icon pending = { .state = Prog_IconState_Pending, .exact = request.exact, .plain = request.plain, .kind = request.kind, .path = request.path,
@@ -290,7 +290,7 @@ function void Prog_WarmThumbnail(Prog_State *state, String directory, const Prog
     key = StrCopy(&state->warmArena, key);
     MapsPut(&state->warmArena, state->warmed, key, true);
     Prog_IconRequest request = { .path = StrCopy(&state->warmArena, path), .key = key, .kind = P_FileKind_File, .size = Prog_WarmSize, .warm = true,
-                                 .slowDisk = state->directory.driveKind == P_DriveKind_Spinning };
+                                 .slowDisk = state->tab.directory.driveKind == P_DriveKind_Spinning };
     ArrayPush(&state->warmArena, state->thumbnailWarming, request);
 }
 
@@ -720,7 +720,7 @@ function void Prog_SubmitIconRequests(Prog_State *state)
 // Whether the settings have the shown folder's icon views draw its files' thumbnails.
 function b32 Prog_ShowsThumbnails(const Prog_State *state)
 {
-    if (state->options.thumbnailMode == Prog_Thumbnails_LocalDisk) return state->directory.driveKind != P_DriveKind_Network;
+    if (state->options.thumbnailMode == Prog_Thumbnails_LocalDisk) return state->tab.directory.driveKind != P_DriveKind_Network;
     return state->options.thumbnailMode == Prog_Thumbnails_Always;
 }
 

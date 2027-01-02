@@ -16,14 +16,14 @@ function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command
     }
     Prog_CloseMenu(state);
     // The list's and the inspector's boxes give up the keyboard, keeping what they hold, as does the inspector's text.
-    state->filtering = state->preview.filtering = state->preview.textFocus = false;
+    state->panel.filtering = state->preview.filtering = state->preview.textFocus = false;
     state->sidebar.hidden = state->sidebar.uiHidden = state->sidebar.filtering = false;
     state->sidebar.keys = true;
     state->sidebar.keysTime = PlatformNowMicroseconds();
     // On the folder shown, where the sidebar has it, or the first item.
     state->sidebar.atGroup = UINT32_MAX;
     for (u32 i = 0; i < state->sidebar.stopCount; ++i) {
-        if (state->sidebar.stops[i].title || !Prog_PathsEqual(state->sidebar.stops[i].path, state->directory.path)) continue;
+        if (state->sidebar.stops[i].title || !Prog_PathsEqual(state->sidebar.stops[i].path, state->tab.directory.path)) continue;
         Prog_SidebarGo(state, i);
         break;
     }
@@ -75,7 +75,7 @@ function void Prog_OnQuickAccessFilterCancel(Prog_State *state, const Prog_Comma
     ++state->sidebar.filter.version;
 }
 
-function void Prog_OnBookmarksToggle(Prog_State *state, const Prog_Command *command) { Prog_ToggleBookmark(state, state->directory.path); }
+function void Prog_OnBookmarksToggle(Prog_State *state, const Prog_Command *command) { Prog_ToggleBookmark(state, state->tab.directory.path); }
 
 function void Prog_OnBookmarksClear(Prog_State *state, const Prog_Command *command)
 {
@@ -87,8 +87,8 @@ function void Prog_OnSidebarOpen(Prog_State *state, const Prog_Command *command)
 {
     String path = Prog_SidebarPath(state, (Prog_Group)command->row, command->target);
     if (!path.length) return;
-    if (command->kind == Prog_CommandKind_SidebarOpenInTab) Prog_OpenTab(state, path, state->activeTab + 1, false);
-    else if (!StrIsEqual(path, state->directory.path)) Prog_RequestDirectory(state, path, true, 0);
+    if (command->kind == Prog_CommandKind_SidebarOpenInTab) Prog_OpenTab(state, path, state->panel.activeTab + 1, false);
+    else if (!StrIsEqual(path, state->tab.directory.path)) Prog_RequestDirectory(state, path, true, 0);
 }
 
 function void Prog_OnSidebarTreeToggle(Prog_State *state, const Prog_Command *command) { Prog_SidebarTreeToggle(state, (u32)command->row); }

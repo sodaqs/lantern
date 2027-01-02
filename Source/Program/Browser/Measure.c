@@ -235,7 +235,7 @@ function void Prog__CountFound(Prog_ListInput *input, const P_File *files, u64 c
 function b32 Prog_MeasuresFolders(const Prog_State *state)
 {
     if (state->options.noFolderSizes) return false;
-    switch (state->directory.driveKind) {
+    switch (state->tab.directory.driveKind) {
         case P_DriveKind_Spinning: return state->options.folderSizesSpinning;
         case P_DriveKind_Network: return state->options.folderSizesNetwork;
         default: return !state->options.noFolderSizesSolidState;
@@ -266,39 +266,39 @@ function b32 Prog__MeasureDone(Prog_State *state, P_Job *job)
 {
     const Prog__MeasureInput *input = job->input;
     const Prog__Measured *result = job->result;
-    if (state->measureJob == job) state->measureJob = NULL;
-    b32 took = result && StrIsEqual(input->folder, state->directory.path) && !P_IsCancelled(&job->cancelToken), refiltered = false;
+    if (state->panel.measureJob == job) state->panel.measureJob = NULL;
+    b32 took = result && StrIsEqual(input->folder, state->tab.directory.path) && !P_IsCancelled(&job->cancelToken), refiltered = false;
     if (took) {
         // A refresh may have replaced the listing while the job ran.
-        b32 sameListing = input->listing == state->listing;
+        b32 sameListing = input->listing == state->panel.listing;
         struct { MapHeader header; struct { String key; u64 value; } *v; } rows = {0};
         if (!sameListing) {
-            for (u64 i = 0; i < state->directory.count; ++i) MapsPut(&state->frameArena, rows, state->directory.entries[i].file.name, i + 1);
+            for (u64 i = 0; i < state->tab.directory.count; ++i) MapsPut(&state->frameArena, rows, state->tab.directory.entries[i].file.name, i + 1);
         }
         for (u64 i = 0; i < result->count; ++i) {
             u64 row = sameListing ? input->rows[i] : MapsGet(rows, u64, input->names[i]) - 1;
-            if (row >= state->directory.count || state->directory.entries[row].file.kind != P_FileKind_Directory) continue;
-            Prog_Entry *entry = &state->directory.entries[row];
+            if (row >= state->tab.directory.count || state->tab.directory.entries[row].file.kind != P_FileKind_Directory) continue;
+            Prog_Entry *entry = &state->tab.directory.entries[row];
             entry->measured = true;
             entry->remeasure = false;
             entry->folders = result->totals[i].folders;
             entry->files = result->totals[i].files;
             entry->bytes = result->totals[i].bytes;
             // Kept for the next time the folder is shown.
-            if (state->sizes.header.count >= Prog_MaxCachedSizes) {
-                ArenaClear(&state->sizeArena);
-                state->sizes = (Prog_SizeMap){0};
+            if (state->browser.sizes.header.count >= Prog_MaxCachedSizes) {
+                ArenaClear(&state->browser.sizeArena);
+                state->browser.sizes = (Prog_SizeMap){0};
             }
             String path = Prog_JoinPath(&state->frameArena, input->folder, input->names[i]);
-            P_DirectoryTotals *known = MapsGetPtrNull(state->sizes, path);
+            P_DirectoryTotals *known = MapsGetPtrNull(state->browser.sizes, path);
             if (known) *known = result->totals[i];
-            else MapsPut(&state->sizeArena, state->sizes, StrCopy(&state->sizeArena, path), result->totals[i]);
+            else MapsPut(&state->browser.sizeArena, state->browser.sizes, StrCopy(&state->browser.sizeArena, path), result->totals[i]);
         }
         refiltered = Prog_SortByTotals(state);
     }
     Prog_MeasureFolders(state);
     // Groups by the totals take the folders out of Unknown once all are measured, rather than moving rows at every batch, unless the sort just grouped them.
-    if (took && !state->measureJob && !refiltered) Prog_RegroupByTotals(state);
+    if (took && !state->panel.measureJob && !refiltered) Prog_RegroupByTotals(state);
     return took;
 }
 
@@ -310,35 +310,35 @@ function void Prog_MeasureFolders(Prog_State *state)
     if (state->opening) return;
     b32 all = Prog_MeasuresFolders(state);
     // Drives are not walked to be measured, the bin knows its folders' sizes, and an archive's folders are not on disk.
-    if (StrIsEqual(state->directory.path, Prog_ThisPC) || P_IsTrashFolder(state->directory.path) || state->directory.archive) return;
+    if (StrIsEqual(state->tab.directory.path, Prog_ThisPC) || P_IsTrashFolder(state->tab.directory.path) || state->tab.directory.archive) return;
     // Not while a walk through the whole tree is on its way, which counts them itself.
-    if (state->measureJob || (state->directoryJob && ((Prog_ListInput *)state->directoryJob->input)->expanded)) return;
+    if (state->panel.measureJob || (state->panel.directoryJob && ((Prog_ListInput *)state->panel.directoryJob->input)->expanded)) return;
     u64 count = 0;
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        const Prog_Entry *entry = &state->tab.directory.entries[i];
         count += entry->file.kind == P_FileKind_Directory && (all ? !entry->measured || entry->remeasure : entry->remeasure);
     }
     if (!count) return;
     P_Job *job = Prog_JobCreate(state, &Prog_MeasureJob, Prog_PanelId(state));
     Prog__MeasureInput *input = job->input = ArenaPushStruct(&job->arena, Prog__MeasureInput);
-    input->folder = StrCopy(&job->arena, state->directory.path);
-    input->listing = state->listing;
+    input->folder = StrCopy(&job->arena, state->tab.directory.path);
+    input->listing = state->panel.listing;
     input->trees = ArenaPushArray(&job->arena, count, Prog_TreeTotals);
     input->names = ArenaPushArray(&job->arena, count, String);
     input->rows = ArenaPushArray(&job->arena, count, u64);
-    for (u64 i = 0; i < state->directory.count; ++i) {
-        const Prog_Entry *entry = &state->directory.entries[i];
+    for (u64 i = 0; i < state->tab.directory.count; ++i) {
+        const Prog_Entry *entry = &state->tab.directory.entries[i];
         if (entry->file.kind != P_FileKind_Directory || (all ? entry->measured && !entry->remeasure : !entry->remeasure)) continue;
         input->names[input->count] = StrCopy(&job->arena, entry->file.name);
         input->rows[input->count++] = i;
     }
-    state->measureJob = job;
+    state->panel.measureJob = job;
     P_JobSubmit(job);
 }
 
 function b32 Prog_AnyMeasuring(const Prog_State *state)
 {
-    b32 result = state->measureJob != NULL;
-    for (u32 i = 0; i < state->panelCount; ++i) result |= i != state->currentPanel && state->panels[i].measureJob != NULL;
+    b32 result = state->panel.measureJob != NULL;
+    for (u32 i = 0; i < state->panelCount; ++i) result |= i != state->currentPanel && state->panels[i].panel.measureJob != NULL;
     return result;
 }

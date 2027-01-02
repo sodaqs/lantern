@@ -3,7 +3,7 @@
 // Whether the window has what its first frame should show: the folder listed, the sidebar's places, and every file icon the last build drew.
 function b32 Prog_ReadyToShow(const Prog_State *state)
 {
-    return !state->loading && !state->directoryJob && (state->sidebar.places.header.count || !state->sidebar.placesWanted) && !state->iconsPending;
+    return !state->panel.loading && !state->panel.directoryJob && (state->sidebar.places.header.count || !state->sidebar.placesWanted) && !state->iconsPending;
 }
 
 typedef struct Prog__TidyInput {
@@ -55,7 +55,7 @@ function void Prog_Opened(Prog_State *state)
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
         Prog_UsePanel(state, panel);
         Prog_MeasureFolders(state);
-        if (state->gitPanel.again && !state->gitPanel.job) Prog_RequestGitStatus(state, state->directory.path);
+        if (state->gitPanel.again && !state->gitPanel.job) Prog_RequestGitStatus(state, state->tab.directory.path);
         Prog_WarmPdf(state);
         Prog_WarmMenu(state);
     }
@@ -119,7 +119,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
         ReleaseScratch(scratch);
     }
     Prog_LoadRecents(state);
-    Prog_LoadList(state, Prog_FolderViewsFile, &state->folderViewArena, &state->folderViews, &found);
+    Prog_LoadList(state, Prog_FolderViewsFile, &state->browser.folderViewArena, &state->browser.folderViews, &found);
     Prog_LoadList(state, Prog_MenuPinsFile, &state->menu.pinArena, &state->menu.pins, &found);
     Prog_ListLanguages(state);
     Prog_LoadList(state, Prog_MenuHiddenFile, &state->menu.hiddenArena, &state->menu.hidden, &found);
@@ -179,7 +179,7 @@ function b32 Prog_Init(Prog_State *state, String path, P_JobWakeCallback *wake, 
     // This PC is no folder to resolve.
     String absolute = StrIsEqual(path, Prog_ThisPC) ? path : P_AbsolutePath(&temporary, path);
     if (absolute.length) Prog_RequestDirectory(state, absolute, true, 0);
-    else state->error = Tr("Cannot resolve the initial directory");
+    else state->panel.error = Tr("Cannot resolve the initial directory");
     ArenaRelease(&temporary);
     return true;
 }
@@ -266,7 +266,7 @@ function void Prog_Release(Prog_State *state)
     // Shutting down drops saves still waiting in the queue, and the workers are done, so the lists are written once more here.
     if (state->configDirectory.length) {
         Scratch scratch = GetScratch();
-        ArrayStr lists[3] = { state->sidebar.bookmarks, state->recents, state->torrents.v };
+        ArrayStr lists[3] = { state->sidebar.bookmarks, state->browser.recents, state->torrents.v };
         String files[3] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_TorrentsFile };
         for (u32 i = 0; i < 3; ++i) {
             // The torrents only when there are some or their save was still on its way, so that a run without any leaves no file.
@@ -290,7 +290,7 @@ function void Prog_Release(Prog_State *state)
     R_TextureRelease(state->inspector.bulkCover);
     ArenaRelease(&state->thumbnailWaitArena);
     ArenaRelease(&state->warmArena);
-    ArenaRelease(&state->closedArena);
+    ArenaRelease(&state->browser.closedArena);
     ArenaRelease(&state->files.confirmArena);
     ArenaRelease(&state->sidebar.placesArena);
     ArenaRelease(&state->sidebar.drivesSeenArena);
@@ -302,19 +302,19 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->settingsArena);
     ArenaRelease(&state->settings.runArena);
     ArenaRelease(&state->sidebar.bookmarkArena);
-    ArenaRelease(&state->recentArena);
+    ArenaRelease(&state->browser.recentArena);
     ArenaRelease(&state->files.undoArena);
     ArenaRelease(&state->files.redoArena);
     ArenaRelease(&state->menu.pinArena);
     ArenaRelease(&state->muted.arena);
     ArenaRelease(&state->palette.quickArena);
-    ArenaRelease(&state->sizeArena);
+    ArenaRelease(&state->browser.sizeArena);
     ArenaRelease(&state->sidebar.treeArena);
     ArenaRelease(&state->inspector.tipArena);
     ArenaRelease(&state->goTo.arena);
     ArenaRelease(&state->goTo.historyArena);
-    ArenaRelease(&state->filesArena);
-    ArenaRelease(&state->filesListArena);
+    ArenaRelease(&state->browser.filesArena);
+    ArenaRelease(&state->browser.filesListArena);
     ArenaRelease(&state->goTo.knownArena);
     ArenaRelease(&state->index.touchedArena);
     Prog_IndexRelease(&state->index.drives);

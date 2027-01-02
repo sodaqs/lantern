@@ -77,7 +77,7 @@ function void TestJobsOpen(TestStage *t, String folder, String settings)
 
 function b32 TestJobsShows(const Prog_State *state, String name)
 {
-    for (u64 i = 0; i < state->directory.count; ++i) if (StrIsEqual(state->directory.entries[i].file.name, name)) return true;
+    for (u64 i = 0; i < state->tab.directory.count; ++i) if (StrIsEqual(state->tab.directory.entries[i].file.name, name)) return true;
     return false;
 }
 
@@ -93,17 +93,17 @@ function void TestJobsListing(TestStage *t)
     String documents = S(TestWorldHome "/Documents"), downloads = S(TestWorldHome "/Downloads"), pictures = S(TestWorldHome "/Pictures");
     TestJobsOpen(t, documents, S(""));
     Prog_State *state = t->state;
-    Check(!state->loading && StrIsEqual(state->directory.path, documents) && TestJobsShows(state, S("Notes.txt")) && state->history.header.count == 1);
+    Check(!state->panel.loading && StrIsEqual(state->tab.directory.path, documents) && TestJobsShows(state, S("Notes.txt")) && state->tab.history.header.count == 1);
     // A folder gone to while another is listed is the one shown, and the one in the history.
     TestJobsStall("list ~/Downloads");
     Prog_RequestDirectory(state, downloads, true, 0);
     TestScreenSettle(t);
-    Check(state->loading && StrIsEqual(state->directory.path, documents));
+    Check(state->panel.loading && StrIsEqual(state->tab.directory.path, documents));
     Prog_RequestDirectory(state, pictures, true, 0);
     TestScreenSettle(t);
     TestJobsGoOn(t);
-    Check(!state->loading && !state->directoryJob && StrIsEqual(state->directory.path, pictures) && TestJobsShows(state, S("Forest.jpg")));
-    Check(state->history.header.count == 2 && state->historyAt == 1);
+    Check(!state->panel.loading && !state->panel.directoryJob && StrIsEqual(state->tab.directory.path, pictures) && TestJobsShows(state, S("Forest.jpg")));
+    Check(state->tab.history.header.count == 2 && state->tab.historyAt == 1);
     // A listing whose panel closes meanwhile goes with it, and the other panel stays as it is.
     TestScreenDo(t, SplitRight, 0);
     Check(state->panelCount == 2 && state->activePanel == 1);
@@ -113,30 +113,30 @@ function void TestJobsListing(TestStage *t)
     TestScreenDo(t, TabClose, 0);
     Check(state->panelCount == 1);
     TestJobsGoOn(t);
-    Check(StrIsEqual(state->directory.path, pictures) && state->history.header.count == 2);
+    Check(StrIsEqual(state->tab.directory.path, pictures) && state->tab.history.header.count == 2);
     // A folder that is not there leaves the panel where it was and says so; the next one listed takes that away.
     Prog_RequestDirectory(state, S(TestWorldHome "/Nowhere"), true, 0);
     TestScreenSettle(t);
-    Check(StrIsEqual(state->directory.path, pictures) && state->error.length && state->errorListing);
+    Check(StrIsEqual(state->tab.directory.path, pictures) && state->panel.error.length && state->panel.errorListing);
     Prog_RequestDirectory(state, documents, true, 0);
     TestScreenSettle(t);
-    Check(StrIsEqual(state->directory.path, documents) && !state->error.length);
+    Check(StrIsEqual(state->tab.directory.path, documents) && !state->panel.error.length);
     // A name to select, and several, are once the listing that shows them comes.
     Check(Prog_SelectNext(state, S("Notes.txt")));
     Prog_Reload(state);
     TestScreenSettle(t);
-    Check(state->selectedCount == 1 && StrIsEqual(state->directory.entries[state->focusedRow].file.name, S("Notes.txt")));
-    ArrayPush(&state->pickArena, state->pickNames, S("Contract.pdf"));
-    ArrayPush(&state->pickArena, state->pickNames, S("backup.zip"));
+    Check(state->tab.selectedCount == 1 && StrIsEqual(state->tab.directory.entries[state->tab.focusedRow].file.name, S("Notes.txt")));
+    ArrayPush(&state->panel.pickArena, state->panel.pickNames, S("Contract.pdf"));
+    ArrayPush(&state->panel.pickArena, state->panel.pickNames, S("backup.zip"));
     Prog_Reload(state);
     TestScreenSettle(t);
-    Check(state->selectedCount == 2 && !state->pickNames.header.count);
+    Check(state->tab.selectedCount == 2 && !state->panel.pickNames.header.count);
 
     // Everything inside the folder, the rows found so far shown while the walk goes on.
     TestJobsStall("list ~/Documents/Travel");
     TestScreenDo(t, ToggleExpandFolder, 0);
-    Check(state->directoryJob && !state->directory.expanded);
-    Prog_Partial *partial = state->directoryJob ? ((Prog_ListInput *)state->directoryJob->input)->partial : NULL;
+    Check(state->panel.directoryJob && !state->tab.directory.expanded);
+    Prog_Partial *partial = state->panel.directoryJob ? ((Prog_ListInput *)state->panel.directoryJob->input)->partial : NULL;
     Check(partial);
     for (u32 pass = 0; partial && pass < 2; ++pass) {
         Arena arena = {0};
@@ -146,14 +146,14 @@ function void TestJobsListing(TestStage *t)
         // The second of them is never taken, and goes with the job.
         if (partial->ready) ArenaRelease(&partial->arena);
         partial->arena = arena;
-        partial->directory = (Prog_Directory){ .path = StrCopy(&partial->arena, state->directory.path), .entries = rows, .count = 1, .expanded = true };
+        partial->directory = (Prog_Directory){ .path = StrCopy(&partial->arena, state->tab.directory.path), .entries = rows, .count = 1, .expanded = true };
         partial->ready = true;
         P_MutexUnlock(&partial->mutex);
         if (!pass) TestScreenFrame(t, NULL, 0);
         Check(TestJobsShows(state, S("Travel/first")) && !TestJobsShows(state, S("Travel/second")));
     }
     TestJobsGoOn(t);
-    Check(state->directory.expanded && TestJobsShows(state, S("Travel/Lisbon/Hotel.txt")) && !TestJobsShows(state, S("Travel/first")));
+    Check(state->tab.directory.expanded && TestJobsShows(state, S("Travel/Lisbon/Hotel.txt")) && !TestJobsShows(state, S("Travel/first")));
     TestScreenClose(t);
 }
 
@@ -277,7 +277,7 @@ function void TestJobsTransfers(TestStage *t)
     PlatformClipboardSetFiles(&film, 1, false);
     TestScreenDo(t, Paste, 0);
     TestAsked("copy to ~/Documents, ~/Videos/Sea.mkv", 1);
-    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Copy && !TestJobsTransferring(state) && state->pickNames.header.count == 1);
+    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Copy && !TestJobsTransferring(state) && state->panel.pickNames.header.count == 1);
     TestScreenDo(t, Undo, 0);
     TestAsked("trash ~/Documents/Sea.mkv", 1);
     Check(!state->files.undo.header.count && state->files.redo.header.count == 1 && !state->files.undoJob);
@@ -422,8 +422,8 @@ function void TestJobsBin(TestStage *t)
     TestWorldBin = (P_ArrayTrashed){ .header = { .count = 2 }, .v = kept };
     TestJobsOpen(t, S(TestWorldHome "/Trash"), S(""));
     Prog_State *state = t->state;
-    Check(state->directory.count == 2 && state->directory.totalFolders == 1 && state->directory.totalFiles == 1);
-    const Prog_Entry *folder = &state->directory.entries[0], *file = &state->directory.entries[1];
+    Check(state->tab.directory.count == 2 && state->tab.directory.totalFolders == 1 && state->tab.directory.totalFiles == 1);
+    const Prog_Entry *folder = &state->tab.directory.entries[0], *file = &state->tab.directory.entries[1];
     Check(StrIsEqual(folder->label, S("Old plans")) && folder->measured && folder->bytes == 77 && StrIsEqual(file->label, S("Letter.txt")));
     Check(StrIsEqual(file->original, S(TestWorldHome "/Desktop")) && file->deletedTimeUnix == TestWorldNow);
     TestScreenPick(t, S("bin-2.txt"));
@@ -441,11 +441,11 @@ function void TestJobsBin(TestStage *t)
     }
     TestAsked("run the menu's item", 1);
     TestAsked("wait for bin-2.txt", 1);
-    u64 before = state->listing;
+    u64 before = state->panel.listing;
     TestScreenDo(t, EmptyTrash, 0);
     if (state->files.confirmingDelete) TestScreenDo(t, DeleteConfirm, 0);
     TestAsked("empty the bin", 1);
-    Check(state->listing > before);
+    Check(state->panel.listing > before);
     TestNoticed(state, "");
     TestWorldObeys = false;
     TestScreenDo(t, TrashRestoreAll, 0);
@@ -474,7 +474,7 @@ function void TestJobsRename(TestStage *t)
     // The folder shown, renamed, shows under its new name.
     Prog_RenamePath(state, S(TestWorldHome "/Documents"), S("Papers"));
     TestScreenSettle(t);
-    Check(StrIsEqual(state->directory.path, S(TestWorldHome "/Papers")) && StrIsEqual(state->history.v[state->historyAt], state->directory.path));
+    Check(StrIsEqual(state->tab.directory.path, S(TestWorldHome "/Papers")) && StrIsEqual(state->tab.history.v[state->tab.historyAt], state->tab.directory.path));
     TestNoticed(state, "");
     TestScreenClose(t);
     TestWorldMore = NULL, TestWorldMoreCount = 0;
@@ -495,7 +495,7 @@ function void TestJobsRename(TestStage *t)
     TestWorldObeys = true;
     // Where an item really is, in a tab of its own.
     TestScreenDo(t, OpenContainingPathInTab, 0);
-    Check(state->tabCount == 2 && StrIsEqual(state->directory.path, S(TestWorldHome "/Documents")) && state->selectedCount == 1);
+    Check(state->panel.tabCount == 2 && StrIsEqual(state->tab.directory.path, S(TestWorldHome "/Documents")) && state->tab.selectedCount == 1);
     TestScreenClose(t);
 
     // An archive's password, tried until one opens it.
@@ -564,11 +564,11 @@ function void TestJobsGit(TestStage *t)
     TestJobsOpen(t, site, S(""));
     state = t->state;
     Check(state->gitPanel.status.pullable);
-    u64 listing = state->listing;
+    u64 listing = state->panel.listing;
     TestScreenDo(t, GitPull, 0);
     TestAsked("run git, pull", 1);
     TestNoticed(state, "");
-    Check(!state->git.pullJob && state->listing > listing);
+    Check(!state->git.pullJob && state->panel.listing > listing);
     TestScreenDo(t, GitBranchesOpen, 0);
     Check(!state->git.branchesJob && state->git.branches.header.count == 2 && state->git.branchesHighlight == 1);
     Prog_SwitchBranch(state, S("design"));
@@ -765,7 +765,7 @@ function void TestJobsWindow(TestStage *t)
     // The drives in the dropdown of This PC's crumb, which comes before a drive's letter.
     Prog_OpenFilesFolder(state, Prog_ThisPC, (String){0});
     TestScreenSettle(t);
-    Check(state->filesListed && state->filesCount == state->sidebar.drives.header.count && state->filesItems[0].drive);
+    Check(state->browser.filesListed && state->browser.filesCount == state->sidebar.drives.header.count && state->browser.filesItems[0].drive);
 #endif
     TestScreenClose(t);
 

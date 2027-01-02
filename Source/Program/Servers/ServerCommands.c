@@ -9,7 +9,7 @@ function void Prog_OnServerRow(Prog_State *state, const Prog_Command *command)
     if (!server) return;
     String path = StrCopy(&state->frameArena, Prog_ServerPath(state, server));
     if (command->kind == Prog_CommandKind_ServerOpen) Prog_RequestDirectory(state, path, true, 0);
-    else if (command->kind == Prog_CommandKind_ServerOpenInTab) Prog_OpenTab(state, path, state->activeTab + 1, true);
+    else if (command->kind == Prog_CommandKind_ServerOpenInTab) Prog_OpenTab(state, path, state->panel.activeTab + 1, true);
     else if (command->kind == Prog_CommandKind_ServerEdit) Prog_EditServer(state, server);
     else if (command->kind == Prog_CommandKind_ServerDisconnect) Prog_DisconnectServer(state, server);
     else if (command->kind == Prog_CommandKind_ServerRemove) Prog_RemoveServer(state, server);
@@ -18,7 +18,7 @@ function void Prog_OnServerRow(Prog_State *state, const Prog_Command *command)
 
 function void Prog_OnServerConnectNow(Prog_State *state, const Prog_Command *command)
 {
-    Prog_Server *server = Prog_ServerOf(state, state->directory.path);
+    Prog_Server *server = Prog_ServerOf(state, state->tab.directory.path);
     if (!server) return;
     // What it wants to know is asked now, rather than first found out again.
     server->asks = true;

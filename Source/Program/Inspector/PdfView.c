@@ -50,13 +50,13 @@ global const Prog_JobType Prog_WarmPdfJob = { .name = "WarmPdf", .queue = Prog_Q
 function void Prog_WarmPdf(Prog_State *state)
 {
     if (state->opening || Prog_Distant(state)) return;
-    for (u64 i = 0; state->inspector.warmPdf && i < state->directory.count; ++i) {
-        String name = state->directory.entries[i].file.name;
-        if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
+    for (u64 i = 0; state->inspector.warmPdf && i < state->tab.directory.count; ++i) {
+        String name = state->tab.directory.entries[i].file.name;
+        if (state->tab.directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
         state->inspector.warmPdf = false;
         P_Job *job = Prog_JobCreate(state, &Prog_WarmPdfJob, Prog_JobOwner_Window);
         String *path = job->input = ArenaPushStruct(&job->arena, String);
-        *path = Prog_JoinPath(&job->arena, state->directory.path, name);
+        *path = Prog_JoinPath(&job->arena, state->tab.directory.path, name);
         P_JobSubmit(job);
     }
 }
@@ -99,7 +99,7 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
             if (drawn) drawn->used = UI->frameIndex;
             // Drawn again once the view is a tenth wider or narrower than the page was drawn for.
             // Not while the inspector slides, whose widths on the way would each be drawn for nothing.
-            if ((!drawn || fabsf((f32)drawn->width - width) > width * 0.1f) && wanted == UINT32_MAX && !state->inspectorSliding) wanted = i;
+            if ((!drawn || fabsf((f32)drawn->width - width) > width * 0.1f) && wanted == UINT32_MAX && !state->browser.inspectorSliding) wanted = i;
             R_TextureHandle texture = drawn ? drawn->texture : i == 0 && state->preview.picture ? state->preview.texture : (R_TextureHandle){0};
             UI_SetNextPrefWidth(UI_Pixels(width));
             UI_SetNextPrefHeight(UI_Pixels(height));

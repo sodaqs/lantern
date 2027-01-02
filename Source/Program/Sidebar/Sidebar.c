@@ -28,7 +28,7 @@ function void Prog__SidebarTree(Prog_State *state, u32 node, u32 depth, const Pr
             f32 height = m->row + Prog__TreeBodyHeight(state, child, depth + 1, m->row);
             // The way down to the folder shown is built out of sight too, while it is to scroll into sight.
             // With the keyboard in the sidebar every row is built, for the arrows to go through.
-            if ((y + height <= top || y >= bottom) && !(state->sidebar.treeReveal && Prog_UnderRoot(state->directory.path, folder->path)) && !state->sidebar.keys) {
+            if ((y + height <= top || y >= bottom) && !(state->sidebar.treeReveal && Prog_UnderRoot(state->tab.directory.path, folder->path)) && !state->sidebar.keys) {
                 skipped += height;
                 y += height;
                 continue;
@@ -187,7 +187,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                 case Prog_Group_Recents: {
                     u64 indices[Prog_ShownRecentCount];
                     u32 shown = 0, listed = Prog_ShownRecents(state, indices);
-                    for (u32 n = 0; n < listed; ++n) if (Prog__SidebarFinds(state, Prog_PathName(state, state->recents.v[indices[n]]))) indices[shown++] = indices[n];
+                    for (u32 n = 0; n < listed; ++n) if (Prog__SidebarFinds(state, Prog_PathName(state, state->browser.recents.v[indices[n]]))) indices[shown++] = indices[n];
                     if (shown || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Recents, Tr("Recents"), m);
                     UI_Block *body = shown || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Recents, m) : NULL;
                     if (body) UI_Parent(body) {
@@ -196,7 +196,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                         f32 slid[Prog_ShownRecentCount], placed[Prog_ShownRecentCount];
                         for (u32 n = 0; n < shown; ++n) {
                             placed[n] = (f32)n * m->row;
-                            slid[n] = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "RecentY/%S", state->recents.v[indices[n]])), placed[n], placed[n]);
+                            slid[n] = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "RecentY/%S", state->browser.recents.v[indices[n]])), placed[n], placed[n]);
                         }
                         Prog_Spacer(UI_Flex(), UI_Pixels((f32)shown * m->row));
                         // Open with none yet, it says so rather than showing nothing.
@@ -214,7 +214,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                                 // Those rising are drawn last, over the rows they pass.
                                 if ((slid[n] > placed[n] + 0.5f) != (pass == 1)) continue;
                                 u64 i = indices[n];
-                                String path = state->recents.v[i];
+                                String path = state->browser.recents.v[i];
                                 Prog__SidebarItem(state, Prog_Group_Recents, i, Prog_PathName(state, path), path, NULL, Prog_RecentFaded(state, i), m);
                                 UI_Block *row = body->last;
                                 row->flags |= UI_Flag_Floating;

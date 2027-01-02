@@ -67,14 +67,14 @@ function void Prog_CaptionButton(Prog_State *state, String identity, Prog_Window
 // The Settings screen's tab follows the panel's, in the slot past them.
 function UI_Key Prog__TabKey(Prog_State *state, u32 slot)
 {
-    if (slot >= state->tabCount) return UI_KeyFromStr(0, S("Tab/Settings"));
-    return UI_KeyFromStr(0, StrFormat(&state->frameArena, "Tab/%" PRIu64, state->tabs[slot].id));
+    if (slot >= state->panel.tabCount) return UI_KeyFromStr(0, S("Tab/Settings"));
+    return UI_KeyFromStr(0, StrFormat(&state->frameArena, "Tab/%" PRIu64, state->panel.tabs[slot].id));
 }
 
 // Under the pointer, itself or its close button; false past either end of the strip.
 function b32 Prog__TabHot(Prog_State *state, i64 slot)
 {
-    if (slot < 0 || slot >= state->tabCount + (state->settings.open ? 1 : 0)) return false;
+    if (slot < 0 || slot >= state->panel.tabCount + (state->settings.open ? 1 : 0)) return false;
     UI_Key key = Prog__TabKey(state, (u32)slot);
     return UI->hotKey == key || UI->hotKey == UI_KeyFromStr(key, S("Close"));
 }
@@ -196,23 +196,23 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
         u64 panelId = Prog_PanelId(state);
         // The Settings screen shows its own tab after the panel's, which no tab is dropped among.
         b32 settings = state->settings.open;
-        u32 slotCount = state->tabCount + (settings ? 1 : 0);
+        u32 slotCount = state->panel.tabCount + (settings ? 1 : 0);
         // Another window's tab makes room the same way, where that window says the pointer is.
-        b32 foreign = !state->tabDrag && state->foreignDrag;
-        UI_Vec2 pointer = foreign ? state->foreignPoint : UI->mouse;
-        b32 dropHere = !settings && (state->tabDrag || foreign) && UI_Contains(strip->rect, pointer);
-        f32 slotGuess = floorf(MinF32(m->line * 12.25f, room / (f32)(state->tabCount + 1)));
-        u32 dropSlot = dropHere && slotGuess > 0 ? (u32)UI_Clamp(floorf((pointer.x - strip->rect.x0 - leadWidth) / slotGuess + 0.5f), 0, (f32)state->tabCount) : 0;
-        b32 stays = !foreign && state->tabDrop.fromPanel == panelId && (dropSlot == state->tabDrop.fromSlot || dropSlot == state->tabDrop.fromSlot + 1);
+        b32 foreign = !state->browser.tabDrag && state->browser.foreignDrag;
+        UI_Vec2 pointer = foreign ? state->browser.foreignPoint : UI->mouse;
+        b32 dropHere = !settings && (state->browser.tabDrag || foreign) && UI_Contains(strip->rect, pointer);
+        f32 slotGuess = floorf(MinF32(m->line * 12.25f, room / (f32)(state->panel.tabCount + 1)));
+        u32 dropSlot = dropHere && slotGuess > 0 ? (u32)UI_Clamp(floorf((pointer.x - strip->rect.x0 - leadWidth) / slotGuess + 0.5f), 0, (f32)state->panel.tabCount) : 0;
+        b32 stays = !foreign && state->browser.tabDrop.fromPanel == panelId && (dropSlot == state->browser.tabDrop.fromSlot || dropSlot == state->browser.tabDrop.fromSlot + 1);
         b32 placeholder = dropHere && !stays;
         if (dropHere && foreign) {
-            state->foreignOver = true;
-            state->foreignPanel = panelId;
-            state->foreignSlot = dropSlot;
+            state->browser.foreignOver = true;
+            state->browser.foreignPanel = panelId;
+            state->browser.foreignSlot = dropSlot;
         } else if (dropHere) {
-            state->tabDrop.kind = Prog_TabDrop_Strip;
-            state->tabDrop.panel = panelId;
-            state->tabDrop.slot = dropSlot;
+            state->browser.tabDrop.kind = Prog_TabDrop_Strip;
+            state->browser.tabDrop.panel = panelId;
+            state->browser.tabDrop.slot = dropSlot;
         }
         UI_Key stripKey = UI_KeyFromStr(0, StrFormat(&state->frameArena, "TabStrip/%" PRIu64, panelId));
         f32 slots = (f32)(slotCount + (placeholder ? 1 : 0));
@@ -238,10 +238,10 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
                 else Prog__TabPlaceholder(tabWidth, height, tabRadius, stroke, tabRadius, m);
             }
             if (i == slotCount) break;
-            b32 own = settings && i == state->tabCount, shown = settings ? own : i == state->activeTab;
+            b32 own = settings && i == state->panel.tabCount, shown = settings ? own : i == state->panel.activeTab;
             String path = own ? (String){0} : Prog_TabPath(state, i);
             String name = own ? Prog_CommandLabel(Prog_CommandKind_OpenOptions) : Prog_PathName(state, path);
-            if (!own && (shown ? state->expanded : state->tabs[i].expanded)) name = StrFormat(&state->frameArena, "%S [...]", name);
+            if (!own && (shown ? state->tab.expanded : state->panel.tabs[i].tab.expanded)) name = StrFormat(&state->frameArena, "%S [...]", name);
             UI_Key key = Prog__TabKey(state, i);
             UI_Key closeKey = UI_KeyFromStr(key, S("Close"));
             b32 hot = Prog__TabHot(state, i);
@@ -274,13 +274,13 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             }
             // Its menu hangs under it, from a right click or, for the shown tab of the active panel, its hotkey.
             UI_Vec2 menuAt = { tab->rect.x0, tab->rect.y1 + floorf(4.0f * scale + 0.5f) };
-            if (shown && state->currentPanel == state->activePanel) state->tabMenuAt = menuAt;
+            if (shown && state->currentPanel == state->activePanel) state->browser.tabMenuAt = menuAt;
             if (!own && interaction.clicked && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_TabMenu, 0, 0, interaction.clickOrder)->at = menuAt;
             b32 lit = shown && state->menu.open && state->menu.opener == Prog_CommandKind_TabMenu && state->currentPanel == state->activePanel;
-            if (!settings && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->tabDrag && !state->tabDragCancelled) {
-                state->tabDrag = true;
-                state->tabDragKey = key;
-                state->tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
+            if (!settings && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->browser.tabDrag && !state->browser.tabDragCancelled) {
+                state->browser.tabDrag = true;
+                state->browser.tabDragKey = key;
+                state->browser.tabDrop = (Prog_TabDropTarget){ .fromPanel = panelId, .fromSlot = i };
             }
             UI_Parent(tab) {
                 // A rounded tab, flat as Brave's: the shown one filled as the toolbar is, outlined only on a clear theme, another one washed under
@@ -395,9 +395,9 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
                 // A spinner stands in for the folder while the shown tab's listing is on its way, or while its drive spins up a disc; for a
                 // refresh, as while a download writes into the folder, only once it has taken a second.
                 const P_Place *drive = own ? NULL : Prog_PathDrive(state, path);
-                u64 listing = !own && shown && state->directoryJob ? UI->nowMicroseconds - Min(state->listStarted, UI->nowMicroseconds) : 0;
-                b32 slow = !own && shown && state->directoryJob && (state->loading || listing >= 1000000);
-                if (!own && shown && state->directoryJob && !slow) Prog_WakeAt(state, state->listStarted + 1000000);
+                u64 listing = !own && shown && state->panel.directoryJob ? UI->nowMicroseconds - Min(state->panel.listStarted, UI->nowMicroseconds) : 0;
+                b32 slow = !own && shown && state->panel.directoryJob && (state->panel.loading || listing >= 1000000);
+                if (!own && shown && state->panel.directoryJob && !slow) Prog_WakeAt(state, state->panel.listStarted + 1000000);
                 const Prog_Icon *spinner = slow || (drive && drive->busy) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
                 if (spinner) UI_KeepAnimating();
                 b32 server = !own && P_IsServerPath(path);
@@ -443,7 +443,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
                 }
             }
             // Lines part the tabs that are neither shown nor hovered, centered on the tabs.
-            b32 nextLit = (settings ? i + 1 == state->tabCount : i + 1 == state->activeTab) || Prog__TabHot(state, (i64)i + 1);
+            b32 nextLit = (settings ? i + 1 == state->panel.tabCount : i + 1 == state->panel.activeTab) || Prog__TabHot(state, (i64)i + 1);
             if (!shown && !hot && !nextLit && !(rounded && i + 1 == slotCount)) {
                 f32 span = rounded ? pillHeight : height, part = floorf(span * (rounded ? 0.5f : 0.62f));
                 UI_SetNextFloatingOffset((UI_Vec2){ rounded ? x + slot - floorf(m->separator * 0.5f) : x + tabWidth, (rounded ? pillTop : 0) + floorf((span - part) * 0.5f) });
@@ -460,7 +460,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             Prog__StripLine(lineStart, width, lineY, m);
         } else {
             // Under a clear tab nothing covers where the line and a curve meet, so the line stops where the curve's own stroke starts.
-            u32 shownSlot = settings ? state->tabCount : state->activeTab;
+            u32 shownSlot = settings ? state->panel.tabCount : state->panel.activeTab;
             b32 leftFlare = !Prog__TabHot(state, (i64)shownSlot - 1), rightFlare = !Prog__TabHot(state, (i64)shownSlot + 1);
             f32 overlap = theme->background.a > 0 ? stroke : 0;
             Prog__StripLine(lineStart, leadWidth + shownX + (leftFlare ? overlap - flare : 0), lineY, m);
@@ -478,7 +478,7 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             // As tall as a tab's close button and level with it.
             f32 addHeight = rounded ? pillHeight : wash;
             UI_Interaction add = Prog_TextButton(S("TabNew"), Icon_Plus, m->icons, UI_Pixels(addWidth), addHeight, 0, Prog_CaptionInk(theme), theme->text, theme->iconDisabled,
-                                                 state->tabCount < Prog_MaxTabs, m);
+                                                 state->panel.tabCount < Prog_MaxTabs, m);
             if (add.clicked) Prog_QueueCommand(state, Prog_CommandKind_TabNew, 0, 0, add.clickOrder);
         }
         // The tab list, left of the window buttons; in the title bar level with the tabs and the plus, as tall as the plus.
@@ -489,8 +489,8 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
                            caption ? -top : -floorf(0.8f * scale + 0.5f) };
         // A menu its hotkey opens hangs just under the title bar there, lined up with the right edge of where the tab list's button is.
         if (topRight) {
-            state->hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog_TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
-            state->hotkeyMenuRight = strip->rect.x0 + listAt.x + button;
+            state->browser.hotkeyMenuAt = (UI_Vec2){ strip->rect.x0 + listAt.x, UI->root->rect.y0 + m->separator + Prog_TitleStripHeight(m) + floorf((maximized ? 3.2f : 2.4f) * scale + 0.5f) };
+            state->browser.hotkeyMenuRight = strip->rect.x0 + listAt.x + button;
         }
         if (state->options.showTabList) {
             UI_SetNextFloatingOffset(listAt);
@@ -501,12 +501,12 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
             UI_Block *listBox = UI_AddBlock(UI_Flag_Floating);
             UI_Parent(listBox) {
                 Prog_MenuButton(state, S("TabList"), Icon_ChevronDown, Prog_CommandKind_TabList, true, caption ? band : floorf(26.4f * scale + 0.5f), m);
-                if (state->currentPanel == state->activePanel) state->tabListRect = listBox->last->rect;
+                if (state->currentPanel == state->activePanel) state->browser.tabListRect = listBox->last->rect;
             }
         } else if (state->currentPanel == state->activePanel) {
             // Hidden, Search Tabs still opens its list under where the button would be.
             f32 x0 = strip->rect.x0 + listAt.x, y0 = strip->rect.y0 + top + listAt.y;
-            state->tabListRect = (R_Rect){ x0, y0, x0 + button, y0 + (caption ? band : height) };
+            state->browser.tabListRect = (R_Rect){ x0, y0, x0 + button, y0 + (caption ? band : height) };
         }
         // The window buttons take presses over the strip's full height at its right end, washed as the plus is.
         if (controls) {
@@ -529,14 +529,14 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
 function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    u32 from = Prog_PanelIndex(state, state->tabDrop.fromPanel);
+    u32 from = Prog_PanelIndex(state, state->browser.tabDrop.fromPanel);
     if (from == UINT32_MAX) return;
     Prog_UsePanel(state, from);
-    String path = state->tabDrop.fromSlot < state->tabCount ? Prog_TabPath(state, state->tabDrop.fromSlot) : (String){0};
+    String path = state->browser.tabDrop.fromSlot < state->panel.tabCount ? Prog_TabPath(state, state->browser.tabDrop.fromSlot) : (String){0};
     Prog_UsePanel(state, state->activePanel);
     b32 copy = (UI->mods & KeyMod_Control) != 0;
-    String action = state->tabDrop.kind == Prog_TabDrop_Window && state->tabDropOther ? (copy ? Tr("Copy to that window") : Tr("Move to that window"))
-                  : state->tabDrop.kind == Prog_TabDrop_Window ? (copy ? Tr("Copy to a new window") : Tr("Move to a new window"))
+    String action = state->browser.tabDrop.kind == Prog_TabDrop_Window && state->browser.tabDropOther ? (copy ? Tr("Copy to that window") : Tr("Move to that window"))
+                  : state->browser.tabDrop.kind == Prog_TabDrop_Window ? (copy ? Tr("Copy to a new window") : Tr("Move to a new window"))
                   : copy ? Tr("Copy") : Tr("Move");
     // While it moves, the key that copies follows in a key chip.
     String key = NoTr("Ctrl"), hint = Tr("to copy");
@@ -557,8 +557,8 @@ function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m)
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_Block *ghost = UI_AddBlock(UI_Flag_Floating | (outside ? UI_Flag_Detached : 0));
     if (outside) {
-        state->tabGhost = ghost;
-        state->tabGhostHot = (UI_Vec2){ floorf(width * 0.3f), -m->gap };
+        state->browser.tabGhost = ghost;
+        state->browser.tabGhostHot = (UI_Vec2){ floorf(width * 0.3f), -m->gap };
     }
     UI_Parent(ghost) {
         UI_SetNextChildrenLayout(UI_Layout_Horizontal);

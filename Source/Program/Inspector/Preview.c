@@ -252,17 +252,17 @@ function void Prog_UpdatePreview(Prog_State *state)
     b32 folder = false, archive = false;
     u64 size = 0, stamp = 0;
     b32 online = false;
-    if (!state->loading && state->hasFocus && state->focusedRow < state->directory.count) {
-        const Prog_Entry *entry = &state->directory.entries[state->focusedRow];
-        want = Prog_JoinPath(&state->frameArena, state->directory.path, entry->file.name);
+    if (!state->panel.loading && state->tab.hasFocus && state->tab.focusedRow < state->tab.directory.count) {
+        const Prog_Entry *entry = &state->tab.directory.entries[state->tab.focusedRow];
+        want = Prog_JoinPath(&state->frameArena, state->tab.directory.path, entry->file.name);
         online = entry->file.online;
         folder = entry->file.kind == P_FileKind_Directory;
         archive = Prog_PreviewsArchive(state, entry);
         size = entry->file.size;
         // What a file inside an archive holds changes only with the archive.
-        stamp = archive || (!folder && !online && !state->directory.archive) ? entry->file.size ^ (u64)entry->file.modifiedTimeUnix : 0;
+        stamp = archive || (!folder && !online && !state->tab.directory.archive) ? entry->file.size ^ (u64)entry->file.modifiedTimeUnix : 0;
     }
-    b32 drive = want.length && state->focusedRow < state->directory.count && state->directory.entries[state->focusedRow].file.kind == P_FileKind_Drive;
+    b32 drive = want.length && state->tab.focusedRow < state->tab.directory.count && state->tab.directory.entries[state->tab.focusedRow].file.kind == P_FileKind_Drive;
     if (state->usage.shown && (drive || (folder && !archive))) Prog_RequestUsage(state, want, false);
     if (StrIsEqual(want, state->preview.path)) {
         // Its picture or model went while it was out of sight, and is read again to take its place as it was.
@@ -360,8 +360,8 @@ function void Prog_DropUnseen(Prog_State *state)
         Prog_Panel *panel = &state->panels[i];
         Prog_InspectorTab *preview = current ? &state->preview : &panel->preview;
         Prog__DropUnseenPreview(state, preview, preview->shown, now);
-        Prog_Tab *tabs = current ? state->tabs : panel->tabs;
-        u32 count = current ? state->tabCount : panel->tabCount, shown = current ? state->activeTab : panel->activeTab;
+        Prog_Tab *tabs = current ? state->panel.tabs : panel->panel.tabs;
+        u32 count = current ? state->panel.tabCount : panel->panel.tabCount, shown = current ? state->panel.activeTab : panel->panel.activeTab;
         for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, &tabs[t].preview, false, now);
     }
     // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
