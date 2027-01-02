@@ -5,19 +5,19 @@
 function void Prog_NoteFolders(Prog_State *state, String path, const Prog_Entry *entries, u64 count)
 {
     // ponytail: starts over when full; an index that ages out old folders could keep the busy ones.
-    if (state->knownFolders.header.count + count + 1 > Prog_MaxKnownFolders) {
-        ArenaClear(&state->knownArena);
-        state->knownFolders = (ArrayStr){0};
-        state->knownSet = (Prog_PathSet){0};
+    if (state->goTo.knownFolders.header.count + count + 1 > Prog_MaxKnownFolders) {
+        ArenaClear(&state->goTo.knownArena);
+        state->goTo.knownFolders = (ArrayStr){0};
+        state->goTo.knownSet = (Prog_PathSet){0};
     }
     for (u64 i = 0; i <= count; ++i) {
         // Of an expanded listing only the folder's own, since the drive index has the rest and a big tree has hundreds of thousands.
         if (i < count && (entries[i].file.kind != P_FileKind_Directory || StrIndexChar(entries[i].file.name, '/', SSF_None).exists)) continue;
         String folder = i < count ? Prog_JoinPath(&state->frameArena, path, entries[i].file.name) : path;
-        if (MapsGetPtrNull(state->knownSet, folder)) continue;
-        folder = StrCopy(&state->knownArena, folder);
-        MapsPut(&state->knownArena, state->knownSet, folder, true);
-        ArrayPush(&state->knownArena, state->knownFolders, folder);
+        if (MapsGetPtrNull(state->goTo.knownSet, folder)) continue;
+        folder = StrCopy(&state->goTo.knownArena, folder);
+        MapsPut(&state->goTo.knownArena, state->goTo.knownSet, folder, true);
+        ArrayPush(&state->goTo.knownArena, state->goTo.knownFolders, folder);
     }
 }
 

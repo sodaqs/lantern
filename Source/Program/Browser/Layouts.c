@@ -3,7 +3,7 @@
 // The saved layouts the palette's text finds: those whose names hold it, then those whose names have its letters in order.
 function u32 Prog_LayoutMatches(const Prog_State *state, u32 *out)
 {
-    String text = Prog_EditText(&state->palette);
+    String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 2; ++tier) {
         for (u32 i = 0; i < state->layoutNames.header.count && i < Prog_MaxLayouts; ++i) {

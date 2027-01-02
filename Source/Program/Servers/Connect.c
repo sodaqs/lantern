@@ -133,7 +133,7 @@ function void Prog__ServerFill(Prog_State *state, String address, String keyFile
 function void Prog__ServerForm(Prog_State *state, String address, String keyFile)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = state->gotoApart = false;
+    state->palette.open = state->goTo.apart = false;
     Prog__ServerCloseAsk(state);
     state->servers.ask = Prog_ServerAsk_Connect;
     state->servers.field = Prog_ServerField_Address;
@@ -188,7 +188,7 @@ function void Prog_ServerAskUser(Prog_State *state, Prog_Server *server)
         state->servers.remember = server->remember;
         // Nothing else is open behind it.
         Prog_CloseMenu(state);
-        state->paletteOpen = state->gotoApart = false;
+        state->palette.open = state->goTo.apart = false;
         PlatformWindowFlash();
     }
     state->servers.wrong = reply->refused ? Prog_ServerField_Password : 0;
@@ -249,7 +249,7 @@ function void Prog_ServerAnswer(Prog_State *state, u32 answer)
 function void Prog_EditServer(Prog_State *state, const Prog_Server *server)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = false;
+    state->palette.open = false;
     Prog__ServerCloseAsk(state);
     state->servers.ask = Prog_ServerAsk_Edit;
     state->servers.asked = StrCopy(&state->servers.askArena, server->root);

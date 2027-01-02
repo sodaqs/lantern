@@ -246,12 +246,12 @@ function void Prog__GoToFrame(Prog_Loop *loop, PlatformEventList events)
     Prog_State *state = &loop->state;
     UI_Context *ui = &loop->gotoUi;
     // Drawn with the graphics driver alone, once the main window has been.
-    if (state->gotoApart && !loop->gotoShown && loop->shownFrames < 2) return;
-    b32 opens = state->gotoApart && !loop->gotoShown;
+    if (state->goTo.apart && !loop->gotoShown && loop->shownFrames < 2) return;
+    b32 opens = state->goTo.apart && !loop->gotoShown;
     if (opens && !Prog__OpenGoTo(loop, true)) {
         // Without a window of its own it opens in the main one after all.
-        state->gotoApart = false;
-        state->gotoInside = state->paletteOpen = true;
+        state->goTo.apart = false;
+        state->gotoInside = state->palette.open = true;
         loop->windowNeeds = true;
         PlatformWindowRaise();
         return;
@@ -272,16 +272,16 @@ function void Prog__GoToFrame(Prog_Loop *loop, PlatformEventList events)
         UI = &state->ui;
         handled = Prog_ProcessCommands(state);
         UI = ui;
-        if (state->gotoApart) Prog_BuildGoTo(state, &loop->font, &loop->icons, loop->fontScale);
+        if (state->goTo.apart) Prog_BuildGoTo(state, &loop->font, &loop->icons, loop->fontScale);
         UI_EndFrame();
         UI = &state->ui;
         handled |= Prog_ProcessCommands(state);
         UI = ui;
     }
     if (ui->wakeAt) Prog_WakeAt(state, ui->wakeAt);
-    loop->gotoNeeds = state->gotoApart && (handled || events.count || ui->animating);
+    loop->gotoNeeds = state->goTo.apart && (handled || events.count || ui->animating);
     loop->windowNeeds |= handled;
-    if (state->gotoApart) {
+    if (state->goTo.apart) {
         ProfileScope("PresentGoTo") Prog__PresentGoTo(loop, false);
         if (opens) {
             PlatformPanelReveal();
@@ -356,7 +356,7 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             // Hotkey commands apply before the UI is built, so this frame already shows them.
             handled = Prog_ProcessCommands(state);
             // Go To shows before this window draws anew, which waits for the display's refresh.
-            if (state->gotoApart != loop->gotoShown) Prog__GoToFrame(loop, (PlatformEventList){0});
+            if (state->goTo.apart != loop->gotoShown) Prog__GoToFrame(loop, (PlatformEventList){0});
             Prog_BuildUI(state, &loop->font, &loop->icons, scale);
             PlatformSetCursor(state->cursor);
         }
@@ -477,7 +477,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
             Prog_ProcessCommands(state);
             loop->windowNeeds = true;
         }
-        b32 gotoDue = state->gotoApart != loop->gotoShown ||
+        b32 gotoDue = state->goTo.apart != loop->gotoShown ||
                       (loop->gotoShown && (gotoEvents.count || completed || loop->gotoNeeds || (loop->gotoWake && now >= loop->gotoWake)));
         if (gotoDue) {
             state->wakeAt = 0;
@@ -499,7 +499,7 @@ function void Prog__Frame(void *user, PlatformEventList events)
             if (now < at) loop->windowWake = loop->windowWake ? Min(loop->windowWake, at) : at;
             else ProfileScope("MakeGoTo") if (Prog__OpenGoTo(loop, false)) Prog__PresentGoTo(loop, true);
         }
-        loop->needsFrame = loop->windowNeeds || loop->gotoNeeds || state->gotoApart != loop->gotoShown;
+        loop->needsFrame = loop->windowNeeds || loop->gotoNeeds || state->goTo.apart != loop->gotoShown;
         state->wakeAt = loop->windowWake && loop->gotoShown && loop->gotoWake ? Min(loop->windowWake, loop->gotoWake) : loop->windowWake ? loop->windowWake : loop->gotoShown ? loop->gotoWake : 0;
     }
     loop->inFrame = false;

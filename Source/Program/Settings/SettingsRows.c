@@ -247,7 +247,7 @@ function void Prog__SettingsControl(Prog_State *state, Prog_Option option, const
         } break;
         case Prog_OptionControl_Font: {
             // The family's name, which a click lets be chosen from the installed ones.
-            b32 open = state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && state->fontOption == option;
+            b32 open = state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && state->fontOption == option;
             UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "OptionFont/%u", (u32)option));
             UI_Interaction interaction = Prog_SettingsPicker(frame, key, Prog__FontChosen(state, option), open, Prog__SettingsPickerWidth(option, m), m);
             if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_FontPickerOpen, (u64)option, 0, interaction.clickOrder);

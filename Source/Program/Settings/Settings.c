@@ -4,7 +4,7 @@
 function void Prog_ToggleSettings(Prog_State *state)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = false;
+    state->palette.open = false;
     state->settingsOpen = !state->settingsOpen;
     state->settingsTyping = false;
     state->schemesOpen = 0;

@@ -348,7 +348,7 @@ function void Prog_MoveTab(Prog_State *state, u32 from, u32 to)
 // `out` has room for Prog_MaxTabs; returns how many it holds.
 function u32 Prog_TabMatches(const Prog_State *state, u32 *out)
 {
-    String text = Prog_EditText(&state->palette);
+    String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 3; ++tier) {
         for (u32 i = 0; i < state->tabCount && i < Prog_MaxTabs; ++i) {

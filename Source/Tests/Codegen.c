@@ -332,7 +332,7 @@ function void TestHotkeyDispatch(void)
             switch (which) {
                 case 0: escape.confirmingDelete = true, expected = Prog_CommandKind_DeleteCancel; break;
                 case 1: escape.hotkeyAsking = true, expected = Prog_CommandKind_HotkeyCancel; break;
-                case 2: escape.paletteOpen = true, expected = Prog_CommandKind_PaletteClose; break;
+                case 2: escape.palette.open = true, expected = Prog_CommandKind_PaletteClose; break;
                 case 3: escape.menuOpen = true, expected = Prog_CommandKind_ContextMenuClose; break;
                 case 4: escape.renaming = true, expected = Prog_CommandKind_RenameCancel; break;
                 case 5: escape.inspectorFiltering = true, expected = Prog_CommandKind_InspectorRemoveFilter; break;

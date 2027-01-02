@@ -285,7 +285,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The palette takes the keyboard: typing finds commands, Up and Down pick one, Enter runs it and Escape closes.
-        if (state->paletteOpen) {
+        if (state->palette.open) {
             Prog_PaletteInput(state, event, order);
             continue;
         }

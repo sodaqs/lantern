@@ -4,12 +4,12 @@
 function String Prog__ShellLocation(Prog_State *state, String text)
 {
     if (text.length < 4 || !((text.value[0] == ':' && text.value[1] == ':') || Prog_StartsFolded(text, S("shell:")))) return (String){0};
-    if (!StrIsEqual(text, state->gotoShellText)) {
-        ArenaClear(&state->gotoShellArena);
-        state->gotoShellText = StrCopy(&state->gotoShellArena, text);
-        state->gotoShellPath = P_ShellLocation(&state->gotoShellArena, text);
+    if (!StrIsEqual(text, state->goTo.shellText)) {
+        ArenaClear(&state->goTo.shellArena);
+        state->goTo.shellText = StrCopy(&state->goTo.shellArena, text);
+        state->goTo.shellPath = P_ShellLocation(&state->goTo.shellArena, text);
     }
-    return state->gotoShellPath;
+    return state->goTo.shellPath;
 }
 
 // The folder a Go To row's `path` opens: a shell location's, asked of the system now, once the row is used; the path itself for any other.
@@ -119,26 +119,26 @@ function void Prog_GoToLane(void *user, u32 lane)
 // the earliest, and refuses from then on what does not rank before that one, so that the whole index is searched with little kept.
 function void Prog__GoToPool(Prog_State *state, Arena *scratch, Prog_GoToItem item, u16 rank)
 {
-    if (rank >= state->gotoFloor) return;
-    if (state->gotoPooled == Prog_GoToPool) {
+    if (rank >= state->goTo.floor) return;
+    if (state->goTo.pooled == Prog_GoToPool) {
         u32 *bins = ArenaPushArray(scratch, Prog_GoToRanks, u32);
-        for (u32 p = 0; p < Prog_GoToPool; ++p) ++bins[state->gotoRanks[p]];
+        for (u32 p = 0; p < Prog_GoToPool; ++p) ++bins[state->goTo.ranks[p]];
         u32 floor = 0, kept = 0;
         while (kept + bins[floor] <= Prog_GoToPool / 2) kept += bins[floor++];
         u32 room = Prog_GoToPool / 2 - kept, to = 0;
         for (u32 p = 0; p < Prog_GoToPool; ++p) {
-            u16 r = state->gotoRanks[p];
+            u16 r = state->goTo.ranks[p];
             if (r > floor || (r == floor && !room)) continue;
             if (r == floor) --room;
-            state->gotoRanks[to] = r;
-            state->gotoPool[to++] = state->gotoPool[p];
+            state->goTo.ranks[to] = r;
+            state->goTo.pool[to++] = state->goTo.pool[p];
         }
-        state->gotoPooled = to;
-        state->gotoFloor = floor;
+        state->goTo.pooled = to;
+        state->goTo.floor = floor;
         if (rank >= floor) return;
     }
-    state->gotoRanks[state->gotoPooled] = rank;
-    state->gotoPool[state->gotoPooled++] = item;
+    state->goTo.ranks[state->goTo.pooled] = rank;
+    state->goTo.pool[state->goTo.pooled++] = item;
 }
 
 // The rows Go To offers for the text typed, best first, in the frame arena: without a separator typed, the recent folders and the bookmarks
@@ -155,8 +155,8 @@ function u32 Prog_GoToSectionAt(const Prog_State *state, u32 n)
 
 function b32 Prog_GoToFolded(const Prog_State *state, u32 section)
 {
-    if (section < Prog_GoToSection_Folder) return state->gotoFolded[section];
-    return section >= Prog_GoToSection_Count && ((state->gotoGroupsFolded >> (section - Prog_GoToSection_Count)) & 1);
+    if (section < Prog_GoToSection_Folder) return state->goTo.folded[section];
+    return section >= Prog_GoToSection_Count && ((state->goTo.groupsFolded >> (section - Prog_GoToSection_Count)) & 1);
 }
 
 // Whether what is typed in Go To is the address of a server to connect to, which `address` takes: one with a scheme, an ssh command, or a name
@@ -207,15 +207,15 @@ function void Prog__GoToRun(P_Job *job)
 function b32 Prog__GoToDone(Prog_State *state, P_Job *job)
 {
     const Prog__GoToInput *input = job->input;
-    if (state->gotoJob == job) state->gotoJob = NULL;
-    String wanted = StrMake((const char *)state->gotoFolder, state->gotoFolderLength);
+    if (state->goTo.job == job) state->goTo.job = NULL;
+    String wanted = StrMake((const char *)state->goTo.folder, state->goTo.folderLength);
     if (!job->result || !StrIsEqual(input->folder, wanted) || P_IsCancelled(&job->cancelToken)) return false;
-    ArenaRelease(&state->gotoArena);
-    state->gotoArena = job->arena;
+    ArenaRelease(&state->goTo.arena);
+    state->goTo.arena = job->arena;
     job->arena = (Arena){0};
-    state->gotoListing = *(Prog_GoToListed *)job->result;
-    state->gotoListed = true;
-    state->gotoRows = NULL;
+    state->goTo.listing = *(Prog_GoToListed *)job->result;
+    state->goTo.listed = true;
+    state->goTo.rows = NULL;
     return true;
 }
 
@@ -224,7 +224,7 @@ global const Prog_JobType Prog_GoToJob = { .name = "GoTo", .queue = Prog_Queue_Q
 function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *folder)
 {
     Arena *frame = &state->frameArena;
-    String text = Prog_EditText(&state->palette), other = Prog_OtherLayout(frame, text);
+    String text = Prog_EditText(&state->palette.text), other = Prog_OtherLayout(frame, text);
     u8 separator = (u8)P_NativePath(frame, S("/")).value[0];
     i64 cut = -1;
     for (u64 i = 0; i < text.length; ++i) if (text.value[i] == '/' || text.value[i] == separator) cut = (i64)i;
@@ -255,33 +255,33 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         u64 recents = state->recents.header.count, bookmarks = state->bookmarks.header.count, places = state->places.header.count;
         u64 searched = state->searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->drives.header.count;
         u64 servers = state->servers.count, known = drives + servers + state->servers.sshHosts.count;
-        Arena *arena = &state->gotoFoundArena;
+        Arena *arena = &state->goTo.foundArena;
         // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
-        const Prog_Index *index = !state->gotoDrives ? NULL : state->indexDone || !state->savedIndex.count ? &state->index : &state->savedIndex;
-        String last = StrMake((const char *)state->gotoFoundText, state->gotoFoundTextLength);
-        if (!state->gotoPool || !StrIsEqual(last, text) || state->gotoNearby != nearby + known || state->gotoShowHidden != state->showHidden || state->gotoIndex != index) {
+        const Prog_Index *index = !state->goTo.drives ? NULL : state->index.done || !state->index.last.count ? &state->index.drives : &state->index.last;
+        String last = StrMake((const char *)state->goTo.foundText, state->goTo.foundTextLength);
+        if (!state->goTo.pool || !StrIsEqual(last, text) || state->goTo.nearby != nearby + known || state->goTo.showHidden != state->showHidden || state->goTo.index != index) {
             ArenaClear(arena);
-            state->gotoPool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
-            state->gotoRanks = ArenaPushArray(arena, Prog_GoToPool, u16);
-            state->gotoPooled = 0;
-            state->gotoFloor = Prog_GoToRanks;
-            state->gotoNearby = nearby + known;
-            state->gotoShowHidden = state->showHidden;
-            state->gotoIndex = index;
-            state->gotoScanAt = 0;
-            state->gotoScanFrame = UINT64_MAX;
-            state->gotoSeen = (Prog_PathSet){0};
-            state->gotoFoundTextLength = (u32)Min(text.length, (u64)sizeof(state->gotoFoundText));
-            MemCopy(state->gotoFoundText, text.value, state->gotoFoundTextLength);
+            state->goTo.pool = ArenaPushArray(arena, Prog_GoToPool, Prog_GoToItem);
+            state->goTo.ranks = ArenaPushArray(arena, Prog_GoToPool, u16);
+            state->goTo.pooled = 0;
+            state->goTo.floor = Prog_GoToRanks;
+            state->goTo.nearby = nearby + known;
+            state->goTo.showHidden = state->showHidden;
+            state->goTo.index = index;
+            state->goTo.scanAt = 0;
+            state->goTo.scanFrame = UINT64_MAX;
+            state->goTo.seen = (Prog_PathSet){0};
+            state->goTo.foundTextLength = (u32)Min(text.length, (u64)sizeof(state->goTo.foundText));
+            MemCopy(state->goTo.foundText, text.value, state->goTo.foundTextLength);
             // The drives first, by the names they are shown by, as "Samsung SSD 990 PRO 4TB", which the recents know only their folders' names for.
             for (u64 i = 0; i < drives; ++i) {
                 const P_Place *drive = &state->drives.v[i];
                 if (Prog_DriveIsServer(state, i)) continue;
                 // Or by its UUID, pasted from a disk tool, which names it wholly: scored as its name and its path, so that files named after it, as "uuid-<UUID>.log", do not outrank it.
                 i32 score = Max(Prog_GoToScore(state, drive->name, drive->path, text, other), drive->id.length ? Prog_FuzzyScore(drive->id, drive->id, text, NULL, NULL) : 0);
-                if (score <= 0 || MapsGetPtrNull(state->gotoSeen, drive->path)) continue;
+                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, drive->path)) continue;
                 String path = StrCopy(arena, drive->path);
-                MapsPut(arena, state->gotoSeen, path, true);
+                MapsPut(arena, state->goTo.seen, path, true);
                 Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .name = StrCopy(arena, drive->name) }, Prog__GoToRank(score));
             }
             // The servers of the list, by the names they have there and their addresses, then those ~/.ssh/config names.
@@ -293,8 +293,8 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 String path = StrFormat(arena, "%S%S", root, server ? server->folder : (String){0}), shown = server ? Prog_ServerShown(path) : host->host.length ? host->host : name;
                 i32 score = Prog_FuzzyScore(name, shown, text, NULL, NULL);
                 if (other.length) score = Max(score, Prog_FuzzyScore(name, shown, other, NULL, NULL) / 2);
-                if (score <= 0 || MapsGetPtrNull(state->gotoSeen, path)) continue;
-                MapsPut(arena, state->gotoSeen, path, true);
+                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
+                MapsPut(arena, state->goTo.seen, path, true);
                 Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .server = true, .name = StrCopy(arena, name) }, Prog__GoToRank(score));
             }
             // Lantern's own settings files, as the reference offers its own.
@@ -331,8 +331,8 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 path = StrCopy(arena, path);
                 if (!name.length) name = Prog_FolderName(path);
                 i32 score = Prog_GoToScore(state, name, path, text, other);
-                if (score <= 0 || MapsGetPtrNull(state->gotoSeen, path)) continue;
-                MapsPut(arena, state->gotoSeen, path, true);
+                if (score <= 0 || MapsGetPtrNull(state->goTo.seen, path)) continue;
+                MapsPut(arena, state->goTo.seen, path, true);
                 Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .file = (b8)file, .hidden = (b8)(name.length && name.value[0] == '.') }, Prog__GoToRank(score));
             }
         }
@@ -340,29 +340,29 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         // about 4 ms.
         u64 entries = index ? index->count : 0;
         // In a window of its own, that window's frames count.
-        u64 frameIndex = state->gotoApart && UI ? UI->frameIndex : state->ui.frameIndex;
-        if (index && state->gotoScanFrame != frameIndex && state->gotoScanAt < entries) ProfileScope("GoToSearch") {
-            state->gotoScanFrame = frameIndex;
+        u64 frameIndex = state->goTo.apart && UI ? UI->frameIndex : state->ui.frameIndex;
+        if (index && state->goTo.scanFrame != frameIndex && state->goTo.scanAt < entries) ProfileScope("GoToSearch") {
+            state->goTo.scanFrame = frameIndex;
             Prog_GoToLook look = {
-                .state = state, .index = index, .text = text, .other = other, .first = state->gotoScanAt, .count = Min(entries - state->gotoScanAt, (u64)1 << 20),
-                .until = PlatformNowMicroseconds() + 4000, .floor = state->gotoFloor,
+                .state = state, .index = index, .text = text, .other = other, .first = state->goTo.scanAt, .count = Min(entries - state->goTo.scanAt, (u64)1 << 20),
+                .until = PlatformNowMicroseconds() + 4000, .floor = state->goTo.floor,
             };
             u64 blocks = (look.count + Prog_GoToBlock - 1) / Prog_GoToBlock;
             look.found = ArenaPushArrayNoZero(frame, look.count, Prog_GoToFound);
             look.foundCount = ArenaPushArrayNoZero(frame, blocks, u32);
             P_RunLanes(Max(1u, Min(P_ProcessorCount(), (u32)Prog_WalkLanes)), Prog_GoToLane, &look);
             u64 taken = Min((u64)atomic_load(&look.next), blocks);
-            state->gotoScanAt = Min(look.first + taken * Prog_GoToBlock, entries);
+            state->goTo.scanAt = Min(look.first + taken * Prog_GoToBlock, entries);
             // In the blocks' order, which is the walk's.
             for (u64 block = 0; block < taken; ++block) {
                 for (u32 i = 0; i < look.foundCount[block]; ++i) {
                     Prog_GoToFound found = look.found[block * Prog_GoToBlock + i];
                     u16 rank = (u16)(Prog_GoToShortRanks + Prog__GoToRank(found.score));
-                    if (rank >= state->gotoFloor) continue;
+                    if (rank >= state->goTo.floor) continue;
                     char made[1024];
                     String path = Prog__IndexPathTo(made, sizeof(made), index, found.entry);
                     // The short list's are not offered again, nor what has gone since the index was made.
-                    if (MapsGetPtrNull(state->gotoSeen, path) || Prog_IndexGone(index, found.entry)) continue;
+                    if (MapsGetPtrNull(state->goTo.seen, path) || Prog_IndexGone(index, found.entry)) continue;
                     u8 flags = index->flags[found.entry];
                     String name = Prog_IndexName(index, found.entry);
                     b32 hidden = (flags & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.');
@@ -370,18 +370,18 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 }
             }
         }
-        state->gotoSearching = index && state->gotoScanAt < entries;
+        state->goTo.searching = index && state->goTo.scanAt < entries;
         // A counting sort, which keeps the order within a rank.
-        u32 pooled = state->gotoPooled;
+        u32 pooled = state->goTo.pooled;
         u32 *starts = ArenaPushArray(frame, Prog_GoToRanks + 1, u32);
-        for (u32 i = 0; i < pooled; ++i) ++starts[state->gotoRanks[i] + 1];
+        for (u32 i = 0; i < pooled; ++i) ++starts[state->goTo.ranks[i] + 1];
         for (u32 r = 0; r < Prog_GoToRanks; ++r) starts[r + 1] += starts[r];
         u32 *order = ArenaPushArray(frame, Max(pooled, 1u), u32);
-        for (u32 i = 0; i < pooled; ++i) order[starts[state->gotoRanks[i]]++] = i;
+        for (u32 i = 0; i < pooled; ++i) order[starts[state->goTo.ranks[i]]++] = i;
         *count = Min(pooled, (u32)Prog_MaxGoToFound);
         Prog_GoToItem *result = ArenaPushArray(frame, Max(*count, 1u), Prog_GoToItem);
         for (u32 i = 0; i < *count; ++i) {
-            result[i] = state->gotoPool[order[i]];
+            result[i] = state->goTo.pool[order[i]];
             // Only drives are pooled with a name; the pool outlives the drive list, so that the drive is found again for its icon and fill.
             for (u64 d = 0; result[i].name.length && d < drives && !result[i].drive; ++d) {
                 if (StrIsEqual(state->drives.v[d].path, result[i].path)) result[i].drive = &state->drives.v[d];
@@ -438,54 +438,54 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     String path = Prog_GoToPath(state, StrFromTo(text, 0, cut + 1));
     if (!path.length) return NULL;
     *folder = path;
-    String listed = StrMake((const char *)state->gotoFolder, state->gotoFolderLength);
-    if (!StrIsEqual(path, listed) && path.length <= sizeof(state->gotoFolder)) {
-        if (state->gotoJob) P_RequestCancel(&state->gotoJob->cancelToken);
-        MemCopy(state->gotoFolder, path.value, path.length);
-        state->gotoFolderLength = (u32)path.length;
-        state->gotoListed = false;
-        state->gotoRows = NULL;
+    String listed = StrMake((const char *)state->goTo.folder, state->goTo.folderLength);
+    if (!StrIsEqual(path, listed) && path.length <= sizeof(state->goTo.folder)) {
+        if (state->goTo.job) P_RequestCancel(&state->goTo.job->cancelToken);
+        MemCopy(state->goTo.folder, path.value, path.length);
+        state->goTo.folderLength = (u32)path.length;
+        state->goTo.listed = false;
+        state->goTo.rows = NULL;
         P_Job *job = Prog_JobCreate(state, &Prog_GoToJob, Prog_JobOwner_Window);
         Prog__GoToInput *input = job->input = ArenaPushStruct(&job->arena, Prog__GoToInput);
         input->folder = StrCopy(&job->arena, path);
         input->showHidden = state->showHidden;
-        state->gotoJob = job;
+        state->goTo.job = job;
         P_JobSubmit(job);
     }
-    if (!state->gotoListed) return NULL;
-    if (!state->gotoRows || !StrIsEqual(state->gotoRowsLeaf, leaf)) ProfileScope("GoToFolder") {
-        Arena *arena = &state->gotoRowsArena;
+    if (!state->goTo.listed) return NULL;
+    if (!state->goTo.rows || !StrIsEqual(state->goTo.rowsLeaf, leaf)) ProfileScope("GoToFolder") {
+        Arena *arena = &state->goTo.rowsArena;
         ArenaClear(arena);
-        u64 files = state->gotoListing.count, starting = 0, holding = 0;
-        state->gotoRowsLeaf = StrCopy(arena, leaf);
-        state->gotoRows = ArenaPushArrayNoZero(arena, Max(files, (u64)1), Prog_GoToItem);
+        u64 files = state->goTo.listing.count, starting = 0, holding = 0;
+        state->goTo.rowsLeaf = StrCopy(arena, leaf);
+        state->goTo.rows = ArenaPushArrayNoZero(arena, Max(files, (u64)1), Prog_GoToItem);
         // Names that start with what is typed after the folder come before those that only hold it, typed either way.
         u32 *held = ArenaPushArrayNoZero(frame, Max(files, (u64)1), u32);
         for (u64 i = 0; i < files; ++i) {
-            const Prog_GoToFile *file = &state->gotoListing.files[i];
+            const Prog_GoToFile *file = &state->goTo.listing.files[i];
             String name = StrFrom(file->path, file->name);
             if (!Prog_ContainsFolded(name, leaf) && !(leafOther.length && Prog_ContainsFolded(name, leafOther))) continue;
             if (Prog_StartsFolded(name, leaf) || (leafOther.length && Prog_StartsFolded(name, leafOther))) {
-                state->gotoRows[starting++] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
+                state->goTo.rows[starting++] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
             } else {
                 held[holding++] = (u32)i;
             }
         }
         for (u64 i = 0; i < holding; ++i) {
-            const Prog_GoToFile *file = &state->gotoListing.files[held[i]];
-            state->gotoRows[starting + i] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
+            const Prog_GoToFile *file = &state->goTo.listing.files[held[i]];
+            state->goTo.rows[starting + i] = (Prog_GoToItem){ .path = file->path, .section = Prog_GoToSection_Folder, .file = file->file, .hidden = file->hidden };
         }
-        state->gotoRowCount = (u32)(starting + holding);
+        state->goTo.rowCount = (u32)(starting + holding);
     }
-    *count = state->gotoRowCount;
-    return state->gotoRows;
+    *count = state->goTo.rowCount;
+    return state->goTo.rows;
 }
 
 // The row Go To highlights once its text changes: the first, but none while the text ends in a separator, as a folder's path pasted or gone
 // into does, so that Enter goes to that folder rather than into the first one in it; Down still reaches its rows.
 function u32 Prog__GoToFirstRow(const Prog_State *state)
 {
-    String text = Prog_EditText(&state->palette);
+    String text = Prog_EditText(&state->palette.text);
     if (Prog_IsServerAddress(text) && !(P_IsServerPath(text) && P_ServerStateOf(text) == P_ServerState_On)) return 0;
     return text.length && (text.value[text.length - 1] == '/' || text.value[text.length - 1] == '\\') ? UINT32_MAX : 0;
 }
@@ -493,14 +493,14 @@ function u32 Prog__GoToFirstRow(const Prog_State *state)
 // Go To's text with the environment variables it names put in, once one is typed whole, as "%TEMP%", so that its folder lists at once.
 function void Prog__GoToExpandVariables(Prog_State *state)
 {
-    if (state->paletteMode != Prog_PaletteMode_GoTo) return;
-    String text = Prog_EditText(&state->palette), expanded = P_ExpandVariables(&state->frameArena, text, false);
-    if (expanded.value == text.value || expanded.length >= sizeof(state->palette.text)) return;
-    state->palette.anchor = 0;
-    state->palette.cursor = state->palette.length;
-    Prog_EditReplace(&state->palette, (const u8 *)expanded.value, (u32)expanded.length);
-    state->paletteHighlight = Prog__GoToFirstRow(state);
-    state->gotoScroll = 0;
+    if (state->palette.mode != Prog_PaletteMode_GoTo) return;
+    String text = Prog_EditText(&state->palette.text), expanded = P_ExpandVariables(&state->frameArena, text, false);
+    if (expanded.value == text.value || expanded.length >= sizeof(state->palette.text.text)) return;
+    state->palette.text.anchor = 0;
+    state->palette.text.cursor = state->palette.text.length;
+    Prog_EditReplace(&state->palette.text, (const u8 *)expanded.value, (u32)expanded.length);
+    state->palette.highlight = Prog__GoToFirstRow(state);
+    state->goTo.scroll = 0;
 }
 
 // Puts `text` in Go To's box, remembered for its back button when `remember` is set.
@@ -508,16 +508,16 @@ function void Prog_GoToSetText(Prog_State *state, String text, b32 remember)
 {
     if (remember) {
         // Going on from an earlier text forgets the ones after it.
-        if (!state->gotoHistory.header.count) ArrayPush(&state->gotoHistoryArena, state->gotoHistory, StrCopy(&state->gotoHistoryArena, Prog_EditText(&state->palette)));
-        state->gotoHistory.header.count = state->gotoHistoryAt + 1;
-        ArrayPush(&state->gotoHistoryArena, state->gotoHistory, StrCopy(&state->gotoHistoryArena, text));
-        state->gotoHistoryAt = (u32)state->gotoHistory.header.count - 1;
+        if (!state->goTo.history.header.count) ArrayPush(&state->goTo.historyArena, state->goTo.history, StrCopy(&state->goTo.historyArena, Prog_EditText(&state->palette.text)));
+        state->goTo.history.header.count = state->goTo.historyAt + 1;
+        ArrayPush(&state->goTo.historyArena, state->goTo.history, StrCopy(&state->goTo.historyArena, text));
+        state->goTo.historyAt = (u32)state->goTo.history.header.count - 1;
     }
-    state->palette.cursor = 0;
-    state->palette.anchor = state->palette.length;
-    Prog_EditReplace(&state->palette, (const u8 *)text.value, (u32)Min(text.length, (u64)sizeof(state->palette.text) - 1));
-    state->paletteHighlight = Prog__GoToFirstRow(state);
-    state->gotoScroll = 0;
+    state->palette.text.cursor = 0;
+    state->palette.text.anchor = state->palette.text.length;
+    Prog_EditReplace(&state->palette.text, (const u8 *)text.value, (u32)Min(text.length, (u64)sizeof(state->palette.text.text) - 1));
+    state->palette.highlight = Prog__GoToFirstRow(state);
+    state->goTo.scroll = 0;
 }
 
 // Go To's box with `path` in it to go on into, in the system's separators.

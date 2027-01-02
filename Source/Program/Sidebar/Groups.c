@@ -152,8 +152,8 @@ function void Prog_UserGroupDelete(Prog_State *state, u32 group)
     u32 count = 0, removed = Prog_Group_Count + group, places = Prog_SidebarGroupCount(state), kept = 0;
     for (u32 g = 0; g < state->userGroupCount; ++g) if (g != group) groups[count++] = state->userGroups[g];
     // Go To's folded groups after it move down a number too.
-    u32 below = state->gotoGroupsFolded & ((1u << group) - 1);
-    state->gotoGroupsFolded = below | ((state->gotoGroupsFolded >> (group + 1)) << group);
+    u32 below = state->goTo.groupsFolded & ((1u << group) - 1);
+    state->goTo.groupsFolded = below | ((state->goTo.groupsFolded >> (group + 1)) << group);
     for (u32 n = 0; n < places; ++n) {
         u8 id = state->groupOrder[n];
         if (id != removed) state->groupOrder[kept++] = (u8)(id > removed ? id - 1 : id);

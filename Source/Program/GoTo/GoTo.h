@@ -140,6 +140,108 @@ typedef struct Prog_GoToLook {
     u32 *foundCount;            // per block
 } Prog_GoToLook;
 
+// The command palette, which takes the keyboard while open; the highlight indexes Prog_PaletteMatches. Its text and highlight serve Go To in a
+// window of its own too, as only one of them is open.
+typedef struct Prog_PaletteState {
+    b32 open;
+    b32 shown;         // it was open last frame, so that a close starts its fade
+    u64 closedAt;      // when it closed, while it fades out
+    f32 fade;          // its opacity as it fades out, 1 while open
+    Prog_TextEdit text;
+    u32 highlight;     // UINT32_MAX for none, which Go To starts with from Edit Path
+    u32 scroll;        // the first command row shown
+    b32 keyed;         // a key was pressed since Options opened, which shows its highlight only from then on
+    b32 wheeled;       // the wheel scrolled the list last, which keeps its place rather than following the highlight until a key is pressed
+    f32 wheelRows;     // the wheel's turn not yet a whole row, as a fine wheel or a touchpad gives it in small steps
+    f32 scrollGrab;    // how far down the thumb of its or Go To's scroll bar the pointer took it
+    u16 folded;        // bits by Prog_CommandGroup, the groups shown closed; all open at first
+    // A group easing open or shut, as a list's group does, since when; its rows stay listed while it shuts.
+    u64 easeStart;
+    u8 easeGroup;
+    b32 easeFolding;
+    b32 compact;       // its rows are only the commands' names, without their descriptions
+    // In its tab mode it finds the active panel's tabs, in a box under that panel's tab list button; the highlight indexes Prog_TabMatches.
+    // In its Go To mode it finds folders to open, recent ones or those inside the folder typed; the highlight indexes Prog_GoToMatches.
+    enum8(Prog_PaletteMode) mode;
+    // The Quick group: the starred commands by name, in the order they were starred.
+    Arena quickArena;
+    ArrayStr quickCommands;
+    b8 quick;          // the commands mode shows only the Quick commands, as Quick Commands opens it
+} Prog_PaletteState;
+
+// Go To, which finds folders to open.
+typedef struct Prog_GoToState {
+    b32 apart;            // open in a window of its own rather than as the palette over this one, which the app draws
+    b32 outside;          // and another program was in front
+    // The folder typed so far, whose subfolders the job puts in the arena; listed once they are there.
+    u8 folder[1024];
+    u32 folderLength;
+    P_Job *job;
+    Arena arena;
+    Prog_GoToListed listing;
+    b32 listed;
+    // What of it matches rowsLeaf, typed after the folder, kept until that or the listing changes; NULL for nothing worked out.
+    Arena rowsArena;
+    Prog_GoToItem *rows;
+    u32 rowCount;
+    String rowsLeaf;
+    u64 unseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog_DropUnseen)
+    b32 folded[Prog_GoToSection_Folder];  // sections shown by their title alone
+    u32 groupsFolded;     // and the user's own groups folded there, a bit each
+    // The folder a shell location typed names, as shell:Downloads, resolved once for the text shellText, in shellArena.
+    Arena shellArena;
+    String shellText;
+    String shellPath;
+    u32 scroll;           // the first row shown
+    // The texts the back and forward buttons go through, which every expansion adds to.
+    Arena historyArena;
+    ArrayStr history;
+    u32 historyAt;
+    // Every folder listed since the start, and the folders in it, which are searched with the recent folders and the bookmarks.
+    Arena knownArena;
+    ArrayStr knownFolders;
+    Prog_PathSet knownSet;
+    // The search, which goes through the folders close at hand and then the index a few milliseconds at every look, so that typing never waits
+    // for it; what it found is kept while the text, the folders close at hand and the index searched stay the same.
+    Arena foundArena;
+    Prog_GoToItem *pool;  // what matched so far
+    u16 *ranks;
+    u32 pooled;
+    u32 floor;            // the rank a match must beat, once the pool has been full
+    u64 nearby;
+    b32 showHidden;       // what the shown tab showed of the hidden items when the pool was filled
+    b32 drives;           // Alt+E searches the drive index too, after the short list, until Go To closes
+    u64 scanAt;           // the index's next entry to look at
+    u64 scanFrame;        // the UI frame that looked last
+    const Prog_Index *index;
+    b32 searching;        // the look through the index has not reached its end yet
+    Prog_PathSet seen;
+    u8 foundText[1024];
+    u32 foundTextLength;
+    // A section folding or unfolding eases, while the list does not scroll: the section, when it began, and whether it folds.
+    u32 easeSection;
+    u64 easeStart;
+    b32 easeFolding;
+} Prog_GoToState;
+
+// The index of the drives' folders and files, which Go To searches.
+typedef struct Prog_IndexState {
+    Prog_Index drives;  // which the job walks breadth first a slice at a time, the folders from `at` on still to be listed
+    Prog_Index last;    // the last run's, when there is one, which Go To searches until the walk is done
+    u64 at;
+    P_Job *job;
+    P_Job *loadJob;
+    b32 started;
+    b32 done;
+    // A whole index that is also in its file goes once Go To has not searched it for a while, since `idle`, and is read again as it next does
+    // (Prog_RestIndex); the folders brought up to date in it since it was walked, `touched`, are then listed again, as the file has them as
+    // they were. `known`: it has been whole in this run.
+    b32 saved, known;
+    u64 idle;
+    Arena touchedArena;
+    ArrayStr touched;
+} Prog_IndexState;
+
 // Index.c
 
 // The searched index's entry `entry` as a whole path, in `arena`.

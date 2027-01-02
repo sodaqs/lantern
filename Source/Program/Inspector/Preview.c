@@ -376,21 +376,21 @@ function void Prog_DropUnseen(Prog_State *state)
         for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, Prog__UnseenIn(&tabs[t]), false, now);
     }
     // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
-    if (!state->gotoListed || Prog_GoToShows(state)) {
-        state->gotoUnseen = 0;
+    if (!state->goTo.listed || Prog_GoToShows(state)) {
+        state->goTo.unseen = 0;
     } else {
-        if (!state->gotoUnseen) state->gotoUnseen = now;
-        if (now - state->gotoUnseen < Prog_UnseenMicroseconds) {
-            Prog_WakeAt(state, state->gotoUnseen + Prog_UnseenMicroseconds);
+        if (!state->goTo.unseen) state->goTo.unseen = now;
+        if (now - state->goTo.unseen < Prog_UnseenMicroseconds) {
+            Prog_WakeAt(state, state->goTo.unseen + Prog_UnseenMicroseconds);
         } else {
-            ArenaRelease(&state->gotoArena);
-            ArenaRelease(&state->gotoRowsArena);
-            state->gotoListing = (Prog_GoToListed){0};
-            state->gotoRows = NULL;
-            state->gotoRowsLeaf = (String){0};
-            state->gotoListed = false;
-            state->gotoFolderLength = state->gotoRowCount = 0;
-            state->gotoUnseen = 0;
+            ArenaRelease(&state->goTo.arena);
+            ArenaRelease(&state->goTo.rowsArena);
+            state->goTo.listing = (Prog_GoToListed){0};
+            state->goTo.rows = NULL;
+            state->goTo.rowsLeaf = (String){0};
+            state->goTo.listed = false;
+            state->goTo.folderLength = state->goTo.rowCount = 0;
+            state->goTo.unseen = 0;
         }
     }
     for (u32 i = 0; i < Prog_LongLines; ++i) {

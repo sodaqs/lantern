@@ -179,5 +179,5 @@ function String Prog_IndexPath(Arena *arena, const Prog_Index *index, u32 entry)
 // Whether Go To shows, over the window or in its own.
 function b32 Prog_GoToShows(const Prog_State *state)
 {
-    return state->gotoApart || (state->paletteOpen && state->paletteMode == Prog_PaletteMode_GoTo);
+    return state->goTo.apart || (state->palette.open && state->palette.mode == Prog_PaletteMode_GoTo);
 }

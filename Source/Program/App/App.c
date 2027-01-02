@@ -130,7 +130,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_LoadServers(state);
     Prog_LoadList(state, Prog_MutedNoticesFile, &state->muted.arena, &state->muted.kinds, &found);
     Prog_LoadList(state, Prog_TorrentsFile, &state->torrents.arena, &state->torrents.v, &found);
-    Prog_LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
+    Prog_LoadList(state, Prog_QuickCommandsFile, &state->palette.quickArena, &state->palette.quickCommands, &found);
     if (!found) Prog_DefaultQuick(state);
     Prog_ReloadSettingsFile(state);
     // Recents kept only for a run start empty.
@@ -307,20 +307,20 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->redoArena);
     ArenaRelease(&state->menuPinArena);
     ArenaRelease(&state->muted.arena);
-    ArenaRelease(&state->quickArena);
+    ArenaRelease(&state->palette.quickArena);
     ArenaRelease(&state->sizeArena);
     ArenaRelease(&state->sidebarTreeArena);
     ArenaRelease(&state->tipArena);
-    ArenaRelease(&state->gotoArena);
-    ArenaRelease(&state->gotoHistoryArena);
+    ArenaRelease(&state->goTo.arena);
+    ArenaRelease(&state->goTo.historyArena);
     ArenaRelease(&state->filesArena);
     ArenaRelease(&state->filesListArena);
-    ArenaRelease(&state->knownArena);
-    ArenaRelease(&state->indexTouchedArena);
-    Prog_IndexRelease(&state->index);
-    Prog_IndexRelease(&state->savedIndex);
-    ArenaRelease(&state->gotoFoundArena);
-    ArenaRelease(&state->gotoRowsArena);
+    ArenaRelease(&state->goTo.knownArena);
+    ArenaRelease(&state->index.touchedArena);
+    Prog_IndexRelease(&state->index.drives);
+    Prog_IndexRelease(&state->index.last);
+    ArenaRelease(&state->goTo.foundArena);
+    ArenaRelease(&state->goTo.rowsArena);
     for (u32 i = 0; i < Prog_LongLines; ++i) ArenaRelease(&state->longLines[i].arena);
     ArenaRelease(&state->previewArena);
     *state = (Prog_State){0};

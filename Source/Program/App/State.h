@@ -109,6 +109,9 @@ typedef struct Prog_State {
     Prog_TorrentsState torrents;
     Prog_ServersState servers;
     Prog_OpenedState opened;
+    Prog_PaletteState palette;
+    Prog_GoToState goTo;
+    Prog_IndexState index;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -220,9 +223,6 @@ typedef struct Prog_State {
     P_Image *menuEditIcons;  // the icon of each of menuEditSystem's items, as the menu had it
     b8 *menuEditSubs;
     u32 menuEditDrag;
-    // The palette's Quick group: the starred commands by name, in the order they were starred.
-    Arena quickArena;
-    ArrayStr quickCommands;
     P_ContextMenu menuBase;
     UI_Vec2 menuPointer;      // where the pointer was in the last build, as only its moving decides the highlight
     b32 menuPointerMoved;
@@ -288,18 +288,9 @@ typedef struct Prog_State {
     u32 selectLength;
     u64 selectPanel;
     b32 selectRename;         // and rename it, for items Lantern just created
-    // The command palette, which takes the keyboard while open; the highlight indexes Prog_PaletteMatches.
-    b32 paletteOpen;
-    b32 paletteShown;         // it was open last frame, so that a close starts its fade
-    u64 paletteClosedAt;      // when it closed, while it fades out
-    f32 paletteFade;          // its opacity as it fades out, 1 while open
-    Prog_TextEdit palette;
-    u32 paletteHighlight;     // UINT32_MAX for none, which Go To starts with from Edit Path
-    u32 paletteScroll;        // the first command row shown
-    b32 paletteKeyed;         // a key was pressed since Options opened, which shows its highlight only from then on
     // Go To open in a window of its own rather than as the palette over this one, which the app draws; it shares the palette's text and
     // highlight, as only one of them is open. `gotoOutside` says another program was in front, `gotoInside` is the option turned off.
-    b32 gotoApart, gotoOutside, gotoInside;
+    b32 gotoInside;
     // The global keys held, by a hash of them, and those another program has, a bit each by their place among Go To From Any Program's hotkeys.
     u64 globalKeys;
     u32 globalKeysTaken;
@@ -308,15 +299,6 @@ typedef struct Prog_State {
     b32 checkUpdates;         // updates.check
     u64 wakeAt;               // when the frame wants another without input, for what shows only after a while; 0 for no such time
     u8 optionHovered;         // the Settings screen's option under the pointer, plus one
-    b32 paletteWheeled;       // the wheel scrolled the list last, which keeps its place rather than following the highlight until a key is pressed
-    f32 paletteWheelRows;     // the wheel's turn not yet a whole row, as a fine wheel or a touchpad gives it in small steps
-    f32 scrollGrab;           // how far down the thumb of the palette's or Go To's scroll bar the pointer took it
-    u16 paletteFolded;        // bits by Prog_CommandGroup, the groups shown closed; all open at first
-    // The palette's group easing open or shut, as a list's group does, since when; its rows stay listed while it shuts.
-    u64 paletteEaseStart;
-    u8 paletteEaseGroup;
-    b32 paletteEaseFolding;
-    b32 paletteCompact;       // its rows are only the commands' names, without their descriptions
     b32 inspectorSliding;     // the inspector being drawn slides open or shut, at widths it does not keep
     u32 fitColumn;            // the active panel's column, by its place + 1, that the next build sizes to its values; UINT32_MAX all of them
     u64 listBytes, volumeBytes;  // what the usage columns of the list being built are shares of: its items' bytes and its drive's
@@ -467,72 +449,7 @@ typedef struct Prog_State {
     ArrayStr languageNames;
     b32 noFolderSizes;
     b32 noFolderSizesSolidState, folderSizesSpinning, folderSizesNetwork;
-    // In its tab mode it finds the active panel's tabs, in a box under that panel's tab list button; the highlight indexes Prog_TabMatches.
-    // In its Go To mode it finds folders to open, recent ones or those inside the folder typed; the highlight indexes Prog_GoToMatches.
-    enum8(Prog_PaletteMode) paletteMode;
-    b8 paletteQuick;          // the commands mode shows only the Quick commands, as Quick Commands opens it
     R_Rect tabListRect;       // that button in the last layout
-    // Go To lists the folder typed so far, gotoFolder, whose subfolders gotoJob puts in gotoArena; gotoListed once they are there.
-    u8 gotoFolder[1024];
-    u32 gotoFolderLength;
-    P_Job *gotoJob;
-    Arena gotoArena;
-    Prog_GoToListed gotoListing;
-    b32 gotoListed;
-    // What of it matches gotoRowsLeaf, typed after the folder, kept until that or the listing changes; NULL for nothing worked out.
-    Arena gotoRowsArena;
-    Prog_GoToItem *gotoRows;
-    u32 gotoRowCount;
-    String gotoRowsLeaf;
-    u64 gotoUnseen;           // when Go To was first found closed with a folder listed, which goes a while after (Prog_DropUnseen)
-    b32 gotoFolded[Prog_GoToSection_Folder];
-    // The folder a shell location typed in Go To names, as shell:Downloads, resolved once for the text gotoShellText, in gotoShellArena.
-    Arena gotoShellArena;
-    String gotoShellText;
-    String gotoShellPath;  // sections shown by their title alone
-    u32 gotoGroupsFolded;                     // and the user's own groups folded there, a bit each
-    u32 gotoScroll;           // the first row shown
-    // The texts the back and forward buttons go through, which every expansion adds to.
-    Arena gotoHistoryArena;
-    ArrayStr gotoHistory;
-    u32 gotoHistoryAt;
-    // Every folder listed since the start, and the folders in it, which Go To searches with the recent folders and the bookmarks.
-    Arena knownArena;
-    ArrayStr knownFolders;
-    Prog_PathSet knownSet;
-    // The drives, which indexJob walks breadth first a slice at a time, the folders from indexAt on still to be listed. Until it is done Go To
-    // searches savedIndex, the last run's, when there is one.
-    Prog_Index index;
-    Prog_Index savedIndex;
-    u64 indexAt;
-    P_Job *indexJob;
-    P_Job *indexLoadJob;
-    b32 indexStarted;
-    b32 indexDone;
-    // A whole index that is also in its file goes once Go To has not searched it for a while, since indexIdle, and is read again as it next does
-    // (Prog_RestIndex); the folders brought up to date in it since it was walked, indexTouched, are then listed again, as the file has them as
-    // they were. indexKnown: it has been whole in this run.
-    b32 indexSaved, indexKnown;
-    u64 indexIdle;
-    Arena indexTouchedArena;
-    ArrayStr indexTouched;
-    // Go To's search, which goes through the folders close at hand and then the index a few milliseconds at every look, so that typing never waits
-    // for it; what it found is kept while the text, the folders close at hand and the index searched stay the same.
-    Arena gotoFoundArena;
-    Prog_GoToItem *gotoPool;  // what matched so far
-    u16 *gotoRanks;
-    u32 gotoPooled;
-    u32 gotoFloor;            // the rank a match must beat, once the pool has been full
-    u64 gotoNearby;
-    b32 gotoShowHidden;       // what the shown tab showed of the hidden items when the pool was filled
-    b32 gotoDrives;           // Alt+E searches the drive index too, after the short list, until Go To closes
-    u64 gotoScanAt;           // the index's next entry to look at
-    u64 gotoScanFrame;        // the UI frame that looked last
-    const Prog_Index *gotoIndex;
-    b32 gotoSearching;        // the look through the index has not reached its end yet
-    Prog_PathSet gotoSeen;
-    u8 gotoFoundText[1024];
-    u32 gotoFoundTextLength;
     Prog_Transfer transfers[Prog_TransferSlots];
     // The audio file the inspector plays, by the hash of its path: its job, and the progress that counts the milliseconds played and pauses
     // it, two in turn, so that a job stopped for a seek does not write over the next one's.
@@ -782,10 +699,6 @@ typedef struct Prog_State {
     // A list group's heading clicked eases its items open or shut: the panel, when it began and the group; one folding up keeps its items
     // in the view until they are shut, and asks once for the view without them.
     u64 groupEasePanel, groupEaseStart;
-    // A Go To section folding or unfolding eases, while the list does not scroll: the section, when it began, and whether it folds.
-    u32 gotoEaseSection;
-    u64 gotoEaseStart;
-    b32 gotoEaseFolding;
     u32 groupEaseIndex;
     b32 groupEaseFolding, groupEaseSettling;
     u64 listRenameAt, listRenamePress, listRenamePanel, listRenameListing, listRenameRow;

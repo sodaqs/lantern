@@ -17,7 +17,7 @@ function String Prog__FontChosen(const Prog_State *state, Prog_Option option)
 // The font picker's rows: the families whose names hold the text, then those with its letters in order.
 function u32 Prog_FontMatches(const Prog_State *state, u32 *out)
 {
-    String text = Prog_EditText(&state->palette);
+    String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 2; ++tier) {
         for (u64 i = 0; i < state->fontCount; ++i) {
@@ -66,7 +66,7 @@ function b32 Prog__FontsDone(Prog_State *state, P_Job *job)
     state->fontNames = listed->names;
     state->fontCount = listed->count;
     // The picker, open meanwhile, goes to the family the option has.
-    if (state->paletteOpen && state->paletteMode == Prog_PaletteMode_Fonts && !state->palette.length) Prog_OpenFontPicker(state, (Prog_Option)state->fontOption);
+    if (state->palette.open && state->palette.mode == Prog_PaletteMode_Fonts && !state->palette.text.length) Prog_OpenFontPicker(state, (Prog_Option)state->fontOption);
     return true;
 }
 
@@ -76,17 +76,17 @@ global const Prog_JobType Prog_FontsJob = { .name = "Fonts", .queue = Prog_Queue
 function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
 {
     Prog_CloseMenu(state);
-    if (!state->paletteOpen || state->paletteMode != Prog_PaletteMode_Fonts) state->fontAnchor = (R_Rect){0};
-    state->paletteOpen = true;
-    state->paletteMode = Prog_PaletteMode_Fonts;
-    state->palette = (Prog_TextEdit){0};
+    if (!state->palette.open || state->palette.mode != Prog_PaletteMode_Fonts) state->fontAnchor = (R_Rect){0};
+    state->palette.open = true;
+    state->palette.mode = Prog_PaletteMode_Fonts;
+    state->palette.text = (Prog_TextEdit){0};
     state->fontOption = (u8)option;
-    state->paletteHighlight = 0;
-    state->paletteWheeled = false;
-    state->paletteWheelRows = 0;
+    state->palette.highlight = 0;
+    state->palette.wheeled = false;
+    state->palette.wheelRows = 0;
     String current = Prog__FontChosen(state, option);
     for (u64 i = 0; i < state->fontCount; ++i) {
-        if (Prog_EqualFolded(state->fontNames[i], current)) state->paletteHighlight = (u32)i;
+        if (Prog_EqualFolded(state->fontNames[i], current)) state->palette.highlight = (u32)i;
     }
     if (state->fontNames || state->fontsJob) return;
     state->fontsJob = Prog_JobCreate(state, &Prog_FontsJob, Prog_JobOwner_Window);
@@ -96,8 +96,8 @@ function void Prog_OpenFontPicker(Prog_State *state, Prog_Option option)
 // Back to the Settings screen from the font dropdown.
 function void Prog_CloseFontPicker(Prog_State *state)
 {
-    state->paletteOpen = false;
-    state->paletteWheelRows = 0;
+    state->palette.open = false;
+    state->palette.wheelRows = 0;
 }
 
 // The color picker for the color of `option`, which only a custom scheme has.
@@ -175,7 +175,7 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("FontsCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 *matches = ArenaPushArray(frame, state->fontCount + 1, u32);
     u32 count = Prog_FontMatches(state, matches);
-    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
+    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, pad = floorf(6.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 field = floorf(28.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line, radius = floorf(6.4f * s + 0.5f), gap = floorf(0.8f * s + 0.5f);
     // It opens as the menus do, fading in while its rows spread into place.
@@ -191,10 +191,10 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
     f32 below = view.y1 - anchor.y1 - gap, above = anchor.y0 - view.y0 - gap, chrome = field + line + 2 * pad;
     b32 up = below < chrome + 6 * row && above > below;
     u32 visible = (u32)UI_Clamp(floorf(((up ? above : below) - chrome + line) / row), 1, 12);
-    if (!state->paletteWheeled && state->paletteHighlight < state->paletteScroll) state->paletteScroll = state->paletteHighlight;
-    if (!state->paletteWheeled && state->paletteHighlight >= state->paletteScroll + visible) state->paletteScroll = state->paletteHighlight - visible + 1;
-    state->paletteScroll = count > visible ? Min(state->paletteScroll, count - visible) : 0;
-    u32 first = state->paletteScroll, shown = Min(count - Min(first, count), visible);
+    if (!state->palette.wheeled && state->palette.highlight < state->palette.scroll) state->palette.scroll = state->palette.highlight;
+    if (!state->palette.wheeled && state->palette.highlight >= state->palette.scroll + visible) state->palette.scroll = state->palette.highlight - visible + 1;
+    state->palette.scroll = count > visible ? Min(state->palette.scroll, count - visible) : 0;
+    u32 first = state->palette.scroll, shown = Min(count - Min(first, count), visible);
     f32 listHeight = (f32)Max(shown, 1u) * row - line + 2 * pad, height = field + line + listHeight;
     f32 y = up ? anchor.y0 - view.y0 - gap - height : anchor.y1 - view.y0 + gap;
     // The interface's own size: 9 points.
@@ -214,14 +214,14 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
                 f32 textTop = floorf((field - m->line) * 0.5f + 0.5f);
-                if (!state->palette.length) {
+                if (!state->palette.text.length) {
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, textTop });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
                     UI_SetNextColors((UI_Colors){ .text = theme->textDim });
                     UI_SetNextText(Tr("Search fonts..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->palette, 0, textTop, true, m);
+                Prog_EditContents(&state->palette.text, 0, textTop, true, m);
             }
         }
         Prog_Box(UI_Flex(), UI_Pixels(line), UI_Layout_Horizontal, theme->tabBorder, 0);
@@ -236,7 +236,7 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
                 String name = state->fontNames[matches[i]];
                 b32 chosen = Prog_EqualFolded(name, current);
                 UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Font/%S", name));
-                b32 highlighted = i == state->paletteHighlight, hot = UI->hotKey == key && !highlighted;
+                b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;
                 f32 face = row - line;
                 R_Color washed = theme->selection;
                 washed.a *= theme->hoverAmount.r;
@@ -251,8 +251,8 @@ function void Prog_FontsDropdown(Prog_State *state, const Prog_Metrics *m)
                 UI_Interaction interaction = UI_InteractionFromBlock(entry);
                 if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder);
                 UI_Parent(entry) {
-                    u8 *marks = state->palette.length ? ArenaPushArray(frame, name.length + 1, u8) : NULL;
-                    if (marks) Prog_FilterMatch(name, Prog_EditText(&state->palette), marks);
+                    u8 *marks = state->palette.text.length ? ArenaPushArray(frame, name.length + 1, u8) : NULL;
+                    if (marks) Prog_FilterMatch(name, Prog_EditText(&state->palette.text), marks);
                     // Each family's name in that family once it is made, and in the interface's until then.
                     const R_Font *preview = Prog__FontPreview(state, matches[i], previewPixels, &budget);
                     const R_Font *font = preview && preview->lineHeight > 0 ? preview : m->font;

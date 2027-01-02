@@ -700,10 +700,10 @@ function void TestJobsPlaces(TestStage *t)
     TestJobsOpen(t, S(TestWorldHome "/Documents"), S(""));
     Prog_State *state = t->state;
     TestScreenDo(t, GoTo, 0);
-    state->gotoDrives = true;
-    TestJobsUntil(t, state->indexDone);
+    state->goTo.drives = true;
+    TestJobsUntil(t, state->index.done);
     TestScreenSettle(t);
-    Check(Prog_IndexFind(&state->index, S(TestWorldRoot "Programs")) != UINT32_MAX && state->indexSaved);
+    Check(Prog_IndexFind(&state->index.drives, S(TestWorldRoot "Programs")) != UINT32_MAX && state->index.saved);
     TestAsked("replace with ~/.lantern/cache/Index.bin, ~/.lantern/cache/Index.bin.walk", 1);
     TestScreenClose(t);
     // A file of a day before is searched while the drives are walked anew, and a new one serves as it is.
@@ -718,13 +718,13 @@ function void TestJobsPlaces(TestStage *t)
         TestJobsOpen(t, S(TestWorldHome "/Documents"), S(""));
         state = t->state;
         TestScreenDo(t, GoTo, 0);
-        state->gotoDrives = true;
+        state->goTo.drives = true;
         TestJobsStall("list " );
-        TestJobsUntil(t, state->indexStarted && !state->indexLoadJob);
-        Check(pass ? state->indexDone && state->index.count == 2 : !state->indexDone && state->savedIndex.count == 2);
+        TestJobsUntil(t, state->index.started && !state->index.loadJob);
+        Check(pass ? state->index.done && state->index.drives.count == 2 : !state->index.done && state->index.last.count == 2);
         TestJobsGoOn(t);
-        TestJobsUntil(t, state->indexDone);
-        Check(!state->savedIndex.count);
+        TestJobsUntil(t, state->index.done);
+        Check(!state->index.last.count);
         TestScreenClose(t);
     }
     TestWorldMore = NULL, TestWorldMoreCount = 0;

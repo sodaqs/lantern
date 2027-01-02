@@ -9,7 +9,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxLayouts];
     u32 count = Prog_LayoutMatches(state, matches);
-    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
+    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator;
     f32 field = floorf(39.2f * s + 0.5f), footer = floorf(31.2f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), row = floorf(24.0f * s + 0.5f) + line;
     f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f);
@@ -17,7 +17,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = (f32)Max(count, 1u) * row - line + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as the palette does.
-    Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
+    Prog_PopupLook look = Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("PaletteReveal")));
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
     Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .fill = Prog_FloatingFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Palette")), &popup, UI_Flag_LeftMouseClickable, m);
@@ -32,14 +32,14 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
-                if (!state->palette.length) {
+                if (!state->palette.text.length) {
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
                     UI_SetNextColors((UI_Colors){ .text = theme->textDim });
                     UI_SetNextText(Tr("Select a layout..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+                Prog_EditContents(&state->palette.text, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
             }
             UI_Interaction close = Prog_CloseButton(S("PaletteCloseButton"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, close.clickOrder);
@@ -56,7 +56,7 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
             for (u32 i = 0; i < count; ++i) {
                 String name = state->layoutNames.v[matches[i]];
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Layout/%S", name));
-                b32 highlighted = i == state->paletteHighlight, hot = UI->hotKey == key && !highlighted;
+                b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;
                 f32 face = row - line;
                 R_Color washed = theme->selection;
                 washed.a *= theme->hoverAmount.r;
@@ -72,8 +72,8 @@ function void Prog_LayoutsPicker(Prog_State *state, const Prog_Metrics *m)
                 UI_Interaction interaction = UI_InteractionFromBlock(entry);
                 if (interaction.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteRun, i, 0, interaction.clickOrder);
                 UI_Parent(entry) {
-                    u8 *marks = state->palette.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
-                    if (marks) Prog_FilterMatch(name, Prog_EditText(&state->palette), marks);
+                    u8 *marks = state->palette.text.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
+                    if (marks) Prog_FilterMatch(name, Prog_EditText(&state->palette.text), marks);
                     UI_SetNextPrefWidth(UI_Flex());
                     UI_SetNextPrefHeight(UI_Pixels(face));
                     UI_SetNextChildrenLayout(UI_Layout_Vertical);

@@ -9,7 +9,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     u32 matches[Prog_MaxTabs];
     u32 count = Prog_TabMatches(state, matches);
-    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
+    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, stroke = m->stroke;
     f32 field = floorf(32.0f * s + 0.5f), rowHeight = floorf(42.4f * s + 0.5f), pad = floorf(4.0f * s + 0.5f), inset = floorf(6.4f * s + 0.5f);
     f32 iconSlot = floorf(28.8f * s + 0.5f), lead = floorf(13.6f * s + 0.5f), textGap = floorf(14.4f * s + 0.5f), trail = floorf(8.0f * s + 0.5f);
@@ -20,7 +20,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     f32 top = button.y1 + floorf(4.0f * s + 0.5f);
     f32 room = view.y1 - top - field - line - 2 * pad - m->gap;
     u32 shownMax = (u32)MinF32(MaxF32(floorf(room / rowHeight), 1.0f), 10.0f);
-    u32 first = state->paletteHighlight >= shownMax ? state->paletteHighlight - shownMax + 1 : 0;
+    u32 first = state->palette.highlight >= shownMax ? state->palette.highlight - shownMax + 1 : 0;
     u32 shown = Min(count - first, shownMax);
     // As wide as the longest name or path, within the window.
     // "tabs" even for one.
@@ -35,7 +35,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     f32 height = field + line + 2 * pad + (f32)shown * rowHeight;
     f32 x = floorf(MaxF32(view.x0 + m->gap, button.x1 - width));
     f32 radius = floorf(8.0f * s + 0.5f);
-    Prog_Popup popup = { .x = x - view.x0, .y = top - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity * state->paletteFade, .noShadow = true, .fill = theme->menu };
+    Prog_Popup popup = { .x = x - view.x0, .y = top - view.y0, .width = width, .height = height, .radius = radius, .opacity = look.opacity * state->palette.fade, .noShadow = true, .fill = theme->menu };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("TabSearch")), &popup, UI_Flag_LeftMouseClickable, m);
     UI_Parent(panel) {
         // The field's darker color follows the box's rounded top and stops square at the line under it.
@@ -59,14 +59,14 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
-                if (!state->palette.length) {
+                if (!state->palette.text.length) {
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
                     UI_SetNextColors((UI_Colors){ .text = theme->textDim });
                     UI_SetNextText(hint);
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+                Prog_EditContents(&state->palette.text, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
             }
             UI_Interaction close = Prog_CloseButton(S("TabSearchClose"), m);
             if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_PaletteClose, 0, 0, close.clickOrder);
@@ -77,7 +77,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
         UI_Parent(list) for (u32 i = first; i < first + shown; ++i) {
             u32 tab = matches[i];
             UI_Key key = UI_KeyFromStr(Prog__TabKey(state, tab), S("Search"));
-            b32 highlighted = i == state->paletteHighlight || UI->hotKey == key;
+            b32 highlighted = i == state->palette.highlight || UI->hotKey == key;
             String path = Prog_TabPath(state, tab), where = Prog__CrumbPath(state, path);
             // A place whose path is its name, as This PC, has no second line.
             if (StrIsEqual(where, path.length ? Prog_PathName(state, path) : Tr("This PC"))) where = (String){0};

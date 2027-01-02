@@ -121,7 +121,7 @@ function void Prog_OnResizeSplit(Prog_State *state, const Prog_Command *command)
 function void Prog_OnLayoutsSave(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = false;
+    state->palette.open = false;
     state->layoutSaving = true;
     state->layoutName = (Prog_TextEdit){0};
 }
@@ -129,12 +129,12 @@ function void Prog_OnLayoutsSave(Prog_State *state, const Prog_Command *command)
 function void Prog_OnLayoutsLoad(Prog_State *state, const Prog_Command *command)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = true;
-    state->paletteMode = Prog_PaletteMode_Layouts;
-    state->palette = (Prog_TextEdit){0};
-    state->paletteHighlight = 0;
-    state->paletteWheeled = false;
-    state->paletteWheelRows = 0;
+    state->palette.open = true;
+    state->palette.mode = Prog_PaletteMode_Layouts;
+    state->palette.text = (Prog_TextEdit){0};
+    state->palette.highlight = 0;
+    state->palette.wheeled = false;
+    state->palette.wheelRows = 0;
 }
 
 function void Prog_OnLayoutSaveButton(Prog_State *state, const Prog_Command *command) { Prog_LayoutSaveButton(state, (u32)command->row); }

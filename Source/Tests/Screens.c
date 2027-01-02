@@ -576,7 +576,7 @@ function void TestScreensGoTo(TestStage *t)
     TestScreenOpen(t, S(TestWorldHome "/Documents"), S(""));
     Prog_State *state = t->state;
     TestScreenDo(t, GoTo, 0);
-    Check(state->gotoApart);
+    Check(state->goTo.apart);
     UI_Context *ui = calloc(1, sizeof(UI_Context));
     ui->defaultFont = state->ui.defaultFont;
     ui->defaultColors = state->ui.defaultColors;

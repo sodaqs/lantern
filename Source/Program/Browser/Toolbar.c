@@ -25,7 +25,7 @@ function void Prog_MenuButton(Prog_State *state, String identity, String icon, P
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     b32 tabs = kind == Prog_CommandKind_TabList;
-    b32 lit = tabs ? state->paletteOpen && state->paletteMode == Prog_PaletteMode_Tabs : state->menuOpen && state->menuOpener == kind;
+    b32 lit = tabs ? state->palette.open && state->palette.mode == Prog_PaletteMode_Tabs : state->menuOpen && state->menuOpener == kind;
     UI_Key key = UI_KeyFromStr(0, identity);
     b32 hot = enabled && UI->hotKey == key, pressed = enabled && UI->activeKey == key;
     R_Color wash = Prog_ButtonWash(key, hot, pressed, theme->selection);

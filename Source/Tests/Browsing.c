@@ -2688,17 +2688,17 @@ function void TestPasteLinkAndQuick(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL));
     String quick[] = { S("Refresh"), S("TabNew") };
-    Prog_SetList(&state.quickArena, &state.quickCommands, quick, CArrayCount(quick));
-    state.paletteQuick = true;
+    Prog_SetList(&state.palette.quickArena, &state.palette.quickCommands, quick, CArrayCount(quick));
+    state.palette.quick = true;
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
     u32 count = Prog_PaletteMatches(&state, rows);
     Check(count == 2 && rows[0].kind == Prog_CommandKind_Refresh && rows[1].kind == Prog_CommandKind_TabNew);
     // A command whose label is what is typed comes first, however far apart the letters lie in its description.
-    state.paletteQuick = false;
-    Prog_EditReplace(&state.palette, (const u8 *)"hide ui", 7);
+    state.palette.quick = false;
+    Prog_EditReplace(&state.palette.text, (const u8 *)"hide ui", 7);
     count = Prog_PaletteMatches(&state, rows);
     Check(count && rows[0].kind == Prog_CommandKind_ToggleHideUI);
-    state.palette = (Prog_TextEdit){0};
+    state.palette.text = (Prog_TextEdit){0};
     String target = Prog_JoinPath(&arena, fixture->path, S("Folder10")), first = {0}, second = {0};
     Check(!P_CreateLink(&arena, fixture->path, target, &first).code && !P_CreateLink(&arena, fixture->path, target, &second).code);
     Check(first.length && second.length && !StrIsEqual(first, second));
@@ -3950,11 +3950,11 @@ function void TestUserGroups(TestFileFixture *fixture)
     Prog_MoveGroup(&state, Prog_Group_Count + 1, Prog_Group_Count);
     Check(state.groupsOrdered && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count + 1);
     // Go To's fold of the group after it moves down with it.
-    state.gotoGroupsFolded = 2;
+    state.goTo.groupsFolded = 2;
     Prog_UserGroupDelete(&state, 0);
     Check(state.userGroupCount == 1 && StrIsEqual(state.userGroups[0].name, S("Play")) && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count);
-    Check(state.gotoGroupsFolded == 1);
-    state.gotoGroupsFolded = 0;
+    Check(state.goTo.groupsFolded == 1);
+    state.goTo.groupsFolded = 0;
     // Read back as written, a line each: folded, its name and its folders, a tab apart; a line without a name is left out.
     String file = Prog_JoinPath(&arena, fixture->path, S("Groups.conf"));
     Check(!P_WriteFile(&arena, file, S("0\tWork\t/a\t/b\n1\tEmpty\nLonely\n")).code);
@@ -3969,10 +3969,10 @@ function void TestUserGroups(TestFileFixture *fixture)
     String folder = {0};
     Prog_GoToItem *found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered == 2 && found[0].section == Prog_GoToSection_Count && StrIsEqual(found[1].path, S("/b")));
-    state.gotoGroupsFolded = 1;
+    state.goTo.groupsFolded = 1;
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered == 0 && Prog_GoToFolded(&state, Prog_GoToSection_Count));
-    Prog_EditReplace(&state.palette, (const u8 *)"b", 1);
+    Prog_EditReplace(&state.palette.text, (const u8 *)"b", 1);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, S("/b")));
     P__TestRemovePath(fixture, S("Groups.conf"), false);
@@ -4362,13 +4362,13 @@ function void TestTabs(TestFileFixture *fixture)
     // Search Tabs finds tabs by their folder's name first and shows the one picked.
     TestBrowsingCommand(&state, Prog_CommandKind_TabList, 0);
     u32 tabMatches[Prog_MaxTabs];
-    Check(state.paletteOpen && state.paletteMode == Prog_PaletteMode_Tabs && Prog_TabMatches(&state, tabMatches) == 2);
-    Prog_EditInsert(&state.palette, 'm');
-    Prog_EditInsert(&state.palette, 'p');
+    Check(state.palette.open && state.palette.mode == Prog_PaletteMode_Tabs && Prog_TabMatches(&state, tabMatches) == 2);
+    Prog_EditInsert(&state.palette.text, 'm');
+    Prog_EditInsert(&state.palette.text, 'p');
     Check(Prog_TabMatches(&state, tabMatches) >= 1 && tabMatches[0] == 0);
     TestBrowsingCommand(&state, Prog_CommandKind_TabSelectNext, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-    Check(!state.paletteOpen && state.activeTab == 0 && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(!state.palette.open && state.activeTab == 0 && TestEndsWith(state.directory.path, S("/Empty")));
     TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
     Check(state.tabCount == 1 && state.activeTab == 0 && StrIsEqual(state.directory.path, fixture->path));
     // The last tab closes the window.
@@ -4437,14 +4437,14 @@ function void TestTabs(TestFileFixture *fixture)
     // Edit Path starts Go To on the shown folder, its path selected and nothing highlighted.
     TestBrowsingCommand(&state, Prog_CommandKind_EditPath, 0);
     String shownPath = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, state.directory.path, S("")));
-    Check(state.paletteOpen && state.paletteMode == Prog_PaletteMode_GoTo && StrIsEqual(Prog_EditText(&state.palette), shownPath));
-    Check(state.palette.anchor == 0 && state.palette.cursor == state.palette.length && state.paletteHighlight == UINT32_MAX);
+    Check(state.palette.open && state.palette.mode == Prog_PaletteMode_GoTo && StrIsEqual(Prog_EditText(&state.palette.text), shownPath));
+    Check(state.palette.text.anchor == 0 && state.palette.text.cursor == state.palette.text.length && state.palette.highlight == UINT32_MAX);
     // Escape closes the palette at once, with its text, rather than clearing it first.
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.paletteOpen);
+    Check(!state.palette.open);
     // Go To lists the folder typed, offers its subfolders starting with what follows it, and opens the one picked.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Check(state.paletteOpen && state.paletteMode == Prog_PaletteMode_GoTo);
+    Check(state.palette.open && state.palette.mode == Prog_PaletteMode_GoTo);
     // An environment variable typed whole is put in at once, so that its folder lists.
     {
 #if defined(_WIN32)
@@ -4453,58 +4453,58 @@ function void TestTabs(TestFileFixture *fixture)
         String variable = S("${HOME}");
 #endif
         String expected = P_ExpandVariables(&state.frameArena, variable, true);
-        Prog_EditReplace(&state.palette, (const u8 *)variable.value, (u32)variable.length);
+        Prog_EditReplace(&state.palette.text, (const u8 *)variable.value, (u32)variable.length);
         Prog__GoToExpandVariables(&state);
-        Check(StrIsEqual(Prog_EditText(&state.palette), expected) && expected.length && !StrIsEqual(expected, variable));
-        state.palette.anchor = 0;
-        state.palette.cursor = state.palette.length;
-        Prog_EditReplace(&state.palette, NULL, 0);
+        Check(StrIsEqual(Prog_EditText(&state.palette.text), expected) && expected.length && !StrIsEqual(expected, variable));
+        state.palette.text.anchor = 0;
+        state.palette.text.cursor = state.palette.text.length;
+        Prog_EditReplace(&state.palette.text, NULL, 0);
     }
     String typed = StrFormat(&state.frameArena, "%S/em", fixture->path);
-    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)typed.value, (u32)typed.length);
     u32 offered;
     String folder;
     Prog_GoToMatches(&state, &offered, &folder);
     Check(offered == 0 && StrIsEqual(folder, fixture->path));
     u64 start = PlatformNowMicroseconds();
-    while (!state.gotoListed && PlatformNowMicroseconds() - start < Millions(5)) {
+    while (!state.goTo.listed && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(&state);
         P__TestPause();
     }
     Prog_GoToItem *found = Prog_GoToMatches(&state, &offered, &folder);
-    Check(state.gotoListed && offered >= 1 && TestEndsWith(found[0].path, S("/Empty")) && !found[0].file);
+    Check(state.goTo.listed && offered >= 1 && TestEndsWith(found[0].path, S("/Empty")) && !found[0].file);
     // They are kept from one look to the next, and worked out again for another text: the names that start with it, then those that hold it.
     {
         u32 again;
-        Check(Prog_GoToMatches(&state, &again, &folder) == found && again == offered && StrIsEqual(state.gotoRowsLeaf, S("em")));
-        state.palette.anchor = state.palette.length - 2;
-        state.palette.cursor = state.palette.length;
-        Prog_EditReplace(&state.palette, NULL, 0);
+        Check(Prog_GoToMatches(&state, &again, &folder) == found && again == offered && StrIsEqual(state.goTo.rowsLeaf, S("em")));
+        state.palette.text.anchor = state.palette.text.length - 2;
+        state.palette.text.cursor = state.palette.text.length;
+        Prog_EditReplace(&state.palette.text, NULL, 0);
         found = Prog_GoToMatches(&state, &again, &folder);
-        Check(again == state.gotoListing.count && again > offered);
+        Check(again == state.goTo.listing.count && again > offered);
         for (u32 i = 0; i < again; ++i) {
-            Check(StrIsEqual(found[i].path, state.gotoListing.files[i].path) && StrIsEqual(Prog_ParentPath(found[i].path), fixture->path));
+            Check(StrIsEqual(found[i].path, state.goTo.listing.files[i].path) && StrIsEqual(Prog_ParentPath(found[i].path), fixture->path));
         }
-        Prog_EditReplace(&state.palette, (const u8 *)"r", 1);
+        Prog_EditReplace(&state.palette.text, (const u8 *)"r", 1);
         found = Prog_GoToMatches(&state, &again, &folder);
         b32 holding = false;
         u32 expected = 0;
-        for (u64 i = 0; i < state.gotoListing.count; ++i) expected += Prog_ContainsFolded(Prog_FolderName(state.gotoListing.files[i].path), S("r")) ? 1 : 0;
+        for (u64 i = 0; i < state.goTo.listing.count; ++i) expected += Prog_ContainsFolded(Prog_FolderName(state.goTo.listing.files[i].path), S("r")) ? 1 : 0;
         for (u32 i = 0; i < again; ++i) {
             b32 starts = Prog_StartsFolded(Prog_FolderName(found[i].path), S("r"));
             Check(!(starts && holding));
             holding |= !starts;
         }
         Check(again >= expected && holding);
-        state.palette.anchor = state.palette.length - 1;
-        Prog_EditReplace(&state.palette, (const u8 *)"em", 2);
+        state.palette.text.anchor = state.palette.text.length - 1;
+        Prog_EditReplace(&state.palette.text, (const u8 *)"em", 2);
     }
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-    Check(!state.paletteOpen && TestEndsWith(state.directory.path, S("/Empty")));
+    Check(!state.palette.open && TestEndsWith(state.directory.path, S("/Empty")));
     // Ctrl+Enter shows the folder picked in its parent, selected there.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = StrFormat(&state.frameArena, "%S/em", fixture->path);
-    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)typed.value, (u32)typed.length);
     ArenaClear(&state.frameArena);
     Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 1, 0)->mods = KeyMod_Control;
     Check(Prog_ProcessCommands(&state));
@@ -4513,16 +4513,16 @@ function void TestTabs(TestFileFixture *fixture)
     Check(StrIsEqual(state.directory.path, fixture->path) && shownEmpty != UINT64_MAX && state.directory.entries[shownEmpty].selected);
     // The folder listed for it is let go of once it has been closed a while, and not before.
     Prog_DropUnseen(&state);
-    Check(state.gotoListed && state.gotoUnseen);
-    state.gotoUnseen -= Prog_UnseenMicroseconds;
+    Check(state.goTo.listed && state.goTo.unseen);
+    state.goTo.unseen -= Prog_UnseenMicroseconds;
     Prog_DropUnseen(&state);
-    Check(!state.gotoListed && !state.gotoRows && !state.gotoListing.count && !state.gotoUnseen);
+    Check(!state.goTo.listed && !state.goTo.rows && !state.goTo.listing.count && !state.goTo.unseen);
     // A folder's path pasted whole, ending in a separator, highlights nothing, so that Enter goes to that folder rather than into the first in it.
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     typed = P_NativePath(&state.frameArena, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2/")));
-    Prog_EditReplace(&state.palette, (const u8 *)typed.value, (u32)typed.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)typed.value, (u32)typed.length);
     Prog__KeepHighlight(&state);
-    Check(state.paletteHighlight == UINT32_MAX);
+    Check(state.palette.highlight == UINT32_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
     Check(TestWaitDirectory(&state) && TestEndsWith(state.directory.path, S("/Folder2")));
     Prog_RequestDirectory(&state, fixture->path, true, 0);
@@ -4650,34 +4650,34 @@ function void TestTabs(TestFileFixture *fixture)
         u32 tabs = state.tabCount, raises = TestRaises;
         TestHasPanel = true;
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-        Check(state.gotoApart && !state.paletteOpen && state.paletteMode == Prog_PaletteMode_GoTo);
+        Check(state.goTo.apart && !state.palette.open && state.palette.mode == Prog_PaletteMode_GoTo);
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-        Check(!state.gotoApart && !state.paletteOpen);
+        Check(!state.goTo.apart && !state.palette.open);
         // Editing the shown path stays in the window, and closes the other.
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
         TestBrowsingCommand(&state, Prog_CommandKind_EditPath, 0);
-        Check(state.paletteOpen && !state.gotoApart);
+        Check(state.palette.open && !state.goTo.apart);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         // From Lantern a folder opens in the shown tab, with nothing to bring forward.
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs && TestRaises == raises);
+        Check(!state.goTo.apart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs && TestRaises == raises);
         TestBrowsingCommand(&state, Prog_CommandKind_Back, 0);
         Check(StrIsEqual(state.directory.path, home));
         // From another program it brings Lantern forward with the folder in a tab of its own, and the one shown already as it is.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(!state.gotoApart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs + 1 && TestRaises == raises + 1);
+        Check(!state.goTo.apart && StrIsEqual(state.directory.path, empty) && state.tabCount == tabs + 1 && TestRaises == raises + 1);
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog_EditReplace(&state.palette, (const u8 *)empty.value, (u32)empty.length);
+        Prog_EditReplace(&state.palette.text, (const u8 *)empty.value, (u32)empty.length);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
         Check(state.tabCount == tabs + 1 && TestRaises == raises + 2);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         // Ctrl shows a file in its folder there; the folder is the shown one's, so its tab is another.
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Prog_EditReplace(&state.palette, (const u8 *)file.value, (u32)file.length);
+        Prog_EditReplace(&state.palette.text, (const u8 *)file.value, (u32)file.length);
         Prog_QueueCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX, 0, 0)->mods = KeyMod_Control;
         Prog_ProcessCommands(&state);
         Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, home) && state.tabCount == tabs + 1 && TestRaises == raises + 3);
@@ -4686,14 +4686,14 @@ function void TestTabs(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
         PlatformEvent typed[] = { { .kind = PlatformEventKind_Text, .codepoint = 'e', .panel = true }, { .kind = PlatformEventKind_FocusChanged, .panel = true } };
         Prog_HandleGoToInput(&state, TestUIEvents(typed, CArrayCount(typed)));
-        Check(StrIsEqual(Prog_EditText(&state.palette), S("e")) && !state.filter.length);
+        Check(StrIsEqual(Prog_EditText(&state.palette.text), S("e")) && !state.filter.length);
         Prog_ProcessCommands(&state);
-        Check(!state.gotoApart);
+        Check(!state.goTo.apart);
         // Turned off, it opens inside, and the key for any program brings Lantern forward with it.
         Prog_ApplySettings(&state, S("goto.window = false"));
         Check(!Prog_OptionValue(&state, Prog_Option_GoToWindow));
         TestBrowsingCommand(&state, Prog_CommandKind_GoToAnywhere, 1);
-        Check(state.paletteOpen && !state.gotoApart && TestRaises == raises + 4);
+        Check(state.palette.open && !state.goTo.apart && TestRaises == raises + 4);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         Prog_ApplySettings(&state, (String){0});
         TestHasPanel = false;
@@ -4709,66 +4709,66 @@ function void TestTabs(TestFileFixture *fixture)
     state.configDirectory = state.cacheDirectory = cache;
     // It waits for Go To to search the drives.
     Prog_Tick(&state);
-    Check(!state.indexStarted);
-    state.gotoDrives = true;
+    Check(!state.index.started);
+    state.goTo.drives = true;
     start = PlatformNowMicroseconds();
     do {
         Prog_Tick(&state);
         P__TestPause();
-    } while ((!state.indexDone || state.indexJob || state.indexLoadJob) && PlatformNowMicroseconds() - start < Millions(5));
-    Check(state.indexStarted && state.indexDone && !state.indexJob && state.index.count >= 2);
+    } while ((!state.index.done || state.index.job || state.index.loadJob) && PlatformNowMicroseconds() - start < Millions(5));
+    Check(state.index.started && state.index.done && !state.index.job && state.index.drives.count >= 2);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)"mpt", 3);
+    Prog_EditReplace(&state.palette.text, (const u8 *)"mpt", 3);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && TestEndsWith(found[0].path, S("/Empty")) && !found[0].file);
     // The drive itself is not searched: a file the walk found is offered only once it is among the recents, files being kept there too.
     String fileName = {0}, filePath = {0};
-    for (u64 i = 0; i < state.index.count && !fileName.length; ++i) {
-        String name = Prog_IndexName(&state.index, i);
-        if (!(state.index.flags[i] & Prog_IndexFlag_File) || (state.index.flags[i] & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.')) continue;
+    for (u64 i = 0; i < state.index.drives.count && !fileName.length; ++i) {
+        String name = Prog_IndexName(&state.index.drives, i);
+        if (!(state.index.drives.flags[i] & Prog_IndexFlag_File) || (state.index.drives.flags[i] & Prog_IndexFlag_Hidden) || (name.length && name.value[0] == '.')) continue;
         char made[1024];
         fileName = name;
-        filePath = StrCopy(&driveArena, Prog__IndexPathTo(made, sizeof(made), &state.index, (u32)i));
+        filePath = StrCopy(&driveArena, Prog__IndexPathTo(made, sizeof(made), &state.index.drives, (u32)i));
     }
     Check(fileName.length);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)fileName.value, (u32)fileName.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     b32 offeredFile = false;
     for (u32 i = 0; i < offered; ++i) offeredFile |= StrIsEqual(found[i].path, filePath);
     Check(!offeredFile);
     // Alt+E searches the drive index too, which finds it after the short list.
-    state.gotoDrives = true;
+    state.goTo.drives = true;
     for (u32 tries = 0; tries < 200; ++tries) {
         ++state.ui.frameIndex;
         found = Prog_GoToMatches(&state, &offered, &folder);
-        if (!state.gotoSearching) break;
+        if (!state.goTo.searching) break;
     }
     for (u32 i = 0; i < offered; ++i) offeredFile |= StrIsEqual(found[i].path, filePath);
-    Check(offeredFile && !state.gotoSearching);
-    state.gotoDrives = false;
+    Check(offeredFile && !state.goTo.searching);
+    state.goTo.drives = false;
     Prog_AddRecent(&state, filePath, true, false);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)fileName.value, (u32)fileName.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)fileName.value, (u32)fileName.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && found[0].file && StrIsEqual(found[0].path, filePath));
     // A folder the system names, such as AppData's, is searched though the places do not show it.
     ArrayPush(&driveArena, state.searchPlaces, cache);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)created.value, (u32)created.length);
+    Prog_EditReplace(&state.palette.text, (const u8 *)created.value, (u32)created.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, cache));
     state.searchPlaces = (ArrayStr){0};
     // A drive is found by the name it is shown by, which its folder does not have.
     state.drives.v[0].name = S("Samsung Test Drive");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)"samsung test", 12);
+    Prog_EditReplace(&state.palette.text, (const u8 *)"samsung test", 12);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")));
     // And by its volume's UUID, pasted from a disk tool, which its folder is not named by here.
     state.drives.v[0].id = S("0008C21B08C21018");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
+    Prog_EditReplace(&state.palette.text, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")) && found[0].drive == &state.drives.v[0]);
     // Ahead of a folder named after it, as GVfs keeps them.
@@ -4779,7 +4779,7 @@ function void TestTabs(TestFileFixture *fixture)
     marks[marked] = named;
     Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-    Prog_EditReplace(&state.palette, (const u8 *)"0008C21B08C21018", 16);
+    Prog_EditReplace(&state.palette.text, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 2 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[1].path, named));
     // The rows found keep their paths when the bookmarks are written anew under the same count, as following a rename does.
@@ -4796,12 +4796,12 @@ function void TestTabs(TestFileFixture *fixture)
     Prog__IndexLoadRun(&load);
     const Prog_Indexed *loaded = load.result;
     // Just written whole, it serves as the index without another walk.
-    Check(loaded && loaded->count == state.index.count && loaded->fresh);
+    Check(loaded && loaded->count == state.index.drives.count && loaded->fresh);
     // The index it makes is whole and linked, which the app takes as its own.
     Prog_Index whole = loaded ? loaded->whole : (Prog_Index){0};
-    Check(whole.count == state.index.count && whole.firstChild && Prog_IndexFind(&whole, Prog_IndexName(&whole, 0)) == 0);
+    Check(whole.count == state.index.drives.count && whole.firstChild && Prog_IndexFind(&whole, Prog_IndexName(&whole, 0)) == 0);
     for (u64 i = 0; i < whole.count; ++i) {
-        Check(StrIsEqual(Prog_IndexName(&whole, i), Prog_IndexName(&state.index, i)) && whole.parents[i] == state.index.parents[i] && whole.flags[i] == state.index.flags[i]);
+        Check(StrIsEqual(Prog_IndexName(&whole, i), Prog_IndexName(&state.index.drives, i)) && whole.parents[i] == state.index.drives.parents[i] && whole.flags[i] == state.index.drives.flags[i]);
     }
     Prog_IndexRelease(&whole);
     ArenaRelease(&load.arena);
@@ -4813,41 +4813,41 @@ function void TestTabs(TestFileFixture *fixture)
         cut.input = &cutShort;
         Prog__IndexLoadRun(&cut);
         const Prog_Indexed *rest = cut.result;
-        Check(rest && !rest->fresh && !rest->whole.count && rest->count + 1 == state.index.count);
-        for (u64 i = 0; rest && i < rest->count; ++i) Check(StrIsEqual(Prog__PackedName(rest->packed[i]), Prog_IndexName(&state.index, i)) && rest->parents[i] == state.index.parents[i]);
+        Check(rest && !rest->fresh && !rest->whole.count && rest->count + 1 == state.index.drives.count);
+        for (u64 i = 0; rest && i < rest->count; ++i) Check(StrIsEqual(Prog__PackedName(rest->packed[i]), Prog_IndexName(&state.index.drives, i)) && rest->parents[i] == state.index.drives.parents[i]);
         ArenaRelease(&cut.arena);
     }
     // Long unsearched, the index goes, and is read again as Go To next searches the drives, with what was made in a folder shown meanwhile.
     {
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
-        u64 entries = state.index.count;
-        state.gotoDrives = true;
-        for (start = PlatformNowMicroseconds(); !state.indexSaved && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+        u64 entries = state.index.drives.count;
+        state.goTo.drives = true;
+        for (start = PlatformNowMicroseconds(); !state.index.saved && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
         Prog_Tick(&state);
-        Check(state.indexSaved && state.indexIdle && state.index.count == entries && state.wakeAt);
-        state.indexIdle -= Prog_IndexIdleMicroseconds;
+        Check(state.index.saved && state.index.idle && state.index.drives.count == entries && state.wakeAt);
+        state.index.idle -= Prog_IndexIdleMicroseconds;
         Prog_Tick(&state);
-        Check(!state.index.count && !state.index.names && !state.indexStarted && !state.gotoDrives && state.indexKnown);
+        Check(!state.index.drives.count && !state.index.drives.names && !state.index.started && !state.goTo.drives && state.index.known);
         String late = Prog_JoinPath(&driveArena, fixture->path, S("made-later.txt"));
         Check(!P_WriteFile(&driveArena, late, S("x")).code);
         Prog_IndexRefresh(&state, fixture->path);
         Prog_IndexRefresh(&state, fixture->path);
-        Check(state.indexTouched.header.count == 1 && !state.index.count);
+        Check(state.index.touched.header.count == 1 && !state.index.drives.count);
         TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
-        state.gotoDrives = true;
+        state.goTo.drives = true;
         b32 there = false;
         for (start = PlatformNowMicroseconds(); !there && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
             Prog_Tick(&state);
-            for (u64 i = entries; i < state.index.count; ++i) there |= StrIsEqual(Prog_IndexName(&state.index, i), S("made-later.txt"));
+            for (u64 i = entries; i < state.index.drives.count; ++i) there |= StrIsEqual(Prog_IndexName(&state.index.drives, i), S("made-later.txt"));
         }
-        Check(there && state.indexDone && !state.indexIdle);
+        Check(there && state.index.done && !state.index.idle);
         Check(P__TestRemovePath(fixture, S("made-later.txt"), false));
         // Only so many folders are remembered, the last ones.
         for (u32 i = 0; i < Prog_MaxIndexTouched + 3; ++i) Prog_IndexRefresh(&state, StrFormat(&driveArena, "%S/none-%u", fixture->path, i));
-        Check(state.indexTouched.header.count <= Prog_MaxIndexTouched &&
-              TestEndsWith(state.indexTouched.v[state.indexTouched.header.count - 1], StrFormat(&driveArena, "/none-%u", Prog_MaxIndexTouched + 2)));
+        Check(state.index.touched.header.count <= Prog_MaxIndexTouched &&
+              TestEndsWith(state.index.touched.v[state.index.touched.header.count - 1], StrFormat(&driveArena, "/none-%u", Prog_MaxIndexTouched + 2)));
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
-        state.gotoDrives = false;
+        state.goTo.drives = false;
     }
     // The options write their lines into Settings.conf, over the commented-out defaults, and apply at once; each keeps the others.
     {
@@ -4891,7 +4891,7 @@ function void TestTabs(TestFileFixture *fixture)
         // The Settings screen, in place of the panels, finds options by their words and goes to them: their tab shows, scrolled to them,
         // which are lit for a moment.
         TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
-        Check(state.settingsOpen && !state.paletteOpen);
+        Check(state.settingsOpen && !state.palette.open);
         Prog_EditReplace(&state.settingsSearch, (const u8 *)"anim", 4);
         u32 found[6];
         Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
@@ -4943,13 +4943,13 @@ function void TestTabs(TestFileFixture *fixture)
         // The palette: a key alone that types nothing, such as the Windows key, leaves the list where the wheel scrolled it, and typing
         // brings it back.
         TestBrowsingCommand(&state, Prog_CommandKind_CommandPalette, 0);
-        state.paletteWheeled = true;
+        state.palette.wheeled = true;
         PlatformEvent alone[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Super }, { .kind = PlatformEventKind_KeyDown, .key = Key_None } };
         TestRenameInput(&state, alone, CArrayCount(alone));
-        Check(state.paletteWheeled);
+        Check(state.palette.wheeled);
         PlatformEvent typed[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' } };
         TestRenameInput(&state, typed, CArrayCount(typed));
-        Check(!state.paletteWheeled);
+        Check(!state.palette.wheeled);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteClose, 0);
         Prog_ApplySettings(&state, S(""));
     }
@@ -5784,12 +5784,12 @@ function void TestPanels(TestFileFixture *fixture)
         TestBrowsingCommand(&state, Prog_CommandKind_CommandPalette, 0);
         // Every group is open at first; with them all closed, only their titles show.
         u32 opened = Prog_PaletteMatches(&state, matches);
-        state.paletteFolded = (u16)((1u << Prog_CommandGroup_Count) - 1);
+        state.palette.folded = (u16)((1u << Prog_CommandGroup_Count) - 1);
         u32 groups = Prog_PaletteMatches(&state, matches);
         Check(opened > groups);
-        Check(state.paletteOpen && groups >= 5 && matches[0].group == Prog_CommandGroup_Quick && matches[0].kind == Prog_CommandKind_None);
+        Check(state.palette.open && groups >= 5 && matches[0].group == Prog_CommandGroup_Quick && matches[0].kind == Prog_CommandKind_None);
         // Every command with a label that does anything here is in exactly one group.
-        state.paletteFolded = 0;
+        state.palette.folded = 0;
         u32 all = Prog_PaletteMatches(&state, matches), seen[Prog_CommandKind_Count] = {0};
         for (u32 i = 0; i < all; ++i) ++seen[matches[i].kind];
         for (u32 kind = Prog_CommandKind_None + 1; kind < Prog_CommandKind_Count; ++kind) {
@@ -5805,23 +5805,23 @@ function void TestPanels(TestFileFixture *fixture)
         Check(starred == all && quickAt == inQuick && Prog_IsQuick(&state, Prog_CommandKind_ToggleFullscreen));
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteQuickToggle, Prog_CommandKind_ToggleFullscreen);
         Check(!Prog_IsQuick(&state, Prog_CommandKind_ToggleFullscreen) && Prog_PaletteMatches(&state, matches) == all);
-        state.paletteFolded = (u16)((1u << Prog_CommandGroup_Count) - 1);
+        state.palette.folded = (u16)((1u << Prog_CommandGroup_Count) - 1);
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, 0);
-        Check(state.paletteOpen && Prog_PaletteMatches(&state, matches) > groups && matches[1].group == Prog_CommandGroup_Quick && matches[1].kind != Prog_CommandKind_None);
+        Check(state.palette.open && Prog_PaletteMatches(&state, matches) > groups && matches[1].group == Prog_CommandGroup_Quick && matches[1].kind != Prog_CommandKind_None);
         // Closed, its rows stay while they ease shut, and go once they have.
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, 0);
-        Check(state.paletteOpen && Prog__PaletteFolding(&state, Prog_CommandGroup_Quick) && Prog_PaletteMatches(&state, matches) > groups);
-        state.paletteEaseStart = 0;
+        Check(state.palette.open && Prog__PaletteFolding(&state, Prog_CommandGroup_Quick) && Prog_PaletteMatches(&state, matches) > groups);
+        state.palette.easeStart = 0;
         Check(Prog_PaletteMatches(&state, matches) == groups);
-        for (const char *c = "split b"; *c; ++c) Prog_EditInsert(&state.palette, (rune)*c);
+        for (const char *c = "split b"; *c; ++c) Prog_EditInsert(&state.palette.text, (rune)*c);
         Check(Prog_PaletteMatches(&state, matches) >= 1 && matches[0].kind == Prog_CommandKind_SplitBottom);
-        state.palette = (Prog_TextEdit){0};
-        for (const char *c = "split r"; *c; ++c) Prog_EditInsert(&state.palette, (rune)*c);
+        state.palette.text = (Prog_TextEdit){0};
+        for (const char *c = "split r"; *c; ++c) Prog_EditInsert(&state.palette.text, (rune)*c);
         u32 found = Prog_PaletteMatches(&state, matches);
         Check(found >= 1 && matches[0].kind == Prog_CommandKind_SplitRight);
         u32 panels = state.panelCount;
         TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
-        Check(!state.paletteOpen && state.panelCount == panels + 1);
+        Check(!state.palette.open && state.panelCount == panels + 1);
         TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
         Check(state.panelCount == panels && state.activePanel == 0);
     }

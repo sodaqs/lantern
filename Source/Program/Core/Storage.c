@@ -124,5 +124,5 @@ function void Prog_DefaultQuick(Prog_State *state)
     local_persist const String quick[] = {
         SInit("ToggleExpandFolder"), SInit("TogglePreview"), SInit("SplitRight"), SInit("SplitBottom"), SInit("TabNew"), SInit("TabClose"), SInit("OpenOptions"), SInit("ToggleHidden"),
     };
-    Prog_SetList(&state->quickArena, &state->quickCommands, quick, CArrayCount(quick));
+    Prog_SetList(&state->palette.quickArena, &state->palette.quickCommands, quick, CArrayCount(quick));
 }

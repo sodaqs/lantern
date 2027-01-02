@@ -227,7 +227,7 @@ function b32 Prog_SidebarRenamable(Prog_Group group, String path)
 function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64 index, String text, String path)
 {
     Prog_CloseMenu(state);
-    state->paletteOpen = false;
+    state->palette.open = false;
     if (state->renaming) Prog_EndRename(state, true);
     state->layoutSaving = true;
     state->nameFor = naming;

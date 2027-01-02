@@ -50,22 +50,22 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m);
 // The palette, Go To, Search Tabs or Options while open, and for a moment after they close as they fade out.
 function void Prog_Palette(Prog_State *state, const Prog_Metrics *m)
 {
-    if (state->paletteOpen) {
-        state->paletteShown = true;
-        state->paletteFade = 1;
+    if (state->palette.open) {
+        state->palette.shown = true;
+        state->palette.fade = 1;
         Prog__PaletteBody(state, m);
         return;
     }
-    if (state->paletteShown) {
-        state->paletteShown = false;
-        state->paletteClosedAt = UI->animate ? UI->nowMicroseconds : 0;
+    if (state->palette.shown) {
+        state->palette.shown = false;
+        state->palette.closedAt = UI->animate ? UI->nowMicroseconds : 0;
     }
-    if (!state->paletteClosedAt) return;
+    if (!state->palette.closedAt) return;
     // Gone in 120 ms, quickly at first (Sonora's quick motion, ease-out-quint).
-    f32 since = (f32)(UI->nowMicroseconds - Min(state->paletteClosedAt, UI->nowMicroseconds)) / 120000.0f;
-    state->paletteFade = 1 - Prog_Bezier(since, 0.22f, 1, 0.36f, 1);
-    if (since >= 1 || state->paletteFade < 0.01f) {
-        state->paletteClosedAt = 0;
+    f32 since = (f32)(UI->nowMicroseconds - Min(state->palette.closedAt, UI->nowMicroseconds)) / 120000.0f;
+    state->palette.fade = 1 - Prog_Bezier(since, 0.22f, 1, 0.36f, 1);
+    if (since >= 1 || state->palette.fade < 0.01f) {
+        state->palette.closedAt = 0;
         return;
     }
     UI_KeepAnimating();
@@ -76,20 +76,20 @@ function void Prog_Palette(Prog_State *state, const Prog_Metrics *m)
 // each does and its hotkeys, and the keys that work it at the bottom.
 function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
 {
-    if (state->paletteMode == Prog_PaletteMode_GoTo) {
+    if (state->palette.mode == Prog_PaletteMode_GoTo) {
         Prog__GoTo(state, m);
         return;
     }
-    if (state->paletteMode == Prog_PaletteMode_Tabs) {
+    if (state->palette.mode == Prog_PaletteMode_Tabs) {
         Prog_TabSearch(state, m);
         return;
     }
-    if (state->paletteMode == Prog_PaletteMode_Layouts) {
+    if (state->palette.mode == Prog_PaletteMode_Layouts) {
         Prog_LayoutsPicker(state, m);
         return;
     }
     // The font dropdown opens over the Settings screen, under its button.
-    if (state->paletteMode == Prog_PaletteMode_Fonts) {
+    if (state->palette.mode == Prog_PaletteMode_Fonts) {
         Prog_FontsDropdown(state, m);
         return;
     }
@@ -98,8 +98,8 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
     u32 count = Prog_PaletteMatches(state, rows);
-    state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
-    String typed = Prog_EditText(&state->palette), other = Prog_OtherLayout(&state->frameArena, typed);
+    state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
+    String typed = Prog_EditText(&state->palette.text), other = Prog_OtherLayout(&state->frameArena, typed);
     b32 searching = typed.length > 0;
     // A row's group, and whether it is the group's heading rather than one of its rows.
 #define Prog__RowGroup(i) ((u32)rows[i].group)
@@ -108,46 +108,46 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     b32 easing = false;
     u32 easeRows = 0, easeFirst = UINT32_MAX;
     f32 easeShown = 0;
-    if (state->paletteEaseStart && !searching) {
+    if (state->palette.easeStart && !searching) {
         // Eased in and out, cubic, over 180 ms, which starts and lands softly where a decay would leap off at once.
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->paletteEaseStart, UI->nowMicroseconds)) / 1e6f, t = UI->animate ? MinF32(since / 0.18f, 1) : 1;
+        f32 since = (f32)(UI->nowMicroseconds - Min(state->palette.easeStart, UI->nowMicroseconds)) / 1e6f, t = UI->animate ? MinF32(since / 0.18f, 1) : 1;
         f32 eased = t < 0.5f ? 4 * t * t * t : 1 - (2 - 2 * t) * (2 - 2 * t) * (2 - 2 * t) * 0.5f;
         for (u32 i = 0; i < count; ++i) {
-            if (Prog__RowHeading(i) || Prog__RowGroup(i) != state->paletteEaseGroup) continue;
+            if (Prog__RowHeading(i) || Prog__RowGroup(i) != state->palette.easeGroup) continue;
             if (easeFirst == UINT32_MAX) easeFirst = i;
             ++easeRows;
         }
         // One shut drops its rows once it has, the last frame showing none of them.
         easing = easeRows > 0;
-        easeShown = state->paletteEaseFolding ? 1 - eased : eased;
+        easeShown = state->palette.easeFolding ? 1 - eased : eased;
         if (t >= 1) {
-            state->paletteEaseStart = 0;
-            easeShown = state->paletteEaseFolding ? 0 : 1;
-            easing = easing && state->paletteEaseFolding;
+            state->palette.easeStart = 0;
+            easeShown = state->palette.easeFolding ? 0 : 1;
+            easing = easing && state->palette.easeFolding;
         } else {
             UI_KeepAnimating();
         }
     }
     f32 s = m->scale, line = m->separator;
     f32 field = floorf(39.2f * s + 0.5f), footer = floorf(31.2f * s + 0.5f), pad = floorf(4.0f * s + 0.5f);
-    f32 row = floorf((state->paletteCompact ? 24.0f : 40.8f) * s + 0.5f) + line;
+    f32 row = floorf((state->palette.compact ? 24.0f : 40.8f) * s + 0.5f) + line;
     // A font taller than the reference's grows the rows rather than cutting off the description under the label.
-    if (!state->paletteCompact) row = MaxF32(row, floorf(4.8f * s + 0.5f) + m->line + floorf(2.4f * s + 0.5f) + m->detail->lineHeight + line);
+    if (!state->palette.compact) row = MaxF32(row, floorf(4.8f * s + 0.5f) + m->line + floorf(2.4f * s + 0.5f) + m->detail->lineHeight + line);
     f32 top = 2 * m->bar + floorf(11.2f * s + 0.5f), margin = floorf(32.8f * s + 0.5f), bottom = floorf(60.0f * s + 0.5f);
     // The box reaches down to the bottom margin, with as many rows as fit and the next one cut off under them, with lines between them.
     // The list scrolls only as far as keeps the highlight wholly in sight, unless the wheel scrolled it.
     f32 room = view.y1 - view.y0 - top - bottom - field - 2 * line - footer - 2 * pad;
     u32 visible = (u32)MaxF32(floorf((room + line) / row), 1.0f);
-    if (!state->paletteWheeled && state->paletteHighlight < state->paletteScroll) state->paletteScroll = state->paletteHighlight;
-    if (!state->paletteWheeled && state->paletteHighlight >= state->paletteScroll + visible) state->paletteScroll = state->paletteHighlight - visible + 1;
-    state->paletteScroll = count > visible ? Min(state->paletteScroll, count - visible) : 0;
+    if (!state->palette.wheeled && state->palette.highlight < state->palette.scroll) state->palette.scroll = state->palette.highlight;
+    if (!state->palette.wheeled && state->palette.highlight >= state->palette.scroll + visible) state->palette.scroll = state->palette.highlight - visible + 1;
+    state->palette.scroll = count > visible ? Min(state->palette.scroll, count - visible) : 0;
     // Of the easing rows' height, what is hidden, which the box gives up while no rows below fill it.
     f32 easeBody = (f32)easeRows * row, easeHidden = easing ? floorf(easeBody * (1 - easeShown) + 0.5f) : 0;
     // The list is as tall as its rows, or the room while they overflow it, whatever its scroll: at the end the last row lines up with its
     // bottom. The rows slide to where the scroll stops rather than jump, a pixel offset from the row the scroll is on.
     f32 total = (f32)count * row - line - easeHidden, inner = MinF32(total, room), most = MaxF32(0, total - inner);
     b32 overflows = most > 0.5f;
-    f32 scrolled = count > visible ? UI_Animate(UI_KeyFromStr(0, S("PaletteScroll")), (f32)state->paletteScroll, (f32)state->paletteScroll) : 0;
+    f32 scrolled = count > visible ? UI_Animate(UI_KeyFromStr(0, S("PaletteScroll")), (f32)state->palette.scroll, (f32)state->palette.scroll) : 0;
     f32 pixel = MinF32(scrolled * row, most);
     u32 first = Min((u32)(pixel / row), count ? count - 1 : 0), shown = Min(count - first, visible + 2 + (easing ? easeRows : 0));
     f32 lag = pixel - (f32)first * row;
@@ -155,7 +155,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = inner + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout.
-    Prog_PopupLook look = Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("PaletteReveal")));
+    Prog_PopupLook look = Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("PaletteReveal")));
     f32 radius = floorf(8.0f * s + 0.5f), x = floorf((view.x1 - view.x0 - width) * 0.5f);
     Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .fill = Prog_FloatingFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("Palette")), &popup, UI_Flag_LeftMouseClickable, m);
@@ -171,7 +171,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
-                if (!state->palette.length) {
+                if (!state->palette.text.length) {
                     // Placed as the edit's own text is.
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((field - m->line) * 0.5f + 0.5f) });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
@@ -179,11 +179,11 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(Tr("Select a command..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+                Prog_EditContents(&state->palette.text, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
             }
             // The descriptions' switch, lit while they are hidden, then a line before the close button.
             UI_Key detailsKey = UI_KeyFromStr(0, S("PaletteDetailsButton"));
-            b32 lit = state->paletteCompact || UI->hotKey == detailsKey;
+            b32 lit = state->palette.compact || UI->hotKey == detailsKey;
             R_Color wash = theme->selection;
             wash.a *= theme->hoverAmount.r;
             UI_SetNextPrefWidth(UI_Pixels(Prog_ToolbarButtonWidth(m)));
@@ -192,7 +192,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextCornerRadius(floorf(4.0f * s + 0.5f));
             UI_SetNextColors((UI_Colors){ .background = wash, .text = lit ? theme->text : theme->icon });
             UI_SetNextFont(m->icons);
-            UI_SetNextText(state->paletteCompact ? Icon_FileX : Icon_FileText);
+            UI_SetNextText(state->palette.compact ? Icon_FileX : Icon_FileText);
             UI_Block *details = UI_AddBlockFromKey(detailsKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (lit ? UI_Flag_DrawBackground : 0));
             Prog_NoteTooltip(state, Prog_CommandKind_PaletteToggleDetails, Tr("Toggle Extra Details"));
             // Over the palette, which keeps the window's other tips out.
@@ -219,7 +219,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
             UI_Block *easeBlock = NULL, *easeParent = NULL;
             for (u32 i = first; i < first + shown; ++i) {
                 // The easing group's rows go in a clip as tall as what shows of them below the scroll.
-                b32 eases = easing && !Prog__RowHeading(i) && Prog__RowGroup(i) == state->paletteEaseGroup;
+                b32 eases = easing && !Prog__RowHeading(i) && Prog__RowGroup(i) == state->palette.easeGroup;
                 if (eases && !easeBlock) {
                     f32 above = (f32)(i - easeFirst) * row, inSight = (f32)(Min(easeFirst + easeRows, first + shown) - i) * row;
                     easeBlock = Prog_Box(UI_Flex(), UI_Pixels(MinF32(MaxF32(0, easeBody - easeHidden - above), inSight)), UI_Layout_Vertical, (R_Color){0}, UI_Flag_Clip);
@@ -231,7 +231,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                 }
                 Prog_PaletteRow at = rows[i];
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Palette/%u/%u", (u32)at.group, (u32)at.kind));
-                b32 highlighted = i == state->paletteHighlight, hot = UI->hotKey == key && !highlighted;
+                b32 highlighted = i == state->palette.highlight, hot = UI->hotKey == key && !highlighted;
                 f32 face = row - line, slot = floorf(21.6f * s + 0.5f);
                 // The pointer's row is the highlight's color washed out, inside its outline; a command that would do nothing now is dimmed,
                 // and highlighted in that washed-out color.
@@ -254,7 +254,7 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                     R_Color icon = highlighted ? theme->text : able ? theme->icon : theme->iconDisabled, named = able || highlighted ? theme->text : theme->textDim;
                     if (at.kind == Prog_CommandKind_None) {
                         // A group's title, which opens and closes it.
-                        b32 open = !(state->paletteFolded & (1u << at.group));
+                        b32 open = !(state->palette.folded & (1u << at.group));
                         Prog_IconBlock(Prog_CommandGroupIcon(at.group), slot, face, icon, 0, m);
                         Prog_Label(Prog_Tr(groupNames[at.group]), UI_Flex(), face, 0, theme->text, 0);
                         Prog_IconBlock(Prog_FoldGlyph(key, open), floorf(m->line * 1.2f), face, icon, 0.5f, m);
@@ -278,11 +278,11 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                         UI_SetNextPrefWidth(UI_Flex());
                         UI_SetNextPrefHeight(UI_Pixels(face));
                         UI_SetNextChildrenLayout(UI_Layout_Vertical);
-                        UI_SetNextChildrenPadding((UI_Padding){ 0, state->paletteCompact ? floorf((face - m->line) * 0.5f) : floorf(4.8f * s + 0.5f), 0, 0 });
+                        UI_SetNextChildrenPadding((UI_Padding){ 0, state->palette.compact ? floorf((face - m->line) * 0.5f) : floorf(4.8f * s + 0.5f), 0, 0 });
                         UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
                         UI_Parent(texts) {
                             Prog_MarkedText(label, labelMarks, m->font, m->line, named);
-                            if (!state->paletteCompact) {
+                            if (!state->palette.compact) {
                                 Prog_Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
                                 R_Color described = theme->textDim;
                                 if (!able && !highlighted) described.a *= 0.6f;
@@ -326,11 +326,11 @@ function void Prog__PaletteBody(Prog_State *state, const Prog_Metrics *m)
                 // which moves up with the rows while they slide part of a row, so it is moved back down by as much. Dragged, the list scrolls to
                 // the row nearest where it is taken, and stays there rather than following the highlight.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog_ListScrollBar(&state->scrollGrab, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
+                f32 wanted = Prog_ListScrollBar(&state->palette.scrollGrab, S("PaletteScrollBar"), width - side - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
-                    state->paletteScroll = Min((u32)floorf(to / row + 0.5f), count - visible);
-                    state->paletteWheeled = true;
+                    state->palette.scroll = Min((u32)floorf(to / row + 0.5f), count - visible);
+                    state->palette.wheeled = true;
                 }
             }
         }

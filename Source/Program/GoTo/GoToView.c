@@ -10,7 +10,7 @@ function Prog__GoToParts Prog__GoToSizes(f32 s) { return (Prog__GoToParts){ floo
 function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 apart = state->gotoApart;
+    b32 apart = state->goTo.apart;
     R_Rect view = UI->root->rect;
     if (!apart) {
         Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
@@ -18,7 +18,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     u32 count;
     String folder;
     Prog_GoToItem *found = Prog_GoToMatches(state, &count, &folder);
-    if (state->paletteHighlight != UINT32_MAX) state->paletteHighlight = count ? Min(state->paletteHighlight, count - 1) : 0;
+    if (state->palette.highlight != UINT32_MAX) state->palette.highlight = count ? Min(state->palette.highlight, count - 1) : 0;
     f32 s = m->scale, line = m->separator, row = m->row;
     Prog__GoToParts parts = Prog__GoToSizes(s);
     f32 field = parts.field, footer = parts.footer, pad = parts.pad;
@@ -26,7 +26,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     // The rows in order: each section's title, then its items unless it is folded; a folder typed shows its items alone.
     typedef struct { i32 item; i32 section; b32 ghost; } Row;
     // Typing without a separator searches, and the rows found are one list too.
-    b32 searching = !folder.length && state->palette.length;
+    b32 searching = !folder.length && state->palette.text.length;
     b32 sections = !folder.length && !searching;
     Row *rows = ArenaPushArray(&state->frameArena, count + Prog_SidebarGroupMax + 1, Row);
     u32 rowCount = 0, highlightRow = 0;
@@ -40,7 +40,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
         if (sections) rows[rowCount++] = (Row){ .item = -1, .section = (i32)section };
         for (u32 i = 0; i < count; ++i) {
             if (sections && found[i].section != section) continue;
-            if (i == state->paletteHighlight) highlightRow = rowCount;
+            if (i == state->palette.highlight) highlightRow = rowCount;
             rows[rowCount++] = (Row){ .item = (i32)i, .section = (i32)found[i].section };
         }
     }
@@ -48,35 +48,35 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     // As the palette, the box reaches down to the bottom margin with the row after those that fit cut off.
     u32 visible = (u32)MaxF32(floorf((room + line) / row), 1.0f);
     // The list scrolls only as far as keeps the highlight in sight, with the title above it at the top, unless the wheel scrolled it.
-    if (!state->paletteWheeled && highlightRow < state->gotoScroll + 1) state->gotoScroll = highlightRow ? highlightRow - (sections && rows[highlightRow - 1].item < 0 ? 1 : 0) : 0;
-    if (!state->paletteWheeled && highlightRow >= state->gotoScroll + visible) state->gotoScroll = highlightRow - visible + 1;
-    state->gotoScroll = rowCount > visible ? Min(state->gotoScroll, rowCount - visible) : 0;
-    u32 first = state->gotoScroll, shown = Min(rowCount - first, visible + 1);
+    if (!state->palette.wheeled && highlightRow < state->goTo.scroll + 1) state->goTo.scroll = highlightRow ? highlightRow - (sections && rows[highlightRow - 1].item < 0 ? 1 : 0) : 0;
+    if (!state->palette.wheeled && highlightRow >= state->goTo.scroll + visible) state->goTo.scroll = highlightRow - visible + 1;
+    state->goTo.scroll = rowCount > visible ? Min(state->goTo.scroll, rowCount - visible) : 0;
+    u32 first = state->goTo.scroll, shown = Min(rowCount - first, visible + 1);
     // A section folding or unfolding eases while its title is in sight: its items, those it had for one folding up, show in a clip
     // `easeShown` tall, the rows after it move with it, and a box that does not fill its room grows or shrinks with it. The rows the list
     // scrolls by are the ones it has once the section is done.
     u32 easeFrom = UINT32_MAX, easeTo = 0;
     f32 easeShown = 0, easeFull = 0;
     Prog_GoToItem *ghosts = NULL;
-    if (state->gotoEaseStart) {
-        f32 since = (f32)(UI->nowMicroseconds - Min(state->gotoEaseStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
-        u32 section = state->gotoEaseSection, title = UINT32_MAX;
+    if (state->goTo.easeStart) {
+        f32 since = (f32)(UI->nowMicroseconds - Min(state->goTo.easeStart, UI->nowMicroseconds)) / 1e6f, eased = 1 - expf(-34.0f * since);
+        u32 section = state->goTo.easeSection, title = UINT32_MAX;
         for (u32 r = 0; r < rowCount && title == UINT32_MAX; ++r) if (rows[r].item < 0 && (u32)rows[r].section == section) title = r;
         if (!UI->animate || !sections || eased > 0.999f || title == UINT32_MAX) {
-            state->gotoEaseStart = 0;
+            state->goTo.easeStart = 0;
         } else {
             u32 end = title + 1;
             Row *easedRows = rows;
-            if (state->gotoEaseFolding) {
+            if (state->goTo.easeFolding) {
                 // Its items as they were, listed again with it unfolded.
-                b32 kept = section < Prog_GoToSection_Folder && state->gotoFolded[section];
-                u32 keptGroups = state->gotoGroupsFolded, ghostCount = 0;
-                if (section < Prog_GoToSection_Folder) state->gotoFolded[section] = false;
-                else state->gotoGroupsFolded &= ~(1u << (section - Prog_GoToSection_Count));
+                b32 kept = section < Prog_GoToSection_Folder && state->goTo.folded[section];
+                u32 keptGroups = state->goTo.groupsFolded, ghostCount = 0;
+                if (section < Prog_GoToSection_Folder) state->goTo.folded[section] = false;
+                else state->goTo.groupsFolded &= ~(1u << (section - Prog_GoToSection_Count));
                 String ghostFolder = {0};
                 Prog_GoToItem *all = Prog_GoToMatches(state, &ghostCount, &ghostFolder);
-                if (section < Prog_GoToSection_Folder) state->gotoFolded[section] = kept;
-                state->gotoGroupsFolded = keptGroups;
+                if (section < Prog_GoToSection_Folder) state->goTo.folded[section] = kept;
+                state->goTo.groupsFolded = keptGroups;
                 ghosts = all;
                 u32 ghostRows = 0;
                 for (u32 i = 0; i < ghostCount; ++i) ghostRows += all[i].section == section;
@@ -89,15 +89,15 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 while (end < rowCount && rows[end].item >= 0) ++end;
             }
             if (title < first || title >= first + visible || end == title + 1) {
-                state->gotoEaseStart = 0;
-                if (state->gotoEaseFolding) rowCount -= end - title - 1;
+                state->goTo.easeStart = 0;
+                if (state->goTo.easeFolding) rowCount -= end - title - 1;
             } else {
                 UI_KeepAnimating();
                 rows = easedRows;
                 easeFrom = title + 1;
                 easeTo = end;
                 easeFull = (f32)(end - title - 1) * row - (end == rowCount ? line : 0);
-                easeShown = floorf(easeFull * (state->gotoEaseFolding ? 1 - eased : eased) + 0.5f);
+                easeShown = floorf(easeFull * (state->goTo.easeFolding ? 1 - eased : eased) + 0.5f);
                 shown = Min(rowCount - first, visible + 1 + (end - title - 1));
             }
         }
@@ -115,7 +115,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     f32 listHeight = (apart ? room : inner) + 2 * pad;
     f32 height = field + line + listHeight + line + footer;
     // It rises into place as it opens and fades as it closes, at its own size throughout. A window of its own is there at once, whole.
-    Prog_PopupLook look = apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state->paletteFade, UI_KeyFromStr(0, S("GoToReveal")));
+    Prog_PopupLook look = apart ? (Prog_PopupLook){ 1, 1 } : Prog_PaletteLook(state->palette.fade, UI_KeyFromStr(0, S("GoToReveal")));
     f32 radius = apart ? 0 : floorf(8.0f * s + 0.5f);
     Prog_Popup popup = { .x = x, .y = top, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .scale = look.scale, .noShadow = apart, .noBlur = apart, .fill = Prog_FloatingFill() };
     UI_Block *panel = Prog_PopupBox(UI_KeyFromStr(0, S("GoTo")), &popup, UI_Flag_LeftMouseClickable, m);
@@ -154,7 +154,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextPrefHeight(UI_Pixels(field));
             UI_Block *text = UI_AddBlock(UI_Flag_Clip);
             UI_Parent(text) {
-                if (!state->palette.length) {
+                if (!state->palette.text.length) {
                     // A little past the caret.
                     UI_SetNextFloatingOffset((UI_Vec2){ floorf(3.2f * s + 0.5f), floorf((field - m->line) * 0.5f + 0.5f) });
                     UI_SetNextPrefHeight(UI_Pixels(m->line));
@@ -162,11 +162,11 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                     UI_SetNextText(Tr("Open or expand a folder..."));
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawText);
                 }
-                Prog_EditContents(&state->palette, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
+                Prog_EditContents(&state->palette.text, 0, floorf((field - m->line) * 0.5f + 0.5f), true, m);
             }
             struct { String identity; String icon; Prog_CommandKind kind; b32 enabled; } buttons[] = {
-                { S("GoToBack"), Icon_ArrowLeft, Prog_CommandKind_GoToBack, state->gotoHistoryAt > 0 },
-                { S("GoToForward"), Icon_ArrowRight, Prog_CommandKind_GoToForward, state->gotoHistoryAt + 1 < state->gotoHistory.header.count },
+                { S("GoToBack"), Icon_ArrowLeft, Prog_CommandKind_GoToBack, state->goTo.historyAt > 0 },
+                { S("GoToForward"), Icon_ArrowRight, Prog_CommandKind_GoToForward, state->goTo.historyAt + 1 < state->goTo.history.header.count },
                 { S("GoToUp"), Icon_ArrowUp, Prog_CommandKind_GoToUp, folder.length != 0 },
             };
             for (u32 i = 0; i < CArrayCount(buttons); ++i) {
@@ -223,7 +223,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 }
                 Prog_GoToItem item = at.ghost ? ghosts[at.item] : found[at.item];
                 UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "GoTo/%d/%S", at.section, item.path));
-                b32 highlighted = !at.ghost && (u32)at.item == state->paletteHighlight, hot = UI->hotKey == key;
+                b32 highlighted = !at.ghost && (u32)at.item == state->palette.highlight, hot = UI->hotKey == key;
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(face));
                 UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -250,7 +250,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                         Prog_IconBlock(item.server ? Icon_Server : item.file ? Icon_File : item.drive ? Icon_HardDrive : Icon_FolderFilled, slot, face, faded ? theme->iconDisabled : theme->icon, 0, m);
                     }
                     // What was searched for shows in the match color, in the name and in the path.
-                    String name = item.name.length ? item.name : Prog_PathName(state, item.path), where = item.server ? Prog_ServerShown(item.path) : Prog_GoToWhere(state, item.path), typed = Prog_EditText(&state->palette);
+                    String name = item.name.length ? item.name : Prog_PathName(state, item.path), where = item.server ? Prog_ServerShown(item.path) : Prog_GoToWhere(state, item.path), typed = Prog_EditText(&state->palette.text);
                     R_Color dim = highlighted ? theme->text : theme->textDim;
                     if (item.drive && item.drive->totalBytes) {
                         // A drive's fill shows under its name, as in the sidebar.
@@ -294,11 +294,11 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 // padding, which moves up with the rows while they start part of a row in, so it is moved back down by as much. Dragged, as
                 // the palette's.
                 f32 track = listHeight - 2 * pad, thumb = MaxF32(floorf(track * inner / total), row);
-                f32 wanted = Prog_ListScrollBar(&state->scrollGrab, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
+                f32 wanted = Prog_ListScrollBar(&state->palette.scrollGrab, S("GoToScrollBar"), width - pad - gutter, floorf(lag), gutter, bar, track, thumb, floorf((track - thumb) * pixel / most), pixel, total);
                 if (wanted >= 0 && rowCount > visible) {
                     f32 to = wanted / MaxF32(1, track - thumb) * most;
-                    state->gotoScroll = Min((u32)floorf(to / row + 0.5f), rowCount - visible);
-                    state->paletteWheeled = true;
+                    state->goTo.scroll = Min((u32)floorf(to / row + 0.5f), rowCount - visible);
+                    state->palette.wheeled = true;
                 }
             }
         }
@@ -309,8 +309,8 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                                                TrInit("in panel"), {0}, TrInit("dismiss") };
         local_persist const String wordsDrives[] = { {0}, {0}, TrInit("navigate"), {0}, TrInit("next folder"), {0}, TrInit("open"), {0}, TrInit("expand"), {0}, TrInit("places only"), {0},
                                                      TrInit("in panel"), {0}, TrInit("dismiss") };
-        if (state->gotoSearching) UI_KeepAnimating();
-        Prog_PaletteHints(keys, state->gotoDrives ? wordsDrives : words, CArrayCount(keys), footer, theme->background, radius, m);
+        if (state->goTo.searching) UI_KeepAnimating();
+        Prog_PaletteHints(keys, state->goTo.drives ? wordsDrives : words, CArrayCount(keys), footer, theme->background, radius, m);
     }
     if (apart && !PlatformPanelNeedsBorder()) return;
     Prog_PopupEdge(&popup, m);
