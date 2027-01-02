@@ -142,9 +142,9 @@ function void TestNoticeCopy(TestFileFixture *fixture)
     Prog_QueueCommand(&state, Prog_CommandKind_OpenOptions, 0, 0, 0);
     TestWindowFrame(&state, NULL, 0, now++);
     TestWindowFrame(&state, &escape, 1, now++);
-    Check(!state.notices.count && state.settings.open);
+    Check(!state.notices.count && state.browser.settingsTab.shown);
     TestWindowFrame(&state, &escape, 1, now++);
-    Check(!state.settings.open);
+    Check(!state.browser.settingsTab.shown);
     state.options.noticePlace = Prog_NoticePlace_Right;
     Prog_Notify(&state, Prog_NoticeKind_Info, S("test.info"), S("Read"), (String){0});
     PlatformEvent away = { .kind = PlatformEventKind_MouseMove, .x = 5, .y = 5 };

@@ -17,8 +17,8 @@ call Browser GoTo 9
 call Browser Inspector 14
 call Browser Menus 15
 call Browser Servers 11
-call Browser Settings 5
-call Browser Sidebar 18
+call Browser Settings 3
+call Browser Sidebar 17
 call Files GoTo 1
 call Files Inspector 11
 call Files Menus 3
@@ -28,7 +28,7 @@ call Files Torrents 15
 call GoTo Files 2
 call GoTo Menus 5
 call GoTo Servers 10
-call GoTo Settings 12
+call GoTo Settings 8
 call GoTo Sidebar 4
 call Inspector Files 26
 call Inspector Servers 1
@@ -48,7 +48,6 @@ call Menus Torrents 1
 call Servers Files 3
 call Servers GoTo 3
 call Servers Menus 3
-call Servers Settings 2
 call Servers Sidebar 8
 call Settings Files 1
 call Settings GoTo 6

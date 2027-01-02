@@ -656,7 +656,7 @@ function void Prog_GoToOpen(Prog_State *state, Prog_GoToItem item)
         return;
     }
     if (!item.file) {
-        if (item.path.length && !StrIsEqual(item.path, state->tab.directory.path)) Prog_RequestDirectory(state, item.path, true, 0);
+        if (item.path.length) Prog_ShowFolder(state, item.path);
         return;
     }
     Prog_OpenFile(state, item.path);

@@ -105,12 +105,13 @@ function void Prog__Layout(Prog_State *state, u32 node, R_Rect rect, R_Rect area
 }
 
 // The panels, filling `area`. A zoomed one grows from its place to the whole area, easing, and shrinks back when unzoomed; the others are not built
-// while it covers them. Moving the keyboard to another panel unzooms it.
+// while it covers them. Moving the keyboard to another panel unzooms it, unless it is only in the strip of the Settings tab, to come back.
 function void Prog_PanelsView(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m)
 {
     R_Rect view = UI->root->rect;
     u64 owner = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
-    if (state->browser.zoomedPanel && (owner != state->browser.zoomedPanel || Prog_PanelIndex(state, state->browser.zoomedPanel) == UINT32_MAX)) state->browser.zoomedPanel = 0;
+    b32 moved = owner != state->browser.zoomedPanel && !state->browser.settingsTab.shown;
+    if (state->browser.zoomedPanel && (moved || Prog_PanelIndex(state, state->browser.zoomedPanel) == UINT32_MAX)) state->browser.zoomedPanel = 0;
     if (state->browser.zoomedPanel) state->browser.zoomShownPanel = state->browser.zoomedPanel;
     f32 zoomed = UI_Animate(UI_KeyFromStr(0, S("PanelZoom")), state->browser.zoomedPanel ? 1.0f : 0.0f, 0);
     u32 index = state->browser.zoomShownPanel ? Prog_PanelIndex(state, state->browser.zoomShownPanel) : UINT32_MAX;
@@ -119,7 +120,7 @@ function void Prog_PanelsView(Prog_State *state, R_Rect area, f32 scale, const P
         index = UINT32_MAX;
     }
     // The Settings screen takes the panels' place while it shows.
-    if (state->settings.open) return;
+    if (state->browser.settingsTab.shown) return;
     if (index == UINT32_MAX || zoomed < 0.999f) Prog__Layout(state, 0, area, area, scale, m);
     if (index == UINT32_MAX) return;
     R_Rect from = state->browser.zoomFrom, rect = {
@@ -137,13 +138,13 @@ function void Prog_PanelsView(Prog_State *state, R_Rect area, f32 scale, const P
 // The dragged tab under the pointer, and its path and traits for the window it may be dropped on to open.
 function void Prog_TabDragView(Prog_State *state, f32 scale, const Prog_Metrics *m)
 {
-    b32 outside = state->browser.tabDrag && !UI_Contains(UI->root->rect, UI->mouse);
+    b32 outside = state->browser.tabDrag && state->browser.tabDrop.fromTab != Prog_SettingsIndex && !UI_Contains(UI->root->rect, UI->mouse);
     String dragged = {0};
     u32 from = outside ? Prog_PanelIndex(state, state->browser.tabDrop.fromPanel) : UINT32_MAX;
     if (from != UINT32_MAX) {
         Prog_UsePanel(state, from);
-        if (state->browser.tabDrop.fromSlot < state->panel.tabCount) {
-            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->browser.tabDrop.fromSlot), Prog_TabTraits(state, state->browser.tabDrop.fromSlot));
+        if (state->browser.tabDrop.fromTab < state->panel.tabCount) {
+            dragged = StrFormat(&state->frameArena, "%S\t%S", Prog_TabPath(state, state->browser.tabDrop.fromTab), Prog_TabTraits(state, state->browser.tabDrop.fromTab));
         }
         Prog_UsePanel(state, state->activePanel);
     }

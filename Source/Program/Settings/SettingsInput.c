@@ -47,7 +47,7 @@ function b32 Prog_SchemesInput(Prog_State *state, const PlatformEvent *event, u6
 // A color group's hex box being typed in takes hex digits, six at most; Enter or a press anywhere sets the color, and Escape leaves it.
 function b32 Prog_HexInput(Prog_State *state, const PlatformEvent *event, u64 order)
 {
-    if (state->settings.hexOption && !state->settings.open) state->settings.hexOption = 0;
+    if (state->settings.hexOption && !state->browser.settingsTab.shown) state->settings.hexOption = 0;
     if (state->settings.hexOption && event->kind == PlatformEventKind_MouseDown) Prog_EndHexEdit(state, true);
     if (!state->settings.hexOption || !Prog_IsKeyboard(event)) return false;
     Prog_TextEdit *hex = &state->settings.hexEdit;
@@ -69,7 +69,7 @@ function b32 Prog_HexInput(Prog_State *state, const PlatformEvent *event, u64 or
 // Enter on what does not read keeps it typing, outlined; a press elsewhere then leaves it.
 function b32 Prog_SliderInput(Prog_State *state, const PlatformEvent *event, u64 order)
 {
-    if (state->settings.sliderOption && !state->settings.open) Prog_EndSliderEdit(state, false);
+    if (state->settings.sliderOption && !state->browser.settingsTab.shown) Prog_EndSliderEdit(state, false);
     if (state->settings.sliderOption && event->kind == PlatformEventKind_MouseDown && !Prog_EndSliderEdit(state, true)) Prog_EndSliderEdit(state, false);
     if (!state->settings.sliderOption || !Prog_IsKeyboard(event)) return false;
     Prog_TextEdit *typed = &state->settings.sliderEdit;
@@ -118,12 +118,12 @@ function b32 Prog_ColorPickerInput(Prog_State *state, const PlatformEvent *event
 }
 
 // The Settings screen takes the keyboard while it shows, and the wheel over its page. Typing goes into its search box, which Ctrl+F or /
-// also starts; Up and Down go through what it finds, Enter goes to one, and Escape clears the box, then leaves it, then closes the screen.
-// Ctrl+Tab and Ctrl+Shift+Tab go through its tabs, Page Up, Page Down, Home and End scroll it, Backspace sets the option under the
-// pointer back to its default, and the window's own hotkeys work, as the palette's, the sidebar's and the screen's own.
+// also starts; Up and Down go through what it finds, Enter goes to one, and Escape clears the box, then leaves it, then goes back to the
+// panels. Left and Right go through its pages, Page Up, Page Down, Home and End scroll it, Backspace sets the option under the pointer back
+// to its default, and the window's own hotkeys work, as the palette's, the sidebar's and the tabs'.
 function b32 Prog_SettingsInput(Prog_State *state, const PlatformEvent *event, u64 order)
 {
-    if (!state->settings.open) return false;
+    if (!state->browser.settingsTab.shown) return false;
     UI_Vec2 at = { event->x, event->y };
     if (event->kind == PlatformEventKind_MouseDown && state->settings.typing && !UI_Contains(state->settings.searchRect, at)) state->settings.typing = false;
     f32 page = MaxF32(0, state->settings.pageRect.y1 - state->settings.pageRect.y0), notch = floorf(120.0f * (state->icons.scale > 0 ? state->icons.scale : 1.0f));
@@ -135,6 +135,8 @@ function b32 Prog_SettingsInput(Prog_State *state, const PlatformEvent *event, u
         state->settings.scroll = UI_Clamp(state->settings.scroll - event->wheelY * turn * notch, 0, state->settings.scrollMax);
         return true;
     }
+    // The list that Ctrl with the wheel zooms is out of sight.
+    if (event->kind == PlatformEventKind_MouseWheel && (event->mods & KeyMod_Control)) return true;
     if (event->kind == PlatformEventKind_Text) {
         // A key that ran something types nothing; / starts typing as Sonora's does, and other text types into the box.
         if (!state->settings.typing) {
@@ -154,12 +156,6 @@ function b32 Prog_SettingsInput(Prog_State *state, const PlatformEvent *event, u
             state->settings.typing = true;
             state->settings.search.anchor = 0;
             state->settings.search.cursor = state->settings.search.length;
-            state->swallowText = true;
-            return true;
-        }
-        if (event->key == Key_Tab && (held == KeyMod_Control || held == (KeyMod_Control | KeyMod_Shift))) {
-            u32 tab = (state->settings.tab + (held & KeyMod_Shift ? Prog_SettingsTab_Count - 1 : 1)) % Prog_SettingsTab_Count;
-            Prog_QueueCommand(state, Prog_CommandKind_SettingsTab, tab, 0, order);
             state->swallowText = true;
             return true;
         }
@@ -197,6 +193,11 @@ function b32 Prog_SettingsInput(Prog_State *state, const PlatformEvent *event, u
         }
         if (event->key == Key_Backspace && !held) {
             if (state->settings.optionHovered) Prog_QueueCommand(state, Prog_CommandKind_OptionRestore, state->settings.optionHovered - 1u, 0, order);
+            return true;
+        }
+        if (!held && (event->key == Key_Left || event->key == Key_Right)) {
+            u32 tab = (state->settings.tab + (event->key == Key_Left ? Prog_SettingsTab_Count - 1 : 1)) % Prog_SettingsTab_Count;
+            Prog_QueueCommand(state, Prog_CommandKind_SettingsTab, tab, 0, order);
             return true;
         }
         if (!held && (event->key == Key_PageUp || event->key == Key_PageDown || event->key == Key_Home || event->key == Key_End || event->key == Key_Up || event->key == Key_Down)) {

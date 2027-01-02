@@ -421,10 +421,9 @@ typedef struct Prog_SettingsState {
     b32 sliderDragged;            // the slider pressed has been dragged, so letting go sets it rather than starting to type
     Prog_TextEdit sliderEdit;
     u8 optionHovered;           // the option under the pointer, plus one
-    // The Settings screen, in place of the panels while open: its tab, its search box, which has the keyboard while typing, and
+    // The Settings screen, in place of the panels while the Settings tab is shown: its page, its search box, which has the keyboard while typing, and
     // the result highlighted under it; how far its page is scrolled and can be, in pixels; a row to bring into sight on the next build, and
     // the row lit after a search went to it, since when, each the row + 1.
-    b32 open;
     u8 tab;
     b32 typing;
     Prog_TextEdit search;
@@ -503,7 +502,6 @@ function void Prog_ShowLanguage(Prog_State *state, String name);
 function void Prog_ReloadSettingsFile(Prog_State *state);
 function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state);
 function void Prog_ToggleSettings(Prog_State *state);
-function void Prog_CloseSettings(Prog_State *state);
 function void Prog_CloseDropdowns(Prog_State *state);
 function void Prog_SettingsFrameBegin(Prog_State *state);
 function void Prog_SettingsFrameEnd(Prog_State *state);

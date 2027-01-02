@@ -430,6 +430,34 @@ function void TestScreensPanels(TestStage *t)
     TestScreenClose(t);
 }
 
+// The Settings tab among the folders' in both styles: shown, left in its strip, under the pointer, dragged, and its menu.
+function void TestScreensSettingsTab(TestStage *t)
+{
+    local_persist const struct { const char *name; String settings; } styles[] = { { "classic", SInit("") }, { "rounded", SInit("tabs.style = rounded\n") } };
+    for (u32 i = 0; i < CArrayCount(styles); ++i) {
+        TestScreenOpen(t, S(TestWorldHome "/Documents"), styles[i].settings);
+        TestScreenDo(t, TabDuplicate, 0);
+        TestScreenDo(t, OpenOptions, 0);
+        UI_Vec2 tab = TestScreenMiddle(t, S("Tab/Settings"));
+        TestScreenDo(t, TabMenu, 0);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-menu", styles[i].name));
+        TestScreenDo(t, ContextMenuClose, 0);
+        TestScreenDo(t, TabList, 0);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-search", styles[i].name));
+        TestScreenDo(t, PaletteClose, 0);
+        TestScreenPress(t, 260, 18, MouseButton_Left);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-left", styles[i].name));
+        TestScreenPoint(t, tab.x, tab.y, 300);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-hovered", styles[i].name));
+        TestScreenDrag(t, tab.x, tab.y, 300, 30, false);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-dragged", styles[i].name));
+        TestScreenDrag(t, 300, 30, 250, 30, true);
+        TestScreenPress(t, 260, 18, MouseButton_Left);
+        TestScreenShot(t, StrFormat(&t->arena, "tabs/%s-settings-first", styles[i].name));
+        TestScreenClose(t);
+    }
+}
+
 // What the sidebar's rows and titles have under the pointer.
 function void TestScreensSidebar(TestStage *t)
 {
@@ -852,6 +880,7 @@ function void TestScreens(void)
     u64 start = TestRealNow();
     TestScreensFolders(&t);
     TestScreensPanels(&t);
+    TestScreensSettingsTab(&t);
     TestScreensSidebar(&t);
     TestScreensInspector(&t);
     TestScreensSettings(&t);

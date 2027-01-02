@@ -163,7 +163,7 @@ function void Prog_InvokeMenu(Prog_State *state, u32 index)
             ArrayPush(&state->frameArena, folders, target);
             Prog_UserGroupAdd(state, item.id, &folders, UINT64_MAX);
         }
-        else if (!item.action) Prog_RequestDirectory(state, target, true, 0);
+        else if (!item.action) Prog_ShowFolder(state, target);
         return;
     }
     // "Open" stays inside Lantern: folders open here and files go through the same job as double-click.

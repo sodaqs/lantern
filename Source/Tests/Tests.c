@@ -109,6 +109,7 @@ function void TestOnFiles(void)
         TestProgramBrowsing(&fixture);
         TestCrashReport(&fixture);
         TestTabs(&fixture);
+        TestSettingsTab(&fixture);
         TestTree(&fixture);
         TestGrouping(&fixture);
         TestGoTo(&fixture);

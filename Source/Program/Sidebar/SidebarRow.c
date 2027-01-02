@@ -218,12 +218,13 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     b32 hot = ((UI->hotKey == key || UI->hotKey == removeKey || UI->hotKey == arrowKey) && !P_DropPending() &&
                (!state->sidebar.drag || (state->sidebar.dragGroup == (u32)group + 1 && state->sidebar.drag == index + 1))) || keyed;
     b32 own = (u32)group >= Prog_Group_Count && group != Prog_Group_Tree;
-    // Lit while it is shown, or while its menu is open; not under a drag, where only the folder a drop would go into is lit.
-    b32 current = !P_DropPending() && (StrIsEqual(path, state->tab.directory.path) || (state->menu.open && StrIsEqual(path, state->menu.target)));
+    // Lit while it is shown, which none is by the Settings tab, or its menu is open; not under a drag, which lights only where a drop would go.
+    b32 folders = !state->browser.settingsTab.shown, here = folders && StrIsEqual(path, state->tab.directory.path);
+    b32 current = !P_DropPending() && (here || (state->menu.open && StrIsEqual(path, state->menu.target)));
     // A server's is lit in all of its folders, as nothing under it in the sidebar shows them.
     P_ServerState connection = server ? Prog_ServerStateOf(state, server) : P_ServerState_Off;
     const P_Place *mounted = server ? Prog_ServerMount(state, server) : NULL;
-    b32 onServer = server && (mounted ? Prog_IsUnder(state->tab.directory.path, mounted->path) : P_IsServerPath(state->tab.directory.path) && StrIsEqual(Prog_ServerRoot(state->tab.directory.path), server->root));
+    b32 onServer = folders && server && (mounted ? Prog_IsUnder(state->tab.directory.path, mounted->path) : P_IsServerPath(state->tab.directory.path) && StrIsEqual(Prog_ServerRoot(state->tab.directory.path), server->root));
     current |= onServer && !P_DropPending();
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Pixels(m->row));
@@ -291,7 +292,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarOpen, (u64)group, 0, interaction.clickOrder);
         command->target = index;
         // One on the folder shown that is no double click's renames it, once the double-click time shows it is none, as in Explorer.
-        if (interaction.pressCount == 1 && StrIsEqual(path, state->tab.directory.path) && Prog_SidebarRenamable(group, path) && !Prog_PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
+        if (interaction.pressCount == 1 && here && Prog_SidebarRenamable(group, path) && !Prog_PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
     }
     if (path.length && !StrIsEqual(path, Prog_ThisPC)) Prog_PathTooltip(state, row, path);
     if (interaction.clicked && inTab) {
@@ -332,7 +333,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         }
         // Names are dim, as Sonora's sidebar has them, brighter under the pointer, and in the text's color for the folder shown; one whose
         // folder is gone, or a recent the list fades, is dimmer still. What the sidebar's filter found is in the match color.
-        b32 here = StrIsEqual(path, state->tab.directory.path) || onServer;
+        here |= onServer;
         R_Color color = Prog_Mix(theme->textDim, theme->text, here ? 1 : 0.6f * Prog_Lit(UI_KeyFromStr(key, S("Ink")), hot, Prog_Motion_Hover));
         if (faded && !here) color.a *= 0.6f;
         u8 *marks = state->sidebar.filter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;

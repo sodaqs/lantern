@@ -392,16 +392,20 @@ function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
 
 function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
 {
+    if (drop.fromTab == Prog_SettingsIndex) {
+        Prog_DropSettings(state, drop);
+        return;
+    }
     u32 from = Prog_PanelIndex(state, drop.fromPanel), into = Prog_PanelIndex(state, drop.panel);
     if (from == UINT32_MAX) return;
     Prog_ActivatePanel(state, from);
-    if (drop.fromSlot >= state->panel.tabCount) return;
-    String path = StrCopy(&state->frameArena, Prog_TabPath(state, drop.fromSlot));
+    if (drop.fromTab >= state->panel.tabCount) return;
+    String path = StrCopy(&state->frameArena, Prog_TabPath(state, drop.fromTab));
     if (!path.length) return;
-    String traits = Prog_TabTraits(state, drop.fromSlot);
-    b32 shown = drop.fromSlot == state->panel.activeTab;
-    ArrayStr history = shown ? state->tab.history : state->panel.tabs[drop.fromSlot].tab.history;
-    u64 historyAt = shown ? state->tab.historyAt : state->panel.tabs[drop.fromSlot].tab.historyAt;
+    String traits = Prog_TabTraits(state, drop.fromTab);
+    b32 shown = drop.fromTab == state->panel.activeTab;
+    ArrayStr history = shown ? state->tab.history : state->panel.tabs[drop.fromTab].tab.history;
+    u64 historyAt = shown ? state->tab.historyAt : state->panel.tabs[drop.fromTab].tab.historyAt;
     String *saved = ArenaPushArray(&state->frameArena, history.header.count + 1, String);
     for (u64 i = 0; i < history.header.count; ++i) saved[i] = StrCopy(&state->frameArena, history.v[i]);
     // A tab that has not listed its folder yet has no history of it.
@@ -417,14 +421,14 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
             if (into == UINT32_MAX) return;
             if (into == from && !drop.copy) {
                 // Within its strip a tab only changes place.
-                if (drop.kind == Prog_TabDrop_Strip) Prog_MoveTab(state, drop.fromSlot, drop.slot > drop.fromSlot ? drop.slot - 1 : drop.slot);
+                if (drop.kind == Prog_TabDrop_Strip) Prog_MoveToSlot(state, drop.fromTab, drop.slot);
                 return;
             }
             Prog_ActivatePanel(state, into);
-            u32 at = Min(drop.kind == Prog_TabDrop_Into ? state->panel.tabCount : drop.slot, state->panel.tabCount);
-            u32 count = state->panel.tabCount;
-            Prog_OpenTab(state, path, at, false);
+            u32 slot = drop.kind == Prog_TabDrop_Into ? Prog_SlotCount(state) : Min(drop.slot, Prog_SlotCount(state)), count = state->panel.tabCount;
+            Prog_OpenTabInSlot(state, path, slot, false);
             if (state->panel.tabCount == count) return;
+            u32 at = Prog_TabInSlot(state, slot);
             Prog_Tab *tab = &state->panel.tabs[at];
             Prog_SetList(&tab->tab.historyArena, &tab->tab.history, saved, history.header.count);
             tab->tab.historyAt = historyAt;
@@ -462,7 +466,7 @@ function void Prog_DropTab(Prog_State *state, Prog_TabDropTarget drop)
     from = Prog_PanelIndex(state, drop.fromPanel);
     if (from == UINT32_MAX) return;
     Prog_ActivatePanel(state, from);
-    Prog_CloseTab(state, drop.fromSlot);
+    Prog_CloseTab(state, drop.fromTab);
     u32 back = Prog_PanelIndex(state, landed);
     if (back != UINT32_MAX) Prog_ActivatePanel(state, back);
 }

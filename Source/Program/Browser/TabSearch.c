@@ -7,7 +7,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("PaletteCatcher"), Prog_CommandKind_PaletteClose, 0);
-    u32 matches[Prog_MaxTabs];
+    u32 matches[Prog_MaxTabs + 1];
     u32 count = Prog_TabMatches(state, matches);
     Prog_LightRow(state, state->palette.highlight, count);
     f32 s = m->scale, line = m->separator;
@@ -22,9 +22,14 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
     u32 shown = Min(count - first, shownMax);
     // As wide as the longest name or path, within the window.
     // "tabs" even for one.
-    String hint = StrFormat(&state->frameArena, TrF("Search %u tabs..."), state->panel.tabCount);
+    String hint = StrFormat(&state->frameArena, TrF("Search %u tabs..."), Prog_SlotCount(state));
     f32 textWidth = R_TextWidth(m->font, hint) + floorf(16.0f * s + 0.5f);
+    String settingsName = Prog_CommandLabel(Prog_CommandKind_OpenOptions);
     for (u32 i = 0; i < count; ++i) {
+        if (matches[i] == Prog_SettingsIndex) {
+            textWidth = MaxF32(textWidth, R_TextWidth(m->font, settingsName));
+            continue;
+        }
         String path = Prog_TabPath(state, matches[i]);
         textWidth = MaxF32(textWidth, MaxF32(R_TextWidth(m->font, Prog_PathName(state, path)), R_TextWidth(m->detail, Prog__CrumbPath(state, path))));
     }
@@ -64,9 +69,11 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
             UI_Key key = UI_KeyFromStr(Prog__TabKey(state, tab), S("Search"));
             b32 hot = UI->hotKey == key, highlighted = i == state->palette.highlight || hot;
             R_Color wash = Prog_RowWash(key, i == state->palette.highlight, hot);
-            String path = Prog_TabPath(state, tab), where = Prog__CrumbPath(state, path);
+            b32 settings = tab == Prog_SettingsIndex;
+            String path = settings ? (String){0} : Prog_TabPath(state, tab), where = settings ? (String){0} : Prog__CrumbPath(state, path);
+            String name = settings ? settingsName : path.length ? Prog_PathName(state, path) : Tr("This PC");
             // A place whose path is its name, as This PC, has no second line.
-            if (StrIsEqual(where, path.length ? Prog_PathName(state, path) : Tr("This PC"))) where = (String){0};
+            if (StrIsEqual(where, name)) where = (String){0};
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(rowHeight));
             UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -91,7 +98,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
                 } else {
                     UI_SetNextFont(m->icons);
                     UI_SetNextColors((UI_Colors){ .text = theme->icon });
-                    UI_SetNextText(Icon_FolderFilled);
+                    UI_SetNextText(settings ? Icon_Settings : Icon_FolderFilled);
                     UI_AddBlock(UI_Flag_DrawText);
                 }
                 Prog_Spacer(UI_Pixels(textGap), UI_Pixels(rowHeight));
@@ -101,7 +108,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
                 UI_Block *texts = UI_AddBlock(UI_Flag_Clip);
                 UI_Parent(texts) {
-                    Prog_Label(path.length ? Prog_PathName(state, path) : Tr("This PC"), UI_Flex(), m->line, 0, theme->text, 0);
+                    Prog_Label(name, UI_Flex(), m->line, 0, theme->text, 0);
                     if (where.length) {
                         Prog_Spacer(UI_Flex(), UI_Pixels(floorf(2.4f * s + 0.5f)));
                         UI_SetNextFont(m->detail);

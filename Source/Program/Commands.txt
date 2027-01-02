@@ -1206,15 +1206,15 @@ command PanelHeaderDirInTab {
 command OpenRowInTab {
 }
 
-// Tab click; carries the slot.
+// Tab click; carries the tab's index, or Prog_SettingsIndex for the Settings tab.
 command SelectTab {
 }
 
-// Middle click or the close button on a tab; carries the slot.
+// Middle click or the close button on a tab; carries what SelectTab does.
 command CloseTabAt {
 }
 
-// Tab drag; carries the slot and the slot it moves to.
+// Moves a tab among the folders'; carries its index and the one it moves to.
 command MoveTab {
 }
 
@@ -1256,21 +1256,21 @@ command TabClose {
 command TabCloseOthers {
     label   = "Close Other Tabs^exit"
     tooltip = "Close all tabs except the currently selected one."
-    available = "Prog_HasTabs"
+    available = "Prog_HasTabsBeside"
 }
 
 command TabCloseLeftTabs {
     label   = "Close Left Tabs^exit"
     tooltip = "Close all tabs to the left of the currently selected tab."
     handler = "TabCloseOthers"
-    available = "Prog_HasTabsLeft"
+    available = "Prog_HasTabsBeside"
 }
 
 command TabCloseRightTabs {
     label   = "Close Right Tabs^exit"
     tooltip = "Close all tabs to the right of the currently selected tab."
     handler = "TabCloseOthers"
-    available = "Prog_HasTabsRight"
+    available = "Prog_HasTabsBeside"
 }
 
 // Ctrl+Shift+W closes the window instead.

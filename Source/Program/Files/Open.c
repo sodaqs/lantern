@@ -137,6 +137,7 @@ function void Prog_Reveal(Prog_State *state, String folder, String item, b32 ins
         }
     }
     Prog_ActivatePanel(state, panel != UINT32_MAX ? panel : state->activePanel);
+    Prog_LeaveSettings(state);
     if (panel != UINT32_MAX) Prog_SelectTab(state, tab);
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
     else if (!Prog_SamePath(Prog_TabPath(state, state->panel.activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);

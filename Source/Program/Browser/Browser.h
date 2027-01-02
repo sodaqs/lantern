@@ -380,8 +380,8 @@ typedef struct Prog_TabDropTarget {
     enum8(Prog_TabDrop) kind;
     u64 panel;        // the panel it goes into or beside
     u32 slot;         // the strip slot it goes before
-    u64 fromPanel;    // where the tab is
-    u32 fromSlot;
+    u64 fromPanel;    // where the tab is, and its index there or Prog_SettingsIndex
+    u32 fromTab;
     b32 copy;         // Ctrl leaves the tab where it was
 } Prog_TabDropTarget;
 
@@ -433,8 +433,20 @@ typedef struct Prog_ItemLook { R_Color fill, border; UI_Flags flags; } Prog_Item
 // How many lines a name takes in the icon views at most.
 #define Prog_IconNameLines 2
 
+// The Settings tab: whether there is one and it is shown, the panel whose strip it is in, how many of that panel's tabs are before it, and the
+// panel that had the keyboard before it was shown, which going back from it gives it to again.
+typedef struct Prog_SettingsPlace {
+    b32 open, shown;
+    u64 panel, back;
+    u32 at;
+} Prog_SettingsPlace;
+
+// What it goes by where a tab is told by its index, which it has none of.
+#define Prog_SettingsIndex UINT32_MAX
+
 // What the open folders, their tabs and their panels share.
 typedef struct Prog_BrowserState {
+    Prog_SettingsPlace settingsTab;
     u64 hoverPanel;           // the panel of the row under the pointer, and the panel under the pointer, in the last build
     u64 pointerPanel;
     // A dragged tab, whose block is tabDragKey; the build finds tabDrop, where it would go, and the release drops it there.
@@ -830,9 +842,27 @@ function u32 Prog_LayoutPanels(const Prog_State *state);
 function void Prog_CloseTab(Prog_State *state, u32 index);
 function void Prog_StayOpen(Prog_State *state);
 function void Prog_MoveTab(Prog_State *state, u32 from, u32 to);
+// The tabs the palette's text finds, the Settings tab as Prog_SettingsIndex; `out` has room for one more than Prog_MaxTabs.
 function u32 Prog_TabMatches(const Prog_State *state, u32 *out);
-function String Prog_TabTraits(Prog_State *state, u32 slot);
+function String Prog_TabTraits(Prog_State *state, u32 index);
 function void Prog_OpenPaths(Prog_State *state, String text);
+
+// SettingsTab.c
+function u32 Prog_SettingsSlot(const Prog_State *state);
+function u32 Prog_SlotCount(const Prog_State *state);
+function u32 Prog_TabInSlot(const Prog_State *state, u32 slot);
+function u32 Prog_SlotOfTab(const Prog_State *state, u32 index);
+function u32 Prog_ShownSlot(const Prog_State *state);
+function void Prog_ShowSettings(Prog_State *state);
+function void Prog_LeaveSettings(Prog_State *state);
+function void Prog_GoBackFromSettings(Prog_State *state);
+function void Prog_CloseSettingsTab(Prog_State *state);
+function void Prog_ShowTab(Prog_State *state, u32 index);
+function void Prog_MoveToSlot(Prog_State *state, u32 index, u32 slot);
+function b32 Prog_OpenTabInSlot(Prog_State *state, String path, u32 slot, b32 activate);
+function void Prog_DropSettings(Prog_State *state, Prog_TabDropTarget drop);
+function void Prog_ShowFolder(Prog_State *state, String path);
+function void Prog_SettleSettingsTab(Prog_State *state);
 
 // Panels.c
 function void Prog_ClosePanelSliding(Prog_State *state, u32 index);

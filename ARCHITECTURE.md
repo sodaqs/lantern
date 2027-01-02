@@ -253,8 +253,8 @@ Source/
 │  ├─ Commands.txt  the commands, which each feature does in its <Feature>Commands.c
 │  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Dragging Notify Storage Language Programs FileIcons
 │  ├─ App/       State.h App Window Input RunCommands Drops WindowCommands
-│  ├─ Browser/   the open folder: Listing Sort Filter Grouping Selection Navigation Tabs Panels Columns FolderViews Recents Measure Session Layouts,
-│  │             what its commands do: SelectionCommands NavigationCommands TabCommands ViewCommands,
+│  ├─ Browser/   the open folder: Listing Sort Filter Grouping Selection Navigation Tabs SettingsTab Panels Columns FolderViews Recents Measure Session
+│  │             Layouts, what its commands do: SelectionCommands NavigationCommands TabCommands ViewCommands,
 │  │             TakeListing, its views: ListView IconView MillerView TreeView Cells PanelView TabStrip TabSearch Toolbar Breadcrumbs TypesPopup StatusBar Zoom
 │  │             LayoutViews Tooltips, with SplitView and DropZones, which put the panels in the window, and BrowserInput, the keys its boxes take
 │  ├─ Sidebar/   Places Groups Drives FolderTree Keys Sidebar SidebarRow

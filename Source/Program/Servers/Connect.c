@@ -152,7 +152,7 @@ function b32 Prog__ServerFormTaken(Prog_State *state)
 {
     Prog_ServerAddress parts = {0};
     if (!Prog__ServerTyped(state, &parts)) return false;
-    Prog_CloseSettings(state);
+    Prog_LeaveSettings(state);
     Prog_OpenServer(state, StrFormat(&state->frameArena, "%S%S", parts.root, parts.folder), parts.keyFile, false);
     Prog_Server *server = Prog_ServerOf(state, parts.root);
     if (server) {
@@ -442,10 +442,12 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
         u32 panel = opens ? Prog_PanelIndex(state, openPanel) : UINT32_MAX;
         if (opens) {
             u32 current = state->currentPanel;
+            b32 settings = state->browser.settingsTab.shown;
             Prog_UsePanel(state, panel == UINT32_MAX ? state->activePanel : panel);
-            Prog_CloseSettings(state);
             if (inTab) Prog_OpenTab(state, reply->folder, state->panel.activeTab + 1, true);
-            else if (!StrIsEqual(state->tab.directory.path, reply->folder)) Prog_RequestDirectory(state, reply->folder, true, 0);
+            else Prog_ShowFolder(state, reply->folder);
+            // In place of the Settings screen it has the keyboard too.
+            if (settings && !state->browser.settingsTab.shown) Prog_ActivatePanel(state, state->currentPanel);
             Prog_UsePanel(state, current);
         }
         return true;

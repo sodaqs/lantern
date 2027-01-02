@@ -121,8 +121,8 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
                 UI_SetNextColors((UI_Colors){ .background = layer });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-            // Every panel shows its zones from the start of a drag, over the dimming so that an inactive panel's show as clearly.
-            if (state->browser.tabDrag) Prog_DropZones(state, (R_Rect){ rect.x0, rect.y0 + m->bar, rect.x1, rect.y1 }, 0, m);
+            // Every panel shows its zones from the start of a folder's tab's drag, over the dimming so that an inactive panel's show as clearly.
+            if (state->browser.tabDrag && state->browser.tabDrop.fromTab != Prog_SettingsIndex) Prog_DropZones(state, (R_Rect){ rect.x0, rect.y0 + m->bar, rect.x1, rect.y1 }, 0, m);
         }
     }
 }

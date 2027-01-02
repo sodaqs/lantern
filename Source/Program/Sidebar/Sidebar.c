@@ -463,7 +463,7 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, pad });
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
-        b32 open = state->settings.open, hot = UI->hotKey == key;
+        b32 open = state->browser.settingsTab.shown, hot = UI->hotKey == key;
         Prog_Feel feel = Prog_FeelOf(key, hot, UI->activeKey == key);
         R_Color wash = open ? Prog_Ink(Prog_Ink_Active) : Prog_Wash(feel);
         UI_SetNextPrefWidth(UI_Flex());
@@ -581,6 +581,9 @@ function void Prog_SidebarTick(Prog_State *state, u64 now)
 {
     Prog__TreeUpdate(state);
     Prog__PlacesTick(state, now);
+    // The Settings screen takes the keyboard from it as it comes.
+    if (state->browser.settingsTab.shown && !state->sidebar.settings) state->sidebar.filtering = state->sidebar.keys = false;
+    state->sidebar.settings = state->browser.settingsTab.shown;
 }
 
 // A new frame, which finds anew where over the sidebar a drag would go, and whether the name being edited in it shows.

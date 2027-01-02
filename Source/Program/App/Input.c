@@ -32,6 +32,8 @@ function b32 Prog__OverInput(Prog_State *state, PlatformEvent *event, u64 order)
         Prog_PaletteInput(state, event, order);
         return true;
     }
+    // Over the Settings screen a menu has the keyboard first, and so has the sidebar once it was given it there.
+    if (state->browser.settingsTab.shown && (Prog_MenuInput(state, event, order) || Prog_SidebarInput(state, event, order))) return true;
     return Prog_SettingsInput(state, event, order) || Prog_TypesInput(state, event, order) || Prog_SidebarInput(state, event, order) || Prog_FilesPopupInput(state, event, order) ||
            Prog_DeleteInput(state, event, order) || Prog_RenameInput(state, event, order);
 }

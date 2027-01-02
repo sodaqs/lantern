@@ -252,7 +252,7 @@ function void Prog_PaletteInput(Prog_State *state, PlatformEvent *event, u64 ord
         Prog__GoToExpandVariables(state);
     } else if (event->kind == PlatformEventKind_KeyDown) {
         Prog_PaletteRow matches[Prog_MaxPaletteRows];
-        u32 tabs[Prog_MaxTabs];
+        u32 tabs[Prog_MaxTabs + 1];
         b32 goTo = state->palette.mode == Prog_PaletteMode_GoTo;
         u32 count = 0;
         String folder = {0};

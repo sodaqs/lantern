@@ -155,8 +155,9 @@ function void Prog__LeaveLostDrives(Prog_State *state, P_ArrayPlace before, P_Ar
                     Prog_RequestDirectory(state, path, true, 0);
                 } else {
                     // A hidden tab is put back in its slot with the new folder.
+                    u32 slot = Prog_SlotOfTab(state, t);
                     Prog_CloseTab(state, t);
-                    Prog_OpenTab(state, path, t, false);
+                    Prog_OpenTabInSlot(state, path, slot, false);
                 }
             }
         }

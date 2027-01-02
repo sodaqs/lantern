@@ -63,7 +63,7 @@ function Prog_ToastsPlace Prog_NoticesPlace(Prog_State *state, R_Rect area, cons
 {
     R_Rect view = UI->root->rect, inspector = state->panels[0].inspectorRect;
     f32 margin = floorf(16.0f * m->scale + 0.5f), width = floorf(400.0f * m->scale + 0.5f);
-    b32 alone = state->panelCount == 1 && !state->settings.open && inspector.x1 > inspector.x0 && inspector.x0 - area.x0 >= width + 2 * margin;
+    b32 alone = state->panelCount == 1 && !state->browser.settingsTab.shown && inspector.x1 > inspector.x0 && inspector.x0 - area.x0 >= width + 2 * margin;
     // Only what shows is moved there, as a spring draws frames until it rests.
     b32 shown = state->notices.count || state->notices.goingCount;
     f32 beside = alone ? area.x1 - inspector.x0 : 0;
@@ -73,7 +73,7 @@ function Prog_ToastsPlace Prog_NoticesPlace(Prog_State *state, R_Rect area, cons
     result.x = floorf((state->options.noticePlace == Prog_NoticePlace_Right ? area.x1 - margin - width : (area.x0 + area.x1 - width) * 0.5f) - view.x0);
     const R_Rect *panel = &state->panel.rect;
     f32 raised = 0;
-    if (!state->settings.open && Prog_StatusBarShown(state) && panel->y1 >= view.y1 - 1 && panel->x0 - view.x0 < result.x + width && panel->x1 - view.x0 > result.x) raised = m->pill;
+    if (!state->browser.settingsTab.shown && Prog_StatusBarShown(state) && panel->y1 >= view.y1 - 1 && panel->x0 - view.x0 < result.x + width && panel->x1 - view.x0 > result.x) raised = m->pill;
     result.bottom -= shown ? Prog_SpringTo(UI_KeyFromStr(0, S("NoticesRaised")), raised, raised, Prog_Spring_ToastMove) : raised;
     return result;
 }

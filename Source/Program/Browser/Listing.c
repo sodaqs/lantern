@@ -497,6 +497,7 @@ function b32 Prog_BrowserTick(Prog_State *state, u64 now)
 // After the commands: what the panels show brought in step with them.
 function void Prog_BrowserSettle(Prog_State *state)
 {
+    Prog_SettleSettingsTab(state);
     // Groups held by a menu or a drag come once they are done, but not while folders are still being measured, whose last measure groups them.
     if (state->panel.sortPending && !Prog_SortByTotals(state) && !state->panel.measureJob) Prog_RegroupByTotals(state);
     // A view of another kind, as a zoom to the icons, shows a tree's nested items or leaves them out.

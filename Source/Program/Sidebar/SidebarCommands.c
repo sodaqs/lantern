@@ -91,7 +91,7 @@ function void Prog_OnSidebarOpen(Prog_State *state, const Prog_Command *command)
     String path = Prog_SidebarPath(state, (Prog_Group)command->row, command->target);
     if (!path.length) return;
     if (command->kind == Prog_CommandKind_SidebarOpenInTab) Prog_OpenTab(state, path, state->panel.activeTab + 1, false);
-    else if (!StrIsEqual(path, state->tab.directory.path)) Prog_RequestDirectory(state, path, true, 0);
+    else Prog_ShowFolder(state, path);
 }
 
 function void Prog_OnSidebarTreeToggle(Prog_State *state, const Prog_Command *command) { Prog_SidebarTreeToggle(state, (u32)command->row); }

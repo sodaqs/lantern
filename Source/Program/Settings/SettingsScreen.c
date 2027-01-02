@@ -108,16 +108,17 @@ function void Prog__SettingsResults(Prog_State *state, f32 x, f32 y, f32 width, 
     }
 }
 
-// The Settings screen in `area`, the room right of the sidebar: the active panel's tab strip with the Settings tab shown, and under it
-// the page, its header with the search box and the tabs over the shown tab's rows, which scroll under it.
+// The Settings screen in `area`, the room right of the sidebar: the tab strip of the panel the Settings tab is in, with that shown, and
+// under it the page, its header with the search box and the tabs over the shown tab's rows, which scroll under it.
 function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     R_Rect view = UI->root->rect;
     f32 s = scale, width = area.x1 - area.x0;
+    u32 panel = Prog_PanelIndex(state, state->browser.settingsTab.panel);
+    Prog_UsePanel(state, panel != UINT32_MAX ? panel : state->activePanel);
     UI->keySeed = 0;
-    Prog_UsePanel(state, state->activePanel);
     state->settings.optionHovered = 0;
     f32 pageTop = area.y0 + m->separator + Prog_TitleStripHeight(m), pageHeight = MaxF32(0, area.y1 - pageTop);
     UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, area.y0 - view.y0 });
@@ -128,7 +129,10 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
     UI_Parent(holder) {
         // The window's top border over the strip, which keeps clear of the sidebar's toggle at the window's left edge.
         Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
+        // With the keys the panel's own strip has, so that one goes over into the other.
+        UI->keySeed = Prog_PanelKeySeed(Prog_PanelId(state));
         Prog_TabStrip(state, width, true, MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - view.x0)), true, state->window.sheetCorner, scale, m);
+        UI->keySeed = 0;
         // The page is the sheet, in the background color; over a see-through window the sheet's tint is under it already.
         b32 tinted = Prog_SheetTint(state->options.transparent).a > 0;
         UI_SetNextPrefWidth(UI_Pixels(width));

@@ -279,7 +279,12 @@ function b32 Prog_SettingsHotkey(Prog_CommandKind kind)
         case Prog_CommandKind_OpenOptions: case Prog_CommandKind_CommandPalette: case Prog_CommandKind_QuickCommandsOpen: case Prog_CommandKind_ToggleQuickAccess:
         case Prog_CommandKind_NewWindow: case Prog_CommandKind_WindowClose: case Prog_CommandKind_WindowMinimize: case Prog_CommandKind_ToggleFullscreen:
         case Prog_CommandKind_IncreaseFontSize: case Prog_CommandKind_DecreaseFontSize: case Prog_CommandKind_ResetFontSize: case Prog_CommandKind_OpenSettings:
-        case Prog_CommandKind_TabNew: case Prog_CommandKind_GoTo: case Prog_CommandKind_TabList:
+        case Prog_CommandKind_TabNew: case Prog_CommandKind_GoTo: case Prog_CommandKind_TabList: case Prog_CommandKind_TabMenu: case Prog_CommandKind_TabReopen:
+        case Prog_CommandKind_TabCloseOthers: case Prog_CommandKind_TabCloseLeftTabs: case Prog_CommandKind_TabCloseRightTabs: case Prog_CommandKind_TabCloseAll:
+        case Prog_CommandKind_TabClose: case Prog_CommandKind_TabShiftLeft: case Prog_CommandKind_TabShiftRight: case Prog_CommandKind_TabSelectNext:
+        case Prog_CommandKind_TabSelectPrev: case Prog_CommandKind_TabSelectLast: case Prog_CommandKind_TabSelect1: case Prog_CommandKind_TabSelect2:
+        case Prog_CommandKind_TabSelect3: case Prog_CommandKind_TabSelect4: case Prog_CommandKind_TabSelect5: case Prog_CommandKind_TabSelect6:
+        case Prog_CommandKind_TabSelect7: case Prog_CommandKind_TabSelect8:
             return true;
         default: return false;
     }

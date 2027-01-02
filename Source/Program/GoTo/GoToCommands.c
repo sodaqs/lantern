@@ -122,11 +122,16 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         b32 inPanel = (command->mods & KeyMod_Control) && parent.length && !StrIsEqual(parent, item.path);
         // A file asked for over another program opens in its app, and Lantern stays where it is; a folder brings Lantern forward with
         // it in a tab of its own, unless the shown one has it.
-        if (!outside || inPanel || !item.file) Prog_CloseSettings(state);
+        // A folder shown from the Settings tab finds a tab of its own, as a place pressed does.
+        b32 finds = !outside && !inPanel && !item.file && !item.connects, settings = state->browser.settingsTab.shown;
+        if (!outside && !inPanel && item.file) Prog_GoBackFromSettings(state);
+        else if (!finds && (inPanel || !item.file)) Prog_LeaveSettings(state);
         if (outside && (inPanel || !item.file)) {
             PlatformWindowRaise();
             if (inPanel) Prog_ShowInFolder(state, item.path, true);
             else if (item.path.length && !StrIsEqual(item.path, state->tab.directory.path)) Prog_OpenTab(state, item.path, state->panel.activeTab + 1, true);
+        } else if (inPanel && settings) {
+            Prog_ShowInFolder(state, item.path, true);
         } else if (inPanel && Prog_SelectNext(state, name)) {
             Prog_RequestDirectory(state, parent, !StrIsEqual(parent, state->tab.directory.path), 0);
         } else {
@@ -135,12 +140,11 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         return;
     }
     if (state->palette.mode == Prog_PaletteMode_Tabs) {
-        u32 tabs[Prog_MaxTabs];
+        u32 tabs[Prog_MaxTabs + 1];
         u32 count = Prog_TabMatches(state, tabs);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
-        // A tab shown leaves the Settings screen, as a click on it in the strip does.
-        if (chosen < count) Prog_CloseSettings(state), Prog_SelectTab(state, tabs[chosen]);
+        if (chosen < count) Prog_ShowTab(state, tabs[chosen]);
         return;
     }
     if (state->palette.mode == Prog_PaletteMode_Fonts) {
@@ -160,7 +164,7 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
         u32 count = Prog_LayoutMatches(state, found);
         u64 chosen = command->row == UINT64_MAX ? state->palette.highlight : command->row;
         state->palette.open = false;
-        if (chosen < count) Prog_CloseSettings(state), Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->browser.layoutNames.v[found[chosen]]));
+        if (chosen < count) Prog_LeaveSettings(state), Prog_ApplyLayout(state, StrCopy(&state->frameArena, state->browser.layoutNames.v[found[chosen]]));
         return;
     }
     Prog_PaletteRow rows[Prog_MaxPaletteRows];
@@ -175,6 +179,6 @@ function void Prog_OnPaletteRun(Prog_State *state, const Prog_Command *command)
     }
     state->palette.open = false;
     // A command for the panels, run over the Settings screen, shows them for what it does.
-    if (!Prog_SettingsHotkey(rows[chosen].kind)) Prog_CloseSettings(state);
+    if (!Prog_SettingsHotkey(rows[chosen].kind)) Prog_GoBackFromSettings(state);
     Prog_QueueCommand(state, rows[chosen].kind, 0, 0, UINT64_MAX);
 }

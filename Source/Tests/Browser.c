@@ -1228,7 +1228,7 @@ function void TestTabs(TestFileFixture *fixture)
     Check(state.panel.activeTab == 0 && TestEndsWith(state.tab.directory.path, S("/Empty")) && StrIsEqual(Prog_TabPath(&state, 1), fixture->path));
     // Search Tabs finds tabs by their folder's name first and shows the one picked.
     TestBrowsingCommand(&state, Prog_CommandKind_TabList, 0);
-    u32 tabMatches[Prog_MaxTabs];
+    u32 tabMatches[Prog_MaxTabs + 1];
     Check(state.palette.open && state.palette.mode == Prog_PaletteMode_Tabs && Prog_TabMatches(&state, tabMatches) == 2);
     Prog_EditInsert(&state.palette.text, 'm');
     Prog_EditInsert(&state.palette.text, 'p');
@@ -1662,12 +1662,12 @@ function void TestPanels(TestFileFixture *fixture)
     u64 alone = state.panels[0].id;
     Prog_OpenTab(&state, fixture->path, 1, false);
     Check(state.panel.tabCount == 2);
-    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = alone, .slot = 2, .fromPanel = alone, .fromSlot = 0 });
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = alone, .slot = 2, .fromPanel = alone, .fromTab = 0 });
     Check(state.panel.tabCount == 2 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path) && TestEndsWith(Prog_TabPath(&state, 1), S("/Empty")));
     // The moved tab keeps its zoom, from its own fields or the panel's while it is shown.
     if (state.panel.activeTab == 1) state.tab.zoom = Prog_ZoomIcons;
     else state.panel.tabs[1].tab.zoom = Prog_ZoomIcons;
-    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Right, .panel = alone, .fromPanel = alone, .fromSlot = 1 });
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Right, .panel = alone, .fromPanel = alone, .fromTab = 1 });
     Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && TestEndsWith(state.tab.directory.path, S("/Empty")));
     Check(state.tab.zoom == Prog_ZoomIcons);
     state.tab.zoom = 0;
@@ -1675,7 +1675,7 @@ function void TestPanels(TestFileFixture *fixture)
     // The moved tab keeps its history, so Back still leads where it came from.
     Check(state.tab.history.header.count == 2 && state.tab.historyAt == 1 && StrIsEqual(state.tab.history.v[0], fixture->path));
     u64 right = state.panels[1].id;
-    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Into, .panel = right, .fromPanel = alone, .fromSlot = 0, .copy = true });
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Into, .panel = right, .fromPanel = alone, .fromTab = 0, .copy = true });
     Check(TestWaitDirectory(&state) && state.panelCount == 2 && state.activePanel == 1 && state.panel.tabCount == 2 && state.panels[0].panel.tabCount == 1);
     // The session records the layout and tabs, and a fresh state rebuilds them; broken text changes nothing.
     {
@@ -1733,9 +1733,234 @@ function void TestPanels(TestFileFixture *fixture)
         state.panel.miller = false;
     }
     // Moving a panel's only tab away closes that panel.
-    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = right, .slot = 0, .fromPanel = alone, .fromSlot = 0 });
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = right, .slot = 0, .fromPanel = alone, .fromTab = 0 });
     Check(TestWaitDirectory(&state) && state.panelCount == 1 && state.panel.tabCount == 3 && StrIsEqual(Prog_TabPath(&state, 0), fixture->path));
     Prog_Release(&state);
+}
+
+// The current panel's strip, a letter a tab: S the Settings tab, E and 2 the tabs of the folders Empty and Folder2 and F of the fixture's own,
+// the shown one after a star.
+function String TestStrip(Prog_State *state, const TestFileFixture *fixture)
+{
+    StrBuilder out = {0};
+    for (u32 slot = 0; slot < Prog_SlotCount(state); ++slot) {
+        u32 index = Prog_TabInSlot(state, slot);
+        Check(Prog_SlotOfTab(state, index) == slot);
+        String path = index == Prog_SettingsIndex ? (String){0} : Prog_TabPath(state, index);
+        String letter = index == Prog_SettingsIndex ? S("S") : TestEndsWith(path, S("/Empty")) ? S("E") : TestEndsWith(path, S("/Folder2")) ? S("2") : StrIsEqual(path, fixture->path) ? S("F") : S("?");
+        StrBuildStr(&state->frameArena, &out, StrFormat(&state->frameArena, "%s%S", slot == Prog_ShownSlot(state) ? "*" : "", letter));
+    }
+    return out.buffer;
+}
+
+// The Settings tab is one among the folders': it stays in its strip while another is shown, moves, is gone through and is closed as they are, and
+// a place pressed while it is shown does not change the folder of the tab shown before it.
+function void TestSettingsTab(TestFileFixture *fixture)
+{
+    Prog_State state = {0};
+    Check(Prog_Init(&state, fixture->path, NULL, NULL));
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
+    Check(TestWaitDirectory(&state));
+    Arena arena = {0};
+    String empty = StrFormat(&arena, "%S/Empty", fixture->path), folder = StrFormat(&arena, "%S/Folder2", fixture->path);
+    Prog_OpenTab(&state, empty, 1, false);
+#define TestStripIs(text) Check(StrIsEqual(TestStrip(&state, fixture), S(text)))
+    TestStripIs("*FE");
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestStripIs("FE*S");
+    Check(state.browser.settingsTab.shown && state.panel.activeTab == 0);
+    // Another tab shown leaves it where it is, and its own hotkey and a press on it show it again.
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 1);
+    TestStripIs("F*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, Prog_SettingsIndex);
+    TestStripIs("FE*S");
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestStripIs("F*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    // The keys go through all the tabs of the strip, from its screen too, where Left and Right go through its pages.
+    PlatformEvent next[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Tab, .mods = KeyMod_Control } };
+    TestRenameInput(&state, next, 1);
+    TestStripIs("*FES");
+    TestBrowsingCommand(&state, Prog_CommandKind_TabSelectPrev, 0);
+    TestStripIs("FE*S");
+    PlatformEvent right[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Right } }, left[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Left } };
+    Check(state.settings.tab == Prog_SettingsTab_General);
+    TestRenameInput(&state, right, 1);
+    Check(state.settings.tab == Prog_SettingsTab_Appearance);
+    TestRenameInput(&state, left, 1);
+    TestRenameInput(&state, left, 1);
+    Check(state.settings.tab == Prog_SettingsTab_Count - 1);
+    // The sidebar has the keyboard over its screen once it is given it there, until Ctrl+F takes it to the screen's own box.
+    PlatformEvent find[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_F, .mods = KeyMod_Control } }, letter[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Z }, { .kind = PlatformEventKind_Text, .codepoint = 'z' } };
+    for (u32 i = 0; i < 2; ++i) {
+        state.sidebar.filtering = !i, state.sidebar.keys = i;
+        TestRenameInput(&state, letter, 2);
+        Check(state.sidebar.filter.length == i + 1 && !state.settings.search.length);
+        TestRenameInput(&state, find, 1);
+        TestRenameInput(&state, letter, 2);
+        Check(state.sidebar.filter.length == i + 1 && state.settings.search.length == 1 && !state.sidebar.filtering && !state.sidebar.keys);
+        state.settings.search.length = 0, state.settings.typing = false;
+    }
+    state.sidebar.filter = (Prog_TextEdit){0};
+    TestBrowsingCommand(&state, Prog_CommandKind_TabSelect2, 0);
+    TestStripIs("F*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_TabSelectLast, 0);
+    TestStripIs("FE*S");
+    // It moves among them, and they around it.
+    TestBrowsingCommand(&state, Prog_CommandKind_TabShiftLeft, 0);
+    TestStripIs("F*SE");
+    u64 panel = Prog_PanelId(&state);
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 0, .fromPanel = panel, .fromTab = Prog_SettingsIndex });
+    TestStripIs("*SFE");
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 2, .fromPanel = panel, .fromTab = Prog_SettingsIndex });
+    TestStripIs("F*SE");
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 3, .fromPanel = panel, .fromTab = 0 });
+    TestStripIs("*SEF");
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 0, .fromPanel = panel, .fromTab = 1 });
+    TestStripIs("F*SE");
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 1, .fromPanel = panel, .fromTab = 1 });
+    TestStripIs("FE*S");
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Right, .panel = panel, .fromPanel = panel, .fromTab = Prog_SettingsIndex });
+    Check(state.panelCount == 1);
+    // A place pressed shows the tab that has its folder, or opens one beside it, and the folder shown before it stays as it was.
+    TestBrowsingCommand(&state, Prog_CommandKind_BookmarksClear, 0);
+    Prog_ToggleBookmark(&state, folder);
+    Prog_ToggleBookmark(&state, empty);
+    Check(state.sidebar.bookmarks.header.count == 2);
+    u32 first = StrIsEqual(state.sidebar.bookmarks.v[0], folder) ? 0 : 1;
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestStripIs("FE*S");
+    Prog_QueueCommand(&state, Prog_CommandKind_SidebarOpen, Prog_Group_Bookmarks, 0, 0)->target = 1 - first;
+    Check(Prog_ProcessCommands(&state) && TestWaitDirectory(&state));
+    TestStripIs("F*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Prog_QueueCommand(&state, Prog_CommandKind_SidebarOpen, Prog_Group_Bookmarks, 0, 0)->target = first;
+    Check(Prog_ProcessCommands(&state) && TestWaitDirectory(&state) && StrIsEqual(state.tab.directory.path, folder));
+    TestStripIs("FES*2");
+    // With a folder's tab shown it goes there in that.
+    Prog_QueueCommand(&state, Prog_CommandKind_SidebarOpen, Prog_Group_Bookmarks, 0, 0)->target = 1 - first;
+    Check(Prog_ProcessCommands(&state) && TestWaitDirectory(&state));
+    TestStripIs("FES*E");
+    // A new tab goes after all of them, and a duplicate beside the one it is of.
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 1);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabDuplicate, 0);
+    TestStripIs("FE*ESE");
+    TestBrowsingCommand(&state, Prog_CommandKind_CloseTabAt, 2);
+    TestBrowsingCommand(&state, Prog_CommandKind_CloseTabAt, 2);
+    TestStripIs("F*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_TabDuplicate, 0);
+    TestStripIs("FE*ES");
+    // Search Tabs finds it by its name.
+    TestBrowsingCommand(&state, Prog_CommandKind_TabList, 0);
+    u32 matches[Prog_MaxTabs + 1];
+    Check(Prog_TabMatches(&state, matches) == 4 && matches[3] == Prog_SettingsIndex);
+    const char *typed = "sett";
+    for (u32 i = 0; typed[i]; ++i) Prog_EditInsert(&state.palette.text, (rune)typed[i]);
+    Check(Prog_TabMatches(&state, matches) >= 1 && matches[0] == Prog_SettingsIndex);
+    TestBrowsingCommand(&state, Prog_CommandKind_PaletteRun, UINT64_MAX);
+    TestStripIs("FEE*S");
+    // Closed from its strip, a folder's tab leaves it shown, and it closes as they do.
+    TestBrowsingCommand(&state, Prog_CommandKind_CloseTabAt, 2);
+    TestStripIs("FE*S");
+    Check(state.panel.activeTab == 1);
+    PlatformEvent close[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_W, .mods = KeyMod_Control } };
+    TestRenameInput(&state, close, 1);
+    TestStripIs("F*E");
+    Check(!state.browser.settingsTab.open);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_CloseTabAt, Prog_SettingsIndex);
+    TestStripIs("F*E");
+    // Closing the others closes it with them.
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 1);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabCloseLeftTabs, 0);
+    TestStripIs("*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_TabCloseOthers, 0);
+    TestStripIs("*E");
+    // The last folder's tab closed beside it leaves the window open, on it, with a new tab.
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    u32 closes = TestWindowCalls[2];
+    TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+    Check(TestWindowCalls[2] == closes && state.browser.settingsTab.shown && state.panel.tabCount == 1 && !state.browser.closedLastTab && Prog_ShownSlot(&state) == 1);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabReopen, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabCloseOthers, 0);
+    TestStripIs("*E");
+    // Shown, it stays as the others are closed, with the folder's tab shown before it.
+    Prog_OpenTab(&state, fixture->path, 0, false);
+    Prog_OpenTab(&state, folder, 2, false);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 2, .fromPanel = panel, .fromTab = Prog_SettingsIndex });
+    TestStripIs("FE*S2");
+    Check(Prog_HasTabsBeside(&state, Prog_CommandKind_TabCloseLeftTabs) && Prog_HasTabsBeside(&state, Prog_CommandKind_TabCloseRightTabs));
+    TestBrowsingCommand(&state, Prog_CommandKind_TabCloseLeftTabs, 0);
+    TestStripIs("E*S2");
+    Check(!Prog_HasTabsBeside(&state, Prog_CommandKind_TabCloseLeftTabs));
+    TestBrowsingCommand(&state, Prog_CommandKind_TabCloseOthers, 0);
+    TestStripIs("E*S");
+    Check(!Prog_HasTabsBeside(&state, Prog_CommandKind_TabCloseOthers));
+    // Its menu has the keyboard before its screen, which Esc then does not leave.
+    PlatformEvent down[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Down } }, escape[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Escape } };
+    TestBrowsingCommand(&state, Prog_CommandKind_TabMenu, 0);
+    Check(state.menu.open && state.menu.content.count);
+    u32 highlight = state.menu.highlight;
+    TestRenameInput(&state, down, 1);
+    TestRenameInput(&state, right, 1);
+    Check(state.menu.highlight != highlight && state.settings.tab == Prog_SettingsTab_Count - 1);
+    TestRenameInput(&state, escape, 1);
+    Check(!state.menu.open);
+    TestStripIs("E*S");
+    TestRenameInput(&state, escape, 1);
+    TestStripIs("*ES");
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+    TestStripIs("*E");
+    // With panels side by side it is in the strip it was opened in, which shows again with it, and can be dragged to the other's.
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_SelectTab, 0);
+    TestBrowsingCommand(&state, Prog_CommandKind_SplitRight, 0);
+    u64 other = Prog_PanelId(&state);
+    Check(state.activePanel == 1 && other != panel && state.browser.settingsTab.panel == panel && Prog_SettingsSlot(&state) == UINT32_MAX);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Check(Prog_PanelId(&state) == panel);
+    TestStripIs("E*S");
+    // Left, it gives the keyboard back to the panel that had it.
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Check(Prog_PanelId(&state) == other && state.activePanel == 1);
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Prog_LeaveSettings(&state);
+    Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = other, .slot = 0, .fromPanel = panel, .fromTab = Prog_SettingsIndex });
+    TestStripIs("*E");
+    Prog_ActivatePanel(&state, Prog_PanelIndex(&state, other));
+    Check(Prog_SettingsSlot(&state) == 0 && Prog_ShownSlot(&state) == 1);
+    // All of a strip's tabs closed from it, the panel that had the keyboard before has it again, though another is beside the closed one.
+    {
+        TestBrowsingCommand(&state, Prog_CommandKind_SplitBottom, 0);
+        u64 last = Prog_PanelId(&state);
+        Check(state.panelCount == 3 && last != other && last != panel);
+        TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+        Check(Prog_PanelId(&state) == other);
+        Prog_DropTab(&state, (Prog_TabDropTarget){ .kind = Prog_TabDrop_Strip, .panel = panel, .slot = 1, .fromPanel = other, .fromTab = Prog_SettingsIndex });
+        TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+        Check(Prog_PanelId(&state) == last);
+        TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+        Check(Prog_PanelId(&state) == panel);
+        TestBrowsingCommand(&state, Prog_CommandKind_TabCloseAll, 0);
+        Check(!state.browser.settingsTab.open && state.panelCount == 2 && Prog_PanelIndex(&state, panel) == UINT32_MAX && Prog_PanelId(&state) == last);
+        TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+        TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+        Check(Prog_PanelId(&state) == last);
+        panel = other, other = last;
+    }
+    // Its panel closed, it goes on to the one that stays.
+    TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+    Check(Prog_PanelId(&state) == panel);
+    Check(Prog_SettingsSlot(&state) == 1 && Prog_ShownSlot(&state) == 0 && Prog_SlotCount(&state) == 2);
+#undef TestStripIs
+    Prog_Release(&state);
+    ArenaRelease(&arena);
 }
 
 // Evening panels: three split off one after another to the right share the row evenly, and a column split inside one keeps its own share

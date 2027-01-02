@@ -1,28 +1,41 @@
 // What the commands of tabs, panels and layouts do.
 
-function void Prog_OnSelectTab(Prog_State *state, const Prog_Command *command)
+function void Prog_OnSelectTab(Prog_State *state, const Prog_Command *command) { Prog_ShowTab(state, (u32)command->row); }
+
+function void Prog_OnCloseTabAt(Prog_State *state, const Prog_Command *command)
 {
-    // A tab shown from the strip over the Settings screen leaves it.
-    Prog_CloseSettings(state);
-    Prog_SelectTab(state, (u32)command->row);
+    if ((u32)command->row == Prog_SettingsIndex) Prog_CloseSettingsTab(state);
+    else Prog_CloseTab(state, (u32)command->row);
 }
 
-function void Prog_OnCloseTabAt(Prog_State *state, const Prog_Command *command) { Prog_CloseTab(state, (u32)command->row); }
 function void Prog_OnMoveTab(Prog_State *state, const Prog_Command *command) { Prog_MoveTab(state, (u32)command->row, (u32)command->target); }
 
 function void Prog_OnTabNew(Prog_State *state, const Prog_Command *command)
 {
-    Prog_CloseSettings(state);
     // A new tab shows what the settings say, after all the others, and a duplicate the current tab's folder, beside it.
     String path = Prog_TabPath(state, state->panel.activeTab);
     b32 fresh = command->kind == Prog_CommandKind_TabNew;
     if (fresh) path = Prog_NewTabPath(state, &state->frameArena, path);
-    Prog_OpenTab(state, path, fresh ? state->panel.tabCount : state->panel.activeTab + 1, true);
+    Prog_OpenTabInSlot(state, path, fresh ? Prog_SlotCount(state) : Prog_SlotOfTab(state, state->panel.activeTab) + 1, true);
 }
 
-function void Prog_OnTabShiftLeft(Prog_State *state, const Prog_Command *command) { if (state->panel.activeTab) Prog_MoveTab(state, state->panel.activeTab, state->panel.activeTab - 1); }
-function void Prog_OnTabShiftRight(Prog_State *state, const Prog_Command *command) { Prog_MoveTab(state, state->panel.activeTab, state->panel.activeTab + 1); }
-function void Prog_OnTabClose(Prog_State *state, const Prog_Command *command) { Prog_CloseTab(state, state->panel.activeTab); }
+function void Prog_OnTabShiftLeft(Prog_State *state, const Prog_Command *command)
+{
+    u32 slot = Prog_ShownSlot(state);
+    if (slot) Prog_MoveToSlot(state, Prog_TabInSlot(state, slot), slot - 1);
+}
+
+function void Prog_OnTabShiftRight(Prog_State *state, const Prog_Command *command)
+{
+    u32 slot = Prog_ShownSlot(state);
+    Prog_MoveToSlot(state, Prog_TabInSlot(state, slot), slot + 2);
+}
+
+function void Prog_OnTabClose(Prog_State *state, const Prog_Command *command)
+{
+    if (state->browser.settingsTab.shown) Prog_CloseSettingsTab(state);
+    else Prog_CloseTab(state, state->panel.activeTab);
+}
 
 // The panel goes with all its tabs, which Reopen Closed Tab brings back; the last panel takes the window with it.
 function void Prog_OnTabCloseAll(Prog_State *state, const Prog_Command *command)
@@ -35,14 +48,32 @@ function void Prog_OnTabCloseAll(Prog_State *state, const Prog_Command *command)
         String path = Prog_TabPath(state, i);
         if (path.length) ArrayPush(&state->browser.closedArena, state->browser.closedTabs, StrCopy(&state->browser.closedArena, path));
     }
-    Prog_ClosePanelSliding(state, state->currentPanel);
+    // The Settings tab gives the keyboard back to the panel it was in as it goes, which keeps it were it not the one that closes.
+    u64 closing = Prog_PanelId(state);
+    if (Prog_SettingsSlot(state) != UINT32_MAX) Prog_CloseSettingsTab(state);
+    u64 kept = Prog_PanelId(state);
+    Prog_ClosePanelSliding(state, Prog_PanelIndex(state, closing));
+    u32 back = Prog_PanelIndex(state, kept);
+    if (kept != closing && back != UINT32_MAX && state->panels[back].inspectorOf != closing) Prog_ActivatePanel(state, back);
+}
+
+// Whether `kind`, which closes the tabs beside the shown one, closes the one in `slot`. With the Settings tab shown, the folder shown before it
+// stays too, as a panel has a folder to go back to.
+function b32 Prog__ClosesSlot(const Prog_State *state, Prog_CommandKind kind, u32 slot)
+{
+    u32 shown = Prog_ShownSlot(state);
+    if (slot == shown || Prog_TabInSlot(state, slot) == state->panel.activeTab) return false;
+    return kind != (slot < shown ? Prog_CommandKind_TabCloseRightTabs : Prog_CommandKind_TabCloseLeftTabs);
 }
 
 function void Prog_OnTabCloseOthers(Prog_State *state, const Prog_Command *command)
 {
-    b32 left = command->kind != Prog_CommandKind_TabCloseRightTabs, right = command->kind != Prog_CommandKind_TabCloseLeftTabs;
-    while (right && state->panel.activeTab + 1 < state->panel.tabCount) Prog_CloseTab(state, state->panel.tabCount - 1);
-    while (left && state->panel.activeTab > 0) Prog_CloseTab(state, 0);
+    for (u32 slot = Prog_SlotCount(state); slot-- > 0;) {
+        if (!Prog__ClosesSlot(state, command->kind, slot)) continue;
+        u32 index = Prog_TabInSlot(state, slot);
+        if (index == Prog_SettingsIndex) Prog_CloseSettingsTab(state);
+        else Prog_CloseTab(state, index);
+    }
 }
 
 function void Prog_OnTabReopen(Prog_State *state, const Prog_Command *command)
@@ -56,12 +87,17 @@ function void Prog_OnTabReopen(Prog_State *state, const Prog_Command *command)
 function void Prog_OnTabStep(Prog_State *state, const Prog_Command *command)
 {
     // Wraps around at either end.
-    u32 count = Max(state->panel.tabCount, 1u);
-    Prog_SelectTab(state, (state->panel.activeTab + (command->kind == Prog_CommandKind_TabSelectNext ? 1 : count - 1)) % count);
+    u32 count = Max(Prog_SlotCount(state), 1u);
+    Prog_ShowTab(state, Prog_TabInSlot(state, (Prog_ShownSlot(state) + (command->kind == Prog_CommandKind_TabSelectNext ? 1 : count - 1)) % count));
 }
 
-function void Prog_OnTabSelect(Prog_State *state, const Prog_Command *command) { Prog_SelectTab(state, (u32)(command->kind - Prog_CommandKind_TabSelect1)); }
-function void Prog_OnTabSelectLast(Prog_State *state, const Prog_Command *command) { if (state->panel.tabCount) Prog_SelectTab(state, state->panel.tabCount - 1); }
+function void Prog_OnTabSelect(Prog_State *state, const Prog_Command *command)
+{
+    u32 slot = (u32)(command->kind - Prog_CommandKind_TabSelect1);
+    if (slot < Prog_SlotCount(state)) Prog_ShowTab(state, Prog_TabInSlot(state, slot));
+}
+
+function void Prog_OnTabSelectLast(Prog_State *state, const Prog_Command *command) { if (state->panel.tabCount) Prog_ShowTab(state, Prog_TabInSlot(state, Prog_SlotCount(state) - 1)); }
 
 function void Prog_OnSplit(Prog_State *state, const Prog_Command *command)
 {
@@ -150,8 +186,14 @@ function b32 Prog_HasPanels(const Prog_State *state, Prog_CommandKind kind)
 
 function b32 Prog_CanZoomPanel(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasPanels(state, kind) || state->browser.zoomedPanel; }
 function b32 Prog_CanResetPanels(const Prog_State *state, Prog_CommandKind kind) { return state->panelCount > 1 || state->browser.zoomedPanel; }
-function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind) { return state->panel.tabCount > 1; }
-function b32 Prog_HasTabsLeft(const Prog_State *state, Prog_CommandKind kind) { return state->panel.activeTab > 0; }
-function b32 Prog_HasTabsRight(const Prog_State *state, Prog_CommandKind kind) { return state->panel.activeTab + 1 < state->panel.tabCount; }
-function b32 Prog_HasTab(const Prog_State *state, Prog_CommandKind kind) { return state->panel.tabCount > (u32)(kind - Prog_CommandKind_TabSelect1); }
+function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind) { return Prog_SlotCount(state) > 1; }
+function b32 Prog_HasTabsLeft(const Prog_State *state, Prog_CommandKind kind) { return Prog_ShownSlot(state) > 0; }
+function b32 Prog_HasTabsRight(const Prog_State *state, Prog_CommandKind kind) { return Prog_ShownSlot(state) + 1 < Prog_SlotCount(state); }
+function b32 Prog_HasTabsBeside(const Prog_State *state, Prog_CommandKind kind)
+{
+    for (u32 slot = 0; slot < Prog_SlotCount(state); ++slot) if (Prog__ClosesSlot(state, kind, slot)) return true;
+    return false;
+}
+
+function b32 Prog_HasTab(const Prog_State *state, Prog_CommandKind kind) { return Prog_SlotCount(state) > (u32)(kind - Prog_CommandKind_TabSelect1); }
 function b32 Prog_CanReopenTab(const Prog_State *state, Prog_CommandKind kind) { return state->browser.closedTabs.header.count != 0; }

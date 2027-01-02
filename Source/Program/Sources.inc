@@ -66,6 +66,7 @@
 #include "Program/Browser/Columns.c"
 #include "Program/Browser/FolderViews.c"
 #include "Program/Browser/Tabs.c"
+#include "Program/Browser/SettingsTab.c"
 #include "Program/Browser/Panels.c"
 #include "Program/Browser/Layouts.c"
 #include "Program/Browser/Session.c"

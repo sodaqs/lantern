@@ -95,6 +95,11 @@ function void Prog__TabItems(Prog_State *state, Prog__MenuItems *items)
     Prog__Item(.kind = Prog_CommandKind_TabShiftLeft, .icon = Icon_ChevronsLeft, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftLeft));
     Prog__Item(.kind = Prog_CommandKind_TabShiftRight, .icon = Icon_ChevronsRight, .disabled = !Prog_CommandAvailable(state, Prog_CommandKind_TabShiftRight));
     Prog__Item(.kind = Prog_CommandKind_None);
+    // The Settings tab is one alone, which the panel stays without.
+    if (state->browser.settingsTab.shown) {
+        Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
+        return;
+    }
     Prog__Item(.kind = Prog_CommandKind_TabDuplicate, .icon = Icon_Copy);
     Prog__Item(.kind = Prog_CommandKind_NewWindow, .icon = Icon_AppWindow, .label = Tr("Duplicate Tab To New Window"));
     Prog__Item(.kind = Prog_CommandKind_None);

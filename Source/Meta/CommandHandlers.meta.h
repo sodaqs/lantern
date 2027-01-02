@@ -108,7 +108,7 @@ function void Prog_OnTabShiftRight(Prog_State *state, const Prog_Command *comman
 function b32 Prog_HasTabsRight(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabClose(Prog_State *state, const Prog_Command *command);
 function void Prog_OnTabCloseOthers(Prog_State *state, const Prog_Command *command);
-function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind);
+function b32 Prog_HasTabsBeside(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabCloseAll(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPathOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnPathCopy(Prog_State *state, const Prog_Command *command);
@@ -117,6 +117,7 @@ function void Prog_OnToggleBreadcrumbs(Prog_State *state, const Prog_Command *co
 function void Prog_OnTabReopen(Prog_State *state, const Prog_Command *command);
 function b32 Prog_CanReopenTab(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabStep(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasTabs(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabSelect(Prog_State *state, const Prog_Command *command);
 function b32 Prog_HasTab(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnTabSelectLast(Prog_State *state, const Prog_Command *command);
@@ -515,9 +516,9 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_TabShiftLeft] = { Prog_OnTabShiftLeft, Prog_HasTabsLeft },
     [Prog_CommandKind_TabShiftRight] = { Prog_OnTabShiftRight, Prog_HasTabsRight },
     [Prog_CommandKind_TabClose] = { Prog_OnTabClose, NULL },
-    [Prog_CommandKind_TabCloseOthers] = { Prog_OnTabCloseOthers, Prog_HasTabs },
-    [Prog_CommandKind_TabCloseLeftTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsLeft },
-    [Prog_CommandKind_TabCloseRightTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsRight },
+    [Prog_CommandKind_TabCloseOthers] = { Prog_OnTabCloseOthers, Prog_HasTabsBeside },
+    [Prog_CommandKind_TabCloseLeftTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsBeside },
+    [Prog_CommandKind_TabCloseRightTabs] = { Prog_OnTabCloseOthers, Prog_HasTabsBeside },
     [Prog_CommandKind_TabCloseAll] = { Prog_OnTabCloseAll, NULL },
     [Prog_CommandKind_PathMenu] = { Prog_OnProgramMenu, NULL },
     [Prog_CommandKind_PathOpenInWindow] = { Prog_OnPathOpen, NULL },

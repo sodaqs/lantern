@@ -52,9 +52,9 @@ restyled, so it can be as busy or as minimal as you like.
 
 ## Make it yours
 
-Everything below is on the **Settings** screen, which the Settings button at the foot of the sidebar and Ctrl+, open, in place of
-the panels. Its tabs are General, Appearance, Files, Mouse and Keys, Inspector and Media, and Shortcuts, where every command's hotkeys
-can be changed; its search finds any setting or command, goes to its tab and lights it for a moment. About, under General, has the
+Everything below is on the **Settings** screen, which the Settings button at the foot of the sidebar and Ctrl+, open in a tab beside
+your folders' tabs. Its pages are General, Appearance, Files, Mouse and Keys, Inspector and Media, and Shortcuts, where every command's hotkeys
+can be changed; its search finds any setting or command, goes to its page and lights it for a moment. About, under General, has the
 version, updates and Lantern Setup.
 
 The settings are kept in `Settings.conf`, which **Edit Settings File** opens with every setting described. It lives in

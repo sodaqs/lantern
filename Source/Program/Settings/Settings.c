@@ -7,20 +7,19 @@ function void Prog_CloseDropdowns(Prog_State *state)
     Prog_CloseMuted(state);
 }
 
-// Opens the Settings screen, on the tab it showed last, or closes it; the logo of its About page is made as it opens.
+// Shows the Settings tab, its screen on the page it showed last, or goes back from it to the panels; the logo of its About page is made as it
+// shows.
 function void Prog_ToggleSettings(Prog_State *state)
 {
     Prog_CloseMenu(state);
     Prog_ClosePalette(state);
-    state->settings.open = !state->settings.open;
-    state->settings.typing = false;
-    Prog_CloseDropdowns(state);
-    if (!state->settings.open) return;
-    state->settings.highlight = 0;
-    Prog__LoadLogo(state);
+    if (state->browser.settingsTab.shown) {
+        Prog_GoBackFromSettings(state);
+    } else {
+        Prog_ShowSettings(state);
+        Prog__LoadLogo(state);
+    }
 }
-
-function void Prog_CloseSettings(Prog_State *state) { state->settings.open = false; }
 
 // A new frame, which says anew whether it draws the chip being rebound and the previews of the fonts.
 function void Prog_SettingsFrameBegin(Prog_State *state) { state->settings.hotkeyChipShown = state->settings.fontPreviewsShown = false; }
@@ -668,5 +667,11 @@ function b32 Prog_SettingsTick(Prog_State *state)
     return result;
 }
 
-// The dropdowns of the Settings screen go with it.
-function void Prog_SettingsSettle(Prog_State *state) { if (!state->settings.open) Prog_CloseDropdowns(state); }
+// The dropdowns of the Settings screen go with it, and its search box gives up the keyboard.
+function void Prog_SettingsSettle(Prog_State *state)
+{
+    if (state->browser.settingsTab.shown) return;
+    Prog_CloseDropdowns(state);
+    state->settings.typing = false;
+    state->settings.highlight = 0;
+}

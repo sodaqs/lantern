@@ -183,7 +183,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     // The Settings screen takes the panels' place while it shows.
     Prog_PanelsView(state, area, scale, m);
-    if (state->settings.open) Prog_SettingsScreen(state, area, scale, m);
+    if (state->browser.settingsTab.shown) Prog_SettingsScreen(state, area, scale, m);
     UI->keySeed = 0;
     if (sidebar > 0) {
         Prog_SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->window.sheetCorner), view.y1, scale, m);

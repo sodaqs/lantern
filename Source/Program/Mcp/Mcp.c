@@ -114,7 +114,7 @@ function String Prog__ToolState(Prog_State *state, Arena *arena)
         String shown = StrIsEqual(path, Prog_ThisPC) ? path : P_NativePath(arena, path);
         StrBuildStr(arena, &out, StrFormat(arena, "%s{\"folder\":%S,\"active\":%s}", t ? "," : "", Prog_JsonQuote(arena, shown), t == state->panel.activeTab ? "true" : "false"));
     }
-    StrBuildStr(arena, &out, StrFormat(arena, "],\"panels\":%u,\"activePanel\":%u}", state->panelCount, state->activePanel));
+    StrBuildStr(arena, &out, StrFormat(arena, "],\"panels\":%u,\"activePanel\":%u%s}", state->panelCount, state->activePanel, state->browser.settingsTab.shown ? ",\"settingsShown\":true" : ""));
     return out.buffer;
 }
 
@@ -139,6 +139,7 @@ function String Prog__ToolOpen(Prog_State *state, Arena *arena, const Prog_Json 
     if (newTab) {
         if (!Prog_OpenTab(state, path, state->panel.activeTab + 1, true)) return Prog__ToolError(arena, StrFormat(arena, "Lantern cannot open %S in a new tab.", given));
     } else {
+        Prog_LeaveSettings(state);
         Prog_RequestDirectory(state, path, true, 0);
     }
     // What to select comes with the listing, as a paste's new items do.
@@ -170,6 +171,8 @@ function String Prog__ToolCommand(Prog_State *state, Arena *arena, const Prog_Js
         String name = Prog_JsonText(arena, Prog_JsonGet(arguments, S("name")));
         Prog_CommandKind kind = Prog_CommandNamed(name);
         if (!kind || !Prog_Commands[kind].label.length) return Prog__ToolError(arena, StrFormat(arena, "No command is named %S; list_commands lists them.", name));
+        // One for the panels shows them for what it does, as run from the palette.
+        if (!Prog_SettingsHotkey(kind)) Prog_GoBackFromSettings(state);
         if (!Prog_CommandAvailable(state, kind)) return Prog__ToolError(arena, StrFormat(arena, "%S does nothing here now.", name));
         Prog_QueueCommand(state, kind, 0, 0, UINT64_MAX);
         return StrFormat(arena, "{\"ran\":%S}", Prog_JsonQuote(arena, name));
@@ -297,7 +300,7 @@ function String Prog_ControlAnswer(Prog_State *state, Arena *arena, String reque
 
 // The tools, as tools/list gives them.
 #define Prog_McpTools \
-    "[{\"name\":\"get_state\",\"description\":\"What Lantern shows in its active panel: the folder, the focused item, the selected items (names relative to the folder), the tabs and the panels.\"," \
+    "[{\"name\":\"get_state\",\"description\":\"What Lantern shows in its active panel: the folder, the focused item, the selected items (names relative to the folder), the tabs and the panels, and settingsShown while the Settings screen is in their place.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}," \
     "{\"name\":\"open_path\",\"description\":\"Shows a folder in Lantern, in the active tab or a new one, optionally with some of its items selected; a file opens its folder with it selected.\"," \
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"An absolute path, or one starting with ~ or naming environment variables, as %APPDATA% on Windows or $HOME on Linux.\"}," \

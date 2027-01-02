@@ -69,6 +69,7 @@ typedef struct Prog_SidebarState {
     // the recents changes with every visit. A group of UINT32_MAX stands for the first item; reveal scrolls the row into sight. The rows the
     // last build laid out are `stops`, in stopArena.
     b32 keys;
+    b32 settings;    // the Settings screen showed in the last frame
     u64 keysTime;  // when the keyboard went into the sidebar, whose row it went to flashes
     b32 reveal;
     b32 atTitle;

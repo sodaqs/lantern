@@ -259,7 +259,7 @@ function void TestSettingsFile(TestFileFixture *fixture)
     // The Settings screen, in place of the panels, finds options by their words and goes to them: their tab shows, scrolled to them,
     // which are lit for a moment.
     TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
-    Check(state.settings.open && !state.palette.open);
+    Check(state.browser.settingsTab.shown && !state.palette.open);
     Prog_EditReplace(&state.settings.search, (const u8 *)"anim", 4);
     u32 found[6];
     Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
@@ -306,7 +306,7 @@ function void TestSettingsFile(TestFileFixture *fixture)
     for (u32 i = 0; i < 3; ++i) {
         PlatformEvent escape[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Escape } };
         TestRenameInput(&state, escape, CArrayCount(escape));
-        Check(i == 0 ? state.settings.typing && !state.settings.search.length : i == 1 ? state.settings.open && !state.settings.typing : !state.settings.open);
+        Check(i == 0 ? state.settings.typing && !state.settings.search.length : i == 1 ? state.browser.settingsTab.shown && !state.settings.typing : !state.browser.settingsTab.shown);
     }
     Prog_ApplySettings(&state, S(""));
     state.configDirectory = state.cacheDirectory = (String){0};

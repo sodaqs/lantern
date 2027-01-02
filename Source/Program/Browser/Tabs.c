@@ -39,7 +39,6 @@ function String Prog_NewTabPath(Prog_State *state, Arena *arena, String current)
     return home.length ? home : current;
 }
 
-// Opens `path` in a new tab at slot `at`.
 function b32 Prog_RoomForTab(Prog_State *state)
 {
     Prog_EnsureTab(state);
@@ -48,6 +47,7 @@ function b32 Prog_RoomForTab(Prog_State *state)
     return false;
 }
 
+// Opens `path` in a new tab before the tab `at`, its index being that then.
 function b32 Prog_OpenTab(Prog_State *state, String path, u32 at, b32 activate)
 {
     if (!path.length || !Prog_RoomForTab(state)) return false;
@@ -57,6 +57,8 @@ function b32 Prog_OpenTab(Prog_State *state, String path, u32 at, b32 activate)
         return true;
     }
     at = Min(at, state->panel.tabCount);
+    u32 settings = Prog_SettingsSlot(state);
+    if (settings != UINT32_MAX && at <= settings) state->browser.settingsTab.at = settings + 1;
     MemMove(&state->panel.tabs[at + 1], &state->panel.tabs[at], (state->panel.tabCount - at) * sizeof(Prog_Tab));
     ++state->panel.tabCount;
     if (at <= state->panel.activeTab) ++state->panel.activeTab;
@@ -81,10 +83,10 @@ function P_FileError Prog_OpenWindow(Prog_State *state, String path, String trai
 
 // What a tab takes along besides its folder when it moves, as "zoom=300\tscroll=120\tfocus=name\tselect=name\tselect=other": its zoom, how
 // far its list is scrolled while it is shown, the item it has focused and the items selected.
-function String Prog_TabTraits(Prog_State *state, u32 slot)
+function String Prog_TabTraits(Prog_State *state, u32 index)
 {
-    b32 shown = slot == state->panel.activeTab;
-    const Prog_Tab *tab = &state->panel.tabs[slot];
+    b32 shown = index == state->panel.activeTab;
+    const Prog_Tab *tab = &state->panel.tabs[index];
     u32 zoom = shown ? state->tab.zoom : tab->tab.zoom;
     const Prog_Directory *directory = shown ? &state->tab.directory : &tab->tab.directory;
     b32 focused = shown ? state->tab.hasFocus : tab->tab.hasFocus;
@@ -158,6 +160,7 @@ function void Prog_OpenPaths(Prog_State *state, String text)
         Index split = StrIndexChar(line, '\t', SSF_None);
         String path = split.exists ? StrFromTo(line, 0, (i64)split.value) : line;
         if (!path.length) continue;
+        Prog_LeaveSettings(state);
         u32 count = state->panel.tabCount;
         b32 file = !split.exists && !P_IsServerPath(path) && P_PathExists(path) && (select || !P_IsDirectory(path));
         if (splitKind != Prog_SplitKind_None || replace) {
@@ -176,7 +179,8 @@ function void Prog_OpenPaths(Prog_State *state, String text)
             if (Prog_ShowInFolder(state, path, true) && inspect) Prog_ShowInspector(&state->preview, true);
             continue;
         }
-        Prog_OpenTab(state, path, into != UINT32_MAX ? Min(state->browser.foreignSlot, state->panel.tabCount) : state->panel.activeTab + 1, !kept);
+        if (into != UINT32_MAX) Prog_OpenTabInSlot(state, path, state->browser.foreignSlot, !kept);
+        else Prog_OpenTab(state, path, state->panel.activeTab + 1, !kept);
         into = UINT32_MAX;
         if (split.exists && state->panel.tabCount > count) Prog_ApplyTabTraits(state, StrFrom(lines.v[i], split.value + 1));
     }
@@ -188,6 +192,7 @@ function b32 Prog_ShowInFolder(Prog_State *state, String path, b32 inTab)
     String parent = Prog_ParentPath(path), name = Prog_FolderName(path);
     if (!parent.length || StrIsEqual(parent, path) || name.length > sizeof(state->browser.selectText)) return false;
     if (inTab && !Prog_OpenTab(state, parent, state->panel.activeTab + 1, true)) return false;
+    Prog_LeaveSettings(state);
     Prog_SelectNext(state, name);
     // It scrolls into sight, though a tab from the session would start scrolled where it was.
     state->panel.pickScrollSet = false;
@@ -202,9 +207,12 @@ function b32 Prog_ShowInFolder(Prog_State *state, String path, b32 inTab)
 function void Prog_SelectTab(Prog_State *state, u32 index)
 {
     Prog_EnsureTab(state);
-    if (index >= state->panel.tabCount || index == state->panel.activeTab) return;
-    // Work tied to the rows of the tab being left stops; a listing on its way is dropped, so that tab keeps the folder it showed.
+    if (index >= state->panel.tabCount) return;
+    // A tab shown leaves the Settings tab, were it the one shown before that.
+    Prog_LeaveSettings(state);
     Prog_CloseMenu(state);
+    if (index == state->panel.activeTab) return;
+    // Work tied to the rows of the tab being left stops; a listing on its way is dropped, so that tab keeps the folder it showed.
     Prog_DropRename(state);
     Prog_TypeInFilter(state, false);
     state->browser.hasHoverRow = false;
@@ -278,6 +286,13 @@ function void Prog_CloseTab(Prog_State *state, u32 index)
     Prog_EnsureTab(state);
     // A panel's only tab closes the panel, and the last panel's last tab the window.
     if (index < state->panel.tabCount && state->panel.tabCount == 1 && Prog_LayoutPanels(state) <= 1) {
+        // With the Settings tab beside it the window stays and shows that, and a new tab takes the place of the closed one.
+        if (state->browser.settingsTab.open) Prog_OpenTab(state, Prog_NewTabPath(state, &state->frameArena, Prog_TabPath(state, index)), 1, false);
+        if (state->panel.tabCount > 1) {
+            Prog_CloseTab(state, 0);
+            Prog_ShowSettings(state);
+            return;
+        }
         state->browser.closedLastTab = true;
         PlatformWindowClose();
         return;
@@ -291,8 +306,12 @@ function void Prog_CloseTab(Prog_State *state, u32 index)
     if (index >= state->panel.tabCount || state->panel.tabCount == 1) return;
     String path = Prog_TabPath(state, index);
     if (path.length) ArrayPush(&state->browser.closedArena, state->browser.closedTabs, StrCopy(&state->browser.closedArena, path));
-    // The neighbor to the right takes over a closed shown tab, else the one to the left.
+    // The neighbor to the right takes over a closed shown tab, else the one to the left; the Settings tab, while it is shown, stays so.
+    b32 settings = state->browser.settingsTab.shown;
+    u32 settingsSlot = Prog_SettingsSlot(state);
     if (index == state->panel.activeTab) Prog_SelectTab(state, index + 1 < state->panel.tabCount ? index + 1 : index - 1);
+    state->browser.settingsTab.shown = settings;
+    if (settingsSlot != UINT32_MAX && index < settingsSlot) state->browser.settingsTab.at = settingsSlot - 1;
     Prog__ReleaseTab(&state->panel.tabs[index]);
     MemMove(&state->panel.tabs[index], &state->panel.tabs[index + 1], (state->panel.tabCount - index - 1) * sizeof(Prog_Tab));
     --state->panel.tabCount;
@@ -319,14 +338,16 @@ function void Prog_MoveTab(Prog_State *state, u32 from, u32 to)
 }
 
 // The tabs the palette's text finds in its tab mode, best first: folder names holding it as typed, then paths that do, then names holding its letters in order.
-// `out` has room for Prog_MaxTabs; returns how many it holds.
+// `out` has room for one more than Prog_MaxTabs; returns how many it holds.
 function u32 Prog_TabMatches(const Prog_State *state, u32 *out)
 {
     String text = Prog_EditText(&state->palette.text);
     u32 count = 0;
     for (u32 tier = 0; tier < 3; ++tier) {
-        for (u32 i = 0; i < state->panel.tabCount && i < Prog_MaxTabs; ++i) {
-            String path = Prog_TabPath(state, i), name = Prog_PathName(state, path);
+        for (u32 slot = 0, slots = Prog_SlotCount(state); slot < slots && count <= Prog_MaxTabs; ++slot) {
+            u32 i = Prog_TabInSlot(state, slot);
+            b32 settings = i == Prog_SettingsIndex;
+            String path = settings ? (String){0} : Prog_TabPath(state, i), name = settings ? Prog_CommandLabel(Prog_CommandKind_OpenOptions) : Prog_PathName(state, path);
             b32 named = Prog_ContainsFolded(name, text);
             b32 within = !named && Prog_ContainsFolded(path, text);
             b32 letters = !named && !within && Prog_FilterMatch(name, text, NULL);

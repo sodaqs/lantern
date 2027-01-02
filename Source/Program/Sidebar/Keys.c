@@ -225,6 +225,8 @@ function b32 Prog__SidebarFilterInput(Prog_State *state, const PlatformEvent *ev
 // A box or popup that takes the keyboard after the sidebar's turn takes it from the sidebar.
 function b32 Prog_SidebarInput(Prog_State *state, const PlatformEvent *event, u64 order)
 {
+    // Ctrl+F over the Settings screen goes to its box.
+    if (state->browser.settingsTab.shown && event->kind == PlatformEventKind_KeyDown && event->key == Key_F && event->mods == KeyMod_Control) state->sidebar.filtering = state->sidebar.keys = false;
     if (Prog__SidebarFilterInput(state, event, order)) return true;
     if (state->sidebar.keys && (state->panel.filtering || state->preview.filtering || state->files.renaming || state->browser.filesOpen || state->files.confirmingDelete)) state->sidebar.keys = false;
     if (!state->sidebar.keys || state->menu.open) return false;

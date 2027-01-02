@@ -17,6 +17,14 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - In a theme of your own, Outline is the edge of every control and Outline Hover that of the one under the pointer, both while Transparency is
   off, as a see-through window takes its edges from the text's color. Outline Selection is the edge of the box you type in. A `color.hover` line in `Settings.conf` does nothing any more: `color.hoverAmount` says how strongly things light up.
 
+### Tabs
+
+- Settings opens in a tab like any other: it stays open while you look at another tab, can be dragged, gone to with Ctrl+Tab and found with
+  Search Tabs, and closes with Ctrl+W, a middle click or its X. Ctrl+, and Esc go back to your folder and leave it open.
+- A place, bookmark or drive pressed while Settings is shown, opened from its menu or by holding dragged files over it, shows at once, in the
+  tab beside Settings that already has it or in a new one, rather than change the folder of the tab behind.
+- Files dropped on the Settings screen no longer go into the folder behind it, and Ctrl with the wheel over it no longer zooms that folder.
+
 ### Notices
 
 - Notices show at the foot of the window over the files, in its middle or, with Notification Place on the Settings screen, at its right,
@@ -33,6 +41,8 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ### Sidebar
 
+- The button that hides a place is a minus, the + of Storage is level with the arrow beside it, and the margins at the sidebar's foot are
+  even.
 - Hiding places in the sidebar one right after another, or moving them or your own groups as quickly, keeps what you chose: the last change
   could be lost, with the bookmarks written in its place.
 - Opening a group in the sidebar could crash Lantern while its items eased in.
@@ -41,8 +51,6 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - Loading a saved layout no longer crashes Lantern while an item is selected.
 
-- The button that hides a place is a minus, the + of Storage is level with the arrow beside it, and the margins at the sidebar's foot are
-  even.
 ### Servers
 
 - Closing Lantern while it connects to a server no longer ends in a crash.

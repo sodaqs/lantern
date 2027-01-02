@@ -5,12 +5,14 @@
 // Held over a folder, the drag opens it.
 function void Prog_AimDrop(Prog_State *state)
 {
-    // Files dragged onto the window go into the folder under the pointer, else into the folder of the panel under it.
-    u32 dropPanel = Prog_PanelIndex(state, state->browser.hasHoverRow ? state->browser.hoverPanel : state->browser.pointerPanel);
+    // Files dragged onto the window go into the folder under the pointer, else into the folder of the panel under it. The Settings screen takes
+    // none: the folders are out of sight behind it.
+    b32 settings = state->browser.settingsTab.shown;
+    u32 dropPanel = settings ? UINT32_MAX : Prog_PanelIndex(state, state->browser.hasHoverRow ? state->browser.hoverPanel : state->browser.pointerPanel);
     if (dropPanel != UINT32_MAX) Prog_UsePanel(state, dropPanel);
-    String drop = state->panel.loading ? (String){0} : state->tab.directory.path;
+    String drop = state->panel.loading || settings ? (String){0} : state->tab.directory.path;
     b32 intoPanel = drop.length && !StrIsEqual(drop, Prog_ThisPC), onFile = false, ontoItem = false;
-    if (!state->panel.loading && state->browser.hasHoverRow && state->browser.hoverRow < state->tab.directory.count) {
+    if (!state->panel.loading && !settings && state->browser.hasHoverRow && state->browser.hoverRow < state->tab.directory.count) {
         const Prog_Entry *entry = &state->tab.directory.entries[state->browser.hoverRow];
         // A dragged folder cannot take itself; a program or a script takes the files to start with, as in Explorer.
         b32 runs = Prog_RunsDropped(entry) && !Prog_Distant(state);
@@ -32,7 +34,7 @@ function void Prog_AimDrop(Prog_State *state)
     String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};
     if (Prog_DropSpring(state, spring)) {
         Prog_UsePanel(state, dropPanel != UINT32_MAX ? dropPanel : state->activePanel);
-        if (!StrIsEqual(spring, state->tab.directory.path)) Prog_RequestDirectory(state, spring, true, 0);
+        Prog_ShowFolder(state, spring);
         Prog_UsePanel(state, state->activePanel);
     }
     String archive = {0}, inner = {0};
