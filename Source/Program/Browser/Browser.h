@@ -926,7 +926,7 @@ function void Prog_CaptionButton(Prog_State *state, String identity, Prog_Window
 function UI_Key Prog__TabKey(Prog_State *state, u32 slot);
 function void Prog_Caption(Prog_State *state, String identity, f32 width, f32 height, f32 y);
 function void Prog_SidebarToggle(Prog_State *state, f32 button, const Prog_Metrics *m);
-function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 controls, f32 corner, f32 scale, const Prog_Metrics *m);
+function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead, b32 atRight, f32 corner, f32 scale, const Prog_Metrics *m);
 function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m);
 
 // TabSearch.c

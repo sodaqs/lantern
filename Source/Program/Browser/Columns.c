@@ -277,245 +277,289 @@ function void Prog__FitColumns(Prog_State *state, const Prog_Columns *columns, c
     }
 }
 
+// The header as it is laid out. A title dragged along it takes its column with it, as a tab along the strip: the others slide aside to make room
+// where it would go, and close up behind it; let go, it goes there. A place is a column, Folders and Files together, and Name stays where it is.
+typedef struct Prog__HeaderLayout {
+    const Prog_Columns *columns;
+    UI_Block *header;
+    f32 base;                                        // the room before the first, for the recents' marks
+    u32 places;
+    f32 placeWidth[Prog_ColumnKind_Count];
+    f32 target[Prog_ColumnKind_Count];               // where each place starts, or is to while a title is dragged
+    f32 inside[Prog_ColumnKind_Count];               // how far into its place the next column built in it starts
+    b32 fixed;                                       // every column has a width of its own
+    u32 dragged;                                     // the place dragged, UINT32_MAX without one
+    f32 dragX;                                       // where it is held
+    b32 dropped;                                     // let go just now
+    b32 sliding;                                     // the cells float, on their way to their targets
+    u32 sizeArrow;                                   // the column with the arrow of a sort by size
+    f32 ends[Prog_ColumnKind_Count + 1], x0;         // where each column ended in the last layout, and where the first started
+} Prog__HeaderLayout;
+
+// Where the title being dragged is held, `layout->dragX`, and where the others go meanwhile. Let go, it goes to its place.
+function void Prog__HeaderDrag(Prog_State *state, Prog__HeaderLayout *layout, const Prog_Metrics *m)
+{
+    // Where it is held, kept off the header's ends, and the place among the others its middle is nearest.
+    f32 total = 0;
+    for (u32 p = 0; p < layout->places; ++p) total += layout->placeWidth[p];
+    layout->dragX = UI_Clamp(UI->mouse.x - layout->header->rect.x0 - m->inset - layout->base - state->panel.columnGrab, 0, MaxF32(0, total - layout->placeWidth[layout->dragged]));
+    f32 middle = layout->dragX + layout->placeWidth[layout->dragged] * 0.5f, x = 0;
+    u32 at = 0;
+    for (u32 p = 0; p < layout->places; ++p) {
+        if (p == layout->dragged) continue;
+        if (x + layout->placeWidth[p] * 0.5f < middle) ++at;
+        x += layout->placeWidth[p];
+    }
+    state->panel.columnDropAt = at;
+    x = 0;
+    u32 other = 0;
+    for (u32 p = 0; p < layout->places; ++p) {
+        if (p == layout->dragged) continue;
+        if (other++ == at) layout->target[layout->dragged] = x, x += layout->placeWidth[layout->dragged];
+        layout->target[p] = x;
+        x += layout->placeWidth[p];
+    }
+    if (at == other) layout->target[layout->dragged] = x;
+    // Let go: it slides there from where it was held.
+    if (UI->activeKey != state->panel.columnDragKey) {
+        if (at != layout->dragged) Prog_QueueCommand(state, Prog_CommandKind_ColumnMove, layout->dragged, 0, 0)->target = at;
+        state->panel.columnDrag = 0;
+        state->panel.columnSlideUntil = UI->nowMicroseconds + 400000;
+        layout->dragX = layout->target[layout->dragged];
+        layout->dropped = true;
+    }
+}
+
+// The box over the icons' column, which selects everything and is checked once everything is.
+function void Prog__HeaderSelectAll(Prog_State *state, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 box = floorf(16.0f * m->scale + 0.5f);
+    b32 all = state->tab.viewCount && state->tab.selectedCount == state->tab.viewCount;
+    UI_Key boxKey = UI_KeyFromStr(0, S("Header/SelectAll"));
+    b32 boxHot = UI->hotKey == boxKey;
+    UI_SetNextFloatingOffset((UI_Vec2){ floorf(7.2f * m->scale + 0.5f), floorf((m->row - box) * 0.5f) });
+    UI_SetNextPrefWidth(UI_Pixels(box));
+    UI_SetNextPrefHeight(UI_Pixels(box));
+    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+    UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextFont(m->icons);
+    UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = all ? theme->text : boxHot ? theme->textDim : theme->tabBorder, .text = theme->text });
+    UI_SetNextText(Icon_Check);
+    UI_Block *selectAll = UI_AddBlockFromKey(boxKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | (all ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
+    UI_Interaction toggle = UI_InteractionFromBlock(selectAll);
+    if (toggle.clicked && !state->panel.loading) Prog_QueueCommand(state, Prog_CommandKind_ToggleSelectAll, 0, 0, toggle.clickOrder);
+}
+
+// A column's title in its `cell`, with its sort arrow where the list is `sorted` by it, the Type column's funnel, and the line after it. `hot`, the
+// pointer is over it.
+function void Prog__HeaderTitle(Prog_State *state, const Prog_Column *column, UI_Block *cell, b32 sorted, b32 hot, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 id = column->id;
+    b32 name = id == Prog_ColumnId_Name;
+    f32 left = Prog__ColumnLeft(id, m), right = Prog__ColumnRight(id, m), line = column->lineAfter ? m->separator : 0;
+    if (name) {
+        Prog_Spacer(UI_Pixels(m->iconSlot - m->gap), UI_Pixels(m->row));
+    }
+    // Over the icons' column, but not in the inspector's list.
+    if (name && !state->panels[state->currentPanel].inspectorOf) Prog__HeaderSelectAll(state, m);
+    R_Color color = sorted || hot ? theme->text : theme->textDim;
+    // Titles start at the left even over right-aligned values, and end in an ellipsis where the column is too narrow; the sort arrow sits at the column's end.
+    // The Type column's funnel opens the Types popup, at the column's end after any sort arrow.
+    b32 funnel = id == Prog_ColumnId_Type && !state->panels[state->currentPanel].inspectorOf;
+    f32 arrow = sorted ? floorf(m->line * 0.6f) : 0, funnelSlot = funnel ? floorf(24.0f * m->scale + 0.5f) : 0, funnelGap = funnel ? floorf(8.8f * m->scale + 0.5f) : 0;
+    f32 room = column->width > 0 ? column->width - left - right - line - arrow - funnelSlot - funnelGap : 0;
+    Prog_LabelPadded(room > 0 ? Prog_Ellipsize(&state->frameArena, m->font, column->title, room) : column->title, UI_Flex(), m->row, left, sorted || funnel ? 0 : right, color, 0);
+    if (sorted) Prog_SortArrow(state->tab.descending, arrow, m->row, theme->textDim, m);
+    if (sorted && !funnel) Prog_Spacer(UI_Pixels(MaxF32(right, floorf(12.0f * m->scale + 0.5f))), UI_Pixels(m->row));
+    if (funnel) {
+        Prog__TypesFunnel(state, funnelSlot, m);
+        Prog_Spacer(UI_Pixels(funnelGap), UI_Pixels(m->row));
+        if (state->currentPanel == state->activePanel) state->browser.typesAnchor = cell->rect;
+    }
+    // The line starts the next column, so that it sits on the boundary.
+    if (line > 0) {
+        f32 tall = floorf(m->line * 1.15f + 0.5f);
+        UI_SetNextFloatingOffset((UI_Vec2){ column->width > 0 ? column->width : cell->rect.x1 - cell->rect.x0, floorf((m->row - tall) * 0.5f) });
+        UI_SetNextPrefWidth(UI_Pixels(line));
+        UI_SetNextPrefHeight(UI_Pixels(tall));
+        UI_SetNextCornerRadius(line * 0.5f);
+        UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+    }
+    // While folder totals are being counted, the columns they fill show a spinner at their right end.
+    const Prog_Icon *spinner = state->panel.measureJob && (id == Prog_ColumnId_Files || id == Prog_ColumnId_Size) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
+    if (spinner) {
+        f32 slot = m->line + m->gap;
+        UI_SetNextFloatingOffset((UI_Vec2){ cell->rect.x1 - cell->rect.x0 - slot - (column->lineAfter ? m->separator + m->gap : 0), 0 });
+        UI_SetNextPrefWidth(UI_Pixels(slot));
+        UI_SetNextPrefHeight(UI_Pixels(m->row));
+        UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
+        UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, theme->icon);
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
+    }
+}
+
+// The cell of the column `c`, `held` while its title is dragged: a click sorts by it, a drag moves it, a right click opens its menu and a middle one
+// closes it.
+function void Prog__HeaderCell(Prog_State *state, Prog__HeaderLayout *layout, u32 c, b32 held, const Prog_Metrics *m)
+{
+    const Prog_Column *column = &layout->columns->v[c];
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 id = column->id;
+    Prog_Sort sort = Prog_ColumnSort[id];
+    b32 sorted = sort < Prog_Sort_Count && state->tab.sort == sort && (sort != Prog_Sort_Size || id == layout->sizeArrow);
+    UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Header/%S", column->title));
+    b32 sortable = sort < Prog_Sort_Count && !state->panel.loading;
+    // Not while an edge or another title is dragged across it.
+    b32 hot = UI->hotKey == key && sortable && (!UI->activeKey || UI->activeKey == key);
+    b32 movable = id != Prog_ColumnId_Name && layout->fixed && !layout->columns->narrowed;
+    UI_SetNextPrefWidth(column->width > 0 ? UI_Pixels(column->width) : UI_Flex());
+    UI_SetNextPrefHeight(UI_Pixels(m->row));
+    UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+    UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+    if (layout->sliding) {
+        f32 x = held ? layout->dragX : UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), layout->target[column->place],
+                                       Prog_SlideCap(m) * 4);
+        // The held one keeps its slide where it is held, for the slide to its place once let go.
+        if (held) UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), layout->dragX, 1e9f);
+        UI_SetNextFloatingOffset((UI_Vec2){ floorf(layout->base + x + layout->inside[column->place] + 0.5f), 0 });
+        layout->inside[column->place] += column->width;
+    }
+    if (held) {
+        // Washed as a hovered tab, but solid, so that the titles it passes over do not show through.
+        R_Color under = theme->background, wash = theme->selection;
+        f32 a = wash.a * theme->hoverAmount.r;
+        R_Color solid = { under.r + (wash.r - under.r) * a, under.g + (wash.g - under.g) * a, under.b + (wash.b - under.b) * a, 1 };
+        UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
+        UI_SetNextColors((UI_Colors){ .background = under.a >= 1 ? solid : wash });
+    }
+    UI_Block *cell = UI_AddBlockFromKey(key, UI_Flag_RightMouseClickable | UI_Flag_MiddleMouseClickable | (sortable || movable ? UI_Flag_LeftMouseClickable : 0) |
+                                                 (layout->sliding ? UI_Flag_Floating : 0) | (held ? UI_Flag_DrawBackground : 0));
+    layout->ends[c] = cell->rect.x1;
+    if (c == 0) layout->x0 = cell->rect.x0;
+    UI_Interaction interaction = UI_InteractionFromBlock(cell);
+    if (movable && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->panel.columnDrag) {
+        state->panel.columnDrag = column->place + 1;
+        state->panel.columnDragKey = key;
+        f32 placeX = 0;
+        for (u32 p = 0; p < column->place; ++p) placeX += layout->placeWidth[p];
+        state->panel.columnGrab = UI->mouse.x - layout->header->rect.x0 - m->inset - layout->base - placeX;
+        state->panel.columnDropAt = column->place;
+    }
+    if (interaction.clicked && interaction.button == MouseButton_Left && sortable && !layout->dropped && !state->panel.columnDrag) {
+        Prog_QueueCommand(state, Prog_CommandKind_Sort, (u64)sort, 0, interaction.clickOrder);
+    }
+    // A right click opens the header's menu for the column; a middle click closes it.
+    // It opens at the pointer across, and down from the header's top whatever the pointer's height.
+    if (interaction.pressed && interaction.button == MouseButton_Right) {
+        Prog_QueueCommand(state, Prog_CommandKind_ColumnMenu, column->place, 0, interaction.pressOrder)->at = (UI_Vec2){ UI->mouse.x, cell->rect.y0 + floorf(4.8f * m->scale + 0.5f) };
+    }
+    if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_ColumnClose, column->place, 0, interaction.clickOrder);
+    UI_Parent(cell) Prog__HeaderTitle(state, column, cell, sorted, hot, m);
+}
+
+// Follows the pointer with the edge after the column `c`: the columns on either side of it trade width, so that the rest stay where they are, and
+// after Name the column after it alone changes, Name taking what is left as always.
+function void Prog__HeaderResize(Prog_State *state, const Prog__HeaderLayout *layout, u32 c, const Prog_Metrics *m)
+{
+    const Prog_Column *column = &layout->columns->v[c];
+    u32 before = column->place, after = column->place + 1u;
+    b32 afterName = column->id == Prog_ColumnId_Name;
+    // From where this frame's widths put the edge, which last frame's layout does not know of while a resize is under way.
+    f32 edgeX = layout->x0;
+    for (u32 k = 0; k <= c; ++k) edgeX += layout->columns->v[k].width;
+    f32 delta = UI->mouse.x - edgeX;
+    // Each keeps a little width and at most the most a share may be, the limits a resize keeps it to, so that the two trade
+    // exactly; and Name, which gives what the column after it takes, room for a name.
+    f32 scale = layout->columns->room * (layout->columns->shrink > 0 ? layout->columns->shrink : 1);
+    // A column keeps room for its title, and Items for both of its, of which Folders takes a little more than half.
+    f32 titled[2] = {0};
+    u32 sides[2] = { before, after };
+    for (u32 side = 0; side < 2; ++side) {
+        f32 widest = 0;
+        u32 parts = 0;
+        for (u32 k = 0; k < layout->columns->count; ++k) {
+            if (layout->columns->v[k].place != sides[side]) continue;
+            u32 id = layout->columns->v[k].id;
+            widest = MaxF32(widest, Prog__ColumnLeft(id, m) + Prog__ColumnRight(id, m) + R_TextWidth(m->font, layout->columns->v[k].title));
+            ++parts;
+        }
+        titled[side] = parts > 1 ? (widest + floorf(4.8f * m->scale + 0.5f)) * (f32)parts : widest;
+    }
+    f32 low = MaxF32(floorf(24.0f * m->scale + 0.5f), ceilf(Prog_ColumnShareMin * scale)), high = floorf(Prog_ColumnShareMax * scale);
+    f32 lowBefore = MaxF32(low, ceilf(titled[0])), lowAfter = MaxF32(low, ceilf(titled[1]));
+    f32 nameWidth = 0;
+    for (u32 k = 0; k < layout->columns->count; ++k) if (layout->columns->v[k].id == Prog_ColumnId_Name) nameWidth = layout->columns->v[k].width;
+    // A column narrower than that already, as one sized before, may grow but not shrink further.
+    f32 shrinkBefore = afterName ? nameWidth - floorf(160.0f * m->scale + 0.5f) : layout->placeWidth[before] - lowBefore;
+    f32 lower = MaxF32(layout->placeWidth[after] - high, -MaxF32(0, shrinkBefore)), upper = MaxF32(0, layout->placeWidth[after] - lowAfter);
+    if (!afterName) upper = MinF32(upper, high - layout->placeWidth[before]);
+    delta = upper >= lower ? UI_Clamp(delta, lower, upper) : 0;
+    // The shares trade what the edge moved, so that their sum, which places the rest, stays as it was; the last column's width is
+    // what is left over rather than its share, so widths would not keep it.
+    Prog_ColumnSet set = Prog_PanelColumns(state);
+    f32 moved = delta / scale;
+    for (u32 side = afterName ? 1 : 0; side < 2; ++side) {
+        u32 place = side ? after : before;
+        if (place >= set.count) continue;
+        f32 share = set.shares[place] > 0 ? set.shares[place] : Prog_ColumnShare((Prog_ColumnKind)set.kinds[place]);
+        Prog_QueueCommand(state, Prog_CommandKind_ColumnResize, place, 0, 0)->target = (u64)((side ? share - moved : share + moved) * 1e6f + 0.5f);
+    }
+}
+
 function void Prog_Header(Prog_State *state, const Prog_Columns *columns, const Prog_Metrics *m)
 {
+    Prog__HeaderLayout made = { .columns = columns, .fixed = true }, *layout = &made;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Prog__FitColumns(state, columns, m);
     UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset, 0 });
-    UI_Block *header = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->background, 0);
+    layout->header = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, theme->background, 0);
     state->panels[state->currentPanel].listHeader = m->row;
-    // Where each column ends in the last layout, for the edges that resize them, from where the first starts.
-    f32 ends[Prog_ColumnKind_Count + 1] = {0}, x0 = 0;
-    // A title dragged along the header takes its column with it, as a tab along the strip: the others slide aside to make room where it
-    // would go, and close up behind it; let go, it goes there. A place is a column, Folders and Files together, and Name stays where it is.
-    f32 base = Prog__MarksRecents(state) ? Prog__RecentGutter(m->scale) : 0;
-    f32 placeWidth[Prog_ColumnKind_Count] = {0}, target[Prog_ColumnKind_Count] = {0};
-    u32 places = 0;
-    b32 fixed = true;
+    layout->base = Prog__MarksRecents(state) ? Prog__RecentGutter(m->scale) : 0;
     for (u32 c = 0; c < columns->count; ++c) {
-        places = Max(places, columns->v[c].place + 1u);
-        placeWidth[columns->v[c].place] += columns->v[c].width;
-        fixed &= columns->v[c].width > 0;
+        layout->places = Max(layout->places, columns->v[c].place + 1u);
+        layout->placeWidth[columns->v[c].place] += columns->v[c].width;
+        layout->fixed &= columns->v[c].width > 0;
     }
-    u32 dragged = state->panel.columnDrag && fixed ? state->panel.columnDrag - 1 : UINT32_MAX;
-    if (dragged >= places) dragged = UINT32_MAX, state->panel.columnDrag = 0;
-    f32 dragX = 0;
-    b32 dropped = false;
-    if (dragged != UINT32_MAX) {
-        // Where it is held, kept off the header's ends, and the place among the others its middle is nearest.
-        f32 total = 0;
-        for (u32 p = 0; p < places; ++p) total += placeWidth[p];
-        dragX = UI_Clamp(UI->mouse.x - header->rect.x0 - m->inset - base - state->panel.columnGrab, 0, MaxF32(0, total - placeWidth[dragged]));
-        f32 middle = dragX + placeWidth[dragged] * 0.5f, x = 0;
-        u32 at = 0;
-        for (u32 p = 0; p < places; ++p) {
-            if (p == dragged) continue;
-            if (x + placeWidth[p] * 0.5f < middle) ++at;
-            x += placeWidth[p];
-        }
-        state->panel.columnDropAt = at;
-        x = 0;
-        u32 other = 0;
-        for (u32 p = 0; p < places; ++p) {
-            if (p == dragged) continue;
-            if (other++ == at) target[dragged] = x, x += placeWidth[dragged];
-            target[p] = x;
-            x += placeWidth[p];
-        }
-        if (at == other) target[dragged] = x;
-        // Let go: it goes to its place, sliding there from where it was held.
-        if (UI->activeKey != state->panel.columnDragKey) {
-            if (at != dragged) Prog_QueueCommand(state, Prog_CommandKind_ColumnMove, dragged, 0, 0)->target = at;
-            state->panel.columnDrag = 0;
-            state->panel.columnSlideUntil = UI->nowMicroseconds + 400000;
-            dragX = target[dragged];
-            dropped = true;
-        }
+    layout->dragged = state->panel.columnDrag && layout->fixed ? state->panel.columnDrag - 1 : UINT32_MAX;
+    if (layout->dragged >= layout->places) layout->dragged = UINT32_MAX, state->panel.columnDrag = 0;
+    if (layout->dragged != UINT32_MAX) {
+        Prog__HeaderDrag(state, layout, m);
     } else {
-        for (u32 p = 1; p < places; ++p) target[p] = target[p - 1] + placeWidth[p - 1];
+        for (u32 p = 1; p < layout->places; ++p) layout->target[p] = layout->target[p - 1] + layout->placeWidth[p - 1];
     }
-    b32 sliding = fixed && (state->panel.columnDrag || UI->nowMicroseconds < state->panel.columnSlideUntil);
-    f32 inside[Prog_ColumnKind_Count] = {0};
+    layout->sliding = layout->fixed && (state->panel.columnDrag || UI->nowMicroseconds < state->panel.columnSlideUntil);
     // A sort by size shows its arrow on the Size column, else on the first usage column shown, which sort the same.
-    u32 sizeArrow = Prog_ColumnId_Count;
+    layout->sizeArrow = Prog_ColumnId_Count;
     for (u32 c = 0; c < columns->count; ++c) {
         u32 id = columns->v[c].id;
-        if (id == Prog_ColumnId_Size || (sizeArrow == Prog_ColumnId_Count && Prog_ColumnSort[id] == Prog_Sort_Size)) sizeArrow = id;
+        if (id == Prog_ColumnId_Size || (layout->sizeArrow == Prog_ColumnId_Count && Prog_ColumnSort[id] == Prog_Sort_Size)) layout->sizeArrow = id;
     }
-    UI_Parent(header) {
-        if (Prog__MarksRecents(state)) Prog_Spacer(UI_Pixels(base), UI_Pixels(m->row));
+    UI_Parent(layout->header) {
+        if (Prog__MarksRecents(state)) Prog_Spacer(UI_Pixels(layout->base), UI_Pixels(m->row));
         // The held column is built last, over the others.
         for (u32 pass = 0; pass < 2; ++pass) for (u32 c = 0; c < columns->count; ++c) {
             const Prog_Column *column = &columns->v[c];
-            b32 held = state->panel.columnDrag && column->place == dragged;
+            b32 held = state->panel.columnDrag && column->place == layout->dragged;
             if (held != (pass == 1) || (columns->narrowed && column->id != Prog_ColumnId_Name && column->width <= 0)) continue;
-            u32 id = column->id;
-            Prog_Sort sort = Prog_ColumnSort[id];
-            b32 sorted = sort < Prog_Sort_Count && state->tab.sort == sort && (sort != Prog_Sort_Size || id == sizeArrow);
-            UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Header/%S", column->title));
-            b32 sortable = sort < Prog_Sort_Count && !state->panel.loading;
-            // Not while an edge or another title is dragged across it.
-            b32 hot = UI->hotKey == key && sortable && (!UI->activeKey || UI->activeKey == key);
-            b32 movable = id != Prog_ColumnId_Name && fixed && !columns->narrowed;
-            UI_SetNextPrefWidth(column->width > 0 ? UI_Pixels(column->width) : UI_Flex());
-            UI_SetNextPrefHeight(UI_Pixels(m->row));
-            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-            if (sliding) {
-                f32 x = held ? dragX : UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), target[column->place],
-                                               Prog_SlideCap(m) * 4);
-                // The held one keeps its slide where it is held, for the slide to its place once let go.
-                if (held) UI_Slide(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderSlide/%" PRIu64 "/%S", Prog_PanelId(state), column->title)), dragX, 1e9f);
-                UI_SetNextFloatingOffset((UI_Vec2){ floorf(base + x + inside[column->place] + 0.5f), 0 });
-                inside[column->place] += column->width;
-            }
-            if (held) {
-                // Washed as a hovered tab, but solid, so that the titles it passes over do not show through.
-                R_Color under = theme->background, wash = theme->selection;
-                f32 a = wash.a * theme->hoverAmount.r;
-                R_Color solid = { under.r + (wash.r - under.r) * a, under.g + (wash.g - under.g) * a, under.b + (wash.b - under.b) * a, 1 };
-                UI_SetNextCornerRadius(floorf(4.0f * m->scale + 0.5f));
-                UI_SetNextColors((UI_Colors){ .background = under.a >= 1 ? solid : wash });
-            }
-            UI_Block *cell = UI_AddBlockFromKey(key, UI_Flag_RightMouseClickable | UI_Flag_MiddleMouseClickable | (sortable || movable ? UI_Flag_LeftMouseClickable : 0) |
-                                                         (sliding ? UI_Flag_Floating : 0) | (held ? UI_Flag_DrawBackground : 0));
-            ends[c] = cell->rect.x1;
-            if (c == 0) x0 = cell->rect.x0;
-            UI_Interaction interaction = UI_InteractionFromBlock(cell);
-            if (movable && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->panel.columnDrag) {
-                state->panel.columnDrag = column->place + 1;
-                state->panel.columnDragKey = key;
-                f32 placeX = 0;
-                for (u32 p = 0; p < column->place; ++p) placeX += placeWidth[p];
-                state->panel.columnGrab = UI->mouse.x - header->rect.x0 - m->inset - base - placeX;
-                state->panel.columnDropAt = column->place;
-            }
-            if (interaction.clicked && interaction.button == MouseButton_Left && sortable && !dropped && !state->panel.columnDrag) {
-                Prog_QueueCommand(state, Prog_CommandKind_Sort, (u64)sort, 0, interaction.clickOrder);
-            }
-            // A right click opens the header's menu for the column; a middle click closes it.
-            // It opens at the pointer across, and down from the header's top whatever the pointer's height.
-            if (interaction.pressed && interaction.button == MouseButton_Right) {
-                Prog_QueueCommand(state, Prog_CommandKind_ColumnMenu, column->place, 0, interaction.pressOrder)->at = (UI_Vec2){ UI->mouse.x, cell->rect.y0 + floorf(4.8f * m->scale + 0.5f) };
-            }
-            if (interaction.clicked && interaction.button == MouseButton_Middle) Prog_QueueCommand(state, Prog_CommandKind_ColumnClose, column->place, 0, interaction.clickOrder);
-            UI_Parent(cell) {
-                b32 name = id == Prog_ColumnId_Name;
-                f32 left = Prog__ColumnLeft(id, m), right = Prog__ColumnRight(id, m), line = column->lineAfter ? m->separator : 0;
-                if (name) {
-                    Prog_Spacer(UI_Pixels(m->iconSlot - m->gap), UI_Pixels(m->row));
-                }
-                // A box over the icons' column selects everything, and is checked once everything is; the inspector's list has none.
-                if (name && !state->panels[state->currentPanel].inspectorOf) {
-                    f32 box = floorf(16.0f * m->scale + 0.5f);
-                    b32 all = state->tab.viewCount && state->tab.selectedCount == state->tab.viewCount;
-                    UI_Key boxKey = UI_KeyFromStr(0, S("Header/SelectAll"));
-                    b32 boxHot = UI->hotKey == boxKey;
-                    UI_SetNextFloatingOffset((UI_Vec2){ floorf(7.2f * m->scale + 0.5f), floorf((m->row - box) * 0.5f) });
-                    UI_SetNextPrefWidth(UI_Pixels(box));
-                    UI_SetNextPrefHeight(UI_Pixels(box));
-                    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                    UI_SetNextCornerRadius(floorf(3.2f * m->scale + 0.5f));
-                    UI_SetNextBorderThickness(m->stroke);
-                    UI_SetNextFont(m->icons);
-                    UI_SetNextColors((UI_Colors){ .background = theme->selection, .border = all ? theme->text : boxHot ? theme->textDim : theme->tabBorder, .text = theme->text });
-                    UI_SetNextText(Icon_Check);
-                    UI_Block *selectAll = UI_AddBlockFromKey(boxKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_DrawBorder | (all ? UI_Flag_DrawBackground | UI_Flag_DrawText : 0));
-                    UI_Interaction toggle = UI_InteractionFromBlock(selectAll);
-                    if (toggle.clicked && !state->panel.loading) Prog_QueueCommand(state, Prog_CommandKind_ToggleSelectAll, 0, 0, toggle.clickOrder);
-                }
-                R_Color color = sorted || hot ? theme->text : theme->textDim;
-                // Titles start at the left even over right-aligned values, and end in an ellipsis where the column is too narrow; the sort arrow sits at the column's end.
-                // The Type column's funnel opens the Types popup, at the column's end after any sort arrow.
-                b32 funnel = id == Prog_ColumnId_Type && !state->panels[state->currentPanel].inspectorOf;
-                f32 arrow = sorted ? floorf(m->line * 0.6f) : 0, funnelSlot = funnel ? floorf(24.0f * m->scale + 0.5f) : 0, funnelGap = funnel ? floorf(8.8f * m->scale + 0.5f) : 0;
-                f32 room = column->width > 0 ? column->width - left - right - line - arrow - funnelSlot - funnelGap : 0;
-                Prog_LabelPadded(room > 0 ? Prog_Ellipsize(&state->frameArena, m->font, column->title, room) : column->title, UI_Flex(), m->row, left, sorted || funnel ? 0 : right, color, 0);
-                if (sorted) Prog_SortArrow(state->tab.descending, arrow, m->row, theme->textDim, m);
-                if (sorted && !funnel) Prog_Spacer(UI_Pixels(MaxF32(right, floorf(12.0f * m->scale + 0.5f))), UI_Pixels(m->row));
-                if (funnel) {
-                    Prog__TypesFunnel(state, funnelSlot, m);
-                    Prog_Spacer(UI_Pixels(funnelGap), UI_Pixels(m->row));
-                    if (state->currentPanel == state->activePanel) state->browser.typesAnchor = cell->rect;
-                }
-                // The line starts the next column, so that it sits on the boundary.
-                if (line > 0) {
-                    f32 tall = floorf(m->line * 1.15f + 0.5f);
-                    UI_SetNextFloatingOffset((UI_Vec2){ column->width > 0 ? column->width : cell->rect.x1 - cell->rect.x0, floorf((m->row - tall) * 0.5f) });
-                    UI_SetNextPrefWidth(UI_Pixels(line));
-                    UI_SetNextPrefHeight(UI_Pixels(tall));
-                    UI_SetNextCornerRadius(line * 0.5f);
-                    UI_SetNextColors((UI_Colors){ .background = theme->tabBorder });
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                }
-                // While folder totals are being counted, the columns they fill show a spinner at their right end.
-                const Prog_Icon *spinner = state->panel.measureJob && (id == Prog_ColumnId_Files || id == Prog_ColumnId_Size) ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
-                if (spinner) {
-                    f32 slot = m->line + m->gap;
-                    UI_SetNextFloatingOffset((UI_Vec2){ cell->rect.x1 - cell->rect.x0 - slot - (column->lineAfter ? m->separator + m->gap : 0), 0 });
-                    UI_SetNextPrefWidth(UI_Pixels(slot));
-                    UI_SetNextPrefHeight(UI_Pixels(m->row));
-                    UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                    UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, theme->icon);
-                    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
-                }
-            }
+            Prog__HeaderCell(state, layout, c, held, m);
         }
-        // The edges between columns drag to resize them, the edge following the pointer: the columns on either side of it trade width, so
-        // that the rest stay where they are, and after Name the column after it alone changes, Name taking what is left as always.
-        f32 grip = floorf(8.0f * m->scale + 0.5f), least = floorf(24.0f * m->scale + 0.5f);
-        for (u32 c = 0; c + 1 < columns->count && !sliding && !columns->narrowed; ++c) {
+        // The edges between columns drag to resize them.
+        f32 grip = floorf(8.0f * m->scale + 0.5f);
+        for (u32 c = 0; c + 1 < columns->count && !layout->sliding && !columns->narrowed; ++c) {
             const Prog_Column *column = &columns->v[c];
-            if (!column->lineAfter || ends[c] <= x0) continue;
-            UI_SetNextFloatingOffset((UI_Vec2){ ends[c] - x0 - grip * 0.5f, 0 });
+            if (!column->lineAfter || layout->ends[c] <= layout->x0) continue;
+            UI_SetNextFloatingOffset((UI_Vec2){ layout->ends[c] - layout->x0 - grip * 0.5f, 0 });
             UI_SetNextPrefWidth(UI_Pixels(grip));
             UI_SetNextPrefHeight(UI_Pixels(m->row));
             UI_Block *edge = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "HeaderEdge/%u", c)), UI_Flag_Floating | UI_Flag_LeftMouseClickable);
             UI_Interaction drag = UI_InteractionFromBlock(edge);
             if (drag.hot || drag.active) state->cursor = PlatformCursor_ResizeHorizontal;
             if (!drag.active || !drag.isDragging) continue;
-            u32 before = column->place, after = column->place + 1u;
-            b32 afterName = column->id == Prog_ColumnId_Name;
-            // From where this frame's widths put the edge, which last frame's layout does not know of while a resize is under way.
-            f32 edgeX = x0;
-            for (u32 k = 0; k <= c; ++k) edgeX += columns->v[k].width;
-            f32 delta = UI->mouse.x - edgeX;
-            // Each keeps a little width and at most the most a share may be, the limits a resize keeps it to, so that the two trade
-            // exactly; and Name, which gives what the column after it takes, room for a name.
-            f32 scale = columns->room * (columns->shrink > 0 ? columns->shrink : 1);
-            // A column keeps room for its title, and Items for both of its, of which Folders takes a little more than half.
-            f32 titled[2] = {0};
-            u32 places[2] = { before, after };
-            for (u32 side = 0; side < 2; ++side) {
-                f32 widest = 0;
-                u32 parts = 0;
-                for (u32 k = 0; k < columns->count; ++k) {
-                    if (columns->v[k].place != places[side]) continue;
-                    u32 id = columns->v[k].id;
-                    widest = MaxF32(widest, Prog__ColumnLeft(id, m) + Prog__ColumnRight(id, m) + R_TextWidth(m->font, columns->v[k].title));
-                    ++parts;
-                }
-                titled[side] = parts > 1 ? (widest + floorf(4.8f * m->scale + 0.5f)) * (f32)parts : widest;
-            }
-            f32 low = MaxF32(least, ceilf(Prog_ColumnShareMin * scale)), high = floorf(Prog_ColumnShareMax * scale);
-            f32 lowBefore = MaxF32(low, ceilf(titled[0])), lowAfter = MaxF32(low, ceilf(titled[1]));
-            f32 nameWidth = 0;
-            for (u32 k = 0; k < columns->count; ++k) if (columns->v[k].id == Prog_ColumnId_Name) nameWidth = columns->v[k].width;
-            // A column narrower than that already, as one sized before, may grow but not shrink further.
-            f32 shrinkBefore = afterName ? nameWidth - floorf(160.0f * m->scale + 0.5f) : placeWidth[before] - lowBefore;
-            f32 lower = MaxF32(placeWidth[after] - high, -MaxF32(0, shrinkBefore)), upper = MaxF32(0, placeWidth[after] - lowAfter);
-            if (!afterName) upper = MinF32(upper, high - placeWidth[before]);
-            delta = upper >= lower ? UI_Clamp(delta, lower, upper) : 0;
-            // The shares trade what the edge moved, so that their sum, which places the rest, stays as it was; the last column's width is
-            // what is left over rather than its share, so widths would not keep it.
-            Prog_ColumnSet set = Prog_PanelColumns(state);
-            f32 moved = delta / scale;
-            for (u32 side = afterName ? 1 : 0; side < 2; ++side) {
-                u32 place = side ? after : before;
-                if (place >= set.count) continue;
-                f32 share = set.shares[place] > 0 ? set.shares[place] : Prog_ColumnShare((Prog_ColumnKind)set.kinds[place]);
-                Prog_QueueCommand(state, Prog_CommandKind_ColumnResize, place, 0, 0)->target = (u64)((side ? share - moved : share + moved) * 1e6f + 0.5f);
-            }
+            Prog__HeaderResize(state, layout, c, m);
         }
     }
 }
