@@ -252,17 +252,19 @@ function void Prog__TabPresses(Prog_State *state, const Prog__Strip *strip, cons
     }
 }
 
-// What lights a tab under the pointer that is not shown: a rounded layer clear of the tabs beside it.
+// What lights a tab under the pointer that is not shown: a rounded one's pill, and a classic one's shape down to the strip's line, where the
+// shown tab's face would be.
 function void Prog__TabWash(const Prog__Strip *strip, const Prog__StripTab *tab, const Prog_Metrics *m)
 {
     if (tab->wash <= 0) return;
-    f32 in = strip->rounded ? strip->pillInset : floorf(3.0f * strip->scale + 0.5f);
+    f32 in = strip->rounded ? strip->pillInset : strip->edge;
     // Floating offsets start inside the padding.
-    UI_SetNextFloatingOffset((UI_Vec2){ in - strip->tabInset, strip->rounded ? 0 : in - strip->tabTop });
+    UI_SetNextFloatingOffset((UI_Vec2){ in - strip->tabInset, strip->rounded ? 0 : -strip->tabTop });
     UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, (strip->rounded ? strip->slot : strip->tabWidth) - 2 * in)));
-    UI_SetNextPrefHeight(UI_Pixels(strip->rounded ? strip->pillHeight : MaxF32(0, strip->height - m->separator - 2 * in)));
-    UI_SetNextCornerRadius(strip->rounded ? strip->pillRadius : m->radius);
-    UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active * tab->wash) });
+    UI_SetNextPrefHeight(UI_Pixels(strip->rounded ? strip->pillHeight : MaxF32(0, strip->height - m->separator)));
+    UI_SetNextCornerRadius(strip->rounded ? strip->pillRadius : strip->tabRadius);
+    if (!strip->rounded) UI_SetNextShape(R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight);
+    UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Hover * tab->wash) });
     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
 }
 
@@ -289,7 +291,8 @@ function f32 Prog__ShownFace(Prog_State *state, const Prog__Strip *strip, u32 sl
     return last->value;
 }
 
-// The face of the shown tab under what is on the tabs, filled as the toolbar is. A rounded one is flat as Brave's, outlined only on a clear theme.
+// The face of the shown tab under what is on the tabs. A rounded one is lit as the sidebar's row of the folder shown is, which tells it from
+// the chrome around it in every theme, and a classic one is filled as the toolbar it joins.
 // A classic one is cut off at the strip's bottom, where its sides curve out into the strip's line: a square of the tab's color with a quarter
 // of a strip-colored circle cut from it, which also covers the tab's own border columns, as the circle's border takes them over.
 function void Prog__ShownTab(const Prog__Strip *strip)
@@ -303,10 +306,8 @@ function void Prog__ShownTab(const Prog__Strip *strip)
         UI_SetNextPrefWidth(UI_Pixels(MaxF32(0, strip->slot - 2 * strip->pillInset)));
         UI_SetNextPrefHeight(UI_Pixels(strip->pillHeight));
         UI_SetNextCornerRadius(strip->pillRadius);
-        UI_SetNextBorderThickness(strip->stroke);
-        if (tinted) UI_SetNextBlur(-1);
-        UI_SetNextColors((UI_Colors){ .background = fill, .border = theme->tabBorder });
-        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground | (!tinted && theme->background.a < 1 ? UI_Flag_DrawBorder : 0));
+        UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active) });
+        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
         return;
     }
     // The fill, then the outline over it, which under a clear tab stops where the curves start, as nothing covers the sides there.
