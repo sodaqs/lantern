@@ -20,7 +20,6 @@ system Program/Updates/Updates.c 3
 long WinWindowProc
 long P_ContextMenuOpen
 long Prog_SyntaxLine
-long Prog__Sidebar
 long Prog__InspectorText
 long Prog__InspectorImage
 long Prog__VideoControls

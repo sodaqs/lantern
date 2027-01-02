@@ -129,6 +129,275 @@ function void Prog__SidebarFilterBox(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
+// The line in `sidebar` at `y` that marks where what is dragged would go.
+function void Prog__SidebarDropLine(const UI_Block *sidebar, f32 y, const Prog_Metrics *m)
+{
+    f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
+    // Floating offsets start inside the sidebar's padding.
+    UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(y) - sidebar->rect.y0 });
+    UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
+    UI_SetNextPrefHeight(UI_Pixels(thickness));
+    UI_SetNextColors((UI_Colors){ .background = Prog_CurrentTheme()->accent });
+    UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+}
+
+// The folders shown lately.
+function void Prog__SidebarRecents(Prog_State *state, const Prog_Metrics *m)
+{
+    u64 indices[Prog_ShownRecentCount];
+    u32 shown = 0, listed = Prog_ShownRecents(state, indices);
+    for (u32 n = 0; n < listed; ++n) if (Prog__SidebarFinds(state, Prog_PathName(state, state->browser.recents.v[indices[n]]))) indices[shown++] = indices[n];
+    if (shown || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Recents, Tr("Recents"), m);
+    UI_Block *body = shown || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Recents, m) : NULL;
+    if (body) UI_Parent(body) {
+        // Each row eases to its place by its folder, so that one opened again travels up over the others while they move down to make
+        // room for it; a folder new to the list starts in its place.
+        f32 slid[Prog_ShownRecentCount], placed[Prog_ShownRecentCount];
+        for (u32 n = 0; n < shown; ++n) {
+            placed[n] = (f32)n * m->row;
+            slid[n] = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "RecentY/%S", state->browser.recents.v[indices[n]])), placed[n], placed[n]);
+        }
+        Prog_Spacer(UI_Flex(), UI_Pixels((f32)shown * m->row));
+        // Open with none yet, it says so rather than showing nothing.
+        if (!shown) {
+            UI_Block *empty = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+            UI_Parent(empty) {
+                // In line with the folders' names, past where their icons are.
+                f32 indent = Prog_SidebarIndent(m) + (f32)state->icons.size + Prog_SidebarIconGap(m);
+                Prog_Spacer(UI_Pixels(indent), UI_Pixels(m->row));
+                Prog_Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
+            }
+        }
+        for (u32 pass = 0; pass < 2; ++pass) {
+            for (u32 n = 0; n < shown; ++n) {
+                // Those rising are drawn last, over the rows they pass.
+                if ((slid[n] > placed[n] + 0.5f) != (pass == 1)) continue;
+                u64 i = indices[n];
+                String path = state->browser.recents.v[i];
+                Prog__SidebarItem(state, Prog_Group_Recents, i, Prog_PathName(state, path), path, NULL, Prog_RecentFaded(state, i), m);
+                UI_Block *row = body->last;
+                row->flags |= UI_Flag_Floating;
+                // Rounded rather than floored, or a row easing sits a pixel short through the tail of the ease and then jumps.
+                row->props.floatingOffset = (UI_Vec2){ 0, floorf(slid[n] + 0.5f) };
+            }
+        }
+        // The keyboard goes down them in their order, not the order they were drawn in.
+        Prog_SidebarStop *stops = state->sidebar.stopCount >= shown ? state->sidebar.stops + state->sidebar.stopCount - shown : NULL;
+        for (u32 n = 0; stops && n < shown; ++n) {
+            for (u32 k = n; k < shown; ++k) {
+                if (stops[k].index != indices[n]) continue;
+                Prog_SidebarStop swap = stops[n];
+                stops[n] = stops[k];
+                stops[k] = swap;
+                break;
+            }
+        }
+    }
+}
+
+// The bookmarks, and between which of them a folder dragged over them would go.
+function void Prog__SidebarBookmarks(Prog_State *state, const UI_Block *sidebar, const Prog_Metrics *m)
+{
+    u64 count = state->sidebar.bookmarks.header.count, found = 0, pinnedCount = 0;
+    for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, state->sidebar.bookmarks.v[i])) ? 1 : 0;
+    // Explorer's pinned folders follow the bookmarks' own, while the option shows them.
+    for (const P_Place *pinned; (pinned = Prog__PinnedBookmark(state, count + pinnedCount)); ++pinnedCount) found += Prog__SidebarFinds(state, pinned->name) ? 1 : 0;
+    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Bookmarks, Tr("Bookmarks"), m);
+    // A drag over the section pins its folders between the bookmarks the pointer is between, marked by a line there; the rects are the last layout's.
+    R_Rect title = sidebar->last ? sidebar->last->rect : (R_Rect){0}, zone = title;
+    u64 before = count;
+    f32 lineY = title.y1;
+    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Bookmarks, m) : NULL;
+    if (body) UI_Parent(body) {
+        for (u64 i = 0; i < count; ++i) {
+            String path = state->sidebar.bookmarks.v[i];
+            if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
+            // One whose folder is gone, renamed or deleted elsewhere or on a drive taken away, is faded rather than dropped.
+            b32 missing = false;
+            for (u64 j = 0; j < state->sidebar.missingBookmarks.header.count && !missing; ++j) missing = StrIsEqual(state->sidebar.missingBookmarks.v[j], path);
+            Prog__SidebarItem(state, Prog_Group_Bookmarks, i, Prog_PathName(state, path), path, NULL, missing, m);
+            R_Rect row = body->last->rect;
+            zone.y1 = row.y1;
+            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
+                before = i;
+                lineY = row.y0;
+            } else if (before == count) {
+                lineY = row.y1;
+            }
+        }
+        // By the name Explorer shows; a drop over them goes after the bookmarks' own.
+        for (u64 k = 0; k < pinnedCount; ++k) {
+            const P_Place *pinned = Prog__PinnedBookmark(state, count + k);
+            if (!Prog__SidebarFinds(state, pinned->name)) continue;
+            Prog__SidebarItem(state, Prog_Group_Bookmarks, count + k, pinned->name, pinned->path, NULL, false, m);
+            zone.y1 = body->last->rect.y1;
+        }
+    }
+    // Not while filtering, which leaves bookmarks out from between the others.
+    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
+    state->sidebar.bookmarkGap = P_DropPending() && inZone && !state->drop.place.length ? before + 1 : 0;
+    if (state->sidebar.bookmarkGap) Prog__SidebarDropLine(sidebar, lineY, m);
+    state->sidebar.bookmarkDropShown = state->sidebar.bookmarkGap;
+}
+
+// The drives, the shares and the servers.
+function void Prog__SidebarStorage(Prog_State *state, const Prog_Metrics *m)
+{
+    u64 found = 0;
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) found += Prog__SidebarFinds(state, state->sidebar.drives.v[i].name) ? 1 : 0;
+    for (u64 i = 0; Prog_SavedServer(state, i); ++i) found += Prog__SidebarFinds(state, Prog_SavedServer(state, i)->name) ? 1 : 0;
+    for (u64 i = 0; i < state->sidebar.shares.header.count; ++i) found += Prog__SidebarFinds(state, state->sidebar.shares.v[i].name) ? 1 : 0;
+    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Storage, Tr("Storage"), m);
+    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Storage, m) : NULL;
+    if (body) UI_Parent(body) {
+        for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+            const P_Place *drive = &state->sidebar.drives.v[i];
+            if (!Prog__SidebarFinds(state, drive->name) || Prog_DriveIsServer(state, i)) continue;
+            Prog__SidebarItem(state, Prog_Group_Storage, i, drive->name, drive->path, drive, false, m);
+            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, drive->path, false), 0, m);
+        }
+        // Then the shares of the servers the network drives, the bookmarks and the recents are on, as drives.
+        for (u64 i = 0; i < state->sidebar.shares.header.count; ++i) {
+            const P_Place *share = &state->sidebar.shares.v[i];
+            if (!Prog__SidebarFinds(state, share->name)) continue;
+            Prog__SidebarItem(state, Prog_Group_Storage, state->sidebar.drives.header.count + i, share->name, share->path, share, false, m);
+            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, share->path, false), 0, m);
+        }
+        // And the servers connected to by their addresses.
+        for (u64 i = 0; Prog_SavedServer(state, i); ++i) {
+            const Prog_Server *server = Prog_SavedServer(state, i);
+            if (!Prog__SidebarFinds(state, server->name)) continue;
+            Prog__SidebarItem(state, Prog_Group_Storage, state->sidebar.drives.header.count + state->sidebar.shares.header.count + i, server->name, Prog_ServerPath(state, server), NULL, false, m);
+        }
+    }
+}
+
+// The user's folders and what goes with them. Hidden places show only while asked for, faded, to show them again; a place dragged among the
+// others is marked by a line where it goes.
+function void Prog__SidebarPlaces(Prog_State *state, const UI_Block *sidebar, const Prog_Metrics *m)
+{
+    u64 count = state->sidebar.places.header.count, found = 0;
+    for (u64 i = 0; i < count; ++i) {
+        const P_Place *place = &state->sidebar.places.v[i];
+        found += Prog__SidebarFinds(state, place->name) && (state->sidebar.placesShowHidden || !Prog_PlaceHidden(state, place->path)) ? 1 : 0;
+    }
+    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Places, Tr("Places"), m);
+    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Places, m) : NULL;
+    u64 before = count;
+    f32 lineY = 0;
+    R_Rect zone = {0};
+    if (body) UI_Parent(body) {
+        for (u64 i = 0; i < count; ++i) {
+            const P_Place *place = &state->sidebar.places.v[i];
+            b32 hidden = Prog_PlaceHidden(state, place->path);
+            if ((hidden && !state->sidebar.placesShowHidden) || !Prog__SidebarFinds(state, place->name)) continue;
+            b32 named = StrIsEqual(place->path, Prog_ThisPC) || StrIsEqual(place->path, P_NetworkFolder());
+            Prog__SidebarItem(state, Prog_Group_Places, i, named ? Prog_PathName(state, place->path) : place->name, place->path, NULL, hidden, m);
+            R_Rect row = body->last->rect;
+            zone = zone.y1 > zone.y0 ? (R_Rect){ zone.x0, zone.y0, zone.x1, row.y1 } : row;
+            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
+                before = i;
+                lineY = row.y0;
+            } else if (before == count) {
+                lineY = row.y1;
+            }
+        }
+    }
+    // Only over the places, and not while filtering, which leaves some out from between the others.
+    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 - m->row * 0.5f && UI->mouse.y < zone.y1 + m->row * 0.5f;
+    if (state->sidebar.dragGroup == Prog_Group_Places + 1) state->sidebar.gap = state->sidebar.drag && body && inZone && !state->sidebar.filter.length ? before + 1 : 0;
+    if (state->sidebar.dragGroup == Prog_Group_Places + 1 && state->sidebar.gap && lineY > 0) Prog__SidebarDropLine(sidebar, lineY, m);
+}
+
+// The group of the user's that `id` names: its folders, which folders dragged onto it from anywhere join and which move by dragging, with a line
+// where one would go; empty, it says so.
+function void Prog__SidebarUserGroup(Prog_State *state, u32 id, const UI_Block *sidebar, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    u32 own = id - Prog_Group_Count;
+    if (own >= state->sidebar.userGroupCount) return;
+    const Prog_UserGroup *userGroup = &state->sidebar.userGroups[own];
+    u64 count = userGroup->folders.header.count, found = 0;
+    for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, userGroup->folders.v[i])) ? 1 : 0;
+    if (!found && state->sidebar.filter.length) return;
+    Prog__GroupTitle(state, (Prog_Group)id, userGroup->name, m);
+    R_Rect zone = sidebar->last ? sidebar->last->rect : (R_Rect){0};
+    UI_Block *body = Prog__GroupBody(state, (Prog_Group)id, m);
+    u64 before = count;
+    f32 lineY = zone.y1;
+    if (body) UI_Parent(body) {
+        if (!count) Prog_Label(Tr("Drag folders here"), UI_Flex(), m->row, Prog_SidebarIndent(m), theme->textDim, 0);
+        for (u64 i = 0; i < count; ++i) {
+            String path = userGroup->folders.v[i];
+            if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
+            Prog__SidebarItem(state, (Prog_Group)id, i, Prog_PathName(state, path), path, NULL, false, m);
+            R_Rect row = body->last->rect;
+            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
+                before = i;
+                lineY = row.y0;
+            } else if (before == count) {
+                lineY = row.y1;
+            }
+        }
+        zone.y1 = MaxF32(zone.y1, body->rect.y1);
+    }
+    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
+    b32 dragging = state->sidebar.drag && state->sidebar.dragGroup == id + 1, dropping = P_DropPending() && !state->drop.place.length && inZone;
+    if (dragging) state->sidebar.gap = inZone ? before + 1 : 0;
+    if (dropping) {
+        state->sidebar.userGroupDropShown = before + 1;
+        state->sidebar.userGroupDropShownIn = own + 1;
+    }
+    if ((dragging && inZone) || dropping) Prog__SidebarDropLine(sidebar, lineY, m);
+}
+
+// A group's title dragged goes before the group whose upper half the pointer is over, or last, marked by a line in the gap there, `gaps` tall
+// before each group.
+function void Prog__SidebarGroupDrag(Prog_State *state, const UI_Block *sidebar, const f32 *gaps, const Prog_Metrics *m)
+{
+    // One whose press the system took away ends without a move.
+    if (state->sidebar.groupDrag && !UI->activeKey) state->sidebar.groupDrag = state->sidebar.groupGap = 0;
+    if (state->sidebar.groupDrag) {
+        u32 count = Prog_SidebarGroupCount(state), before = count;
+        f32 end = sidebar->rect.y0 + sidebar->contentSize.y - sidebar->scrollShown.y - gaps[Min(count, (u32)Prog_SidebarGroupMax)];
+        f32 lineY = end + gaps[Min(count, (u32)Prog_SidebarGroupMax)] * 0.5f;
+        for (u32 n = 0; n < count && before == count; ++n) {
+            f32 top = state->sidebar.groupTops[Prog_SidebarGroupAt(state, n)], next = n + 1 < count ? state->sidebar.groupTops[Prog_SidebarGroupAt(state, n + 1)] : end;
+            if (UI->mouse.y < (top + next) * 0.5f) {
+                before = n;
+                lineY = top - gaps[n] * 0.5f;
+            }
+        }
+        // Just above or below itself it stays where it is, so neither is offered.
+        u32 at = count;
+        for (u32 n = 0; n < count; ++n) if (Prog_SidebarGroupAt(state, n) == state->sidebar.groupDrag - 1) at = n;
+        state->sidebar.groupGap = before == at || before == at + 1 ? 0 : before + 1;
+        if (state->sidebar.groupGap) Prog__SidebarDropLine(sidebar, lineY, m);
+    }
+}
+
+// What the rows of the last build still asked for, before this build lays them out again.
+function void Prog__SidebarSettle(Prog_State *state, const UI_Block *sidebar)
+{
+    // The row the keyboard is on settles on one the last build laid out.
+    u32 settled = state->sidebar.keys ? Prog__SidebarAt(state) : UINT32_MAX;
+    if (settled != UINT32_MAX) Prog__SidebarHold(state, settled);
+    ArenaClear(&state->sidebar.stopArena);
+    if (!state->sidebar.filter.length) state->sidebar.groupsFilterFolded = 0;
+    state->sidebar.stops = NULL;
+    state->sidebar.stopCount = state->sidebar.stopRoom = 0;
+    state->sidebar.rect = sidebar->rect;
+    // The rename a slow click asked for starts once the double-click time passed without another press.
+    if (state->sidebar.renameAt && UI->lastPressTime != state->sidebar.renamePress) {
+        state->sidebar.renameAt = 0;
+    } else if (state->sidebar.renameAt && UI->nowMicroseconds >= state->sidebar.renameAt) {
+        Prog_QueueCommand(state, Prog_CommandKind_SidebarRename, state->sidebar.renameGroup - 1, 0, 0)->target = state->sidebar.renameIndex;
+        state->sidebar.renameAt = 0;
+    } else if (state->sidebar.renameAt) {
+        Prog_WakeAt(state, state->sidebar.renameAt);
+    }
+}
+
 // Quick Access: recently shown folders, bookmarks, drives and the user's folders, each under a title that opens and closes it. A filter leaves
 // each section the items whose names it finds, and the sections without any out.
 function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
@@ -146,24 +415,8 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
     // The chrome's color, which the title bar over it has too.
     UI_SetNextColors((UI_Colors){ .background = theme->caption });
     UI_SetNextEdgeFade(floorf(m->row * 0.75f));
-    UI_Block *sidebar =UI_AddBlockFromKey(UI_KeyFromStr(0, S("Sidebar")), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable | UI_Flag_RightMouseClickable);
-    // The row the keyboard is on settles on one the last build laid out, before this build lays them out again.
-    u32 settled = state->sidebar.keys ? Prog__SidebarAt(state) : UINT32_MAX;
-    if (settled != UINT32_MAX) Prog__SidebarHold(state, settled);
-    ArenaClear(&state->sidebar.stopArena);
-    if (!state->sidebar.filter.length) state->sidebar.groupsFilterFolded = 0;
-    state->sidebar.stops = NULL;
-    state->sidebar.stopCount = state->sidebar.stopRoom = 0;
-    state->sidebar.rect = sidebar->rect;
-    // The rename a slow click asked for starts once the double-click time passed without another press.
-    if (state->sidebar.renameAt && UI->lastPressTime != state->sidebar.renamePress) {
-        state->sidebar.renameAt = 0;
-    } else if (state->sidebar.renameAt && UI->nowMicroseconds >= state->sidebar.renameAt) {
-        Prog_QueueCommand(state, Prog_CommandKind_SidebarRename, state->sidebar.renameGroup - 1, 0, 0)->target = state->sidebar.renameIndex;
-        state->sidebar.renameAt = 0;
-    } else if (state->sidebar.renameAt) {
-        Prog_WakeAt(state, state->sidebar.renameAt);
-    }
+    UI_Block *sidebar = UI_AddBlockFromKey(UI_KeyFromStr(0, S("Sidebar")), UI_Flag_DrawBackground | UI_Flag_Clip | UI_Flag_Scrollable | UI_Flag_RightMouseClickable);
+    Prog__SidebarSettle(state, sidebar);
     // A right click on its empty space, where no group or place takes it, opens the sidebar's own menu.
     UI_Interaction background = UI_InteractionFromBlock(sidebar);
     if (background.pressed && background.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_SidebarBackgroundMenu, 0, 0, background.pressOrder)->at = UI->mouse;
@@ -184,254 +437,16 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
             if (n == Prog_SidebarGroupCount(state)) break;
             u32 id = Prog_SidebarGroupAt(state, n);
             switch (id) {
-                case Prog_Group_Recents: {
-                    u64 indices[Prog_ShownRecentCount];
-                    u32 shown = 0, listed = Prog_ShownRecents(state, indices);
-                    for (u32 n = 0; n < listed; ++n) if (Prog__SidebarFinds(state, Prog_PathName(state, state->browser.recents.v[indices[n]]))) indices[shown++] = indices[n];
-                    if (shown || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Recents, Tr("Recents"), m);
-                    UI_Block *body = shown || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Recents, m) : NULL;
-                    if (body) UI_Parent(body) {
-                        // Each row eases to its place by its folder, so that one opened again travels up over the others while they move down to make
-                        // room for it; a folder new to the list starts in its place.
-                        f32 slid[Prog_ShownRecentCount], placed[Prog_ShownRecentCount];
-                        for (u32 n = 0; n < shown; ++n) {
-                            placed[n] = (f32)n * m->row;
-                            slid[n] = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "RecentY/%S", state->browser.recents.v[indices[n]])), placed[n], placed[n]);
-                        }
-                        Prog_Spacer(UI_Flex(), UI_Pixels((f32)shown * m->row));
-                        // Open with none yet, it says so rather than showing nothing.
-                        if (!shown) {
-                            UI_Block *empty = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
-                            UI_Parent(empty) {
-                                // In line with the folders' names, past where their icons are.
-                                f32 indent = Prog_SidebarIndent(m) + (f32)state->icons.size + Prog_SidebarIconGap(m);
-                                Prog_Spacer(UI_Pixels(indent), UI_Pixels(m->row));
-                                Prog_Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
-                            }
-                        }
-                        for (u32 pass = 0; pass < 2; ++pass) {
-                            for (u32 n = 0; n < shown; ++n) {
-                                // Those rising are drawn last, over the rows they pass.
-                                if ((slid[n] > placed[n] + 0.5f) != (pass == 1)) continue;
-                                u64 i = indices[n];
-                                String path = state->browser.recents.v[i];
-                                Prog__SidebarItem(state, Prog_Group_Recents, i, Prog_PathName(state, path), path, NULL, Prog_RecentFaded(state, i), m);
-                                UI_Block *row = body->last;
-                                row->flags |= UI_Flag_Floating;
-                                // Rounded rather than floored, or a row easing sits a pixel short through the tail of the ease and then jumps.
-                                row->props.floatingOffset = (UI_Vec2){ 0, floorf(slid[n] + 0.5f) };
-                            }
-                        }
-                        // The keyboard goes down them in their order, not the order they were drawn in.
-                        Prog_SidebarStop *stops = state->sidebar.stopCount >= shown ? state->sidebar.stops + state->sidebar.stopCount - shown : NULL;
-                        for (u32 n = 0; stops && n < shown; ++n) {
-                            for (u32 k = n; k < shown; ++k) {
-                                if (stops[k].index != indices[n]) continue;
-                                Prog_SidebarStop swap = stops[n];
-                                stops[n] = stops[k];
-                                stops[k] = swap;
-                                break;
-                            }
-                        }
-                    }
-                } break;
-                case Prog_Group_Bookmarks: {
-                    u64 count = state->sidebar.bookmarks.header.count, found = 0, pinnedCount = 0;
-                    for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, state->sidebar.bookmarks.v[i])) ? 1 : 0;
-                    // Explorer's pinned folders follow the bookmarks' own, while the option shows them.
-                    for (const P_Place *pinned; (pinned = Prog__PinnedBookmark(state, count + pinnedCount)); ++pinnedCount) found += Prog__SidebarFinds(state, pinned->name) ? 1 : 0;
-                    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Bookmarks, Tr("Bookmarks"), m);
-                    // A drag over the section pins its folders between the bookmarks the pointer is between, marked by a line there; the rects are the last layout's.
-                    R_Rect title = sidebar->last ? sidebar->last->rect : (R_Rect){0}, zone = title;
-                    u64 before = count;
-                    f32 lineY = title.y1;
-                    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Bookmarks, m) : NULL;
-                    if (body) UI_Parent(body) {
-                        for (u64 i = 0; i < count; ++i) {
-                            String path = state->sidebar.bookmarks.v[i];
-                            if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
-                            // One whose folder is gone, renamed or deleted elsewhere or on a drive taken away, is faded rather than dropped.
-                            b32 missing = false;
-                            for (u64 j = 0; j < state->sidebar.missingBookmarks.header.count && !missing; ++j) missing = StrIsEqual(state->sidebar.missingBookmarks.v[j], path);
-                            Prog__SidebarItem(state, Prog_Group_Bookmarks, i, Prog_PathName(state, path), path, NULL, missing, m);
-                            R_Rect row = body->last->rect;
-                            zone.y1 = row.y1;
-                            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
-                                before = i;
-                                lineY = row.y0;
-                            } else if (before == count) {
-                                lineY = row.y1;
-                            }
-                        }
-                        // By the name Explorer shows; a drop over them goes after the bookmarks' own.
-                        for (u64 k = 0; k < pinnedCount; ++k) {
-                            const P_Place *pinned = Prog__PinnedBookmark(state, count + k);
-                            if (!Prog__SidebarFinds(state, pinned->name)) continue;
-                            Prog__SidebarItem(state, Prog_Group_Bookmarks, count + k, pinned->name, pinned->path, NULL, false, m);
-                            zone.y1 = body->last->rect.y1;
-                        }
-                    }
-                    // Not while filtering, which leaves bookmarks out from between the others.
-                    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
-                    state->sidebar.bookmarkGap = P_DropPending() && inZone && !state->drop.place.length ? before + 1 : 0;
-                    if (state->sidebar.bookmarkGap) {
-                        f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        // Floating offsets start inside the sidebar's padding.
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
-                        UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
-                        UI_SetNextPrefHeight(UI_Pixels(thickness));
-                        UI_SetNextColors((UI_Colors){ .background = theme->accent });
-                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                    }
-                    state->sidebar.bookmarkDropShown = state->sidebar.bookmarkGap;
-                } break;
-                case Prog_Group_Storage: {
-                    u64 found = 0;
-                    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) found += Prog__SidebarFinds(state, state->sidebar.drives.v[i].name) ? 1 : 0;
-                    for (u64 i = 0; Prog_SavedServer(state, i); ++i) found += Prog__SidebarFinds(state, Prog_SavedServer(state, i)->name) ? 1 : 0;
-                    for (u64 i = 0; i < state->sidebar.shares.header.count; ++i) found += Prog__SidebarFinds(state, state->sidebar.shares.v[i].name) ? 1 : 0;
-                    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Storage, Tr("Storage"), m);
-                    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Storage, m) : NULL;
-                    if (body) UI_Parent(body) {
-                        for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
-                            const P_Place *drive = &state->sidebar.drives.v[i];
-                            if (!Prog__SidebarFinds(state, drive->name) || Prog_DriveIsServer(state, i)) continue;
-                            Prog__SidebarItem(state, Prog_Group_Storage, i, drive->name, drive->path, drive, false, m);
-                            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, drive->path, false), 0, m);
-                        }
-                        // Then the shares of the servers the network drives, the bookmarks and the recents are on, as drives.
-                        for (u64 i = 0; i < state->sidebar.shares.header.count; ++i) {
-                            const P_Place *share = &state->sidebar.shares.v[i];
-                            if (!Prog__SidebarFinds(state, share->name)) continue;
-                            Prog__SidebarItem(state, Prog_Group_Storage, state->sidebar.drives.header.count + i, share->name, share->path, share, false, m);
-                            if (state->options.sidebarTree) Prog__SidebarTree(state, Prog_TreeNodeOf(state, share->path, false), 0, m);
-                        }
-                        // And the servers connected to by their addresses.
-                        for (u64 i = 0; Prog_SavedServer(state, i); ++i) {
-                            const Prog_Server *server = Prog_SavedServer(state, i);
-                            if (!Prog__SidebarFinds(state, server->name)) continue;
-                            Prog__SidebarItem(state, Prog_Group_Storage, state->sidebar.drives.header.count + state->sidebar.shares.header.count + i, server->name, Prog_ServerPath(state, server), NULL, false, m);
-                        }
-                    }
-                } break;
-                case Prog_Group_Places: {
-                    // Hidden places show only while asked for, faded, to show them again; a place dragged among the others is marked by a line where it goes.
-                    u64 count = state->sidebar.places.header.count, found = 0;
-                    for (u64 i = 0; i < count; ++i) {
-                        const P_Place *place = &state->sidebar.places.v[i];
-                        found += Prog__SidebarFinds(state, place->name) && (state->sidebar.placesShowHidden || !Prog_PlaceHidden(state, place->path)) ? 1 : 0;
-                    }
-                    if (found || !state->sidebar.filter.length) Prog__GroupTitle(state, Prog_Group_Places, Tr("Places"), m);
-                    UI_Block *body = found || !state->sidebar.filter.length ? Prog__GroupBody(state, Prog_Group_Places, m) : NULL;
-                    u64 before = count;
-                    f32 lineY = 0;
-                    R_Rect zone = {0};
-                    if (body) UI_Parent(body) {
-                        for (u64 i = 0; i < count; ++i) {
-                            const P_Place *place = &state->sidebar.places.v[i];
-                            b32 hidden = Prog_PlaceHidden(state, place->path);
-                            if ((hidden && !state->sidebar.placesShowHidden) || !Prog__SidebarFinds(state, place->name)) continue;
-                            b32 named = StrIsEqual(place->path, Prog_ThisPC) || StrIsEqual(place->path, P_NetworkFolder());
-                            Prog__SidebarItem(state, Prog_Group_Places, i, named ? Prog_PathName(state, place->path) : place->name, place->path, NULL, hidden, m);
-                            R_Rect row = body->last->rect;
-                            zone = zone.y1 > zone.y0 ? (R_Rect){ zone.x0, zone.y0, zone.x1, row.y1 } : row;
-                            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
-                                before = i;
-                                lineY = row.y0;
-                            } else if (before == count) {
-                                lineY = row.y1;
-                            }
-                        }
-                    }
-                    // Only over the places, and not while filtering, which leaves some out from between the others.
-                    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 - m->row * 0.5f && UI->mouse.y < zone.y1 + m->row * 0.5f;
-                    if (state->sidebar.dragGroup == Prog_Group_Places + 1) state->sidebar.gap = state->sidebar.drag && body && inZone && !state->sidebar.filter.length ? before + 1 : 0;
-                    if (state->sidebar.dragGroup == Prog_Group_Places + 1 && state->sidebar.gap && lineY > 0) {
-                        f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
-                        UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
-                        UI_SetNextPrefHeight(UI_Pixels(thickness));
-                        UI_SetNextColors((UI_Colors){ .background = theme->accent });
-                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                    }
-                } break;
-                default: {
-                    // A group of the user's: its folders, which folders dragged onto it from anywhere join and which move by dragging, with a line
-                    // where one would go; empty, it says so.
-                    u32 own = id - Prog_Group_Count;
-                    if (own >= state->sidebar.userGroupCount) break;
-                    const Prog_UserGroup *userGroup = &state->sidebar.userGroups[own];
-                    u64 count = userGroup->folders.header.count, found = 0;
-                    for (u64 i = 0; i < count; ++i) found += Prog__SidebarFinds(state, Prog_PathName(state, userGroup->folders.v[i])) ? 1 : 0;
-                    if (!found && state->sidebar.filter.length) break;
-                    Prog__GroupTitle(state, (Prog_Group)id, userGroup->name, m);
-                    R_Rect zone = sidebar->last ? sidebar->last->rect : (R_Rect){0};
-                    UI_Block *body = Prog__GroupBody(state, (Prog_Group)id, m);
-                    u64 before = count;
-                    f32 lineY = zone.y1;
-                    if (body) UI_Parent(body) {
-                        if (!count) Prog_Label(Tr("Drag folders here"), UI_Flex(), m->row, Prog_SidebarIndent(m), theme->textDim, 0);
-                        for (u64 i = 0; i < count; ++i) {
-                            String path = userGroup->folders.v[i];
-                            if (!Prog__SidebarFinds(state, Prog_PathName(state, path))) continue;
-                            Prog__SidebarItem(state, (Prog_Group)id, i, Prog_PathName(state, path), path, NULL, false, m);
-                            R_Rect row = body->last->rect;
-                            if (before == count && UI->mouse.y < (row.y0 + row.y1) * 0.5f) {
-                                before = i;
-                                lineY = row.y0;
-                            } else if (before == count) {
-                                lineY = row.y1;
-                            }
-                        }
-                        zone.y1 = MaxF32(zone.y1, body->rect.y1);
-                    }
-                    b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
-                    b32 dragging = state->sidebar.drag && state->sidebar.dragGroup == id + 1, dropping = P_DropPending() && !state->drop.place.length && inZone;
-                    if (dragging) state->sidebar.gap = inZone ? before + 1 : 0;
-                    if (dropping) {
-                        state->sidebar.userGroupDropShown = before + 1;
-                        state->sidebar.userGroupDropShownIn = own + 1;
-                    }
-                    if ((dragging && inZone) || dropping) {
-                        f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                        UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
-                        UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
-                        UI_SetNextPrefHeight(UI_Pixels(thickness));
-                        UI_SetNextColors((UI_Colors){ .background = theme->accent });
-                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                    }
-                } break;
+                case Prog_Group_Recents: Prog__SidebarRecents(state, m); break;
+                case Prog_Group_Bookmarks: Prog__SidebarBookmarks(state, sidebar, m); break;
+                case Prog_Group_Storage: Prog__SidebarStorage(state, m); break;
+                case Prog_Group_Places: Prog__SidebarPlaces(state, sidebar, m); break;
+                default: Prog__SidebarUserGroup(state, id, sidebar, m); break;
             }
         }
         // Enter or Down in the filter's box, on what this build found.
         Prog__SidebarSettlePending(state);
-        // A group's title dragged goes before the group whose upper half the pointer is over, or last, marked by a line there.
-        // One whose press the system took away ends without a move.
-        if (state->sidebar.groupDrag && !UI->activeKey) state->sidebar.groupDrag = state->sidebar.groupGap = 0;
-        if (state->sidebar.groupDrag) {
-            u32 count = Prog_SidebarGroupCount(state), before = count;
-            f32 end = sidebar->rect.y0 + sidebar->contentSize.y - sidebar->scrollShown.y - groupGaps[Min(count, (u32)Prog_SidebarGroupMax)];
-            f32 lineY = end + groupGaps[Min(count, (u32)Prog_SidebarGroupMax)] * 0.5f;
-            for (u32 n = 0; n < count && before == count; ++n) {
-                f32 top = state->sidebar.groupTops[Prog_SidebarGroupAt(state, n)], next = n + 1 < count ? state->sidebar.groupTops[Prog_SidebarGroupAt(state, n + 1)] : end;
-                if (UI->mouse.y < (top + next) * 0.5f) {
-                    before = n;
-                    lineY = top - groupGaps[n] * 0.5f;
-                }
-            }
-            // Just above or below itself it stays where it is, so neither is offered.
-            u32 at = count;
-            for (u32 n = 0; n < count; ++n) if (Prog_SidebarGroupAt(state, n) == state->sidebar.groupDrag - 1) at = n;
-            state->sidebar.groupGap = before == at || before == at + 1 ? 0 : before + 1;
-            if (state->sidebar.groupGap) {
-                f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
-                UI_SetNextFloatingOffset((UI_Vec2){ left - Prog_SidebarPad(m), floorf(lineY) - sidebar->rect.y0 });
-                UI_SetNextPrefWidth(UI_Pixels(sidebar->rect.x1 - sidebar->rect.x0 - left - right));
-                UI_SetNextPrefHeight(UI_Pixels(thickness));
-                UI_SetNextColors((UI_Colors){ .background = theme->accent });
-                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-            }
-        }
+        Prog__SidebarGroupDrag(state, sidebar, groupGaps, m);
     }
 }
 
