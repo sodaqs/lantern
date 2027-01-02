@@ -20,11 +20,6 @@ system Program/Updates/Updates.c 3
 long WinWindowProc
 long P_ContextMenuOpen
 long Prog_SyntaxLine
-long Prog__InspectorText
-long Prog__InspectorImage
-long Prog__VideoControls
-long Prog__InspectorUsage
-long Prog_Inspector
 long Prog_Transfers
 long Prog_ApplySettings
 
