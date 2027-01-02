@@ -19,7 +19,6 @@ system Program/Updates/Updates.c 3
 // Functions of more than 200 lines, which step 8 divides.
 long WinWindowProc
 long P_ContextMenuOpen
-long Prog_SyntaxLine
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
 call Browser Files 31

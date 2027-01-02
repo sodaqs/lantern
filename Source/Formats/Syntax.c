@@ -190,6 +190,163 @@ function String Prog_WholeLines(String text, b32 atEnd)
     return last.exists ? StrFromTo(text, 0, (i64)last.value + 1) : text;
 }
 
+// A line of Markdown: a heading, a code block's between its fences, or text with its code between backticks. `lead` is where it starts after its spaces,
+// here and below.
+function u8 Prog__MarkdownLine(String line, u64 lead, u8 open, u8 *classes)
+{
+    const u8 *t = (const u8 *)line.value;
+    u64 n = line.length;
+    b32 fence = Prog_StartsAt(line, lead, S("```")) || Prog_StartsAt(line, lead, S("~~~"));
+    if (open == Prog__Open_Fence || fence) {
+        Prog__MarkTokens(classes, 0, n, Prog_Token_String);
+        return open == Prog__Open_Fence ? (fence ? Prog__Open_None : Prog__Open_Fence) : Prog__Open_Fence;
+    }
+    if (lead < n && t[lead] == '#') {
+        Prog__MarkTokens(classes, 0, n, Prog_Token_Heading);
+        return Prog__Open_None;
+    }
+    // Inline code between backticks.
+    for (u64 at = 0; at < n; ++at) {
+        if (t[at] != '`') continue;
+        u64 end = at + 1;
+        while (end < n && t[end] != '`') ++end;
+        if (end >= n) break;
+        Prog__MarkTokens(classes, at, end + 1, Prog_Token_String);
+        at = end;
+    }
+    return Prog__Open_None;
+}
+
+// A line of HTML or XML: comments, and tags with their names as headings, their attributes as keywords and their values as strings; entities are
+// numbers. A comment or a tag may go on over lines.
+function u8 Prog__MarkupLine(const Prog__SyntaxDesc *desc, String line, u8 open, u8 *classes)
+{
+    const u8 *t = (const u8 *)line.value;
+    u64 n = line.length;
+    for (u64 at = 0; at < n;) {
+        if (open == Prog__Open_Comment) {
+            u64 stop = at;
+            while (stop < n && !Prog_StartsAt(line, stop, desc->blockEnd)) ++stop;
+            b32 closed = stop < n;
+            stop = closed ? stop + desc->blockEnd.length : n;
+            Prog__MarkTokens(classes, at, stop, Prog_Token_Comment);
+            at = stop;
+            if (closed) open = Prog__Open_None;
+            continue;
+        }
+        u8 c = t[at];
+        if (open == Prog__Open_Tag) {
+            u64 end = at + 1;
+            if (c == '>' || (c == '/' && at + 1 < n && t[at + 1] == '>')) {
+                end = c == '>' ? at + 1 : at + 2;
+                Prog__MarkTokens(classes, at, end, Prog_Token_Heading);
+                open = Prog__Open_None;
+            } else if (c == '"' || c == '\'') {
+                while (end < n && t[end] != c) ++end;
+                end = Min(end + 1, n);
+                Prog__MarkTokens(classes, at, end, Prog_Token_String);
+            } else if (Prog__IdentChar(c)) {
+                while (end < n && (Prog__IdentChar(t[end]) || t[end] == ':' || t[end] == '-' || t[end] == '.')) ++end;
+                Prog__MarkTokens(classes, at, end, Prog_Token_Keyword);
+            }
+            at = end;
+            continue;
+        }
+        if (Prog_StartsAt(line, at, desc->blockStart)) {
+            Prog__MarkTokens(classes, at, at + desc->blockStart.length, Prog_Token_Comment);
+            at += desc->blockStart.length;
+            open = Prog__Open_Comment;
+            continue;
+        }
+        if (c == '<' && at + 1 < n && (Prog__IdentChar(t[at + 1]) || t[at + 1] == '/' || t[at + 1] == '!' || t[at + 1] == '?')) {
+            u64 end = at + 2;
+            while (end < n && (Prog__IdentChar(t[end]) || t[end] == ':' || t[end] == '-' || t[end] == '.')) ++end;
+            Prog__MarkTokens(classes, at, end, Prog_Token_Heading);
+            open = Prog__Open_Tag;
+            at = end;
+            continue;
+        }
+        if (c == '&') {
+            u64 end = at + 1;
+            while (end < n && end - at < 12 && (Prog__IdentChar(t[end]) || t[end] == '#')) ++end;
+            if (end < n && t[end] == ';' && end > at + 1) {
+                Prog__MarkTokens(classes, at, end + 1, Prog_Token_Number);
+                at = end + 1;
+                continue;
+            }
+        }
+        ++at;
+    }
+    return open;
+}
+
+// A Makefile's target, the name before a colon at the start of a line that is no assignment, is a heading.
+function void Prog__MakeTarget(String line, u8 *classes)
+{
+    const u8 *t = (const u8 *)line.value;
+    u64 n = line.length;
+    u64 colon = 0;
+    while (colon < n && t[colon] != ':' && t[colon] != '=' && t[colon] != '#') ++colon;
+    b32 target = colon < n && t[colon] == ':' && !(colon + 1 < n && t[colon + 1] == '=') && colon > 0;
+    b32 directive = Prog_StartsAt(line, 0, S("ifeq")) || Prog_StartsAt(line, 0, S("ifneq")) || Prog_StartsAt(line, 0, S("define"));
+    if (target && !directive) Prog__MarkTokens(classes, 0, colon, Prog_Token_Heading);
+}
+
+// A line of a batch file, which leaves nothing open.
+function u8 Prog__BatchLine(String line, u64 lead, u8 *classes)
+{
+    const u8 *t = (const u8 *)line.value;
+    u64 n = line.length;
+    // REM and :: lines are comments, :name lines labels; a leading @ only keeps the line from being echoed.
+    u64 start = lead < n && t[lead] == '@' ? lead + 1 : lead;
+    b32 rem = start + 3 <= n && (t[start] | 0x20) == 'r' && (t[start + 1] | 0x20) == 'e' && (t[start + 2] | 0x20) == 'm' &&
+              (start + 3 == n || t[start + 3] == ' ' || t[start + 3] == '\t');
+    if (rem || Prog_StartsAt(line, start, S("::"))) {
+        Prog__MarkTokens(classes, 0, n, Prog_Token_Comment);
+        return Prog__Open_None;
+    }
+    if (start < n && t[start] == ':') {
+        Prog__MarkTokens(classes, 0, n, Prog_Token_Heading);
+        return Prog__Open_None;
+    }
+    for (u64 at = 0; at < n;) {
+        u8 c = t[at];
+        u64 end = at + 1;
+        Prog_Token kind = Prog_Token_Plain;
+        if (c == '"') {
+            while (end < n && t[end] != '"') ++end;
+            end = Min(end + 1, n);
+            kind = Prog_Token_String;
+        } else if (c == '%' && end < n) {
+            // %% before a loop's letter, %1, %* and %~dp0 for arguments, %name% for a variable; a lone % is plain.
+            if (t[end] == '%') end = Min(end + 2, n);
+            else if ((t[end] >= '0' && t[end] <= '9') || t[end] == '*') end += 1;
+            else if (t[end] == '~') {
+                for (++end; end < n && Prog__IdentChar(t[end]) && !(t[end] >= '0' && t[end] <= '9'); ++end) {}
+                end = Min(end + 1, n);
+            } else {
+                while (end < n && t[end] != '%' && t[end] != ' ') ++end;
+                end = end < n && t[end] == '%' ? end + 1 : at + 1;
+            }
+            kind = end > at + 1 ? Prog_Token_Number : Prog_Token_Plain;
+        } else if (c == '!') {
+            while (end < n && t[end] != '!' && t[end] != ' ') ++end;
+            if (end < n && t[end] == '!' && end > at + 1) kind = Prog_Token_Number, ++end;
+            else end = at + 1;
+        } else if (Prog__IdentChar(c)) {
+            while (end < n && Prog__IdentChar(t[end])) ++end;
+            char word[32];
+            if (classes && end - at < 32) {
+                for (u64 i = at; i < end; ++i) word[i - at] = (char)(t[i] >= 'A' && t[i] <= 'Z' ? t[i] + 32 : t[i]);
+                if (Prog__IsKeyword(Prog_Syntax_Batch, StrMake(word, end - at))) kind = Prog_Token_Keyword;
+            }
+        }
+        Prog__MarkTokens(classes, at, end, kind);
+        at = end;
+    }
+    return Prog__Open_None;
+}
+
 function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classes)
 {
     Prog__MarkTokens(classes, 0, line.length, Prog_Token_Plain);
@@ -198,144 +355,10 @@ function u8 Prog_SyntaxLine(Prog_Syntax syntax, String line, u8 open, u8 *classe
     const u8 *t = (const u8 *)line.value;
     u64 n = line.length, lead = 0;
     while (lead < n && (t[lead] == ' ' || t[lead] == '	')) ++lead;
-    if (syntax == Prog_Syntax_Markdown) {
-        b32 fence = Prog_StartsAt(line, lead, S("```")) || Prog_StartsAt(line, lead, S("~~~"));
-        if (open == Prog__Open_Fence || fence) {
-            Prog__MarkTokens(classes, 0, n, Prog_Token_String);
-            return open == Prog__Open_Fence ? (fence ? Prog__Open_None : Prog__Open_Fence) : Prog__Open_Fence;
-        }
-        if (lead < n && t[lead] == '#') {
-            Prog__MarkTokens(classes, 0, n, Prog_Token_Heading);
-            return Prog__Open_None;
-        }
-        // Inline code between backticks.
-        for (u64 at = 0; at < n; ++at) {
-            if (t[at] != '`') continue;
-            u64 end = at + 1;
-            while (end < n && t[end] != '`') ++end;
-            if (end >= n) break;
-            Prog__MarkTokens(classes, at, end + 1, Prog_Token_String);
-            at = end;
-        }
-        return Prog__Open_None;
-    }
-    if (syntax == Prog_Syntax_Markup) {
-        // Comments, and tags with their names as headings, their attributes as keywords and their values as strings; entities are numbers.
-        // A comment or a tag may go on over lines.
-        for (u64 at = 0; at < n;) {
-            if (open == Prog__Open_Comment) {
-                u64 stop = at;
-                while (stop < n && !Prog_StartsAt(line, stop, desc->blockEnd)) ++stop;
-                b32 closed = stop < n;
-                stop = closed ? stop + desc->blockEnd.length : n;
-                Prog__MarkTokens(classes, at, stop, Prog_Token_Comment);
-                at = stop;
-                if (closed) open = Prog__Open_None;
-                continue;
-            }
-            u8 c = t[at];
-            if (open == Prog__Open_Tag) {
-                u64 end = at + 1;
-                if (c == '>' || (c == '/' && at + 1 < n && t[at + 1] == '>')) {
-                    end = c == '>' ? at + 1 : at + 2;
-                    Prog__MarkTokens(classes, at, end, Prog_Token_Heading);
-                    open = Prog__Open_None;
-                } else if (c == '"' || c == '\'') {
-                    while (end < n && t[end] != c) ++end;
-                    end = Min(end + 1, n);
-                    Prog__MarkTokens(classes, at, end, Prog_Token_String);
-                } else if (Prog__IdentChar(c)) {
-                    while (end < n && (Prog__IdentChar(t[end]) || t[end] == ':' || t[end] == '-' || t[end] == '.')) ++end;
-                    Prog__MarkTokens(classes, at, end, Prog_Token_Keyword);
-                }
-                at = end;
-                continue;
-            }
-            if (Prog_StartsAt(line, at, desc->blockStart)) {
-                Prog__MarkTokens(classes, at, at + desc->blockStart.length, Prog_Token_Comment);
-                at += desc->blockStart.length;
-                open = Prog__Open_Comment;
-                continue;
-            }
-            if (c == '<' && at + 1 < n && (Prog__IdentChar(t[at + 1]) || t[at + 1] == '/' || t[at + 1] == '!' || t[at + 1] == '?')) {
-                u64 end = at + 2;
-                while (end < n && (Prog__IdentChar(t[end]) || t[end] == ':' || t[end] == '-' || t[end] == '.')) ++end;
-                Prog__MarkTokens(classes, at, end, Prog_Token_Heading);
-                open = Prog__Open_Tag;
-                at = end;
-                continue;
-            }
-            if (c == '&') {
-                u64 end = at + 1;
-                while (end < n && end - at < 12 && (Prog__IdentChar(t[end]) || t[end] == '#')) ++end;
-                if (end < n && t[end] == ';' && end > at + 1) {
-                    Prog__MarkTokens(classes, at, end + 1, Prog_Token_Number);
-                    at = end + 1;
-                    continue;
-                }
-            }
-            ++at;
-        }
-        return open;
-    }
-    // A Makefile's target, the name before a colon at the start of a line that is no assignment, is a heading.
-    if (syntax == Prog_Syntax_Make && n && t[0] != '\t' && t[0] != '#') {
-        u64 colon = 0;
-        while (colon < n && t[colon] != ':' && t[colon] != '=' && t[colon] != '#') ++colon;
-        b32 target = colon < n && t[colon] == ':' && !(colon + 1 < n && t[colon + 1] == '=') && colon > 0;
-        b32 directive = Prog_StartsAt(line, 0, S("ifeq")) || Prog_StartsAt(line, 0, S("ifneq")) || Prog_StartsAt(line, 0, S("define"));
-        if (target && !directive) Prog__MarkTokens(classes, 0, colon, Prog_Token_Heading);
-    }
-    if (syntax == Prog_Syntax_Batch) {
-        // REM and :: lines are comments, :name lines labels; a leading @ only keeps the line from being echoed.
-        u64 start = lead < n && t[lead] == '@' ? lead + 1 : lead;
-        b32 rem = start + 3 <= n && (t[start] | 0x20) == 'r' && (t[start + 1] | 0x20) == 'e' && (t[start + 2] | 0x20) == 'm' &&
-                  (start + 3 == n || t[start + 3] == ' ' || t[start + 3] == '\t');
-        if (rem || Prog_StartsAt(line, start, S("::"))) {
-            Prog__MarkTokens(classes, 0, n, Prog_Token_Comment);
-            return Prog__Open_None;
-        }
-        if (start < n && t[start] == ':') {
-            Prog__MarkTokens(classes, 0, n, Prog_Token_Heading);
-            return Prog__Open_None;
-        }
-        for (u64 at = 0; at < n;) {
-            u8 c = t[at];
-            u64 end = at + 1;
-            Prog_Token kind = Prog_Token_Plain;
-            if (c == '"') {
-                while (end < n && t[end] != '"') ++end;
-                end = Min(end + 1, n);
-                kind = Prog_Token_String;
-            } else if (c == '%' && end < n) {
-                // %% before a loop's letter, %1, %* and %~dp0 for arguments, %name% for a variable; a lone % is plain.
-                if (t[end] == '%') end = Min(end + 2, n);
-                else if ((t[end] >= '0' && t[end] <= '9') || t[end] == '*') end += 1;
-                else if (t[end] == '~') {
-                    for (++end; end < n && Prog__IdentChar(t[end]) && !(t[end] >= '0' && t[end] <= '9'); ++end) {}
-                    end = Min(end + 1, n);
-                } else {
-                    while (end < n && t[end] != '%' && t[end] != ' ') ++end;
-                    end = end < n && t[end] == '%' ? end + 1 : at + 1;
-                }
-                kind = end > at + 1 ? Prog_Token_Number : Prog_Token_Plain;
-            } else if (c == '!') {
-                while (end < n && t[end] != '!' && t[end] != ' ') ++end;
-                if (end < n && t[end] == '!' && end > at + 1) kind = Prog_Token_Number, ++end;
-                else end = at + 1;
-            } else if (Prog__IdentChar(c)) {
-                while (end < n && Prog__IdentChar(t[end])) ++end;
-                char word[32];
-                if (classes && end - at < 32) {
-                    for (u64 i = at; i < end; ++i) word[i - at] = (char)(t[i] >= 'A' && t[i] <= 'Z' ? t[i] + 32 : t[i]);
-                    if (Prog__IsKeyword(syntax, StrMake(word, end - at))) kind = Prog_Token_Keyword;
-                }
-            }
-            Prog__MarkTokens(classes, at, end, kind);
-            at = end;
-        }
-        return Prog__Open_None;
-    }
+    if (syntax == Prog_Syntax_Markdown) return Prog__MarkdownLine(line, lead, open, classes);
+    if (syntax == Prog_Syntax_Markup) return Prog__MarkupLine(desc, line, open, classes);
+    if (syntax == Prog_Syntax_Make && n && t[0] != '\t' && t[0] != '#') Prog__MakeTarget(line, classes);
+    if (syntax == Prog_Syntax_Batch) return Prog__BatchLine(line, lead, classes);
     u64 at = 0;
     if (syntax == Prog_Syntax_Ini) {
         if (lead < n && (t[lead] == '#' || t[lead] == ';')) {
