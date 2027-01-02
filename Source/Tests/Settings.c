@@ -1,5 +1,22 @@
 // Program/Settings/: the options and the themes.
 
+// Without a settings file, every option is at its default; one set away from it goes back with a restore.
+function void TestOptionDefaults(void)
+{
+    Prog_State state = {0};
+    Prog_ApplySettings(&state, S("notices = off\n"));
+    Prog_State fresh = {0};
+    Prog_ApplySettings(&fresh, (String){0});
+    for (u32 o = 0; o < Prog_Option_Count; ++o) Check(Prog_OptionIsDefault(&fresh, (Prog_Option)o));
+    Check(!Prog_OptionIsDefault(&state, Prog_Option_Notices));
+    Prog_RestoreOption(&state, Prog_Option_Notices);
+    Check(Prog_OptionIsDefault(&state, Prog_Option_Notices) && state.options.noticeLevel == Prog_NoticeKind_Info);
+    Prog_ApplySettings(&state, S("font = Consolas\n"));
+    Check(!Prog_OptionIsDefault(&state, Prog_Option_Font));
+    Prog_RestoreOption(&state, Prog_Option_Font);
+    Check(Prog_OptionIsDefault(&state, Prog_Option_Font));
+}
+
 // Settings override colors, the scale and hotkeys; a rebound command loses its defaults and bad lines are skipped.
 function void TestSettings(void)
 {
@@ -46,49 +63,7 @@ function void TestSettings(void)
         u64 shownEnd, *ends;
         u32 crumbs = Prog_CrumbEnds(&options, &options.frameArena, &path, &shownEnd, &ends);
         Check(crumbs >= 200 && ends[crumbs - 1] == path.length);
-        // Paths that differ only in case are the same where the system says so, and two on Linux.
-        Check(Prog_SamePath(S("/home/Music/"), S("/home/music")) == P_PathsIgnoreCase() && Prog_SamePath(S("/home/Music/"), S("/home/Music")));
-        Check(Prog_PathsEqual(S("Music"), S("music")) == P_PathsIgnoreCase() && Prog_PathsEqual(S("Music"), S("Music")));
         ArenaRelease(&options.frameArena);
-    }
-    // A playing video shows the last of the frames decoded whose time has come, those before it being late, and none before the first's.
-    {
-        Prog_VideoFrames video = { .fps = 50, .start = 1000 };
-        Check(Prog_VideoDue(&video, 0, 4, 999) == UINT64_MAX && Prog_VideoDue(&video, 0, 4, 1000) == 0 && Prog_VideoDue(&video, 0, 4, 1045) == 2);
-        Check(Prog_VideoDue(&video, 3, 4, 1100) == 3 && Prog_VideoDue(&video, 4, 4, 2000) == UINT64_MAX);
-        // The window wakes as the next frame's time comes, at once for one decoded late, and in a moment for one still on its way.
-        Check(Prog_VideoNext(&video, 1, 4, 1005, 7000) == 22000 && Prog_VideoNext(&video, 1, 4, 1030, 7000) == 7000);
-        Check(Prog_VideoNext(&video, 4, 4, 1050, 7000) == 37000 && Prog_VideoNext(&video, 4, 4, 2000, 7000) == 11000);
-    }
-    // The small pictures along a video's bar come spread over all of it first, then between, each once.
-    {
-        u8 states[Prog_StripTiles] = {0}, tiles[Prog_StripBatch];
-        Check(Prog_StripShown(states, 50, 2) == Prog_StripTiles);
-        u32 batches = 0, came = 0;
-        for (u32 count; (count = Prog_StripNear(states, tiles)) != 0; ++batches) {
-            if (!batches) Check(count == Prog_StripBatch / 2 && tiles[0] == 0 && tiles[1] == 64 && tiles[2] == 32 && tiles[3] == 96 && tiles[4] == 16);
-            for (u32 i = 0; i < count; ++i) {
-                Check(tiles[i] < Prog_StripTiles && !states[tiles[i]]);
-                states[tiles[i]] = Prog_StripTile_Near;
-            }
-            came += count;
-        }
-        Check(came == Prog_StripTiles && batches == 7);
-        // From their very times, as many as four seconds hold, from the one pointed at on, or up to the nearest before it.
-        Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 50 && tiles[1] == 51);
-        Check(Prog_StripExact(states, 99, 0.01, tiles) == 1 && tiles[0] == 99 && Prog_StripExact(states, 0, 0.01, tiles) == Prog_StripBatch);
-        Check(Prog_StripShown(states, 50, 2) == 50);
-        for (u32 i = 50; i < 56; ++i) states[i] = Prog_StripTile_Exact;
-        Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 48 && tiles[1] == 49 && Prog_StripExact(states, 55, 9, tiles) == 1 && tiles[0] == 56);
-        for (u32 i = 40; i < 60; ++i) states[i] = Prog_StripTile_Exact;
-        Check(!Prog_StripExact(states, 50, 2, tiles));
-        // One read from its very time shows for those beside it that are not, while it is near enough in the video.
-        Check(Prog_StripShown(states, 61, 2) == 59 && Prog_StripShown(states, 62, 2) == 62 && Prog_StripShown(states, 60, 9) == 60);
-        states[70] = Prog_StripTile_Missing;
-        // One far off does not show for it.
-        u8 few[Prog_StripTiles] = { [20] = Prog_StripTile_Exact };
-        Check(Prog_StripShown(few, 28, 9) == 20 && Prog_StripShown(few, 29, 9) == Prog_StripTiles);
-        Check(Prog_StripShown(states, 70, 9) == 69 && Prog_StripExact(states, 70, 9, tiles) == 1 && tiles[0] == 71);
     }
     // How the lists look, read back as the options show them; the defaults are {0}'s.
     {
@@ -230,6 +205,128 @@ function void TestSettings(void)
     Check(Prog_OptionValue(&state, Prog_Option_PopupOpacity) == 80 && !Prog_OptionIsDefault(&state, Prog_Option_PopupOpacity));
     Prog_ApplySettings(&state, (String){0});
     ArenaRelease(&arena);
+}
+
+// The options write their lines into Settings.conf, over the commented-out defaults, and apply at once; each keeps the others.
+function void TestSettingsFile(TestFileFixture *fixture)
+{
+    Prog_State state = {0};
+    Check(Prog_Init(&state, fixture->path, NULL, NULL));
+    if (!state.queues[Prog_Queue_Quick].initialized) return;
+    Check(TestWaitDirectory(&state));
+    Arena arena = {0};
+    String cache = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("Cache"), true, &cache).code);
+    cache = Prog_JoinPath(&arena, fixture->path, cache);
+    state.configDirectory = state.cacheDirectory = cache;
+    Prog_SetOption(&state, Prog_Option_FontSize, 16);
+    Prog_SetOption(&state, Prog_Option_Animations, 0);
+    Prog_SetOption(&state, Prog_Option_InspectorLayout, Prog_InspectorLayout_Below);
+    Prog_SetOption(&state, Prog_Option_PopupBlur, 500);
+    // A slider being dragged shows its value without saving it, until it is let go.
+    Prog_PreviewOption(&state, Prog_Option_FontSize, 18);
+    Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 18);
+    Prog_ReloadSettingsFile(&state);
+    Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16);
+    Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16 && state.options.uiScale > 1.1f && state.options.animationsOff);
+    Check(state.inspector.layout == Prog_InspectorLayout_Below && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 100);
+    String settings = {0};
+    Check(P_ReadFile(&arena, Prog_JoinPath(&arena, cache, S("Settings.conf")), &settings));
+    ArrayStr lines = StrSplit(&arena, settings, '\n');
+    u32 animations = 0, layouts = 0;
+    for (u64 i = 0; i < lines.header.count; ++i) {
+        animations += StrIsEqual(lines.v[i], S("animations = false")) ? 1 : 0;
+        layouts += StrIsEqual(lines.v[i], S("inspector.layout = below")) ? 1 : 0;
+    }
+    Check(animations == 1 && layouts == 1);
+    // The inspector's own layout buttons hold until the file changes the layout again.
+    state.inspector.layout = Prog_InspectorLayout_Right;
+    Prog_SetOption(&state, Prog_Option_Animations, 1);
+    Check(state.inspector.layout == Prog_InspectorLayout_Right && !state.options.animationsOff && state.options.uiScale > 1.1f);
+    // Without a config folder they hold for the run, each keeping the others too.
+    {
+        String folder = state.configDirectory;
+        state.configDirectory = (String){0};
+        Prog_SetOption(&state, Prog_Option_Animations, 0);
+        Prog_SetOption(&state, Prog_Option_PopupBlur, 40);
+        Check(state.options.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
+        // A reload, as the system's light and dark mode changing brings, keeps them.
+        Prog_ReloadSettingsFile(&state);
+        Check(state.options.animationsOff && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 40);
+        state.configDirectory = folder;
+        Prog_ReloadSettingsFile(&state);
+    }
+    // The Settings screen, in place of the panels, finds options by their words and goes to them: their tab shows, scrolled to them,
+    // which are lit for a moment.
+    TestBrowsingCommand(&state, Prog_CommandKind_OpenOptions, 0);
+    Check(state.settings.open && !state.palette.open);
+    Prog_EditReplace(&state.settings.search, (const u8 *)"anim", 4);
+    u32 found[6];
+    Check(Prog_SettingsFind(&state, found, CArrayCount(found)) >= 1 && found[0] == Prog_Option_Animations);
+    TestBrowsingCommand(&state, Prog_CommandKind_SettingsGo, found[0]);
+    Check(state.settings.tab == Prog_SettingsTab_Appearance && state.settings.jump == Prog_Option_Animations + 1 && state.settings.marked == Prog_Option_Animations + 1);
+    // Commands are found too, on Shortcuts, after the settings.
+    state.settings.search = (Prog_TextEdit){0};
+    Prog_EditReplace(&state.settings.search, (const u8 *)"Command Palette", 15);
+    u32 shown = Prog_SettingsFind(&state, found, CArrayCount(found));
+    b32 command = false;
+    for (u32 i = 0; i < shown; ++i) command |= found[i] == Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette;
+    Check(command && Prog_SettingsRowTab(Prog_SettingsRow_Command + Prog_CommandKind_CommandPalette, NULL) == Prog_SettingsTab_Shortcuts);
+    // In another language they are found by their English words too, and by what was typed with the other keyboard layout on.
+    Prog_SetOptionText(&state, Prog_Option_Language, S("Русский"));
+    Check(StrIsEqual(Prog_Tr(Prog_Options[Prog_Option_SidebarTree].label), S("Дерево папок на боковой панели")));
+    const char *typings[] = { "Sidebar Folder Tree", "Lhtdj gfgjr yf ,jrjdjq gfytkb", "дерево" };
+    for (u32 t = 0; t < CArrayCount(typings); ++t) {
+        state.settings.search = (Prog_TextEdit){0};
+        Prog_EditReplace(&state.settings.search, (const u8 *)typings[t], (u32)StrFromCStr(typings[t]).length);
+        u32 count = Prog_SettingsFind(&state, found, CArrayCount(found));
+        b32 hit = false;
+        for (u32 i = 0; i < count; ++i) hit |= found[i] == Prog_Option_SidebarTree;
+        Check(hit);
+    }
+    Check(StrIsEqual(Prog_OtherLayout(&state.frameArena, S("Ыфму")), S("Save")) && !Prog_OtherLayout(&state.frameArena, S("1 2")).length);
+    Prog_SetOptionText(&state, Prog_Option_Language, S("English"));
+    // The System card follows the system's light and dark mode, which is having no theme line; a theme's card keeps that theme, and
+    // System again leaves it. While following, theme.dark is the dark one.
+    Prog_SetOption(&state, Prog_Option_ColorScheme, 3);
+    Check(!state.options.systemScheme && Prog_ShownScheme(&state, NULL) == 3);
+    Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
+    Check(state.options.systemScheme);
+    Prog_SetOptionText(&state, Prog_Option_DarkScheme, S("nord"));
+    Check(state.options.systemScheme && Prog_OptionValue(&state, Prog_Option_DarkScheme) == 3);
+    Prog_SetOption(&state, Prog_Option_SystemScheme, 0);
+    Check(!state.options.systemScheme);
+    Prog_SetOption(&state, Prog_Option_SystemScheme, 1);
+    Check(state.options.systemScheme);
+    // Typing goes into the search box, and Escape clears it, then leaves it, then closes the screen.
+    state.settings.search = (Prog_TextEdit){0};
+    PlatformEvent typing[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' } };
+    TestRenameInput(&state, typing, CArrayCount(typing));
+    Check(state.settings.typing && state.settings.search.length == 1);
+    for (u32 i = 0; i < 3; ++i) {
+        PlatformEvent escape[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_Escape } };
+        TestRenameInput(&state, escape, CArrayCount(escape));
+        Check(i == 0 ? state.settings.typing && !state.settings.search.length : i == 1 ? state.settings.open && !state.settings.typing : !state.settings.open);
+    }
+    Prog_ApplySettings(&state, S(""));
+    state.configDirectory = state.cacheDirectory = (String){0};
+    Prog_Release(&state);
+    Check(!P_DeleteItems(&arena, &cache, 1, false, NULL).code);
+    ArenaRelease(&arena);
+}
+
+// A slider takes arithmetic typed into it, worked out and rounded; what does not read keeps it typing.
+function void TestSliderEdit(void)
+{
+    Prog_State state = {0};
+    Prog_BeginSliderEdit(&state, Prog_Option_Spacing);
+    Check(state.settings.sliderOption == Prog_Option_Spacing + 1 && StrIsEqual(Prog_EditText(&state.settings.sliderEdit), S("4")));
+    state.settings.sliderEdit = (Prog_TextEdit){0};
+    Prog_EditReplace(&state.settings.sliderEdit, (const u8 *)"oops", 4);
+    Check(!Prog_EndSliderEdit(&state, true) && state.settings.sliderInvalid && state.settings.sliderOption);
+    state.settings.sliderEdit = (Prog_TextEdit){0};
+    Prog_EditReplace(&state.settings.sliderEdit, (const u8 *)"3*2.4", 5);
+    Check(Prog_EndSliderEdit(&state, true) && !state.settings.sliderOption && Prog_OptionValue(&state, Prog_Option_Spacing) == 7);
 }
 
 // A custom scheme is a file of its own in the settings folder, as Matugen renders one, read in the order of the names, its comments and

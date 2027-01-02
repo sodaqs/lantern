@@ -60,6 +60,15 @@ function void TestFolderThumbnailBackground(void)
     ArenaRelease(&arena);
 }
 
+// A device's path keeps its form, has no Win32 one for the file APIs, and one of no device is not there.
+function void TestDevicePaths(void)
+{
+    Arena arena = {0};
+    Check(StrIsEqual(P_AbsolutePath(&arena, S("This PC/Phone/Internal storage/")), S("This PC/Phone/Internal storage")));
+    Check(!P__FilePathWide(&arena, S("This PC/Phone/DCIM")) && !P_PathExists(S("This PC/No Such Device ")) && P_PathDriveKind(S("This PC/Phone")) == P_DriveKind_Network);
+    ArenaRelease(&arena);
+}
+
 // The shell's new names of what it copied find their items by path, whatever the case and the separators, or by name where the folder is named
 // another way, each item once.
 function void TestNamedItems(void)

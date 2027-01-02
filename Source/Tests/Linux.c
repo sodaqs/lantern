@@ -1,6 +1,75 @@
 // Linux/: what only Linux has.
 
 #if defined(__linux__)
+// The system's language is the first of the variables gettext reads, by its two letters.
+function void TestSystemLanguage(void)
+{
+    Arena arena = {0};
+    const char *was = getenv("LANGUAGE");
+    setenv("LANGUAGE", "ru_RU:en", 1);
+    Check(StrIsEqual(P_SystemLanguage(&arena), S("ru")));
+    setenv("LANGUAGE", "C", 1);
+    Check(P_SystemLanguage(&arena).length == 0);
+    if (was) setenv("LANGUAGE", was, 1);
+    else unsetenv("LANGUAGE");
+    ArenaRelease(&arena);
+}
+
+// The inspector's font is the terminal's, from its settings: kitty's, quoted or not, and foot's before its size.
+function void TestFixedFont(TestFileFixture *fixture)
+{
+    const char *was = getenv("XDG_CONFIG_HOME");
+    Arena arena = {0};
+    String config = Prog_JoinPath(&arena, fixture->path, S("TerminalConfig"));
+    setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, config), 1);
+    Check(StrIsEqual(P_FixedFont(&arena), S("monospace")));
+    Check(mkdir(P__FilePathCString(&arena, config), 0700) == 0 && mkdir(P__FilePathCString(&arena, Prog_JoinPath(&arena, config, S("foot"))), 0700) == 0);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("foot/foot.ini")), S("[main]\nfont=Iosevka Term:size=11, Noto Color Emoji\n")).code);
+    Check(StrIsEqual(P_FixedFont(&arena), S("Iosevka Term")));
+    // foot's without a font gives way to the next terminal's.
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("foot/foot.ini")), S("[main]\n")).code);
+    Check(mkdir(P__FilePathCString(&arena, Prog_JoinPath(&arena, config, S("kitty"))), 0700) == 0);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("kitty/kitty.conf")), S("# font_family Wrong\nfont_family   family=\"Fira Code\" style=Retina\n")).code);
+    Check(StrIsEqual(P_FixedFont(&arena), S("Fira Code")));
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("kitty/kitty.conf")), S("font_family JetBrainsMono Nerd Font\n")).code);
+    Check(StrIsEqual(P_FixedFont(&arena), S("JetBrainsMono Nerd Font")));
+    if (was) setenv("XDG_CONFIG_HOME", was, 1);
+    else unsetenv("XDG_CONFIG_HOME");
+    Check(P__TestRemovePath(fixture, S("TerminalConfig/foot/foot.ini"), false) && P__TestRemovePath(fixture, S("TerminalConfig/kitty/kitty.conf"), false) &&
+          P__TestRemovePath(fixture, S("TerminalConfig/foot"), true) && P__TestRemovePath(fixture, S("TerminalConfig/kitty"), true) &&
+          P__TestRemovePath(fixture, S("TerminalConfig"), true));
+    ArenaRelease(&arena);
+}
+
+// A walk of the root counts /proc as a folder but stays out of it, a file system of its own; a plain folder it goes into.
+function void TestCountProc(void)
+{
+    Arena arena = {0};
+    P_DirectoryTotals counted = {0};
+    ArrayStr below = {0};
+    Check(P_CountFolder(&arena, S("/"), &counted, &below, &arena, &(P_LinkedFiles){0}) && counted.folders > 0);
+    b32 proc = false, usr = false;
+    for (u64 i = 0; i < below.header.count; ++i) proc |= StrIsEqual(below.v[i], S("/proc")), usr |= StrIsEqual(below.v[i], S("/usr"));
+    Check(!proc && usr);
+    // /proc's own walk counts its files, kcore among them, but none of their sizes, which are not data.
+    P_DirectoryTotals kernel = {0};
+    ArrayStr inside = {0};
+    Check(P_CountFolder(&arena, S("/proc"), &kernel, &inside, &arena, &(P_LinkedFiles){0}) && kernel.files > 0 && kernel.bytes == 0);
+    ArenaRelease(&arena);
+}
+
+// What a drive is called, and which are looked into.
+function void TestDriveNames(void)
+{
+    Arena arena = {0};
+    // A drive mounted under its UUID is named by its disk's size where the disk has no model; neither is made up for what is not a disk.
+    Check(StrIsEqual(P__ShortSize(&arena, UINT64_C(3960000000000)), S("3.6 TB")) && StrIsEqual(P__ShortSize(&arena, 512), S("512.0 B")));
+    Check(!P__NamedByUuid(&arena, S("not-a-uuid"), S("/dev/sda1")) && !P__DiskModel(&arena, S("/dev/not-a-disk")).length);
+    // Only a drive on a local device is looked into for Windows; /proc's source is no device.
+    Check(StrIsEqual(P__MountPoint(&arena, S("/mnt/My\\040Disk")), S("/mnt/My Disk")) && !P__LocalMount(&arena, S("/proc")));
+    ArenaRelease(&arena);
+}
+
 function void TestWriteText(Arena *arena, TestFileFixture *fixture, String relative, String text, u32 mode)
 {
     Check(!P_WriteFile(arena, Prog_JoinPath(arena, fixture->path, relative), text).code);
@@ -15,6 +84,27 @@ function String TestWaitText(Arena *arena, TestFileFixture *fixture, String rela
         if (P_ReadFile(arena, Prog_JoinPath(arena, fixture->path, relative), &text) && text.length && text.value[text.length - 1] == '\n') break;
     }
     return text;
+}
+
+// The folders GTK's bookmarks name are places too, those that are there.
+function void TestGtkBookmarks(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String config = Prog_JoinPath(&arena, fixture->path, S("gtk-config")), created = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S("gtk-config"), true, &created).code && !P_CreateItem(&arena, config, S("gtk-3.0"), true, &created).code);
+    String folder = Prog_JoinPath(&arena, fixture->path, S("Folder2"));
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("gtk-3.0/bookmarks")), StrFormat(&arena, "file://%S Second\nfile:///nowhere/gone\nsftp://host/x\n", folder)).code);
+    const char *previous = getenv("XDG_CONFIG_HOME");
+    String saved = previous ? StrCopy(&arena, StrFromCStr(previous)) : (String){0};
+    setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, config), 1);
+    P_ArrayPlace places = P_UserPlaces(&arena);
+    b32 found = false;
+    for (u64 i = 0; i < places.header.count; ++i) found |= StrIsEqual(places.v[i].path, folder) && StrIsEqual(places.v[i].name, S("Second"));
+    Check(found);
+    if (saved.length) setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, saved), 1);
+    else unsetenv("XDG_CONFIG_HOME");
+    TestRemoveTree(&arena, fixture, S("gtk-config"));
+    ArenaRelease(&arena);
 }
 
 // Desktop entries, mimeapps.list and launching, against entries, a terminal and an opener made in the fixture.

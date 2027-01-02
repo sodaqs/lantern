@@ -1,5 +1,51 @@
 // Program/Git/: what the git program answers, and how often it is asked.
 
+// git status, read for a folder inside the repository and for its top: each item's mark, and its folders' the most telling inside.
+function void TestGitChanges(void)
+{
+    Arena arena = {0};
+    String text = S(" M sub/b.txt\0A  sub/c.txt\0?? sub/deep/\0 M a.txt\0R  sub/n.txt\0sub/o.txt\0 D sub/deep2/gone.txt\0UU sub/x\0");
+    Prog_GitStatus inside = {0}, top = {0};
+    Prog_ReadGitChanges(&arena, S("C:/r"), S("C:/r/sub"), text, &inside);
+    Check(inside.counts[Prog_GitMark_Modified] == 3 && inside.counts[Prog_GitMark_Added] == 2 && inside.counts[Prog_GitMark_Conflict] == 1);
+    Check(inside.changes == 7 && MapsGet(inside.marks, u8, S("b.txt")) == Prog_GitMark_Modified && MapsGet(inside.marks, u8, S("c.txt")) == Prog_GitMark_Added);
+    Check(MapsGet(inside.marks, u8, S("deep")) == Prog_GitMark_Untracked && MapsGet(inside.marks, u8, S("n.txt")) == Prog_GitMark_Added);
+    Check(MapsGet(inside.marks, u8, S("deep2")) == Prog_GitMark_Modified && MapsGet(inside.marks, u8, S("x")) == Prog_GitMark_Conflict);
+    Check(!MapsGet(inside.marks, u8, S("a.txt")) && !MapsGet(inside.marks, u8, S("o.txt")));
+    Prog_ReadGitChanges(&arena, S("C:/r"), S("C:/r"), text, &top);
+    Check(MapsGet(top.marks, u8, S("sub")) == Prog_GitMark_Conflict && MapsGet(top.marks, u8, S("a.txt")) == Prog_GitMark_Modified);
+    Check(MapsGet(top.marks, u8, S("sub/deep")) == Prog_GitMark_Untracked);
+    ArenaRelease(&arena);
+}
+
+// What the .git folder says without git, and what git is told as it runs.
+function void TestGitBranch(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    // A repository's branch comes from its HEAD file; the counts from git, here a repository without an upstream.
+    Check(StrIsEqual(Prog_GitBranch(S("ref: refs/heads/main\n")), S("main")) && StrIsEqual(Prog_GitBranch(S("0123456789abcdef\n")), S("0123456")));
+    String made = {0};
+    Check(!P_CreateItem(&arena, fixture->path, S(".git"), true, &made).code);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, Prog_JoinPath(&arena, fixture->path, S(".git")), S("HEAD")), S("ref: refs/heads/topic\n")).code);
+    Prog_GitStatus git = Prog_FindGitStatus(&arena, Prog_JoinPath(&arena, fixture->path, S("Folder2")));
+    Check(StrIsEqual(git.branch, S("topic")) && git.ahead == -1 && git.behind == -1 && StrIsEqual(git.root, fixture->path));
+    // A command's own environment reaches it, over the program's, as git's quieting does; git var prints the editor it was given.
+    {
+        String editor[] = { S("GIT_EDITOR=lantern-test-editor") }, asked[] = { S("git"), S("var"), S("GIT_EDITOR") }, said = {0};
+        Check(P_RunCommandWith(&arena, fixture->path, asked, CArrayCount(asked), editor, CArrayCount(editor), 10000, &said, false, NULL));
+        Check(StrIndexStr(said, S("lantern-test-editor"), SSF_None).exists);
+        // Git runs without asking: ssh in BatchMode, unless a program of the user's own takes no ssh options.
+        String quiet[Prog_GitQuietCount], batch = S(" -o BatchMode=yes");
+        Check(Prog_GitQuiet(&arena, fixture->path, false, quiet) == 3 && StrIsEqual(quiet[2], S("GIT_ASKPASS=")));
+        u32 quietCount = Prog_GitQuiet(&arena, fixture->path, true, quiet);
+        Check(quietCount >= 3 && StrIsEqual(quiet[0], S("GIT_TERMINAL_PROMPT=0")));
+        Check(quietCount == 3 || (quiet[3].length > batch.length && StrIsEqual(StrFrom(quiet[3], quiet[3].length - batch.length), batch)));
+        Check(P_EnvironmentValue(&arena, S("PATH")).length && !P_EnvironmentValue(&arena, S("LANTERN_TEST_UNSET_VARIABLE")).length);
+    }
+    Check(P__TestRemovePath(fixture, S(".git/HEAD"), false) && P__TestRemovePath(fixture, S(".git"), true));
+    ArenaRelease(&arena);
+}
+
 // git.fetch fetches a repository at most every few minutes and one at a time, in folders that are not there, where git cannot even start.
 // The panel shows This PC, in no repository, so that no real one around the fixture is fetched after.
 function void TestGitFetchLimit(TestFileFixture *fixture)

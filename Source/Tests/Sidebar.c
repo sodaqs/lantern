@@ -60,9 +60,6 @@ function void TestSidebar(TestFileFixture *fixture)
     for (u64 i = 0; i < drives.header.count; ++i) sized |= drives.v[i].totalBytes > 0 && drives.v[i].freeBytes <= drives.v[i].totalBytes;
     Check(sized);
 #if defined(__linux__)
-    // A drive mounted under its UUID is named by its disk's size where the disk has no model; neither is made up for what is not a disk.
-    Check(StrIsEqual(P__ShortSize(&arena, UINT64_C(3960000000000)), S("3.6 TB")) && StrIsEqual(P__ShortSize(&arena, 512), S("512.0 B")));
-    Check(!P__NamedByUuid(&arena, S("not-a-uuid"), S("/dev/sda1")) && !P__DiskModel(&arena, S("/dev/not-a-disk")).length);
     // Options of Windows alone are not offered: files are never marked as the system's own here.
     Prog_State none = {0};
     Check(!Prog_OptionApplies(&none, Prog_Option_ShowSystemFiles) && Prog_OptionApplies(&none, Prog_Option_FontSize));
@@ -70,8 +67,6 @@ function void TestSidebar(TestFileFixture *fixture)
     Check(!Prog_CommandApplies(Prog_CommandKind_ToggleSystemFiles) && Prog_CommandApplies(Prog_CommandKind_EmptyTrash));
     Check(StrIsEqual(Prog_CommandLabel(Prog_CommandKind_EmptyTrash), S("Empty Trash")) && TestEndsWith(Prog_CommandTooltip(Prog_CommandKind_EmptyTrash), S("in the Trash.")));
     Check(StrIsEqual(Prog_CommandLabel(Prog_CommandKind_Undo), S("Undo")));
-    // Only a drive on a local device is looked into for Windows; /proc's source is no device.
-    Check(StrIsEqual(P__MountPoint(&arena, S("/mnt/My\\040Disk")), S("/mnt/My Disk")) && !P__LocalMount(&arena, S("/proc")));
 #endif
 
     // Bookmarks and recents at or inside a renamed folder follow it; a name that only starts the same stays.
@@ -163,10 +158,9 @@ function void TestSidebar(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
-// Places hidden and moved keep to it, by path, and on Linux the folders GTK's bookmarks name are places too.
-function void TestPlaces(TestFileFixture *fixture)
+// Places hidden and moved keep to it, by path.
+function void TestPlaces(void)
 {
-    Arena arena = {0};
     Prog_State state = {0};
     String paths[] = { S("This PC"), S("/a"), S("/b"), S("/c") };
     for (u32 i = 0; i < CArrayCount(paths); ++i) ArrayPush(&state.sidebar.placesArena, state.sidebar.places, ((P_Place){ .name = paths[i], .path = paths[i] }));
@@ -194,34 +188,6 @@ function void TestPlaces(TestFileFixture *fixture)
     ArenaRelease(&state.sidebar.placesArena);
     ArenaRelease(&state.sidebar.placesOrderArena);
     ArenaRelease(&state.sidebar.placesHiddenArena);
-    // A program or a script takes the files dropped on it on Windows, whatever its name's case; a folder named so, or a document, does not.
-    Prog_Entry program = { .file = { .name = S("Setup.EXE"), .kind = P_FileKind_File } }, notes = { .file = { .name = S("notes.txt"), .kind = P_FileKind_File } };
-    Prog_Entry named = { .file = { .name = S("tools.cmd"), .kind = P_FileKind_Directory } };
-#if defined(_WIN32)
-    Check(Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
-#else
-    Check(!Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
-#endif
-#if defined(__linux__)
-    {
-        String config = Prog_JoinPath(&arena, fixture->path, S("gtk-config")), created = {0};
-        Check(!P_CreateItem(&arena, fixture->path, S("gtk-config"), true, &created).code && !P_CreateItem(&arena, config, S("gtk-3.0"), true, &created).code);
-        String folder = Prog_JoinPath(&arena, fixture->path, S("Folder2"));
-        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, config, S("gtk-3.0/bookmarks")), StrFormat(&arena, "file://%S Second\nfile:///nowhere/gone\nsftp://host/x\n", folder)).code);
-        const char *previous = getenv("XDG_CONFIG_HOME");
-        String saved = previous ? StrCopy(&arena, StrFromCStr(previous)) : (String){0};
-        setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, config), 1);
-        P_ArrayPlace places = P_UserPlaces(&arena);
-        b32 found = false;
-        for (u64 i = 0; i < places.header.count; ++i) found |= StrIsEqual(places.v[i].path, folder) && StrIsEqual(places.v[i].name, S("Second"));
-        Check(found);
-        if (saved.length) setenv("XDG_CONFIG_HOME", P__FilePathCString(&arena, saved), 1);
-        else unsetenv("XDG_CONFIG_HOME");
-        TestRemoveTree(&arena, fixture, S("gtk-config"));
-    }
-#endif
-    (void)fixture;
-    ArenaRelease(&arena);
 }
 
 // The Quick Access filter: its hotkey gives its box the keyboard, typing finds sidebar items by their names' letters in order, Enter keeps the

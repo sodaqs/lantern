@@ -13,6 +13,25 @@ function void TestInspectorWrap(void)
     Check(Prog__WrapLine(S(""), 4, starts, 8) == 1);
 }
 
+// A file's bytes as rows of hex.
+function void TestHexRows(void)
+{
+    Arena arena = {0};
+    // The rows: offset, hex in two groups of eight, characters; fewer to a row where the view is narrow.
+    String dump = Prog_HexRowText(&arena, (const u8 *)"AB\x00", 3, 0, 16, Prog_HexPlaces(3));
+    Check(StrIsEqual(StrFromTo(dump, 0, 18), S("0000  41 42 00    ")) && TestEndsWith(dump, S("    AB.")) && dump.length == 4 + 2 + 49 + 1 + 3);
+    String sixteen = Prog_HexRowText(&arena, (const u8 *)"0123456789abcdef", 16, 0x10, 16, Prog_HexPlaces(0x10000));
+    Check(StrIsEqual(sixteen, S("0010  30 31 32 33 34 35 36 37  38 39 61 62 63 64 65 66  0123456789abcdef")) && Prog_HexPlaces(0x10001) == 5);
+    Check(Prog_HexPerLine(4, 72) == 16 && Prog_HexPerLine(4, 71) == 8 && Prog_HexPerLine(4, 10) == 4);
+    // A press there takes the byte of the hex column or the character it is on, the gaps going to the byte before them.
+    Check(Prog_HexByteAt(4, 16, 6) == 0 && Prog_HexByteAt(4, 16, 7.5f) == 0 && Prog_HexByteAt(4, 16, 8.6f) == 1 && Prog_HexByteAt(4, 16, 31) == 8);
+    Check(Prog_HexByteAt(4, 16, 56) == 0 && Prog_HexByteAt(4, 16, 60.5f) == 4 && Prog_HexByteAt(4, 16, 100) == 15);
+    // Its find takes hex, two digits a byte with or without spaces between bytes, and anything else as text.
+    Check(StrIsEqual(Prog_HexQuery(&arena, S("4D 5a")), S("MZ")) && StrIsEqual(Prog_HexQuery(&arena, S("4d5a90")), S("MZ\x90")));
+    Check(StrIsEqual(Prog_HexQuery(&arena, S("MZ")), S("MZ")) && StrIsEqual(Prog_HexQuery(&arena, S("abc")), S("abc")) && StrIsEqual(Prog_HexQuery(&arena, S("a bc")), S("a bc")));
+    ArenaRelease(&arena);
+}
+
 // A big text file's lines counted in steps: each step's first line, its number and the highlighter's state there, across a block comment
 // that spans a step's start; and a window's lines from a state.
 function void TestTextIndex(TestFileFixture *fixture)
@@ -65,6 +84,53 @@ function void TestTextIndex(TestFileFixture *fixture)
     Prog_Release(&state);
     Check(P__TestRemovePath(fixture, S("big.c"), false));
     ArenaRelease(&arena);
+}
+
+// A disk usage scan comes to what the measure does, its folders largest first, its types adding up to the whole, and a treemap inside its rectangle that starts with the root's frame.
+function void TestUsage(TestFileFixture *fixture)
+{
+    P_CancelToken token = {0};
+    Prog_TreeTotals tree = {0};
+    Check(Prog_MeasureTrees(&fixture->path, 1, &tree, &token));
+    P_DirectoryTotals totals = Prog_TreeTotalsTaken(&tree, true);
+    Arena kept = {0};
+    Prog_UsageProgress progress = {0};
+    Prog_Usage usage = {0};
+    Check(Prog_ScanUsage(&kept, fixture->path, &progress, &token, &usage) && usage.folderCount == totals.folders + 1);
+    const Prog_UsageFolder *root = &usage.folders[0];
+    Check(root->bytes == totals.bytes && root->files == totals.files && root->folders == totals.folders && atomic_load(&progress.files) == totals.files);
+    b32 sorted = true, inside = false;
+    for (u32 child = root->firstChild; child != UINT32_MAX; child = usage.folders[child].nextSibling) {
+        u32 next = usage.folders[child].nextSibling;
+        if (next != UINT32_MAX && usage.folders[next].bytes > usage.folders[child].bytes) sorted = false;
+        if (StrIsEqual(usage.folders[child].name, S("Folder2"))) inside = usage.folders[child].bytes == 5 && usage.folders[child].fileCount == 1;
+    }
+    // Its own files are all kept, as it has few, and the one in Folder2 is that folder's.
+    Check(sorted && inside && !root->restFiles && root->fileCount + 1 == root->files);
+    u64 typed = 0, typedFiles = 0, texts = 0;
+    for (u32 t = 0; t < usage.typeCount; ++t) {
+        typed += usage.types[t].bytes, typedFiles += usage.types[t].files;
+        if (t && usage.types[t].bytes > usage.types[t - 1].bytes) sorted = false;
+        if (StrIsEqual(usage.types[t].extension, S("txt"))) texts = usage.types[t].bytes;
+    }
+    Check(sorted && typed == root->bytes && typedFiles == root->files && texts >= 21);
+    Prog_UsageCell *cells = NULL;
+    u32 count = Prog_UsageLayout(&kept, &usage, 0, (R_Rect){ 0, 0, 400, 300 }, &cells);
+    b32 within = count > 1 && cells[0].frame && cells[0].folder == 0;
+    for (u32 i = 0; i < count; ++i) within &= cells[i].rect.x0 >= 0 && cells[i].rect.y0 >= 0 && cells[i].rect.x1 <= 400 && cells[i].rect.y1 <= 300 && cells[i].rect.x1 > cells[i].rect.x0;
+    Check(within);
+    // An item deleted leaves it, a file and then its folder, with the folders it was in made smaller; one it does not have changes nothing.
+    u32 folder2 = UINT32_MAX;
+    for (u32 child = root->firstChild; child != UINT32_MAX; child = usage.folders[child].nextSibling) if (StrIsEqual(usage.folders[child].name, S("Folder2"))) folder2 = child;
+    u64 bytes = root->bytes, files = root->files, folders = root->folders;
+    Check(Prog_UsageRemove(&usage, Prog_JoinPath(&kept, fixture->path, S("Folder2/inside.txt"))) == folder2);
+    Check(root->bytes == bytes - 5 && root->files == files - 1 && usage.folders[folder2].bytes == 0 && !usage.folders[folder2].fileCount);
+    Check(StrIsEqual(Prog_UsageFolderPath(&kept, &usage, folder2), Prog_JoinPath(&kept, fixture->path, S("Folder2"))));
+    Check(Prog_UsageRemove(&usage, Prog_JoinPath(&kept, fixture->path, S("Folder2"))) == 0 && root->folders == folders - 1);
+    b32 linked = false;
+    for (u32 child = root->firstChild; child != UINT32_MAX; child = usage.folders[child].nextSibling) linked |= child == folder2;
+    Check(!linked && Prog_UsageRemove(&usage, Prog_JoinPath(&kept, fixture->path, S("missing.txt"))) == UINT32_MAX && root->files == files - 1);
+    ArenaRelease(&kept);
 }
 
 // The inspector's text is selected with the pointer, a word with a double click and a line with a third, and Ctrl+C copies it rather than the file.
@@ -264,6 +330,78 @@ function void TestAudioRows(TestFileFixture *fixture)
     Prog_Release(&state);
     TestRemoveTree(&arena, fixture, S("Audio"));
     ArenaRelease(&arena);
+}
+
+// The decoded sound comes in pieces that may cut a frame, which waits for the next, and plays at the volume set as it comes.
+function void TestPlayerFrames(void)
+{
+    Arena arena = {0};
+    atomic_uint volume = 50;
+    Prog__Player player = { .volume = &volume };
+    i16 first[3] = { 1000, -1000, 400 }, second[3] = { -400, 2000, 2000 };
+    u64 frames = 0;
+    i16 *heard = Prog__PlayerFrames(&player, &arena, StrMake((const char *)first, 6), &frames);
+    Check(frames == 1 && heard[0] == 250 && heard[1] == -250 && player.carried == 2);
+    atomic_store(&volume, 100u);
+    heard = Prog__PlayerFrames(&player, &arena, StrMake((const char *)second, 6), &frames);
+    Check(frames == 2 && heard[0] == 400 && heard[1] == -400 && heard[2] == 2000 && heard[3] == 2000 && player.carried == 0);
+    heard = Prog__PlayerFrames(&player, &arena, StrMake((const char *)first, 2), &frames);
+    Check(frames == 0 && player.carried == 2);
+    ArenaRelease(&arena);
+}
+
+// A seek goes five seconds either way, and covers already saved are known.
+function void TestSeeking(void)
+{
+    // A seek goes five seconds either way, not before the start nor into the last half second; a length not known has no end.
+    Check(Prog_SeekTarget(12000, 60000, true) == 7000 && Prog_SeekTarget(3000, 60000, true) == 0 && Prog_SeekTarget(12000, 60000, false) == 17000);
+    Check(Prog_SeekTarget(58000, 60000, false) == 59500 && Prog_SeekTarget(100, 300, false) == 0 && Prog_SeekTarget(58000, 0, false) == 63000);
+    // Covers the same as one saved already are told apart from new ones, which are kept.
+    u64 seen[3] = {0}, seenCount = 0;
+    Check(!Prog_NoteHash(seen, &seenCount, 7) && Prog_NoteHash(seen, &seenCount, 7) && !Prog_NoteHash(seen, &seenCount, 9) && seenCount == 2 && Prog_NoteHash(seen, &seenCount, 9));
+}
+
+// A playing video shows the last of the frames decoded whose time has come, those before it being late, and none before the first's.
+function void TestVideoFrames(void)
+{
+    Prog_VideoFrames video = { .fps = 50, .start = 1000 };
+    Check(Prog_VideoDue(&video, 0, 4, 999) == UINT64_MAX && Prog_VideoDue(&video, 0, 4, 1000) == 0 && Prog_VideoDue(&video, 0, 4, 1045) == 2);
+    Check(Prog_VideoDue(&video, 3, 4, 1100) == 3 && Prog_VideoDue(&video, 4, 4, 2000) == UINT64_MAX);
+    // The window wakes as the next frame's time comes, at once for one decoded late, and in a moment for one still on its way.
+    Check(Prog_VideoNext(&video, 1, 4, 1005, 7000) == 22000 && Prog_VideoNext(&video, 1, 4, 1030, 7000) == 7000);
+    Check(Prog_VideoNext(&video, 4, 4, 1050, 7000) == 37000 && Prog_VideoNext(&video, 4, 4, 2000, 7000) == 11000);
+}
+
+// The small pictures along a video's bar come spread over all of it first, then between, each once.
+function void TestStripTiles(void)
+{
+    u8 states[Prog_StripTiles] = {0}, tiles[Prog_StripBatch];
+    Check(Prog_StripShown(states, 50, 2) == Prog_StripTiles);
+    u32 batches = 0, came = 0;
+    for (u32 count; (count = Prog_StripNear(states, tiles)) != 0; ++batches) {
+        if (!batches) Check(count == Prog_StripBatch / 2 && tiles[0] == 0 && tiles[1] == 64 && tiles[2] == 32 && tiles[3] == 96 && tiles[4] == 16);
+        for (u32 i = 0; i < count; ++i) {
+            Check(tiles[i] < Prog_StripTiles && !states[tiles[i]]);
+            states[tiles[i]] = Prog_StripTile_Near;
+        }
+        came += count;
+    }
+    Check(came == Prog_StripTiles && batches == 7);
+    // From their very times, as many as four seconds hold, from the one pointed at on, or up to the nearest before it.
+    Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 50 && tiles[1] == 51);
+    Check(Prog_StripExact(states, 99, 0.01, tiles) == 1 && tiles[0] == 99 && Prog_StripExact(states, 0, 0.01, tiles) == Prog_StripBatch);
+    Check(Prog_StripShown(states, 50, 2) == 50);
+    for (u32 i = 50; i < 56; ++i) states[i] = Prog_StripTile_Exact;
+    Check(Prog_StripExact(states, 50, 2, tiles) == 2 && tiles[0] == 48 && tiles[1] == 49 && Prog_StripExact(states, 55, 9, tiles) == 1 && tiles[0] == 56);
+    for (u32 i = 40; i < 60; ++i) states[i] = Prog_StripTile_Exact;
+    Check(!Prog_StripExact(states, 50, 2, tiles));
+    // One read from its very time shows for those beside it that are not, while it is near enough in the video.
+    Check(Prog_StripShown(states, 61, 2) == 59 && Prog_StripShown(states, 62, 2) == 62 && Prog_StripShown(states, 60, 9) == 60);
+    states[70] = Prog_StripTile_Missing;
+    // One far off does not show for it.
+    u8 few[Prog_StripTiles] = { [20] = Prog_StripTile_Exact };
+    Check(Prog_StripShown(few, 28, 9) == 20 && Prog_StripShown(few, 29, 9) == Prog_StripTiles);
+    Check(Prog_StripShown(states, 70, 9) == 69 && Prog_StripExact(states, 70, 9, tiles) == 1 && tiles[0] == 71);
 }
 
 // The small pictures along a video's bar are each of their own place in it, from the keyframe before it and from its very time, in a video whose times

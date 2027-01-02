@@ -16,6 +16,18 @@ function void TestWaitTransfer(Prog_State *state, u32 slot)
 }
 #endif
 
+// A program or a script takes the files dropped on it on Windows, whatever its name's case; a folder named so, or a document, does not.
+function void TestRunsDropped(void)
+{
+    Prog_Entry program = { .file = { .name = S("Setup.EXE"), .kind = P_FileKind_File } }, notes = { .file = { .name = S("notes.txt"), .kind = P_FileKind_File } };
+    Prog_Entry named = { .file = { .name = S("tools.cmd"), .kind = P_FileKind_Directory } };
+#if defined(_WIN32)
+    Check(Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
+#else
+    Check(!Prog_RunsDropped(&program) && !Prog_RunsDropped(&notes) && !Prog_RunsDropped(&named));
+#endif
+}
+
 function void TestProgramFileCommands(TestFileFixture *fixture)
 {
     Arena arena = {0};
@@ -518,5 +530,253 @@ function void TestPasteLinkAndQuick(TestFileFixture *fixture)
     Check(P_PathExists(Prog_JoinPath(&arena, fixture->path, first)) && P_PathExists(Prog_JoinPath(&arena, fixture->path, second)));
     P_DeleteItems(&arena, (String[]){ Prog_JoinPath(&arena, fixture->path, first), Prog_JoinPath(&arena, fixture->path, second) }, 2, false, NULL);
     Prog_Release(&state);
+    ArenaRelease(&arena);
+}
+
+// Archives listed, opened as folders, taken out of, added to and made.
+function void TestArchives(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    // A file that is no archive, and one that is added to archives further on.
+    String plain = Prog_JoinPath(&arena, fixture->path, S("plain.bin"));
+    Check(!P_WriteFile(&arena, plain, S("\x01\x02")).code);
+    Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("pixel.png")), S("p")).code);
+    // An archive lists its folders and files with their paths inside it; one made by Python's zipfile, a folder "docs" holding "a.txt".
+    local_persist const char zipped[] = "\x50\x4b\x03\x04\x14\x00\x00\x00\x00\x00\x9a\x0d\x50\x5d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x64\x6f\x63\x73\x2f\x50\x4b\x03\x04\x14\x00\x00\x00\x00\x00\x9a\x0d\x50\x5d\xac\x2a\x93\xd8\x02\x00\x00\x00\x02\x00\x00\x00\x0a\x00\x00\x00\x64\x6f\x63\x73\x2f\x61\x2e\x74\x78\x74\x68\x69\x50\x4b\x01\x02\x14\x00\x14\x00\x00\x00\x00\x00\x9a\x0d\x50\x5d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\xfd\x41\x00\x00\x00\x00\x64\x6f\x63\x73\x2f\x50\x4b\x01\x02\x14\x00\x14\x00\x00\x00\x00\x00\x9a\x0d\x50\x5d\xac\x2a\x93\xd8\x02\x00\x00\x00\x02\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\x23\x00\x00\x00\x64\x6f\x63\x73\x2f\x61\x2e\x74\x78\x74\x50\x4b\x05\x06\x00\x00\x00\x00\x02\x00\x02\x00\x6b\x00\x00\x00\x4d\x00\x00\x00\x00\x00";
+    String archive = Prog_JoinPath(&arena, fixture->path, S("pack.zip"));
+    Check(!P_WriteFile(&arena, archive, StrMake(zipped, sizeof(zipped) - 1)).code);
+    P_FileArray items = {0};
+    Check(P_ListArchive(&arena, archive, 100, NULL, &items));
+    b32 sawFolder = false, sawFile = false;
+    for (u64 i = 0; i < items.header.count; ++i) {
+        sawFolder |= items.v[i].kind == P_FileKind_Directory && StrIsEqual(items.v[i].name, S("docs"));
+        sawFile |= items.v[i].kind == P_FileKind_File && StrIsEqual(items.v[i].name, S("docs/a.txt")) && items.v[i].size == 2;
+    }
+    Check(sawFolder && sawFile);
+    String listing = Prog_ArchiveListing(&arena, &items, false);
+    Check(StrIsEqual(StrFromTo(listing, 0, 23), S("1 folder, 1 file, 2 B\n\n")) && TestEndsWith(listing, S("       2 B  docs/a.txt\n")));
+    // The inspector sums it up over its list; folders only in the paths of files count too.
+    P_DirectoryTotals totals = Prog_ArchiveTotals(&items);
+    Check(totals.folders == 1 && totals.files == 1 && totals.bytes == 2 && totals.complete);
+    Check(StrIsEqual(Prog_ArchiveSummary(&arena, totals, 1), S("1 folder, 1 file, 2 B, packed to 1 B (50% smaller)")));
+    P_FileArray implied = {0};
+    ArrayPush(&arena, implied, ((P_File){ .name = S("a/b/c.txt"), .size = 10, .kind = P_FileKind_File }));
+    ArrayPush(&arena, implied, ((P_File){ .name = S("a/d.txt"), .size = 10, .kind = P_FileKind_File }));
+    totals = Prog_ArchiveTotals(&implied);
+    Check(totals.folders == 2 && totals.files == 2 && totals.bytes == 20);
+    Check(StrIsEqual(Prog_ArchiveSummary(&arena, totals, 30), S("2 folders, 2 files, 20 B, packed to 30 B (no smaller)")));
+    totals.complete = false;
+    Check(StrIsEqual(Prog_ArchiveSummary(&arena, totals, 30), S("Over 4 items, packed to 30 B")));
+    Check(!P_ListArchive(&arena, plain, 100, NULL, &items) && !items.header.count);
+    // The archive opens as a folder: a level of it at a time, files taken out of it, a copy to open or preview, and files added to it.
+    {
+        P_DirectoryResult top = P_EnumerateArchive(&arena, archive, (String){0}, NULL), docs = P_EnumerateArchive(&arena, archive, S("docs"), NULL);
+        Check(!top.errorCode && top.files.header.count == 1 && StrIsEqual(top.files.v[0].name, S("docs")) && top.files.v[0].kind == P_FileKind_Directory);
+        Check(!docs.errorCode && docs.files.header.count == 1 && StrIsEqual(docs.files.v[0].name, S("a.txt")) && docs.files.v[0].size == 2);
+        String within = {0}, inside = {0}, folder = Prog_JoinPath(&arena, archive, S("docs"));
+        Check(Prog_ArchiveSplit(folder, &within, &inside) && StrIsEqual(within, archive) && StrIsEqual(inside, S("docs")));
+        Check(Prog_InArchive(archive, &within, &inside) && !inside.length && !Prog_ArchiveSplit(fixture->path, &within, &inside));
+        String out = {0}, name = S("a.txt"), contents = {0};
+        Check(!P_CreateItem(&arena, fixture->path, S("Out"), true, &out).code);
+        out = Prog_JoinPath(&arena, fixture->path, S("Out"));
+        Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, out, NULL, NULL).code);
+        Check(P_ReadFile(&arena, Prog_JoinPath(&arena, out, S("a.txt")), &contents) && StrIsEqual(contents, S("hi")));
+        // A file already named as an extracted file's would be while it is written is left as it is.
+        {
+            String again = {0};
+            Check(!P_CreateItem(&arena, fixture->path, S("OutPart"), true, &again).code);
+            again = Prog_JoinPath(&arena, fixture->path, S("OutPart"));
+            String hidden = Prog_JoinPath(&arena, again, S(".a.txt.part")), beside = Prog_JoinPath(&arena, again, S("a.txt.part"));
+            Check(!P_WriteFile(&arena, hidden, S("keep")).code && !P_WriteFile(&arena, beside, S("keep")).code);
+            Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, again, NULL, NULL).code);
+            Check(P_ReadFile(&arena, Prog_JoinPath(&arena, again, S("a.txt")), &contents) && StrIsEqual(contents, S("hi")));
+            Check(P_ReadFile(&arena, hidden, &contents) && StrIsEqual(contents, S("keep")) && P_ReadFile(&arena, beside, &contents) && StrIsEqual(contents, S("keep")));
+            Check(P__TestRemovePath(fixture, S("OutPart/a.txt"), false) && P__TestRemovePath(fixture, S("OutPart/.a.txt.part"), false));
+            Check(P__TestRemovePath(fixture, S("OutPart/a.txt.part"), false));
+#if !defined(_WIN32)
+            // One left by an extraction cut short, which no run holds and none has written to for a minute, goes rather than another being
+            // made beside it; one an extraction under way holds stays.
+            String stale = Prog_JoinPath(&arena, again, S(".a.txt.lantern.part"));
+            Check(!P_WriteFile(&arena, stale, S("stale")).code);
+            // One no run holds but made a moment ago is left to its maker to lock, and the extraction goes under the next name.
+            Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, again, NULL, NULL).code && P_PathExists(stale));
+            Check(P__TestRemovePath(fixture, S("OutPart/a.txt"), false));
+            P__stalePartSeconds = -1;
+            i32 holder = open(P__FilePathCString(&arena, stale), O_RDONLY | O_CLOEXEC);
+            Check(holder >= 0 && flock(holder, LOCK_EX) == 0);
+            Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, again, NULL, NULL).code && P_PathExists(stale));
+            Check(P__TestRemovePath(fixture, S("OutPart/a.txt"), false));
+            close(holder);
+            Check(!P_ExtractArchive(&arena, archive, S("docs"), &name, 1, again, NULL, NULL).code);
+            Check(!P_PathExists(stale) && P_EnumerateDirectory(&arena, again, NULL).files.header.count == 1);
+            P__stalePartSeconds = 60;
+            Check(P__TestRemovePath(fixture, S("OutPart/a.txt"), false));
+#endif
+            Check(P__TestRemovePath(fixture, S("OutPart"), true));
+        }
+        // An archive holding a file under the name another of its files is written under comes out whole, the one out first not taken for one left behind.
+        {
+            String from = {0}, into = {0};
+            Check(!P_CreateItem(&arena, fixture->path, S("PartFrom"), true, &from).code && !P_CreateItem(&arena, fixture->path, S("PartInto"), true, &into).code);
+            from = Prog_JoinPath(&arena, fixture->path, S("PartFrom")), into = Prog_JoinPath(&arena, fixture->path, S("PartInto"));
+            String names[2] = { S(".a.txt.lantern.part"), S("a.txt") }, files[2] = { Prog_JoinPath(&arena, from, names[0]), Prog_JoinPath(&arena, from, names[1]) };
+            String packed = Prog_JoinPath(&arena, fixture->path, S("parts.zip"));
+            Check(!P_WriteFile(&arena, files[0], S("part")).code && !P_WriteFile(&arena, files[1], S("hi")).code);
+            Check(!P_AddToArchive(&arena, packed, (String){0}, files, 2, 1, NULL, NULL).code);
+#if !defined(_WIN32)
+            P__stalePartSeconds = -1;
+#endif
+            Check(!P_ExtractArchive(&arena, packed, (String){0}, names, 2, into, NULL, NULL).code);
+#if !defined(_WIN32)
+            P__stalePartSeconds = 60;
+#endif
+            Check(P_ReadFile(&arena, Prog_JoinPath(&arena, into, names[0]), &contents) && StrIsEqual(contents, S("part")));
+            Check(P_ReadFile(&arena, Prog_JoinPath(&arena, into, names[1]), &contents) && StrIsEqual(contents, S("hi")));
+            Check(P__TestRemovePath(fixture, S("PartFrom/.a.txt.lantern.part"), false) && P__TestRemovePath(fixture, S("PartFrom/a.txt"), false) && P__TestRemovePath(fixture, S("PartFrom"), true));
+            Check(P__TestRemovePath(fixture, S("PartInto/.a.txt.lantern.part"), false) && P__TestRemovePath(fixture, S("PartInto/a.txt"), false) && P__TestRemovePath(fixture, S("PartInto"), true));
+            Check(P__TestRemovePath(fixture, S("parts.zip"), false));
+        }
+#if defined(_WIN32)
+        // A drag of the archive's items, which the shell drops, is kept by the names they take where they land, to select them there.
+        {
+            P__EnsureCom();
+            IShellFolder *shell = P__ShellFolder(folder);
+            IDataObject *data = NULL;
+            Check(shell && P__ShellChildren(shell, folder, &name, 1, &P__IID_IDataObject, (void **)&data));
+            if (data) {
+                P__drop.bound = out;
+                P__DropKeepNames(data);
+                String landedIn = {0};
+                ArrayStr landed = P_TakeShellDropped(&arena, &landedIn);
+                Check(landed.header.count == 1 && StrIsEqual(landed.v[0], S("a.txt")) && StrIsEqual(landedIn, out));
+                data->lpVtbl->Release(data);
+                P__drop.bound = (String){0};
+            }
+            if (shell) shell->lpVtbl->Release(shell);
+        }
+#endif
+        String copy = Prog_ArchiveCopy(&arena, Prog_JoinPath(&arena, folder, S("a.txt")), NULL, NULL);
+        Check(copy.length && P_ReadFile(&arena, copy, &contents) && StrIsEqual(contents, S("hi")));
+        String note = Prog_JoinPath(&arena, out, S("note.txt"));
+        Check(!P_WriteFile(&arena, note, S("new")).code);
+        Check(!P_AddToArchive(&arena, archive, S("docs"), &note, 1, 9, NULL, NULL).code);
+        docs = P_EnumerateArchive(&arena, archive, S("docs"), NULL);
+        Check(docs.files.header.count == 2 && P_EnumerateArchive(&arena, archive, (String){0}, NULL).files.header.count == 1);
+        // The program lists the folder from the archive, and a transfer out of it takes the file out.
+        Prog_State listed = {0};
+        Check(Prog_Init(&listed, folder, NULL, NULL) && listed.queues[Prog_Queue_Quick].initialized);
+        Check(TestWaitDirectory(&listed) && listed.tab.directory.archive && listed.tab.directory.count == 2 && !listed.tab.directory.error.code);
+        Prog_Release(&listed);
+        // A name the system's code page has no letters for goes in as it is.
+        String unicode = Prog_JoinPath(&arena, out, S("ünï 日本.txt"));
+        Check(!P_WriteFile(&arena, unicode, S("u")).code && !P_AddToArchive(&arena, archive, (String){0}, &unicode, 1, 9, NULL, NULL).code);
+        top = P_EnumerateArchive(&arena, archive, (String){0}, NULL);
+        Check(top.files.header.count == 2 && (StrIsEqual(top.files.v[0].name, S("ünï 日本.txt")) || StrIsEqual(top.files.v[1].name, S("ünï 日本.txt"))));
+#if !defined(_WIN32)
+        // A Linux name that is not UTF-8 goes in with each byte that starts no character as %XX.
+        String latin = Prog_JoinPath(&arena, out, S("caf\xe9.txt")), latinArchive = Prog_JoinPath(&arena, out, S("latin.zip"));
+        Check(!P_WriteFile(&arena, latin, S("l")).code && !P_AddToArchive(&arena, latinArchive, (String){0}, &latin, 1, 9, NULL, NULL).code);
+        P_DirectoryResult latinTop = P_EnumerateArchive(&arena, latinArchive, (String){0}, NULL);
+        Check(latinTop.files.header.count == 1 && StrIsEqual(latinTop.files.v[0].name, S("caf%E9.txt")));
+        Check(P__TestRemovePath(fixture, S("Out/caf\xe9.txt"), false) && P__TestRemovePath(fixture, S("Out/latin.zip"), false));
+#endif
+        // An add counts its progress, and a cancelled one leaves the archive as it was, with nothing beside it.
+        P_Progress counted = {0};
+        String more = Prog_JoinPath(&arena, out, S("more.txt"));
+        Check(!P_WriteFile(&arena, more, S("more")).code && !P_AddToArchive(&arena, archive, (String){0}, &more, 1, 9, &counted, NULL).code);
+        Check(atomic_load(&counted.doneItems) == 1 && atomic_load(&counted.totalBytes) > 4 && atomic_load(&counted.doneBytes) >= 4);
+        P_CancelToken stop = {0};
+        P_RequestCancel(&stop);
+        Check(P_AddToArchive(&arena, archive, (String){0}, &note, 1, 9, NULL, &stop).code && P_EnumerateArchive(&arena, archive, (String){0}, NULL).files.header.count == 3);
+        Check(!P_PathExists(Prog_JoinPath(&arena, fixture->path, S(".pack.zip.part"))));
+        String moved = {0}, from = Prog_JoinPath(&arena, folder, S("note.txt"));
+        Check(!P_CreateItem(&arena, fixture->path, S("Out2"), true, &moved).code);
+        Prog_TransferInput transfer = { .paths = &from, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2")) };
+        ArrayStr placed = {0};
+        Check(!Prog_RunTransfer(&arena, &transfer, &placed, NULL).code);
+        Check(P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
+        // What it took out is where it was placed, which is selected afterwards.
+        Check(placed.header.count == 1 && StrIsEqual(placed.v[0], Prog_JoinPath(&arena, transfer.path, S("note.txt"))));
+        // An archive inside another lists, previews and copies out from its copy taken out, but takes nothing in; a folder named as an
+        // archive is a folder.
+        {
+            String deep = Prog_JoinPath(&arena, transfer.path, S("deep.txt")), inner = Prog_JoinPath(&arena, transfer.path, S("inner.zip"));
+            String outer = Prog_JoinPath(&arena, transfer.path, S("outer.zip"));
+            Check(!P_WriteFile(&arena, deep, S("deep")).code && !P_AddToArchive(&arena, inner, S("docs"), &deep, 1, 9, NULL, NULL).code);
+            Check(!P_AddToArchive(&arena, outer, S("box"), &inner, 1, 9, NULL, NULL).code && !P_AddToArchive(&arena, outer, S("odd.zip"), &deep, 1, 9, NULL, NULL).code);
+            String docs = StrFormat(&arena, "%S/box/inner.zip/docs", outer), resolvedArchive = {0}, resolvedInner = {0};
+            Check(Prog_ArchiveNested(docs) && !Prog_ArchiveNested(StrFormat(&arena, "%S/box", outer)));
+            Check(Prog_ResolveArchive(&arena, docs, &resolvedArchive, &resolvedInner, NULL) && StrIsEqual(resolvedInner, S("docs")) && TestEndsWith(resolvedArchive, S("/inner.zip")));
+            Check(!StrIsEqual(resolvedArchive, outer) && P_EnumerateArchive(&arena, resolvedArchive, resolvedInner, NULL).files.header.count == 1);
+            String shown = Prog_ArchiveCopy(&arena, StrFormat(&arena, "%S/deep.txt", docs), NULL, NULL);
+            Check(shown.length && P_ReadFile(&arena, shown, &contents) && StrIsEqual(contents, S("deep")));
+            String odd = StrFormat(&arena, "%S/odd.zip", outer);
+            Check(Prog_ResolveArchive(&arena, odd, &resolvedArchive, &resolvedInner, NULL) && StrIsEqual(resolvedArchive, outer) && StrIsEqual(resolvedInner, S("odd.zip")));
+            String nested = StrFormat(&arena, "%S/deep.txt", docs);
+            Prog_TransferInput out3 = { .paths = &nested, .pathCount = 1, .path = Prog_JoinPath(&arena, fixture->path, S("Out2/Taken")) };
+            String made = {0};
+            Check(!P_CreateItem(&arena, transfer.path, S("Taken"), true, &made).code);
+            ArrayStr took = {0};
+            Check(!Prog_RunTransfer(&arena, &out3, &took, NULL).code && P_ReadFile(&arena, Prog_JoinPath(&arena, out3.path, S("deep.txt")), &contents) && StrIsEqual(contents, S("deep")));
+            Prog_TransferInput in = { .paths = &deep, .pathCount = 1, .path = docs };
+            Check(Prog_RunTransfer(&arena, &in, &took, NULL).code);
+            Check(P__TestRemovePath(fixture, S("Out2/Taken/deep.txt"), false) && P__TestRemovePath(fixture, S("Out2/Taken"), true));
+            Check(P__TestRemovePath(fixture, S("Out2/outer.zip"), false) && P__TestRemovePath(fixture, S("Out2/inner.zip"), false) && P__TestRemovePath(fixture, S("Out2/deep.txt"), false));
+        }
+        // Packing makes a new archive beside the items, and taking it out into a folder of its own puts its items there.
+        {
+            String packed[2] = { Prog_JoinPath(&arena, out, S("a.txt")), Prog_JoinPath(&arena, out, S("note.txt")) };
+            Prog_TransferInput pack = { .op = Prog_TransferOp_Pack, .paths = packed, .pathCount = 2, .path = transfer.path, .name = S("pack2.zip") };
+            ArrayStr made = {0};
+            Check(!Prog_RunTransfer(&arena, &pack, &made, NULL).code && made.header.count == 1);
+            String archive2 = made.header.count ? made.v[0] : (String){0};
+            Check(P_EnumerateArchive(&arena, archive2, (String){0}, NULL).files.header.count == 2);
+            Prog_TransferInput unpack = { .op = Prog_TransferOp_ExtractToFolder, .paths = &archive2, .pathCount = 1, .path = transfer.path, .name = S("pack2") };
+            ArrayStr taken = {0};
+            Check(!Prog_RunTransfer(&arena, &unpack, &taken, NULL).code && taken.header.count == 1);
+            Check(taken.header.count && P_ReadFile(&arena, Prog_JoinPath(&arena, taken.v[0], S("note.txt")), &contents) && StrIsEqual(contents, S("new")));
+            Check(Prog_NameStem(S("box.tar.gz")).length == 3 && StrIsEqual(Prog_NameStem(S("notes.txt")), S("notes")) && StrIsEqual(Prog_NameStem(S("README")), S("README")));
+            Check(P__TestRemovePath(fixture, S("Out2/pack2/a.txt"), false) && P__TestRemovePath(fixture, S("Out2/pack2/note.txt"), false) && P__TestRemovePath(fixture, S("Out2/pack2"), true));
+            Check(P__TestRemovePath(fixture, S("Out2/pack2.zip"), false));
+            // Level 0 stores; 9 squeezes a text that repeats into far less.
+            StrBuilder repeated = {0};
+            for (u32 i = 0; i < 4000; ++i) StrBuildStr(&arena, &repeated, S("hello "));
+            String text = Prog_JoinPath(&arena, transfer.path, S("text.txt")), stored = {0}, squeezed = {0};
+            Check(!P_WriteFile(&arena, text, repeated.buffer).code);
+            Prog_TransferInput loose = { .op = Prog_TransferOp_Pack, .archiveLevel = 0, .paths = &text, .pathCount = 1, .path = transfer.path, .name = S("stored.zip") };
+            Prog_TransferInput tight = loose;
+            tight.archiveLevel = 9, tight.name = S("squeezed.zip");
+            ArrayStr unused = {0};
+            Check(!Prog_RunTransfer(&arena, &loose, &unused, NULL).code && !Prog_RunTransfer(&arena, &tight, &unused, NULL).code);
+            Check(P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("stored.zip")), &stored) && P_ReadFile(&arena, Prog_JoinPath(&arena, transfer.path, S("squeezed.zip")), &squeezed));
+            Check(stored.length > repeated.buffer.length && squeezed.length * 10 < stored.length);
+            Check(P__TestRemovePath(fixture, S("Out2/text.txt"), false) && P__TestRemovePath(fixture, S("Out2/stored.zip"), false) && P__TestRemovePath(fixture, S("Out2/squeezed.zip"), false));
+        }
+        Check(P__TestRemovePath(fixture, S("Out/a.txt"), false) && P__TestRemovePath(fixture, S("Out/note.txt"), false) && P__TestRemovePath(fixture, S("Out/ünï 日本.txt"), false) && P__TestRemovePath(fixture, S("Out/more.txt"), false) &&
+              P__TestRemovePath(fixture, S("Out"), true));
+        Check(P__TestRemovePath(fixture, S("Out2/note.txt"), false) && P__TestRemovePath(fixture, S("Out2"), true));
+        // A tar.gz rewritten to add a file stays a gzipped tar, as tar itself reads it back.
+        String output = {0}, tarred = Prog_JoinPath(&arena, fixture->path, S("box.tar.gz"));
+        const String make[] = { S("tar"), S("-czf"), S("box.tar.gz"), S("inside-tar.txt") };
+        Check(!P_WriteFile(&arena, Prog_JoinPath(&arena, fixture->path, S("inside-tar.txt")), S("t")).code);
+        Check(P_RunCommand(&arena, fixture->path, make, CArrayCount(make), 10000, &output, false));
+        String added = Prog_JoinPath(&arena, fixture->path, S("pixel.png"));
+        Check(!P_AddToArchive(&arena, tarred, (String){0}, &added, 1, 9, NULL, NULL).code);
+        const String list[] = { S("tar"), S("-tzf"), S("box.tar.gz") };
+        Check(P_RunCommand(&arena, fixture->path, list, CArrayCount(list), 10000, &output, false) && StrIndexStr(output, S("inside-tar.txt"), SSF_None).exists &&
+              StrIndexStr(output, S("pixel.png"), SSF_None).exists);
+        Check(P_ArchiveWritable(tarred) && P_ArchiveWritable(S("a.7z")) && !P_ArchiveWritable(S("a.rar")) && !P_ArchiveWritable(S("a.cab")));
+#if defined(_WIN32)
+        // Windows' tar makes a 7z too, which then takes a file as well.
+        String sevened = Prog_JoinPath(&arena, fixture->path, S("box.7z"));
+        const String pack[] = { S("tar"), S("-a"), S("-cf"), S("box.7z"), S("inside-tar.txt") };
+        Check(P_RunCommand(&arena, fixture->path, pack, CArrayCount(pack), 10000, &output, false));
+        Check(!P_AddToArchive(&arena, sevened, (String){0}, &added, 1, 9, NULL, NULL).code && P_EnumerateArchive(&arena, sevened, (String){0}, NULL).files.header.count == 2);
+        Check(P__TestRemovePath(fixture, S("box.7z"), false));
+#endif
+        Check(P__TestRemovePath(fixture, S("box.tar.gz"), false) && P__TestRemovePath(fixture, S("inside-tar.txt"), false));
+    }
+    Check(P__TestRemovePath(fixture, S("pack.zip"), false));
+    Check(P__TestRemovePath(fixture, S("pixel.png"), false) && P__TestRemovePath(fixture, S("plain.bin"), false));
     ArenaRelease(&arena);
 }

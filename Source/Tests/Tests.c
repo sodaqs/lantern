@@ -71,6 +71,7 @@ global i32 CheckFailures;
 #include "Tests/Settings.c"
 #include "Tests/Servers.c"
 #include "Tests/Git.c"
+#include "Tests/Torrents.c"
 #include "Tests/Notices.c"
 #include "Tests/Updates.c"
 #include "Tests/Mcp.c"
@@ -79,21 +80,42 @@ global i32 CheckFailures;
 #include "Tests/Jobs.c"
 #include "Tests/Commands.c"
 
-function void TestBrowsing(void)
+// The tests that work on files, in a folder made for them.
+function void TestOnFiles(void)
 {
     TestFileFixture fixture = {0};
     b32 created = P__TestCreateFixture(&fixture);
     Check(created);
     if (created) {
         TestDirectoryFiles(&fixture);
+        TestFileParts(&fixture);
+        TestLinkCount(&fixture);
+        TestPictures(&fixture);
         TestFileIcons(&fixture);
+        TestDiscardTorrent(&fixture);
+        TestMagnetTorrent(&fixture);
+        TestGitBranch(&fixture);
+        TestArchives(&fixture);
+        TestLockedZip(&fixture);
+        TestAudioTags(&fixture);
+        TestContextMenus(&fixture);
 #if defined(__linux__)
         P__TestOpenPath(&fixture);
+        TestFixedFont(&fixture);
+        TestGtkBookmarks(&fixture);
         TestApps(&fixture);
         TestThumbnailers(&fixture);
 #endif
         TestProgramBrowsing(&fixture);
+        TestCrashReport(&fixture);
         TestTabs(&fixture);
+        TestTree(&fixture);
+        TestGrouping(&fixture);
+        TestGoTo(&fixture);
+        TestGoToWindow(&fixture);
+        TestDriveIndex(&fixture);
+        TestSettingsFile(&fixture);
+        TestPalette(&fixture);
         TestMcp(&fixture);
         TestPanels(&fixture);
         TestNoticeCopy(&fixture);
@@ -106,7 +128,6 @@ function void TestBrowsing(void)
         TestVideoStrip(&fixture);
         TestAudioRows(&fixture);
         TestUndo(&fixture);
-        TestSettings();
         TestSidebar(&fixture);
         TestSaveAgain(&fixture);
         TestRename(&fixture);
@@ -130,23 +151,17 @@ function void TestBrowsing(void)
         TestExpand(&fixture);
         TestWatch(&fixture);
         TestMeasure(&fixture);
+        TestUsage(&fixture);
         TestFileOperations(&fixture);
         TestProgramFileCommands(&fixture);
         TestTreeFileCommands(&fixture);
         TestUpdates(&fixture);
-        TestPlaces(&fixture);
         TestUserGroups(&fixture);
-        TestSidebarKeys();
         TestSidebarTree(&fixture);
-        TestIndexPatch();
-#if defined(_WIN32)
-        TestNamedItems();
-#endif
         TestSidebarNames(&fixture);
         TestOpenFlags(&fixture);
 #if defined(_WIN32)
         TestDescribedDrop(&fixture);
-        TestVolumeTree();
 #endif
         TestTrash(&fixture);
 #if defined(_WIN32)
@@ -223,7 +238,43 @@ int main(void)
     TestDriveOrder();
     TestJobs();
     TestLanes();
-    TestBrowsing();
+    TestPaths();
+    TestSizes();
+    TestExpressions();
+    TestLanguages();
+    TestSyntax();
+    TestMedia();
+    TestFrameCache();
+    TestSortKeys();
+    TestPathOnline();
+    TestPlaces();
+    TestHexRows();
+    TestPlayerFrames();
+    TestSeeking();
+    TestVideoFrames();
+    TestStripTiles();
+    TestRunsDropped();
+    TestOptionDefaults();
+    TestSettings();
+    TestSliderEdit();
+    TestFetch();
+    TestTorrentOutput();
+    TestTorrentInfo();
+    TestTorrentNotes();
+    TestGitChanges();
+    TestNotices();
+    TestSidebarKeys();
+    TestIndexPatch();
+#if defined(_WIN32)
+    TestDevicePaths();
+    TestNamedItems();
+    TestVolumeTree();
+#elif defined(__linux__)
+    TestSystemLanguage();
+    TestCountProc();
+    TestDriveNames();
+#endif
+    TestOnFiles();
     TestProfiler();
     TestContextMenuModel();
     TestContextMenuInline();

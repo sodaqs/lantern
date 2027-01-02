@@ -475,6 +475,174 @@ function void TestFileOperations(TestFileFixture *fixture)
     ArenaRelease(&arena);
 }
 
+// A part of a file read, and a file's size.
+function void TestFileParts(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String plain = Prog_JoinPath(&arena, fixture->path, S("plain.bin"));
+    Check(!P_WriteFile(&arena, plain, S("\x01\x02")).code);
+    String part = {0};
+    Check(P_ReadFileAt(&arena, plain, 1, 8, &part) && StrIsEqual(part, S("\x02")));
+    u64 plainSize = 0;
+    Check(P_FileSize(plain, &plainSize) && plainSize == 2 && !P_FileSize(fixture->path, &plainSize) && !P_FileSize(Prog_JoinPath(&arena, fixture->path, S("missing.bin")), &plainSize));
+    Check(P__TestRemovePath(fixture, S("plain.bin"), false));
+    ArenaRelease(&arena);
+}
+
+// A zip whose entry is encrypted lists as locked, and only its password opens it; once given, the entry comes out with it. Written
+// with AES, whose check a wrong password passes once in 65536 tries, where the old zip encryption's passes once in 256.
+function void TestLockedZip(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    P__LoadArchive();
+    P__Archive *a = &P__archive;
+    i32 (*setPassphrase)(void *, const char *) = NULL;
+    *(void **)&setPassphrase = P__ArchiveSymbol("archive_write_set_passphrase");
+    String locked = Prog_JoinPath(&arena, fixture->path, S("locked.zip")), content = S("behind a password");
+    const void *native = P__ArchiveNativePath(&arena, locked);
+    void *writer = setPassphrase && a->writable ? a->writeNew() : NULL, *entry = NULL;
+    b32 written = writer && a->writeFormat(writer, P__ArchiveZip) == 0 && a->writeOptions(writer, "zip:encryption=aes256") == 0 &&
+                  setPassphrase(writer, "secret") == 0 && a->writeOpen(writer, native) == 0 && (entry = a->entryNew()) != NULL;
+    if (written) {
+        a->entrySetPath(entry, "inside.txt");
+        a->entrySetFiletype(entry, 0100000);
+        a->entrySetPerm(entry, 0644);
+        a->entrySetSize(entry, (i64)content.length);
+        written = a->writeHeader(writer, entry) == 0 && a->writeData(writer, content.value, content.length) == (i64)content.length;
+        a->entryFree(entry);
+    }
+    if (writer) {
+        written = a->writeClose(writer) == 0 && written;
+        a->writeFree(writer);
+    }
+    // Only where libarchive was built with the means to encrypt, as Windows' is.
+#if defined(_WIN32)
+    Check(written);
+#endif
+    if (written) {
+        P_DirectoryResult listed = P_EnumerateArchive(&arena, locked, (String){0}, NULL);
+        Check(listed.locked && listed.files.header.count == 1 && !P_ArchiveHasPassword(locked));
+        Check(!P_ArchiveCheckPassword(locked, S("wrong"), NULL) && P_ArchiveCheckPassword(locked, S("secret"), NULL));
+        String name = S("inside.txt"), out = Prog_JoinPath(&arena, fixture->path, name), read = {0};
+        P_FileError failed = P_ExtractArchive(&arena, locked, (String){0}, &name, 1, fixture->path, NULL, NULL);
+        Check(failed.code && StrIndexStr(failed.message, S("password"), 0).exists && !P_PathExists(out));
+        P_ArchiveSetPassword(locked, S("secret"));
+        Check(P_ArchiveHasPassword(locked) && !P_ExtractArchive(&arena, locked, (String){0}, &name, 1, fixture->path, NULL, NULL).code);
+        Check(P_ReadFile(&arena, out, &read) && StrIsEqual(read, content));
+        Check(P__TestRemovePath(fixture, name, false));
+    }
+    if (P_PathExists(locked)) Check(P__TestRemovePath(fixture, S("locked.zip"), false));
+    ArenaRelease(&arena);
+}
+
+// An image file is read at its own size or shrunk to fit, and a text file is not taken for a picture.
+function void TestPictures(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    local_persist const u8 picture[] = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A\x00\x00\x00\x0D\x49\x48\x44\x52\x00\x00\x00\x03\x00\x00\x00\x02\x08\x06\x00\x00\x00\x9D\x74\x66\x1A\x00\x00\x00\x11\x49\x44\x41\x54\x78\x9C\x63\xF8\xCF\xC0\xF0\x1F\x86\x19\x90\x39\x00\x9B\x7E\x0B\xF5\x72\xB0\xB9\x3C\x00\x00\x00\x00\x49\x45\x4E\x44\xAE\x42\x60\x82";
+    String path = Prog_JoinPath(&arena, fixture->path, S("red.png"));
+    Check(!P_WriteFile(&arena, path, StrMake((const char *)picture, sizeof(picture) - 1)).code);
+    P_Image image = {0};
+    i32 width = 0, height = 0;
+    Check(P_LoadImageFile(&arena, path, 4096, &image, &width, &height) && width == 3 && height == 2 && image.width == 3 && image.pixels[0] == 0xFF0000FFu);
+    Check(P_LoadImageFile(&arena, path, 2, &image, &width, &height) && width == 3 && image.width == 2);
+    Check(!P_LoadImageFile(&arena, Prog_JoinPath(&arena, fixture->path, S("plain.txt")), 4096, &image, &width, &height));
+    Check(P__TestRemovePath(fixture, S("red.png"), false));
+    // An SVG is drawn to the side asked whatever its own size, which is kept; one that draws nothing fails.
+    String svg = Prog_JoinPath(&arena, fixture->path, S("Drawing.SVG"));
+    Check(!P_WriteFile(&arena, svg, S("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\"><rect width=\"20\" height=\"10\" fill=\"#f00\"/></svg>")).code);
+    Check(P_LoadImageFile(&arena, svg, 400, &image, &width, &height) && width == 20 && height == 10 && image.width == 400 && image.height == 200);
+    Check(image.pixels[100 * 400 + 200] == 0xFF0000FFu);
+    Check(!P_WriteFile(&arena, svg, S("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\"/>")).code);
+    Check(!P_LoadImageFile(&arena, svg, 400, &image, &width, &height));
+    Check(!P_WriteFile(&arena, svg, S("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e999\"><rect width=\"20\" height=\"10\"/></svg>")).code);
+    Check(!P_LoadImageFile(&arena, svg, 400, &image, &width, &height));
+    Check(P__TestRemovePath(fixture, S("Drawing.SVG"), false));
+    // Dashes along a line of 1e10 pixels, or too short to be seen, end, with those in the drawing drawn wherever the line starts.
+    Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M0 5H1e10\" stroke=\"#f00\" stroke-width=\"4\" stroke-dasharray=\"8 2\"/></svg>"), 20, NULL, &image, &width, &height));
+    Check(image.pixels[5 * 20 + 4] == 0xFF0000FFu && !(image.pixels[5 * 20 + 9] >> 24) && image.pixels[5 * 20 + 14] == 0xFF0000FFu);
+    Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M-10000 5H1e10\" stroke=\"#f00\" stroke-width=\"4\" stroke-dasharray=\"8 2\"/></svg>"), 20, NULL, &image, &width, &height));
+    u32 dashed = 0;
+    for (u32 x = 0; x < 20; ++x) dashed += image.pixels[5 * 20 + x] >> 24;
+    Check(dashed > 15 * 255 && dashed < 17 * 255);
+    P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><path d=\"M0 5H1e6\" stroke=\"#f00\" stroke-dasharray=\"1e-3 1e-3\"/></svg>"), 20, NULL, &image, &width, &height);
+    // Numbers past what the drawing's fixed point holds are drawn as far as it does, or not at all.
+    String huge[] = {
+        S("<svg width=\"20\" height=\"10\"><path d=\"M0 5L9 1L5 9z\" stroke=\"#f00\" stroke-width=\"1e30\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"),
+        S("<svg width=\"20\" height=\"10\"><path d=\"M0 0A1e30 1e30 0 0 1 9 9A1e-30 1e30 40 1 0 1e30 3\" stroke=\"#f00\"/></svg>"),
+        S("<svg width=\"20\" height=\"10\"><path d=\"M-1e30 -1e30L1e30 9L3 1e30z\" fill=\"#f00\"/></svg>"),
+    };
+    for (u32 i = 0; i < CArrayCount(huge); ++i) P__DecodeSvg(&arena, huge[i], 20, NULL, &image, &width, &height);
+    Check(!P__DecodeSvg(&arena, S("<svg width=\"1e-38\" height=\"1e-38\"><rect width=\"20\" height=\"10\"/></svg>"), 4096, NULL, &image, &width, &height));
+    // What a clip path leaves: by the drawing's units, by the box of a group, and by a clip path of the clip path's own.
+    String clipped[] = {
+        S("<svg width=\"20\" height=\"10\"><clipPath id=\"c\"><rect width=\"10\" height=\"10\"/></clipPath><rect width=\"20\" height=\"10\" fill=\"#f00\" clip-path=\"url(#c)\"/></svg>"),
+        S("<svg width=\"20\" height=\"10\"><clipPath id=\"c\" clipPathUnits=\"objectBoundingBox\"><rect width=\".5\" height=\"1\"/></clipPath><g clip-path=\"url('#c')\"><rect width=\"12\" height=\"10\" fill=\"#f00\"/><rect x=\"12\" width=\"8\" height=\"10\"/></g></svg>"),
+        S("<svg width=\"20\" height=\"10\"><clipPath id=\"d\"><path d=\"M0 0h10v10h-10z\"/></clipPath><clipPath id=\"c\" clip-path=\"url(#d)\"><path d=\"M0 0h4v10h-4zM4 0h16v10h-16z\"/></clipPath><path d=\"M0 0h20v10h-20z\" fill=\"#f00\" clip-path=\"url(#c)\"/></svg>"),
+    };
+    for (u32 i = 0; i < CArrayCount(clipped); ++i) {
+        Check(P__DecodeSvg(&arena, clipped[i], 20, NULL, &image, &width, &height) && image.width == 20 && image.height == 10);
+        Check(image.pixels[5 * 20 + 2] == 0xFF0000FFu && image.pixels[5 * 20 + 9] == 0xFF0000FFu && !(image.pixels[5 * 20 + 10] >> 24) && !(image.pixels[5 * 20 + 18] >> 24));
+    }
+    // A style element's rules win over a shape's own attributes, the closer ones over the wider, and its style attribute over them all but what is marked important;
+    // those of a medium or of kinds not read are passed over, and so are the instructions programs leave ahead of the drawing.
+    Check(P__DecodeSvg(&arena, S("<?xml version=\"1.0\"?><?xml-stylesheet href=\"a.css\"?><svg width=\"20\" height=\"10\"><style><![CDATA[/* { */ rect, .none { fill: #00f } .a{-x-y:1;fill:#f00}"
+                                 "@media print { .a { fill: #0f0 } } g > rect { fill: #0f0 } #b { fill: #0f0 } #c { fill: #0f0 !important }]]></style><rect class=\"z a\" width=\"5\" height=\"10\" fill=\"#0f0\"/>"
+                                 "<rect x=\"5\" width=\"5\" height=\"10\" fill=\"#0f0\"/><rect id=\"b\" class=\"a\" x=\"10\" width=\"5\" height=\"10\"/><rect class=\"a\" style=\"fill:#fff\" fill=\"#0f0\" x=\"15\" width=\"3\" height=\"10\"/><rect id=\"c\" style=\"fill:#fff\" x=\"18\" width=\"2\" height=\"10\"/></svg>"),
+                       20, NULL, &image, &width, &height));
+    Check(image.pixels[2] == 0xFF0000FFu && image.pixels[7] == 0xFFFF0000u && image.pixels[12] == 0xFF00FF00u && image.pixels[17] == 0xFFFFFFFFu && image.pixels[19] == 0xFF00FF00u);
+    // Two stops of a gradient at one place change its color at once.
+    Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><linearGradient id=\"g\"><stop stop-color=\"#f00\"/><stop offset=\".5\" stop-color=\"#f00\"/><stop offset=\".5\" stop-color=\"#00f\"/>"
+                                 "<stop offset=\"1\" stop-color=\"#00f\"/></linearGradient><rect width=\"20\" height=\"10\" fill=\"url(#g)\"/></svg>"), 20, NULL, &image, &width, &height));
+    Check(image.pixels[8] == 0xFF0000FFu && image.pixels[11] == 0xFFFF0000u);
+    // A picture within a drawing is drawn when it carries its bytes, and no other.
+    Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><image width=\"10\" height=\"10\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmM"
+                                 "IQAAAABJRU5ErkJggg==\"/></svg>"), 20, NULL, &image, &width, &height));
+    Check(image.pixels[5 * 20 + 5] == 0x7F0000FFu && !(image.pixels[5 * 20 + 15] >> 24));
+    Check(!P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><image width=\"10\" height=\"10\" href=\"red.png\"/></svg>"), 20, NULL, &image, &width, &height));
+    // Uses within what they use, and groups too deep to be drawn, end.
+    Check(P__DecodeSvg(&arena, S("<svg width=\"20\" height=\"10\"><g id=\"a\"><rect width=\"5\" height=\"10\"/><use href=\"#b\"/></g><g id=\"b\"><use href=\"#a\" x=\"5\"/></g></svg>"), 20, NULL, &image, &width, &height));
+    Check((image.pixels[2] >> 24) == 255 && (image.pixels[7] >> 24) == 255 && !(image.pixels[12] >> 24));
+    {
+        String start = S("<svg width=\"20\" height=\"10\"><rect width=\"5\" height=\"10\"/>"), group = S("<g transform=\"translate(0)\">");
+        u32 groups = 20000;
+        char *deep = ArenaPushArrayNoZero(&arena, start.length + groups * group.length, char);
+        MemCopy(deep, start.value, start.length);
+        for (u32 i = 0; i < groups; ++i) MemCopy(deep + start.length + i * group.length, group.value, group.length);
+        P__DecodeSvg(&arena, StrMake(deep, start.length + groups * group.length), 20, NULL, &image, &width, &height);
+    }
+#if defined(_WIN32)
+    // A PDF is its first page, the longer side fitted: a 200 x 100 point page with a red square, on white.
+    String pdf = Prog_JoinPath(&arena, fixture->path, S("square.pdf"));
+    Check(!P_WriteFile(&arena, pdf, S("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+                                      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>\nendobj\n"
+                                      "4 0 obj\n<< /Length 25 >>\nstream\n1 0 0 rg 20 20 60 60 re f\nendstream\nendobj\n"
+                                      "xref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000202 00000 n \n"
+                                      "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n277\n%%EOF\n")).code);
+    Check(P_LoadImageFile(&arena, pdf, 400, &image, &width, &height) && image.width == 400 && image.height == 200);
+    Check(image.width == 400 && image.pixels[0] == 0xFFFFFFFFu && image.pixels[100 * 400 + 100] == 0xFF0000FFu);
+    Check(P__TestRemovePath(fixture, S("square.pdf"), false));
+#endif
+    ArenaRelease(&arena);
+}
+
+// A file has one name until a hard link gives it another, which both then count.
+function void TestLinkCount(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    String named = Prog_JoinPath(&arena, fixture->path, S("named.txt")), second = Prog_JoinPath(&arena, fixture->path, S("second.txt"));
+    Check(!P_WriteFile(&arena, named, S("x")).code && P_FileLinkCount(named) == 1);
+#if defined(_WIN32)
+    Check(CreateHardLinkW(P__FilePathWide(&arena, second), P__FilePathWide(&arena, named), NULL));
+#else
+    Check(link(P__FilePathCString(&arena, named), P__FilePathCString(&arena, second)) == 0);
+#endif
+    Check(P_FileLinkCount(named) == 2 && P_FileLinkCount(second) == 2);
+    Check(P__TestRemovePath(fixture, S("second.txt"), false) && P_FileLinkCount(named) == 1);
+    Check(P__TestRemovePath(fixture, S("named.txt"), false) && P_FileLinkCount(named) == 0);
+    ArenaRelease(&arena);
+}
+
 // Encrypted 7z archives, made here with 7-Zip, which reads them for libarchive: one whose names are encrypted too, which lists nothing
 // without the password, and one whose names show. Each asks for its password, takes only the right one, then lists and takes out. Without
 // 7-Zip installed there is nothing to test.
@@ -517,6 +685,92 @@ function void TestEncryptedSevenZip(TestFileFixture *fixture)
         Check(P__TestRemovePath(fixture, names[n], false));
     }
     Check(P__TestRemovePath(fixture, S("secret.txt"), false));
+    ArenaRelease(&arena);
+}
+
+// The system's context menus: Explorer's on Windows, and Lantern's own, from the desktop entries, on Linux.
+function void TestContextMenus(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    // Menus are built and read here; only New > Folder is invoked, in the test's own folder.
+    String names[] = { S("plain.txt") };
+    P_ContextMenu menu = {0};
+    b32 opened = P_ContextMenuOpen(&arena, fixture->path, names, 1, &menu);
+    Check(opened && menu.rootCount && menu.rootCount <= menu.count);
+    b32 hasOpen = false;
+    for (u32 i = 0; opened && i < menu.count; ++i) {
+        const P_MenuItem *item = &menu.items[i];
+        Check(!item->childCount || item->firstChild + item->childCount <= menu.count);
+        hasOpen |= StrIsEqual(item->verb, S("open"));
+    }
+    Check(hasOpen);
+    P_ContextMenuClose(&menu);
+    Check(menu.items == NULL && menu.native == NULL);
+#if defined(_WIN32)
+    // A menu prepared is built on the menu thread a moment later, and the open with the same arguments takes it, its items copied out of the menu thread's arena.
+    P_ContextMenuPrepare(fixture->path, names, 1);
+    u64 start = PlatformNowMicroseconds();
+    b32 ready = false;
+    while (!ready && PlatformNowMicroseconds() - start < Millions(10)) {
+        AcquireSRWLockExclusive(&P__menus.lock);
+        ready = P__menus.readySerial && P__menus.readySerial == P__menus.wantSerial;
+        ReleaseSRWLockExclusive(&P__menus.lock);
+        if (!ready) Sleep(10);
+    }
+    Check(ready);
+    opened = P_ContextMenuOpen(&arena, fixture->path, names, 1, &menu);
+    Check(opened && menu.rootCount && !P__menus.readySerial && !P__menus.ready.native);
+    P_ContextMenuClose(&menu);
+    // Taken, the same arguments are wanted again.
+    u64 wanted = P__menus.wantSerial;
+    P_ContextMenuPrepare(fixture->path, names, 1);
+    Check(P__menus.wantSerial == wanted + 1);
+    opened = P_ContextMenuOpen(&arena, fixture->path, NULL, 0, &menu);
+    Check(opened && menu.rootCount);
+    // Its New > Folder, run on the menu thread, makes a folder here, which is taken away again.
+    u32 newFolder = 0;
+    for (u32 i = 0; opened && i < menu.count; ++i) if (StrIsEqual(menu.items[i].verb, S("newfolder"))) newFolder = menu.items[i].id;
+    P_FileArray before = P_EnumerateDirectory(&arena, fixture->path, NULL).files, after = before;
+    Check(newFolder && !P_ContextMenuInvoke(&arena, &menu, newFolder).code);
+    for (u64 start = PlatformNowMicroseconds(); after.header.count == before.header.count && PlatformNowMicroseconds() - start < Millions(5); Sleep(10)) {
+        after = P_EnumerateDirectory(&arena, fixture->path, NULL).files;
+    }
+    Check(after.header.count == before.header.count + 1);
+    for (u64 i = 0; i < after.header.count; ++i) {
+        b32 seen = false;
+        for (u64 j = 0; j < before.header.count && !seen; ++j) seen = StrIsEqual(after.v[i].name, before.v[j].name);
+        if (!seen) Check(after.v[i].kind == P_FileKind_Directory && P__TestRemovePath(fixture, after.v[i].name, true));
+    }
+    P_ContextMenuClose(&menu);
+    // The handler that leaves a thread behind each time it is made is not made again while no menu holds it.
+    for (u32 i = 0; i < 6; ++i) {
+        opened = P_ContextMenuOpen(&arena, fixture->path, names, 1, &menu);
+        Check(opened && menu.rootCount);
+        P_ContextMenuClose(&menu);
+    }
+    Check(!P__handlers.kept[2]);
+    // A drive named by its path gets its own menu, with Properties, instead of its root's background.
+    String drive = P_TrashFolder(&arena);
+    drive.length = 3;
+    opened = P_ContextMenuOpen(&arena, (String){0}, &drive, 1, &menu);
+    b32 hasProperties = false;
+    for (u32 i = 0; opened && i < menu.count; ++i) hasProperties |= StrIsEqual(menu.items[i].verb, S("properties"));
+    Check(opened && hasProperties);
+    P_ContextMenuClose(&menu);
+#else
+    // The trash's own menu only opens it, as the Recycle Bin's does; the program adds emptying it.
+    String trash = P_TrashFolder(&arena);
+    opened = P_ContextMenuOpen(&arena, (String){0}, &trash, 1, &menu);
+    Check(opened && menu.count == 1 && StrIsEqual(menu.items[0].verb, S("open")));
+    P_ContextMenuClose(&menu);
+    // What is in it is only deleted for good, and its background offers nothing to paste or make; the program adds putting things back.
+    opened = P_ContextMenuOpen(&arena, StrFormat(&arena, "%S/files", trash), names, 1, &menu);
+    Check(opened && menu.count == 1 && menu.items[0].action == P_MenuAction_Delete);
+    P_ContextMenuClose(&menu);
+    opened = P_ContextMenuOpen(&arena, trash, NULL, 0, &menu);
+    Check(opened && menu.count == 0);
+    P_ContextMenuClose(&menu);
+#endif
     ArenaRelease(&arena);
 }
 

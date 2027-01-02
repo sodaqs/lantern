@@ -57,3 +57,22 @@ function void TestUpdates(TestFileFixture *fixture)
     Check(P_ExecutablePath(&arena).length);
     ArenaRelease(&arena);
 }
+
+// A crash report the last run left is offered once, with a button to report it, and marked as offered; the issue's text goes into its link
+// encoded.
+function void TestCrashReport(TestFileFixture *fixture)
+{
+    Arena arena = {0};
+    Check(P__TestMakeDirectory(fixture, S("CrashCache")) && P__TestMakeDirectory(fixture, S("CrashCache/Crashes")) &&
+          P__TestWriteFile(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.dmp"), 4, false));
+    Prog_State crashed = { .cacheDirectory = Prog_JoinPath(&arena, fixture->path, S("CrashCache")) };
+    Prog_CheckCrashes(&crashed);
+    Check(crashed.notices.count == 1 && crashed.notices.v[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.updates.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
+    Check(P_PathExists(Prog_JoinPath(&arena, fixture->path, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"))));
+    Prog_CheckCrashes(&crashed);
+    Check(crashed.notices.count == 1);
+    Check(StrIsEqual(Prog_UrlEncode(&arena, S("a b/c\n~")), S("a%20b%2Fc%0A~")));
+    Check(P__TestRemovePath(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"), false) && P__TestRemovePath(fixture, S("CrashCache/Crashes"), true) &&
+          P__TestRemovePath(fixture, S("CrashCache"), true));
+    ArenaRelease(&arena);
+}
