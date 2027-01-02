@@ -63,7 +63,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
         b32 leaving = state->panels[index].id == state->browser.closingPanel;
         // The strip at the window's left edge, or sliding to it with the sidebar, keeps clear of the sidebar's toggle over it.
         f32 lead = top && !leaving && rect.x0 <= area.x0 ? MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - UI->root->rect.x0)) : 0;
-        Prog_TabStrip(state, width, top, lead, top && !leaving && rect.x1 >= area.x1, top && rect.x0 <= area.x0 ? state->sheetCorner : 0, scale, m);
+        Prog_TabStrip(state, width, top, lead, top && !leaving && rect.x1 >= area.x1, top && rect.x0 <= area.x0 ? state->window.sheetCorner : 0, scale, m);
         // The status bar slides up into the panel that becomes active and down out of the one that stops being it, the first more slowly; the one that stops being it fades to dim, while the new one brightens at once.
         Prog_Panel *own = &state->panels[index];
         if (!own->drawn || own->wasActive != active) {

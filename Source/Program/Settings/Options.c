@@ -513,7 +513,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_Language: {
             String name = StrMake(state->options.language.text, state->options.language.length);
             for (u32 i = 1; name.length && i < CArrayCount(Prog_OptionLanguages); ++i) if (StrIsEqual(name, Prog_OptionLanguages[i])) return (i32)i;
-            for (u64 i = 0; name.length && i < state->languageNames.header.count; ++i) if (StrIsEqual(name, state->languageNames.v[i])) return (i32)(CArrayCount(Prog_OptionLanguages) + i);
+            for (u64 i = 0; name.length && i < state->languages.names.header.count; ++i) if (StrIsEqual(name, state->languages.names.v[i])) return (i32)(CArrayCount(Prog_OptionLanguages) + i);
             return 0;
         }
         case Prog_Option_MutedNotices: return (i32)state->muted.kinds.header.count;
@@ -627,7 +627,7 @@ function const String *Prog_OptionChoices(const Prog_State *state, Prog_Option o
     *count = desc->choiceCount;
     // The schemes take the custom ones after the built-in ones.
     b32 schemes = option == Prog_Option_ColorScheme || option == Prog_Option_LightScheme || option == Prog_Option_DarkScheme;
-    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->browser.layoutNames : schemes ? &state->settings.schemeNames : option == Prog_Option_Language ? &state->languageNames : NULL;
+    const ArrayStr *more = option == Prog_Option_LoadOnStartup ? &state->browser.layoutNames : schemes ? &state->settings.schemeNames : option == Prog_Option_Language ? &state->languages.names : NULL;
     if (!more || !more->header.count) return desc->choices;
     String *all = ArenaPushArray(arena, desc->choiceCount + more->header.count, String);
     for (u32 i = 0; i < desc->choiceCount; ++i) all[i] = desc->choices[i];

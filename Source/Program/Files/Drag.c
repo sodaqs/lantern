@@ -44,10 +44,10 @@ function void Prog_DragSelection(Prog_State *state)
 {
     state->files.dragRequested = false;
     // A bookmark's folder, from the sidebar.
-    if (state->dragPlace.length) {
+    if (state->drop.from.length) {
         Scratch scratch = GetScratch();
-        String path = StrCopy(scratch.arena, state->dragPlace), name = Prog_FolderName(path);
-        state->dragPlace = (String){0};
+        String path = StrCopy(scratch.arena, state->drop.from), name = Prog_FolderName(path);
+        state->drop.from = (String){0};
         Prog__DragNames(state, Prog_ParentPath(path), &name, 1, (String){0}, (String){0});
         UI_CancelActive();
         ReleaseScratch(scratch);

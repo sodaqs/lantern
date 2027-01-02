@@ -291,7 +291,7 @@ function void Prog_IndexRefresh(Prog_State *state, String path)
 // of hundred megabytes. An agent's searches find what is in it without waiting for it, so it stays while they can come.
 function void Prog__RestIndex(Prog_State *state, u64 now)
 {
-    b32 rests = state->index.done && state->index.saved && !state->index.job && !state->index.loadJob && !state->mcpWanted && !(state->goTo.drives && Prog_GoToShows(state));
+    b32 rests = state->index.done && state->index.saved && !state->index.job && !state->index.loadJob && !state->window.mcpWanted && !(state->goTo.drives && Prog_GoToShows(state));
     if (!rests) {
         state->index.idle = 0;
         return;

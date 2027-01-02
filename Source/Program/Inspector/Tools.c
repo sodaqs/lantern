@@ -23,7 +23,7 @@ function void Prog__InspectorChoice(Prog_State *state, const String *keys, const
 function b32 Prog__HasFfmpeg(Prog_State *state)
 {
     Prog_LookUpPrograms(state);
-    return state->hasFfmpeg;
+    return state->programs.ffmpeg;
 }
 
 // The inspector's tools for an audio file, a video or a torrent. Its toolbar has how an audio file plays, with how far it is. Its footer,

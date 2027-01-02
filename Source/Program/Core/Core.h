@@ -254,6 +254,109 @@ typedef enum Prog_Thumbnails {
     Prog_Thumbnails_Count,
 } Prog_Thumbnails;
 
+// ponytail: fixed panel count; 8 side by side are already narrow.
+#define Prog_MaxPanels 8
+
+// The icons and thumbnails drawn, for all the panels.
+typedef struct Prog_IconsState {
+    // File icons, keyed by P_FileIconKey.
+    // The map and its keys live in the arena; atlas pages survive resets and are reused.
+    Arena arena;
+    Prog_IconMap map;
+    Prog_ArrayIconRequest requests;  // queued while building UI, submitted by Prog_ProcessCommands
+    // Thumbnails the system's cache did not have, waiting for a thumbnail job, and how many of those run, on any disk and on spinning ones.
+    Arena thumbnailWaitArena;
+    Prog_ArrayIconRequest thumbnailWaiting;
+    u32 thumbnailsMaking, thumbnailsMakingSlow;
+    // Files the lists showed at the icon size whose thumbnails are made for the system's cache while no other thumbnail waits, the last shown
+    // first, and the ones asked for this run.
+    Arena warmArena;
+    Prog_ArrayIconRequest thumbnailWarming;
+    Prog_PathSet warmed;
+    i32 size;
+    f32 scale;                       // the display scale `size` was reached at
+    // A fixed page count (8192 icons at 16 px); once it is full, a new icon takes the cell of the one drawn longest ago.
+    Prog_IconAtlas atlas;
+    // Thumbnails for the icon views, keyed by P_FileThumbnailKey, loaded at the tier of sizes at or above what the zoom draws and scaled down to it, so that most zoom steps load nothing.
+    // Each tier in use has a slot of its own, so that panels zoomed apart keep theirs; a new tier takes the slot drawn from longest ago, and until its thumbnails come another slot's are drawn.
+    // A full atlas gives a new thumbnail the cell of the one drawn longest ago, and drops its slot's thumbnails only when every one was drawn in the last frame.
+    Prog_ThumbnailSlot thumbnailSlots[Prog_ThumbnailSlots];
+    // The tiers whose slots were taken while they showed, which borrow the nearest while every slot is drawn, and the frame each was last asked for in; one not asked for since the frame before is forgotten.
+    i32 thumbnailDisplaced[Prog_MaxPanels];
+    u64 thumbnailDisplacedAt[Prog_MaxPanels];
+    // The tab list's folder pictures, at their one size.
+    Arena folderPictureArena;
+    Prog_IconMap folderPictures;
+    Prog_IconAtlas folderPictureAtlas;
+    // The busy spinner's frames in the icon atlas; its eight rays repeat every eighth of a turn, so the frames cover that much.
+    Prog_Icon spinner[Prog_SpinnerFrames];
+    i32 spinnerSize;          // the `size` the frames were drawn at; 0 before they are
+    u32 pending;         // file icons and cached thumbnails this build drew without, still loading; the first frame waits for them
+} Prog_IconsState;
+
+// The tip of what is under the pointer.
+typedef struct Prog_TooltipState {
+    // The button under the pointer this frame, whose tip shows once the pointer rests on it.
+    UI_Key key;
+    b32 above;         // it is a button's inside a menu or the palette, whose tips show over them
+    R_Rect rect;
+    enum16(Prog_CommandKind) kind;
+    String label;      // the command's label when empty
+    String detail;     // a line over the command, such as the folder a history button goes to
+    b32 describes;     // that line says what the button does, and the command's hotkeys stay
+    String path;       // a sidebar folder, whose tip shows what it holds instead
+} Prog_TooltipState;
+
+// The hotkeys held, pressed and set.
+typedef struct Prog_HotkeysState {
+    // The global keys held, by a hash of them, and those another program has, a bit each by their place among Go To From Any Program's hotkeys.
+    u64 globalKeys;
+    u32 globalKeysTaken;
+    Key lead;           // the last key, when it starts a sequence such as "G G"
+    Prog_Hotkey user[256];  // the settings' ones
+    u32 userCount;
+    b8 overridden[Prog_CommandKind_Count];  // the command's default hotkeys give way to the settings' ones
+} Prog_HotkeysState;
+
+// The notices shown.
+typedef struct Prog_NoticesState {
+    Prog_Notice v[Prog_MaxNotices];  // oldest first
+    u32 count;
+    u64 ids;  // the last one's
+} Prog_NoticesState;
+
+// The saves of the lists: one of each list at a time, since two writing one file at once collide; what one saves next, for a change during its save,
+// waits in `next`.
+typedef struct Prog_SavesState {
+    b32 saving[13];           // bookmarks, recents, folder views, menu pins, quick commands, muted notices, hidden menu items, menu order, torrents, hidden places, places' order, groups, servers
+    P_Job *next[13];
+} Prog_SavesState;
+
+// Whether ffmpeg and Aria2 Next are on the PATH, looked for once a run in a job, as the first that needs one asks.
+typedef struct Prog_ProgramsState {
+    b8 asked, ffmpeg, aria2Next;
+} Prog_ProgramsState;
+
+// The custom languages in the settings folder (<name>.lang).
+typedef struct Prog_LanguagesState {
+    Arena arena;
+    ArrayStr names;
+} Prog_LanguagesState;
+
+// Where what is dragged over the window would go. What is dragged is the files' (Prog_FilesState).
+typedef struct Prog_DropState {
+    // The folder of the sidebar or of a list the last build found a drag over would go into, and the one being dragged, both in placeArena.
+    Arena placeArena;
+    String place;
+    String from;
+    u64 panel;                // the panel whose own folder a drag over the window would drop into, which its list shows; 0 for none
+    // The folder a drag has been held over since springSince, in springArena, which opens once it is held there for Prog_SpringMicroseconds.
+    Arena springArena;
+    String springPath;
+    u64 springSince;
+    b32 springFired;          // springPath has been opened; it opens again only once the drag has left it
+} Prog_DropState;
+
 // Commands.c
 function Prog_Command *Prog_QueueCommand(Prog_State *state, Prog_CommandKind kind, u64 row, u32 pressCount, u64 inputOrder);
 function u64 Prog_PanelId(const Prog_State *state);

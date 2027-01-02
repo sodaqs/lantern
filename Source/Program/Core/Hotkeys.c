@@ -22,10 +22,10 @@ global const char *Prog_KeyShortNames[Key_Count] = {
 // commands they leave alone.
 function const Prog_Hotkey *Prog_FindHotkey(const Prog_State *state, Prog_HotkeyScope scope, Key lead, Key key, KeyMods mods)
 {
-    for (u64 i = 0; i < state->userHotkeyCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
-        b32 user = i < state->userHotkeyCount;
-        const Prog_Hotkey *hotkey = user ? &state->userHotkeys[i] : &Prog_DefaultHotkeys[i - state->userHotkeyCount];
-        if (hotkey->key == key && hotkey->mods == mods && hotkey->lead == lead && Prog_Commands[hotkey->command].scope == scope && (user || !state->hotkeyOverridden[hotkey->command])) {
+    for (u64 i = 0; i < state->hotkeys.userCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
+        b32 user = i < state->hotkeys.userCount;
+        const Prog_Hotkey *hotkey = user ? &state->hotkeys.user[i] : &Prog_DefaultHotkeys[i - state->hotkeys.userCount];
+        if (hotkey->key == key && hotkey->mods == mods && hotkey->lead == lead && Prog_Commands[hotkey->command].scope == scope && (user || !state->hotkeys.overridden[hotkey->command])) {
             return hotkey;
         }
     }
@@ -35,10 +35,10 @@ function const Prog_Hotkey *Prog_FindHotkey(const Prog_State *state, Prog_Hotkey
 // Whether `key` starts a sequence in `scope`, such as the first G of "G G".
 function b32 Prog_HotkeyLeads(const Prog_State *state, Prog_HotkeyScope scope, Key key)
 {
-    for (u64 i = 0; i < state->userHotkeyCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
-        b32 user = i < state->userHotkeyCount;
-        const Prog_Hotkey *hotkey = user ? &state->userHotkeys[i] : &Prog_DefaultHotkeys[i - state->userHotkeyCount];
-        if (hotkey->lead == key && Prog_Commands[hotkey->command].scope == scope && (user || !state->hotkeyOverridden[hotkey->command])) return true;
+    for (u64 i = 0; i < state->hotkeys.userCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
+        b32 user = i < state->hotkeys.userCount;
+        const Prog_Hotkey *hotkey = user ? &state->hotkeys.user[i] : &Prog_DefaultHotkeys[i - state->hotkeys.userCount];
+        if (hotkey->lead == key && Prog_Commands[hotkey->command].scope == scope && (user || !state->hotkeys.overridden[hotkey->command])) return true;
     }
     return false;
 }
@@ -125,10 +125,10 @@ function String Prog_HotkeyString(Arena *arena, const Prog_Hotkey *hotkey, b32 s
 function u32 Prog_CommandHotkeys(const Prog_State *state, Prog_CommandKind kind, const Prog_Hotkey **out, u32 max)
 {
     u32 count = 0;
-    for (u64 i = 0; i < state->userHotkeyCount + CArrayCount(Prog_DefaultHotkeys) && count < max; ++i) {
-        b32 user = i < state->userHotkeyCount;
-        const Prog_Hotkey *hotkey = user ? &state->userHotkeys[i] : &Prog_DefaultHotkeys[i - state->userHotkeyCount];
-        if (hotkey->command == kind && (user || !state->hotkeyOverridden[kind])) out[count++] = hotkey;
+    for (u64 i = 0; i < state->hotkeys.userCount + CArrayCount(Prog_DefaultHotkeys) && count < max; ++i) {
+        b32 user = i < state->hotkeys.userCount;
+        const Prog_Hotkey *hotkey = user ? &state->hotkeys.user[i] : &Prog_DefaultHotkeys[i - state->hotkeys.userCount];
+        if (hotkey->command == kind && (user || !state->hotkeys.overridden[kind])) out[count++] = hotkey;
     }
     return count;
 }
@@ -195,7 +195,7 @@ function u32 Prog_DefaultHotkeysOf(Prog_CommandKind kind, Prog_Hotkey *out, u32 
 // Whether `kind`'s hotkeys differ from its defaults, which the palette's reset button brings back.
 function b32 Prog_HotkeysChanged(const Prog_State *state, Prog_CommandKind kind)
 {
-    if (!state->hotkeyOverridden[kind]) return false;
+    if (!state->hotkeys.overridden[kind]) return false;
     const Prog_Hotkey *now[16];
     Prog_Hotkey defaults[16];
     u32 count = Prog_CommandHotkeys(state, kind, now, CArrayCount(now)), expected = Prog_DefaultHotkeysOf(kind, defaults, CArrayCount(defaults));
@@ -209,10 +209,10 @@ function b32 Prog_HotkeysChanged(const Prog_State *state, Prog_CommandKind kind)
 // Whether another command has `hotkey`'s key where it works, so that one of them never runs from it.
 function b32 Prog_HotkeyConflicts(const Prog_State *state, const Prog_Hotkey *hotkey)
 {
-    for (u64 i = 0; i < state->userHotkeyCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
-        b32 user = i < state->userHotkeyCount;
-        const Prog_Hotkey *other = user ? &state->userHotkeys[i] : &Prog_DefaultHotkeys[i - state->userHotkeyCount];
-        if (other->command == hotkey->command || (!user && state->hotkeyOverridden[other->command])) continue;
+    for (u64 i = 0; i < state->hotkeys.userCount + CArrayCount(Prog_DefaultHotkeys); ++i) {
+        b32 user = i < state->hotkeys.userCount;
+        const Prog_Hotkey *other = user ? &state->hotkeys.user[i] : &Prog_DefaultHotkeys[i - state->hotkeys.userCount];
+        if (other->command == hotkey->command || (!user && state->hotkeys.overridden[other->command])) continue;
         if (other->key == hotkey->key && other->mods == hotkey->mods && other->lead == hotkey->lead &&
             Prog_Commands[other->command].scope == Prog_Commands[hotkey->command].scope) {
             return true;
@@ -227,22 +227,22 @@ function b32 Prog_KeyBinds(Prog_CommandKind kind, KeyMods mods) { return Prog_Co
 // Whether another program has hotkey `slot` of `kind`, a global one.
 function b32 Prog_HotkeyTaken(const Prog_State *state, Prog_CommandKind kind, u32 slot)
 {
-    return kind == Prog_CommandKind_GoToAnywhere && slot < PlatformHotkeySlots && (state->globalKeysTaken & (1u << slot));
+    return kind == Prog_CommandKind_GoToAnywhere && slot < PlatformHotkeySlots && (state->hotkeys.globalKeysTaken & (1u << slot));
 }
 
 // The main window holds Go To From Any Program's hotkeys, but while a chip is being rebound, whose key they would take.
 function void Prog_HoldGlobalKeys(Prog_State *state)
 {
     const Prog_Hotkey *hotkeys[PlatformHotkeySlots];
-    u32 count = state->separateWindow || state->settings.hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
+    u32 count = state->window.separateWindow || state->settings.hotkeyKind || !PlatformHasPanel() ? 0 : Prog_CommandHotkeys(state, Prog_CommandKind_GoToAnywhere, hotkeys, CArrayCount(hotkeys));
     u64 held = 0;
     for (u32 i = 0; i < count; ++i) held = (held * 1024 + hotkeys[i]->key) * 16 + hotkeys[i]->mods + 1;
-    if (held == state->globalKeys) return;
-    state->globalKeys = held;
-    state->globalKeysTaken = 0;
+    if (held == state->hotkeys.globalKeys) return;
+    state->hotkeys.globalKeys = held;
+    state->hotkeys.globalKeysTaken = 0;
     PlatformHotkeysRelease();
     for (u32 i = 0; i < count; ++i) {
-        if (!Prog_HotkeyIdle(state, hotkeys[i]) && !PlatformHotkeyHold(i, hotkeys[i]->key, hotkeys[i]->mods)) state->globalKeysTaken |= 1u << i;
+        if (!Prog_HotkeyIdle(state, hotkeys[i]) && !PlatformHotkeyHold(i, hotkeys[i]->key, hotkeys[i]->mods)) state->hotkeys.globalKeysTaken |= 1u << i;
     }
 }
 

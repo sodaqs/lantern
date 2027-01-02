@@ -639,8 +639,8 @@ int main(void)
         }
 #endif
     }
-    loop.state.separateWindow = separateWindow;
-    loop.state.leavesSession = uninstall;
+    loop.state.window.separateWindow = separateWindow;
+    loop.state.window.leavesSession = uninstall;
     if (ok && picked.length) Prog_SelectNext(&loop.state, picked);
     // After the settings, so that these tabs start with their choices.
     for (u64 i = 1; ok && i < startPaths.header.count; ++i) {
@@ -702,8 +702,8 @@ int main(void)
         PlatformEventList events = {0};
         ProfileScope("PollEvents") events = PlatformPollEvents(!loop.needsFrame, loop.state.wakeAt);
         Prog__Frame(&loop, events);
-        if (loop.state.moveRequested) {
-            loop.state.moveRequested = false;
+        if (loop.state.window.moveRequested) {
+            loop.state.window.moveRequested = false;
             PlatformWindowStartMove();
             loop.needsFrame = true;
         }

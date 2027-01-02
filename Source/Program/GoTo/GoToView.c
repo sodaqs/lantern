@@ -142,7 +142,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextPrefWidth(UI_Pixels(lead));
                 UI_SetNextPrefHeight(UI_Pixels(field));
                 UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                UI_SetNextImage(folderIcon->texture, folderIcon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, 1 });
+                UI_SetNextImage(folderIcon->texture, folderIcon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, (R_Color){ 1, 1, 1, 1 });
                 UI_AddBlock(UI_Flag_DrawImage);
             } else {
                 // The glass sits a pixel further in than the folder's picture.
@@ -214,7 +214,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                         const String icons[] = { Icon_Clock, Icon_Bookmark, Icon_HardDrive, Icon_Folders };
                         static_assert(CArrayCount(titles) == Prog_GoToSection_Folder, "a title for every section");
                         b32 own = at.section >= Prog_GoToSection_Count;
-                        Prog_IconBlock(own ? Icon_FolderFilled : icons[at.section], (f32)state->iconSize + floorf(7.2f * s + 0.5f), face, theme->icon, 0, m);
+                        Prog_IconBlock(own ? Icon_FolderFilled : icons[at.section], (f32)state->icons.size + floorf(7.2f * s + 0.5f), face, theme->icon, 0, m);
                         Prog_Label(own ? state->sidebar.userGroups[at.section - Prog_GoToSection_Count].name : Prog_Tr(titles[at.section]), UI_Flex(), face, 0, theme->text, 0);
                         Prog_IconBlock(Prog_FoldGlyph(key, !folded), floorf(m->line * 1.2f), face, theme->icon, 0.5f, m);
                     }
@@ -239,12 +239,12 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
                 UI_Parent(entry) {
                     const Prog_Icon *icon = item.server ? NULL : item.file ? Prog_PathIcon(state, item.path, P_FileKind_File) : item.drive ? Prog_PathIcon(state, item.path, P_FileKind_Drive) : Prog_FolderIcon(state, item.path);
                     b32 faded = item.hidden && !highlighted;
-                    f32 slot = (f32)state->iconSize + floorf(7.2f * s + 0.5f);
+                    f32 slot = (f32)state->icons.size + floorf(7.2f * s + 0.5f);
                     if (icon) {
                         UI_SetNextPrefWidth(UI_Pixels(slot));
                         UI_SetNextPrefHeight(UI_Pixels(face));
                         UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                        UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
+                        UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
                         UI_AddBlock(UI_Flag_DrawImage);
                     } else {
                         Prog_IconBlock(item.server ? Icon_Server : item.file ? Icon_File : item.drive ? Icon_HardDrive : Icon_FolderFilled, slot, face, faded ? theme->iconDisabled : theme->icon, 0, m);

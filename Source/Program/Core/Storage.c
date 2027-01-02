@@ -46,9 +46,9 @@ function b32 Prog__SaveDone(Prog_State *state, P_Job *job)
 {
     const Prog__SaveInput *input = job->input;
     const P_FileError *error = job->result;
-    P_Job *next = state->saveNext[input->slot];
-    state->saveNext[input->slot] = NULL;
-    state->saving[input->slot] = next != NULL;
+    P_Job *next = state->saves.next[input->slot];
+    state->saves.next[input->slot] = NULL;
+    state->saves.saving[input->slot] = next != NULL;
     if (next) P_JobSubmit(next);
     if (!error || !error->code) return false;
     Prog_Notify(state, Prog_NoticeKind_Error, S("save.failed"), StrFormat(&state->frameArena, TrF("Couldn't save \"%S\""), Prog_FolderName(input->path)), error->message);
@@ -68,12 +68,12 @@ function void Prog_SaveText(Prog_State *state, String file, String text)
     input->path = Prog_JoinPath(&job->arena, state->configDirectory, file);
     input->text = StrCopy(&job->arena, text);
     // One that changes while it is being saved waits as it is now, in place of an earlier one that waits.
-    if (state->saving[which]) {
-        P_JobRelease(state->saveNext[which]);
-        state->saveNext[which] = job;
+    if (state->saves.saving[which]) {
+        P_JobRelease(state->saves.next[which]);
+        state->saves.next[which] = job;
         return;
     }
-    state->saving[which] = true;
+    state->saves.saving[which] = true;
     P_JobSubmit(job);
 }
 

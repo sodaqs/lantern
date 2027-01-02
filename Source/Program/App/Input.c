@@ -5,12 +5,12 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
     Prog_HoldGlobalKeys(state);
     // The control channel listens while the settings turn it on, in the main window, as the agents' server asks the settings folder's.
     // One another window held is tried again every few seconds, for when that one closes.
-    b32 wanted = state->options.mcp && !state->separateWindow && state->configDirectory.length;
-    if (wanted && !state->mcpWanted && PlatformNowMicroseconds() >= state->mcpRetryAt) {
-        state->mcpWanted = PlatformControlListen(state->configDirectory);
-        if (!state->mcpWanted) state->mcpRetryAt = PlatformNowMicroseconds() + Millions(5), Prog_WakeAt(state, state->mcpRetryAt);
-    } else if (!wanted && state->mcpWanted) {
-        state->mcpWanted = false;
+    b32 wanted = state->options.mcp && !state->window.separateWindow && state->configDirectory.length;
+    if (wanted && !state->window.mcpWanted && PlatformNowMicroseconds() >= state->window.mcpRetryAt) {
+        state->window.mcpWanted = PlatformControlListen(state->configDirectory);
+        if (!state->window.mcpWanted) state->window.mcpRetryAt = PlatformNowMicroseconds() + Millions(5), Prog_WakeAt(state, state->window.mcpRetryAt);
+    } else if (!wanted && state->window.mcpWanted) {
+        state->window.mcpWanted = false;
         PlatformControlStop();
     }
     u64 order = 0;
@@ -296,7 +296,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (state->settings.open) {
             UI_Vec2 at = { event->x, event->y };
             if (event->kind == PlatformEventKind_MouseDown && state->settings.typing && !UI_Contains(state->settings.searchRect, at)) state->settings.typing = false;
-            f32 page = MaxF32(0, state->settings.pageRect.y1 - state->settings.pageRect.y0), notch = floorf(120.0f * (state->iconScale > 0 ? state->iconScale : 1.0f));
+            f32 page = MaxF32(0, state->settings.pageRect.y1 - state->settings.pageRect.y0), notch = floorf(120.0f * (state->icons.scale > 0 ? state->icons.scale : 1.0f));
             if (event->kind == PlatformEventKind_MouseWheel && UI_Contains(state->settings.pageRect, at) && !(event->mods & KeyMod_Control)) {
                 // A slider under the pointer takes the wheel.
                 UI_Block *hot = UI ? UI_Find(UI->hotKey) : NULL;
@@ -585,20 +585,20 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             b32 inspector = inspected != UINT32_MAX;
             Prog_CommandKind in = inspector ? Prog_CommandKind_InspectorIncreaseContentsSize : Prog_CommandKind_ZoomIn;
             Prog_CommandKind out = inspector ? Prog_CommandKind_InspectorDecreaseContentsSize : Prog_CommandKind_ZoomOut;
-            state->zoomWheel += event->wheelY;
+            state->window.zoomWheel += event->wheelY;
             if (!inspector) state->browser.zoomWheelTime = PlatformNowMicroseconds();
             // The inspector under the pointer zooms, its panel taking the keyboard.
             u64 panel = inspector ? state->panels[inspected].id : Prog_PanelId(state);
-            for (; state->zoomWheel >= 1; state->zoomWheel -= 1) Prog_QueueCommand(state, in, 0, 0, order)->panel = panel;
-            for (; state->zoomWheel <= -1; state->zoomWheel += 1) Prog_QueueCommand(state, out, 0, 0, order)->panel = panel;
+            for (; state->window.zoomWheel >= 1; state->window.zoomWheel -= 1) Prog_QueueCommand(state, in, 0, 0, order)->panel = panel;
+            for (; state->window.zoomWheel <= -1; state->window.zoomWheel += 1) Prog_QueueCommand(state, out, 0, 0, order)->panel = panel;
             continue;
         }
         // Alt+wheel steps the font size and Alt+Shift+wheel the spacing.
         if (event->kind == PlatformEventKind_MouseWheel && (event->mods & (KeyMod_Control | KeyMod_Alt)) == KeyMod_Alt && !state->menu.open) {
             b32 spacing = (event->mods & KeyMod_Shift) != 0;
-            state->sizeWheel += event->wheelY;
-            for (; state->sizeWheel >= 1; state->sizeWheel -= 1) Prog_QueueCommand(state, spacing ? Prog_CommandKind_IncreaseSpacing : Prog_CommandKind_IncreaseFontSize, 0, 0, order);
-            for (; state->sizeWheel <= -1; state->sizeWheel += 1) Prog_QueueCommand(state, spacing ? Prog_CommandKind_DecreaseSpacing : Prog_CommandKind_DecreaseFontSize, 0, 0, order);
+            state->window.sizeWheel += event->wheelY;
+            for (; state->window.sizeWheel >= 1; state->window.sizeWheel -= 1) Prog_QueueCommand(state, spacing ? Prog_CommandKind_IncreaseSpacing : Prog_CommandKind_IncreaseFontSize, 0, 0, order);
+            for (; state->window.sizeWheel <= -1; state->window.sizeWheel += 1) Prog_QueueCommand(state, spacing ? Prog_CommandKind_DecreaseSpacing : Prog_CommandKind_DecreaseFontSize, 0, 0, order);
             continue;
         }
         if (event->kind != PlatformEventKind_KeyDown) continue;
@@ -673,15 +673,15 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // While filtering, what types a character is typed; outside the box, a character key types unless Character Key Action runs its hotkey.
         if (state->panel.filtering && Prog_TypesInBox(event->key, mods)) continue;
         if (state->options.characterKeys != Prog_CharacterKeys_TriggerHotkey && Prog_IsCharacterKey(event->key, mods)) {
-            state->hotkeyLead = Key_None;
+            state->hotkeys.lead = Key_None;
             continue;
         }
         // A sequence such as "G G" runs on its second key; a key that only starts one waits for the next.
-        const Prog_Hotkey *hotkey = state->hotkeyLead && !event->isRepeat ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, state->hotkeyLead, event->key, mods) : NULL;
-        state->hotkeyLead = Key_None;
+        const Prog_Hotkey *hotkey = state->hotkeys.lead && !event->isRepeat ? Prog_FindHotkey(state, Prog_HotkeyScope_Browser, state->hotkeys.lead, event->key, mods) : NULL;
+        state->hotkeys.lead = Key_None;
         if (!hotkey) hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, mods);
         if (!hotkey && !mods && !event->isRepeat && Prog_HotkeyLeads(state, Prog_HotkeyScope_Browser, event->key)) {
-            state->hotkeyLead = event->key;
+            state->hotkeys.lead = event->key;
             state->swallowText = true;
             continue;
         }

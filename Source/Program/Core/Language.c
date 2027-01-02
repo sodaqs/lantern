@@ -216,8 +216,8 @@ function b32 Prog_LanguageIsCustom(String name)
 // The custom languages in the settings folder by name, those named as a built-in one left out, as they only add to it.
 function void Prog_ListLanguages(Prog_State *state)
 {
-    ArenaClear(&state->languagesArena);
-    state->languageNames = (ArrayStr){0};
+    ArenaClear(&state->languages.arena);
+    state->languages.names = (ArrayStr){0};
     if (!state->configDirectory.length) return;
     Scratch scratch = GetScratch();
     P_DirectoryResult listing = P_EnumerateDirectory(scratch.arena, state->configDirectory, NULL);
@@ -225,7 +225,7 @@ function void Prog_ListLanguages(Prog_State *state)
         String file = listing.files.v[i].name;
         if (listing.files.v[i].kind != P_FileKind_File || file.length <= 5 || !Prog_EqualFolded(StrFrom(file, file.length - 5), S(".lang"))) continue;
         String name = StrFromTo(file, 0, (i64)file.length - 5);
-        if (Prog_LanguageIsCustom(name)) ArrayPush(&state->languagesArena, state->languageNames, StrCopy(&state->languagesArena, name));
+        if (Prog_LanguageIsCustom(name)) ArrayPush(&state->languages.arena, state->languages.names, StrCopy(&state->languages.arena, name));
     }
     ReleaseScratch(scratch);
 }

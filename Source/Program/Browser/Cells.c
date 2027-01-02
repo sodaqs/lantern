@@ -237,7 +237,7 @@ function void Prog__ItemIcon(Prog_State *state, const Prog_Entry *entry, f32 siz
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     b32 faded = Prog__EntryFaded(entry) || Prog__EntryCut(state, entry);
-    b32 thumbnail = size > (f32)state->iconSize;
+    b32 thumbnail = size > (f32)state->icons.size;
     // A drive spinning up a disc shows a spinner until it answers.
     const P_Place *drive = entry->drive ? Prog_PathDrive(state, entry->file.name) : NULL;
     const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
@@ -558,7 +558,7 @@ function b32 Prog__Row(Prog_State *state, u64 index, u64 position, UI_Key key, c
                 Prog_Spacer(UI_Pixels(arrow), UI_Pixels(height));
             }
         }
-        if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
+        if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->icons.size, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
         for (u32 c = 0; c < (nameOnly ? 1u : columns->count); ++c) {
             const Prog_Column *column = &columns->v[c];
             u32 i = nameOnly ? (u32)Prog_ColumnId_Name : column->id;
@@ -669,7 +669,7 @@ function b32 Prog__ColumnCell(Prog_State *state, u64 index, u64 line, UI_Key key
         look.wash = state->browser.listWash;
         Prog__ItemBox(look, UI_Pixels(width), m);
         if (entry->selected) Prog_CopyFlash(state->panel.itemsFlashTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ 0, 0 }, UI_Pixels(width), UI_Pixels(m->row - Prog__RowLine(m)), m->radius);
-        if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->iconSize, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
+        if (!Prog__ItemCheckbox(state, index, m->iconSlot - m->gap, height, m)) Prog__ItemIcon(state, entry, (f32)state->icons.size, m->iconSlot - m->gap, height, 1, Prog__ListIconInset(m), highlighted, m);
         if (renaming) Prog_RenameBox(state, UI_Flex(), false, m);
         else Prog_Label(Prog_EntryName(state, entry), UI_Flex(), height, m->gap, Prog__ItemInk(state, entry, hot, true), 0);
         if (!renaming) Prog__Pencil(state, entry, R_TextWidth(m->font, Prog_EntryName(state, entry)), height, m);

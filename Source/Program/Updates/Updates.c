@@ -292,7 +292,7 @@ function void Prog_InstallUpdate(Prog_State *state)
 function void Prog_UpdatesTick(Prog_State *state)
 {
     // GitHub is asked for a newer release at most once a day, by the main window.
-    if (state->options.checkUpdates && !state->opening && !state->separateWindow && !state->updates.job && state->cacheDirectory.length && P_NowUnix() - state->updates.checked >= 86400) {
+    if (state->options.checkUpdates && !state->opening && !state->window.separateWindow && !state->updates.job && state->cacheDirectory.length && P_NowUnix() - state->updates.checked >= 86400) {
         Prog_CheckForUpdates(state, false);
     }
     // A new version in place starts, as this one quits, once the copies and downloads under way are done.

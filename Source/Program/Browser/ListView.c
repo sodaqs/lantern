@@ -59,7 +59,7 @@ function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Pr
     // While the items run past the bottom, the rows leave room on the right for the scroll bar.
     UI_SetNextChildrenPadding((UI_Padding){ m->inset, 0, m->inset + (state->panel.listScrolls ? Prog_ScrollGutter(m) : 0), 0 });
     // While a drag over the window would drop into the panel's folder, the list fades into the selection color's wash, as a hovered row's.
-    f32 dropping = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "DropWash/%" PRIu64, Prog_PanelId(state))), state->dropPanel == Prog_PanelId(state) ? 1.0f : 0.0f, 0);
+    f32 dropping = UI_Animate(UI_KeyFromStr(0, StrFormat(&state->frameArena, "DropWash/%" PRIu64, Prog_PanelId(state))), state->drop.panel == Prog_PanelId(state) ? 1.0f : 0.0f, 0);
     // The tinted rows take the same wash, so that they stay a shade off the list rather than show as dark bands over it.
     state->browser.listWash = theme->hoverAmount.r * theme->selection.a * dropping;
     R_Color background = Prog_DropWashed(theme->background, state->browser.listWash);

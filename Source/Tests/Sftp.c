@@ -221,7 +221,7 @@ function void TestServerList(String folder)
         Check(!state.servers.ask && state.servers.count == 3);
         Prog_RemoveServer(&state, Prog_ServerOf(&state, S("sftp://pi@10.0.0.7")));
         u32 slot = Prog__SaveSlot(Prog_ServersFile);
-        for (u64 start = PlatformNowMicroseconds(); state.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+        for (u64 start = PlatformNowMicroseconds(); state.saves.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
         Check(P_ReadFile(&arena, file, &text) && StrIndexStr(text, S("Box\tsftp://me@nas:2022/data"), SSF_None).exists && StrIndexStr(text, S("Shop\tsftp://deploy@web:2222/srv\tC:/keys/web"), SSF_None).exists &&
               !StrIndexStr(text, S("10.0.0.7"), SSF_None).exists && !StrIndexStr(text, S("nonsense"), SSF_None).exists);
         // The dialog that connects offers the hosts of ~/.ssh/config that are not in the list, by what is typed.
@@ -680,7 +680,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     // One that is not there is told of, and forgotten.
     Prog_OpenFile(&state, StrFormat(&arena, "%S/none.conf", remote));
     Check(state.opened.files.header.count == 1 && state.opened.files.v[0].job);
-    TestSftpUntil(&state, !state.opened.files.header.count && state.noticeCount);
+    TestSftpUntil(&state, !state.opened.files.header.count && state.notices.count);
     Prog_OpenFile(&state, path);
     Prog_OpenFile(&state, path);
     Check(state.opened.files.header.count == 1);

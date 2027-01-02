@@ -5,10 +5,10 @@ function void Prog_OnCheckForUpdates(Prog_State *state, const Prog_Command *comm
 function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *command)
 {
     // From the notice's button, which goes with it.
-    for (u32 i = 0; i < state->noticeCount; ++i) {
-        if (state->notices[i].id != command->row || state->notices[i].action != Prog_CommandKind_UpdateInstall) continue;
-        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
-        --state->noticeCount;
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        if (state->notices.v[i].id != command->row || state->notices.v[i].action != Prog_CommandKind_UpdateInstall) continue;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
         break;
     }
     Prog_InstallUpdate(state);
@@ -16,10 +16,10 @@ function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *comman
 
 function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
 {
-    for (u32 i = 0; i < state->noticeCount; ++i) {
-        if (state->notices[i].id != command->row) continue;
-        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
-        --state->noticeCount;
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        if (state->notices.v[i].id != command->row) continue;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
         break;
     }
     if (!state->updates.crashReport.length) return;

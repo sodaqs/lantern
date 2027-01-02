@@ -488,7 +488,7 @@ function void TestScreensSettings(TestStage *t)
     TestScreenShot(t, S("settings/hotkey-question"));
     TestScreenDo(t, HotkeyCancel, 0);
     Prog_Notify(t->state, Prog_NoticeKind_Warning, S("undo.nothing"), S("Nothing to undo"), (String){0});
-    TestScreenDo(t, NoticeMute, t->state->notices[0].id);
+    TestScreenDo(t, NoticeMute, t->state->notices.v[0].id);
     TestScreenDo(t, SettingsTab, Prog_SettingsTab_General);
     TestScreenDo(t, MutedNoticesOpen, 0);
     TestScreenShot(t, S("settings/muted"));

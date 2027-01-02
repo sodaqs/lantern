@@ -74,9 +74,9 @@ function const Prog_Icon *Prog__LookUpIcon(Prog_State *state, Arena *arena, Prog
 function const Prog_Icon *Prog_FileIcon(Prog_State *state, String directory, const Prog_Entry *entry)
 {
     // A file only in the cloud gets its type's icon from its name, as reading an icon out of a program or a shortcut would download it.
-    if (entry->file.online && state->iconSize > 0) {
+    if (entry->file.online && state->icons.size > 0) {
         String key = StrFormat(&state->frameArena, "online:%S", P_FileTypeKey(&state->frameArena, entry->file.name, entry->file.kind));
-        return Prog__LookUpIcon(state, &state->iconArena, &state->icons, key, entry->file.name, entry->file.kind, state->iconSize, false, false);
+        return Prog__LookUpIcon(state, &state->icons.arena, &state->icons.map, key, entry->file.name, entry->file.kind, state->icons.size, false, false);
     }
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     if (entry->file.ownIcon && !entry->drive) return Prog_FolderIcon(state, path);
@@ -89,26 +89,26 @@ function const Prog_Icon *Prog__LookUpIcon(Prog_State *state, Arena *arena, Prog
     Prog_Icon *icon = MapsGetPtrNull(*map, key);
     if (icon == NULL) {
         // Requests outlive the frame when nothing submits them before the next one.
-        b8 slowDisk = size != state->iconSize && !plain && state->tab.directory.driveKind == P_DriveKind_Spinning;
-        Prog_IconRequest request = { .path = StrCopy(&state->iconArena, path), .key = StrCopy(&state->iconArena, key), .kind = (u8)kind, .size = size,
+        b8 slowDisk = size != state->icons.size && !plain && state->tab.directory.driveKind == P_DriveKind_Spinning;
+        Prog_IconRequest request = { .path = StrCopy(&state->icons.arena, path), .key = StrCopy(&state->icons.arena, key), .kind = (u8)kind, .size = size,
                                      .exact = (b8)(exact != 0), .plain = (b8)(plain != 0), .slowDisk = slowDisk };
         Prog_Icon pending = { .state = Prog_IconState_Pending, .exact = request.exact, .plain = request.plain, .kind = request.kind, .path = request.path,
                               .wanted = state->ui.frameIndex };
         MapsPut(arena, *map, StrCopy(arena, key), pending);
-        ArrayPush(&state->iconArena, state->iconRequests, request);
-        ++state->iconsPending;
+        ArrayPush(&state->icons.arena, state->icons.requests, request);
+        ++state->icons.pending;
         return NULL;
     }
     icon->wanted = state->ui.frameIndex;
-    if (icon->state == Prog_IconState_Pending && !icon->making) ++state->iconsPending;
+    if (icon->state == Prog_IconState_Pending && !icon->making) ++state->icons.pending;
     return icon->state == Prog_IconState_Loaded ? icon : NULL;
 }
 
 function const Prog_Icon *Prog_PathIcon(Prog_State *state, String path, P_FileKind kind)
 {
-    if (state->iconSize <= 0) return NULL;
+    if (state->icons.size <= 0) return NULL;
     String key = P_FileIconKey(&state->frameArena, path, kind);
-    return Prog__LookUpIcon(state, &state->iconArena, &state->icons, key, path, kind, state->iconSize, false, false);
+    return Prog__LookUpIcon(state, &state->icons.arena, &state->icons.map, key, path, kind, state->icons.size, false, false);
 }
 
 // The folder's own icon, as the shell shows the desktop or downloads, for the few folders named in the sidebar and the tabs.
@@ -116,9 +116,9 @@ function const Prog_Icon *Prog_FolderIcon(Prog_State *state, String path)
 {
     // This PC has the system's icon for the computer, where there is one.
     if (StrIsEqual(path, Prog_ThisPC)) path = P_ComputerIconPath();
-    if (state->iconSize <= 0 || !path.length) return NULL;
+    if (state->icons.size <= 0 || !path.length) return NULL;
     String key = StrFormat(&state->frameArena, "exact:%S", path);
-    return Prog__LookUpIcon(state, &state->iconArena, &state->icons, key, path, P_FileKind_Directory, state->iconSize, true, false);
+    return Prog__LookUpIcon(state, &state->icons.arena, &state->icons.map, key, path, P_FileKind_Directory, state->icons.size, true, false);
 }
 
 // Asks for a loaded or failed icon again; a loaded one shows until the new one takes its cell.
@@ -127,23 +127,23 @@ function void Prog__ReloadIcon(Prog_State *state, String key, Prog_Icon *icon, i
     if (icon->state == Prog_IconState_Pending || icon->reloading || !icon->path.length) return;
     if (icon->state == Prog_IconState_Failed) icon->state = Prog_IconState_Pending;
     else icon->reloading = true;
-    Prog_IconRequest request = { .path = icon->path, .key = StrCopy(&state->iconArena, key), .kind = icon->kind, .size = size, .exact = icon->exact, .plain = icon->plain };
-    ArrayPush(&state->iconArena, state->iconRequests, request);
+    Prog_IconRequest request = { .path = icon->path, .key = StrCopy(&state->icons.arena, key), .kind = icon->kind, .size = size, .exact = icon->exact, .plain = icon->plain };
+    ArrayPush(&state->icons.arena, state->icons.requests, request);
 }
 
 // Asks for a folder's own icon again, for one that changes, such as the Recycle Bin's when it fills or empties.
 function void Prog_ReloadFolderIcon(Prog_State *state, String path)
 {
-    Prog_Icon *icon = MapsGetPtrNull(state->icons, StrFormat(&state->frameArena, "exact:%S", path));
-    if (icon) Prog__ReloadIcon(state, StrFormat(&state->frameArena, "exact:%S", path), icon, state->iconSize);
+    Prog_Icon *icon = MapsGetPtrNull(state->icons.map, StrFormat(&state->frameArena, "exact:%S", path));
+    if (icon) Prog__ReloadIcon(state, StrFormat(&state->frameArena, "exact:%S", path), icon, state->icons.size);
 }
 
 // Asks for every icon and thumbnail stand-in again, as the system's icons changed, without the blank moment starting over would show.
 function void Prog_ReloadIcons(Prog_State *state)
 {
-    for (u64 i = 0; i < state->icons.header.count; ++i) Prog__ReloadIcon(state, state->icons.v[i].key, &state->icons.v[i].value, state->iconSize);
+    for (u64 i = 0; i < state->icons.map.header.count; ++i) Prog__ReloadIcon(state, state->icons.map.v[i].key, &state->icons.map.v[i].value, state->icons.size);
     for (u32 t = 0; t < Prog_ThumbnailSlots; ++t) {
-        Prog_ThumbnailSlot *slot = &state->thumbnailSlots[t];
+        Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[t];
         for (u64 i = 0; slot->atlas.size && i < slot->map.header.count; ++i) {
             if (slot->map.v[i].value.plain) Prog__ReloadIcon(state, slot->map.v[i].key, &slot->map.v[i].value, slot->atlas.size);
         }
@@ -187,25 +187,25 @@ function i32 Prog_ThumbnailTier(i32 size)
 function Prog_ThumbnailSlot *Prog__ThumbnailSlot(Prog_State *state, i32 tier)
 {
     // Requests of the list icons' size are told from thumbnails by it.
-    if (tier == state->iconSize) tier = Prog_ThumbnailTier(tier + 1);
-    Prog_ThumbnailSlot *result = NULL, *oldest = &state->thumbnailSlots[0];
+    if (tier == state->icons.size) tier = Prog_ThumbnailTier(tier + 1);
+    Prog_ThumbnailSlot *result = NULL, *oldest = &state->icons.thumbnailSlots[0];
     for (u32 i = 0; i < Prog_ThumbnailSlots && !result; ++i) {
-        Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
+        Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
         if (slot->atlas.size == tier) result = slot;
         else if (!slot->atlas.size || (oldest->atlas.size && slot->drawn < oldest->drawn)) oldest = slot;
     }
     u64 frame = state->ui.frameIndex;
     b32 busy = oldest->atlas.size && oldest->drawn + 1 >= frame, displaced = false;
-    for (u32 i = 0; i < CArrayCount(state->thumbnailDisplaced); ++i) {
-        if (state->thumbnailDisplacedAt[i] + 1 < frame) state->thumbnailDisplaced[i] = 0;
-        if (state->thumbnailDisplaced[i] != tier) continue;
+    for (u32 i = 0; i < CArrayCount(state->icons.thumbnailDisplaced); ++i) {
+        if (state->icons.thumbnailDisplacedAt[i] + 1 < frame) state->icons.thumbnailDisplaced[i] = 0;
+        if (state->icons.thumbnailDisplaced[i] != tier) continue;
         displaced = true;
-        state->thumbnailDisplacedAt[i] = frame;
+        state->icons.thumbnailDisplacedAt[i] = frame;
     }
     if (!result && busy && displaced) {
         // The smallest tier above, else the largest below.
         for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
-            Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
+            Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
             b32 above = slot->atlas.size > tier, better = !result || (above ? result->atlas.size < tier || slot->atlas.size < result->atlas.size
                                                                               : result->atlas.size < tier && slot->atlas.size > result->atlas.size);
             if (better) result = slot;
@@ -213,12 +213,12 @@ function Prog_ThumbnailSlot *Prog__ThumbnailSlot(Prog_State *state, i32 tier)
     }
     if (!result) {
         // The tier given up while still showing borrows from now on, in the place of this one, which no longer needs to.
-        u32 at = UINT32_MAX, count = CArrayCount(state->thumbnailDisplaced);
-        for (u32 i = 0; i < count && at == UINT32_MAX; ++i) if (state->thumbnailDisplaced[i] == tier) at = i;
-        for (u32 i = 0; i < count && at == UINT32_MAX; ++i) if (!state->thumbnailDisplaced[i]) at = i;
+        u32 at = UINT32_MAX, count = CArrayCount(state->icons.thumbnailDisplaced);
+        for (u32 i = 0; i < count && at == UINT32_MAX; ++i) if (state->icons.thumbnailDisplaced[i] == tier) at = i;
+        for (u32 i = 0; i < count && at == UINT32_MAX; ++i) if (!state->icons.thumbnailDisplaced[i]) at = i;
         at = at == UINT32_MAX ? count - 1 : at;
-        state->thumbnailDisplaced[at] = busy ? oldest->atlas.size : 0;
-        state->thumbnailDisplacedAt[at] = frame;
+        state->icons.thumbnailDisplaced[at] = busy ? oldest->atlas.size : 0;
+        state->icons.thumbnailDisplacedAt[at] = frame;
         result = oldest;
         Prog__ResetThumbnails(result, tier);
     }
@@ -231,7 +231,7 @@ function Prog_ThumbnailSlot *Prog__ThumbnailSlot(Prog_State *state, i32 tier)
 function const Prog_Icon *Prog__ThumbnailElsewhere(Prog_State *state, const Prog_ThumbnailSlot *own, String key)
 {
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
-        const Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
+        const Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
         const Prog_Icon *icon = slot != own && slot->atlas.size ? MapsGetPtrNull(slot->map, key) : NULL;
         if (icon && icon->state == Prog_IconState_Loaded) return icon;
     }
@@ -241,25 +241,25 @@ function const Prog_Icon *Prog__ThumbnailElsewhere(Prog_State *state, const Prog
 // Drops every cached icon, e.g. when the display scale changes the icon size.
 function void Prog_ResetIcons(Prog_State *state, i32 size)
 {
-    state->icons = (Prog_IconMap){0};
-    state->iconRequests = (Prog_ArrayIconRequest){0};
-    state->iconSize = size;
-    Prog__ResetAtlas(&state->iconAtlas, size, Prog_IconPageSize, 8);
-    state->spinnerSize = 0;
-    ArenaClear(&state->iconArena);
-    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) Prog__ResetThumbnails(&state->thumbnailSlots[i], 0);
-    MemZero(state->thumbnailDisplaced, sizeof(state->thumbnailDisplaced));
-    MemZero(state->thumbnailDisplacedAt, sizeof(state->thumbnailDisplacedAt));
-    state->folderPictures = (Prog_IconMap){0};
-    ArenaClear(&state->folderPictureArena);
-    state->folderPictureAtlas.size = 0;
+    state->icons.map = (Prog_IconMap){0};
+    state->icons.requests = (Prog_ArrayIconRequest){0};
+    state->icons.size = size;
+    Prog__ResetAtlas(&state->icons.atlas, size, Prog_IconPageSize, 8);
+    state->icons.spinnerSize = 0;
+    ArenaClear(&state->icons.arena);
+    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) Prog__ResetThumbnails(&state->icons.thumbnailSlots[i], 0);
+    MemZero(state->icons.thumbnailDisplaced, sizeof(state->icons.thumbnailDisplaced));
+    MemZero(state->icons.thumbnailDisplacedAt, sizeof(state->icons.thumbnailDisplacedAt));
+    state->icons.folderPictures = (Prog_IconMap){0};
+    ArenaClear(&state->icons.folderPictureArena);
+    state->icons.folderPictureAtlas.size = 0;
 }
 
 // The icon views' picture of `entry` for drawing at `size`, loaded at its tier; the last tier's while this one's loads.
 function const Prog_Icon *Prog_ThumbnailIcon(Prog_State *state, String directory, const Prog_Entry *entry, i32 size)
 {
     // A file only in the cloud would be downloaded to draw it.
-    if (state->iconSize <= 0 || size <= 0 || entry->file.online) return NULL;
+    if (state->icons.size <= 0 || size <= 0 || entry->file.online) return NULL;
     Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog_ThumbnailTier(size));
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     P_FileKind kind = entry->drive ? P_FileKind_Drive : entry->file.kind;
@@ -275,42 +275,42 @@ enum { Prog_WarmSize = 256, Prog_MaxWarmed = 50000 };
 
 function void Prog_WarmThumbnail(Prog_State *state, String directory, const Prog_Entry *entry)
 {
-    if (state->iconSize <= 0 || entry->drive || entry->file.kind != P_FileKind_File || entry->file.online || P_IsServerPath(directory) || !Prog_ShowsThumbnails(state)) return;
+    if (state->icons.size <= 0 || entry->drive || entry->file.kind != P_FileKind_File || entry->file.online || P_IsServerPath(directory) || !Prog_ShowsThumbnails(state)) return;
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     // Models are drawn by Lantern, not by the system's cache.
     if (Prog_IsModel(path) || Prog_IsBlp(path)) return;
     String key = StrFormat(&state->frameArena, "%S|%lld|%llu", P_FileThumbnailKey(&state->frameArena, path, P_FileKind_File), (long long)entry->file.modifiedTimeUnix,
                            (unsigned long long)entry->file.size);
-    if (MapsGetPtrNull(state->warmed, key)) return;
-    if (state->warmed.header.count >= Prog_MaxWarmed) {
-        state->warmed = (Prog_PathSet){0};
-        state->thumbnailWarming = (Prog_ArrayIconRequest){0};
-        ArenaClear(&state->warmArena);
+    if (MapsGetPtrNull(state->icons.warmed, key)) return;
+    if (state->icons.warmed.header.count >= Prog_MaxWarmed) {
+        state->icons.warmed = (Prog_PathSet){0};
+        state->icons.thumbnailWarming = (Prog_ArrayIconRequest){0};
+        ArenaClear(&state->icons.warmArena);
     }
-    key = StrCopy(&state->warmArena, key);
-    MapsPut(&state->warmArena, state->warmed, key, true);
-    Prog_IconRequest request = { .path = StrCopy(&state->warmArena, path), .key = key, .kind = P_FileKind_File, .size = Prog_WarmSize, .warm = true,
+    key = StrCopy(&state->icons.warmArena, key);
+    MapsPut(&state->icons.warmArena, state->icons.warmed, key, true);
+    Prog_IconRequest request = { .path = StrCopy(&state->icons.warmArena, path), .key = key, .kind = P_FileKind_File, .size = Prog_WarmSize, .warm = true,
                                  .slowDisk = state->tab.directory.driveKind == P_DriveKind_Spinning };
-    ArrayPush(&state->warmArena, state->thumbnailWarming, request);
+    ArrayPush(&state->icons.warmArena, state->icons.thumbnailWarming, request);
 }
 
 // The picture of the folder at `path`, as its thumbnail shows it, at `size` squared, for the tab list.
 function const Prog_Icon *Prog_FolderPicture(Prog_State *state, String path, i32 size)
 {
-    if (state->iconSize <= 0 || size <= 0 || size == state->iconSize) return NULL;
-    if (size != state->folderPictureAtlas.size) {
-        state->folderPictures = (Prog_IconMap){0};
-        ArenaClear(&state->folderPictureArena);
-        Prog__ResetAtlas(&state->folderPictureAtlas, size, Prog_IconPageSize, 1);
+    if (state->icons.size <= 0 || size <= 0 || size == state->icons.size) return NULL;
+    if (size != state->icons.folderPictureAtlas.size) {
+        state->icons.folderPictures = (Prog_IconMap){0};
+        ArenaClear(&state->icons.folderPictureArena);
+        Prog__ResetAtlas(&state->icons.folderPictureAtlas, size, Prog_IconPageSize, 1);
     }
     String key = StrFormat(&state->frameArena, "picture:%S", P_FileThumbnailKey(&state->frameArena, path, P_FileKind_Directory));
-    return Prog__LookUpIcon(state, &state->folderPictureArena, &state->folderPictures, key, path, P_FileKind_Directory, size, false, false);
+    return Prog__LookUpIcon(state, &state->icons.folderPictureArena, &state->icons.folderPictures, key, path, P_FileKind_Directory, size, false, false);
 }
 
 // The icon of `entry`'s type at its thumbnail's tier, shared by every item of that type, for the icon views to show until the thumbnail comes.
 function const Prog_Icon *Prog_ThumbnailStandIn(Prog_State *state, String directory, const Prog_Entry *entry, i32 size)
 {
-    if (state->iconSize <= 0 || size <= 0) return NULL;
+    if (state->icons.size <= 0 || size <= 0) return NULL;
     Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(state, Prog_ThumbnailTier(size));
     String path = Prog_JoinPath(&state->frameArena, directory, entry->file.name);
     P_FileKind kind = entry->drive ? P_FileKind_Drive : entry->file.kind;
@@ -427,21 +427,21 @@ function void Prog__PlaceThumbnail(Prog_ThumbnailSlot *slot, String key, Prog_Ic
 // An icon for pixels already in hand, such as a menu item's picture, cached by content so that reopening a menu reuses its cells.
 function const Prog_Icon *Prog_ImageIcon(Prog_State *state, P_Image image)
 {
-    if (state->iconSize <= 0 || !image.pixels) return NULL;
+    if (state->icons.size <= 0 || !image.pixels) return NULL;
     u64 hash = MapHashBytes(image.pixels, (u64)image.width * (u64)image.height * sizeof(u32));
     String key = StrFormat(&state->frameArena, "/image/%dx%d/%016" PRIx64, image.width, image.height, hash);
-    Prog_Icon *icon = MapsGetPtrNull(state->icons, key);
+    Prog_Icon *icon = MapsGetPtrNull(state->icons.map, key);
     if (icon == NULL) {
         Scratch scratch = GetScratch();
         Prog_Icon placed = {0};
-        u32 *pixels = Prog_ResizeIcon(scratch.arena, image, state->iconSize);
+        u32 *pixels = Prog_ResizeIcon(scratch.arena, image, state->icons.size);
         placed.state = Prog_IconState_Pending;
-        MapsPut(&state->iconArena, state->icons, StrCopy(&state->iconArena, key), placed);
-        icon = MapsGetPtrNull(state->icons, key);
-        if (!pixels || !Prog__PlaceOrEvict(&state->iconAtlas, &state->icons, icon, pixels, state->ui.frameIndex)) icon->state = Prog_IconState_Failed;
+        MapsPut(&state->icons.arena, state->icons.map, StrCopy(&state->icons.arena, key), placed);
+        icon = MapsGetPtrNull(state->icons.map, key);
+        if (!pixels || !Prog__PlaceOrEvict(&state->icons.atlas, &state->icons.map, icon, pixels, state->ui.frameIndex)) icon->state = Prog_IconState_Failed;
         ReleaseScratch(scratch);
         // Placing it can move it in the map.
-        icon = MapsGetPtrNull(state->icons, key);
+        icon = MapsGetPtrNull(state->icons.map, key);
     }
     icon->wanted = state->ui.frameIndex;
     return icon->state == Prog_IconState_Loaded ? icon : NULL;
@@ -451,7 +451,7 @@ function const Prog_Icon *Prog_ImageIcon(Prog_State *state, P_Image image)
 // The renderer cannot rotate, so each frame is the spinner turned a little further.
 function void Prog__DrawSpinners(Prog_State *state)
 {
-    i32 size = state->iconSize;
+    i32 size = state->icons.size;
     Scratch scratch = GetScratch();
     u32 *pixels = ArenaPushArray(scratch.arena, (u64)size * (u64)size, u32);
     // Centered on a pixel, so that the straight rays are one sharp column wide with soft edges.
@@ -474,19 +474,19 @@ function void Prog__DrawSpinners(Prog_State *state)
                 pixels[y * size + x] = ((u32)(coverage * 255.0f + 0.5f) << 24) | 0xFFFFFFu;
             }
         }
-        if (!Prog__PlaceIcon(&state->iconAtlas, &state->spinner[frame], pixels)) state->spinner[frame].state = Prog_IconState_Failed;
+        if (!Prog__PlaceIcon(&state->icons.atlas, &state->icons.spinner[frame], pixels)) state->icons.spinner[frame].state = Prog_IconState_Failed;
     }
     ReleaseScratch(scratch);
-    state->spinnerSize = size;
+    state->icons.spinnerSize = size;
 }
 
 // The spinner frame for this moment: a full turn every 1.2 seconds.
 function const Prog_Icon *Prog_SpinnerIcon(Prog_State *state, u64 nowMicroseconds)
 {
-    if (state->iconSize <= 0) return NULL;
-    if (state->spinnerSize != state->iconSize) Prog__DrawSpinners(state);
+    if (state->icons.size <= 0) return NULL;
+    if (state->icons.spinnerSize != state->icons.size) Prog__DrawSpinners(state);
     u64 period = 1200000 / 8;
-    const Prog_Icon *icon = &state->spinner[nowMicroseconds % period * Prog_SpinnerFrames / period];
+    const Prog_Icon *icon = &state->icons.spinner[nowMicroseconds % period * Prog_SpinnerFrames / period];
     return icon->state == Prog_IconState_Loaded ? icon : NULL;
 }
 
@@ -556,12 +556,12 @@ function void Prog__IconsRun(P_Job *job)
 // The pending entry a thumbnail request fills, NULL once its tier or the icon size it was for has gone.
 function Prog_Icon *Prog__RequestedThumbnail(Prog_State *state, const Prog_IconRequest *request)
 {
-    if (request->size == state->iconSize) return NULL;
+    if (request->size == state->icons.size) return NULL;
     // The tab list's folder pictures have their own atlas.
-    Prog_Icon *picture = request->size == state->folderPictureAtlas.size ? MapsGetPtrNull(state->folderPictures, request->key) : NULL;
+    Prog_Icon *picture = request->size == state->icons.folderPictureAtlas.size ? MapsGetPtrNull(state->icons.folderPictures, request->key) : NULL;
     if (picture) return picture;
     for (u32 t = 0; t < Prog_ThumbnailSlots; ++t) {
-        if (state->thumbnailSlots[t].atlas.size == request->size) return MapsGetPtrNull(state->thumbnailSlots[t].map, request->key);
+        if (state->icons.thumbnailSlots[t].atlas.size == request->size) return MapsGetPtrNull(state->icons.thumbnailSlots[t].map, request->key);
     }
     return NULL;
 }
@@ -571,10 +571,10 @@ function b32 Prog__IconsDone(Prog_State *state, P_Job *job)
     const Prog__IconsInput *input = job->input;
     u32 **pixels = job->result;
     // Results for an old icon size are stale; their keys were dropped with the reset.
-    if (input->size != state->iconSize || pixels == NULL) return true;
+    if (input->size != state->icons.size || pixels == NULL) return true;
     for (u64 i = 0; i < input->count; ++i) {
         const Prog_IconRequest *request = &input->icons[i];
-        b32 thumbnail = request->size != state->iconSize;
+        b32 thumbnail = request->size != state->icons.size;
         if (request->warm) continue;
         // Not in the system's cache: it waits to be made.
         Prog_Icon *missed = request->cacheOnly && !pixels[i] ? Prog__RequestedThumbnail(state, request) : NULL;
@@ -582,34 +582,34 @@ function b32 Prog__IconsDone(Prog_State *state, P_Job *job)
             missed->making = true;
             Prog_IconRequest made = *request;
             made.cacheOnly = false;
-            made.path = StrCopy(&state->thumbnailWaitArena, request->path);
-            made.key = StrCopy(&state->thumbnailWaitArena, request->key);
-            ArrayPush(&state->thumbnailWaitArena, state->thumbnailWaiting, made);
+            made.path = StrCopy(&state->icons.thumbnailWaitArena, request->path);
+            made.key = StrCopy(&state->icons.thumbnailWaitArena, request->key);
+            ArrayPush(&state->icons.thumbnailWaitArena, state->icons.thumbnailWaiting, made);
             continue;
         }
         // The tab list's folder pictures have their own atlas.
-        Prog_Icon *picture = thumbnail && request->size == state->folderPictureAtlas.size ? MapsGetPtrNull(state->folderPictures, request->key) : NULL;
+        Prog_Icon *picture = thumbnail && request->size == state->icons.folderPictureAtlas.size ? MapsGetPtrNull(state->icons.folderPictures, request->key) : NULL;
         if (picture) {
-            if (!pixels[i] || !Prog__PlaceOrEvict(&state->folderPictureAtlas, &state->folderPictures, picture, pixels[i], state->ui.frameIndex)) {
+            if (!pixels[i] || !Prog__PlaceOrEvict(&state->icons.folderPictureAtlas, &state->icons.folderPictures, picture, pixels[i], state->ui.frameIndex)) {
                 picture->state = Prog_IconState_Failed;
             }
             continue;
         }
         // Thumbnails and their stand-ins of a tier no slot holds any longer are dropped; the items ask again at theirs.
         Prog_ThumbnailSlot *slot = NULL;
-        for (u32 t = 0; thumbnail && t < Prog_ThumbnailSlots; ++t) if (state->thumbnailSlots[t].atlas.size == request->size) slot = &state->thumbnailSlots[t];
+        for (u32 t = 0; thumbnail && t < Prog_ThumbnailSlots; ++t) if (state->icons.thumbnailSlots[t].atlas.size == request->size) slot = &state->icons.thumbnailSlots[t];
         if (thumbnail && !slot) continue;
-        Prog_IconMap *map = slot ? &slot->map : &state->icons;
+        Prog_IconMap *map = slot ? &slot->map : &state->icons.map;
         Prog_Icon *icon = MapsGetPtrNull(*map, request->key);
         if (icon == NULL) continue;
         if (icon->reloading) {
             icon->reloading = false;
-            if (pixels[i]) Prog__ReplaceIcon(slot ? &slot->atlas : &state->iconAtlas, icon, pixels[i]);
+            if (pixels[i]) Prog__ReplaceIcon(slot ? &slot->atlas : &state->icons.atlas, icon, pixels[i]);
         } else if (pixels[i] == NULL) {
             icon->state = Prog_IconState_Failed;
         } else if (slot) {
             Prog__PlaceThumbnail(slot, request->key, icon, pixels[i]);
-        } else if (!Prog__PlaceOrEvict(&state->iconAtlas, map, icon, pixels[i], state->ui.frameIndex)) {
+        } else if (!Prog__PlaceOrEvict(&state->icons.atlas, map, icon, pixels[i], state->ui.frameIndex)) {
             icon->state = Prog_IconState_Failed;
         }
     }
@@ -619,8 +619,8 @@ function b32 Prog__IconsDone(Prog_State *state, P_Job *job)
 function b32 Prog__ThumbnailDone(Prog_State *state, P_Job *job)
 {
     const Prog__IconsInput *input = job->input;
-    --state->thumbnailsMaking;
-    state->thumbnailsMakingSlow -= input->icons[0].slowDisk ? 1u : 0u;
+    --state->icons.thumbnailsMaking;
+    state->icons.thumbnailsMakingSlow -= input->icons[0].slowDisk ? 1u : 0u;
     return Prog__IconsDone(state, job);
 }
 
@@ -635,12 +635,12 @@ function void Prog__SubmitIconJob(Prog_State *state, b32 thumbnails, u64 skip, u
     if (!count) return;
     P_Job *job = Prog_JobCreate(state, &Prog_IconsJob, Prog_JobOwner_Window);
     Prog__IconsInput *input = job->input = ArenaPushStruct(&job->arena, Prog__IconsInput);
-    input->size = state->iconSize;
-    input->scale = state->iconScale;
+    input->size = state->icons.size;
+    input->scale = state->icons.scale;
     input->icons = ArenaPushArray(&job->arena, count, Prog_IconRequest);
-    for (u64 i = 0; i < state->iconRequests.header.count && input->count < count; ++i) {
-        Prog_IconRequest *source = &state->iconRequests.v[i];
-        if ((source->size != state->iconSize && !source->plain) != (thumbnails != 0) || (skip && skip--)) continue;
+    for (u64 i = 0; i < state->icons.requests.header.count && input->count < count; ++i) {
+        Prog_IconRequest *source = &state->icons.requests.v[i];
+        if ((source->size != state->icons.size && !source->plain) != (thumbnails != 0) || (skip && skip--)) continue;
         Prog_IconRequest *copy = &input->icons[input->count++];
         *copy = *source;
         copy->cacheOnly = (b8)(thumbnails != 0);
@@ -654,15 +654,15 @@ function void Prog__MakeThumbnail(Prog_State *state, Prog_IconRequest request)
 {
     P_Job *job = Prog_JobCreate(state, &Prog_ThumbnailJob, Prog_JobOwner_Window);
     Prog__IconsInput *input = job->input = ArenaPushStruct(&job->arena, Prog__IconsInput);
-    input->size = state->iconSize;
-    input->scale = state->iconScale;
+    input->size = state->icons.size;
+    input->scale = state->icons.scale;
     input->icons = ArenaPushStruct(&job->arena, Prog_IconRequest);
     input->icons[0] = request;
     input->icons[0].path = StrCopy(&job->arena, request.path);
     input->icons[0].key = StrCopy(&job->arena, request.key);
     input->count = 1;
-    ++state->thumbnailsMaking;
-    state->thumbnailsMakingSlow += request.slowDisk ? 1u : 0u;
+    ++state->icons.thumbnailsMaking;
+    state->icons.thumbnailsMakingSlow += request.slowDisk ? 1u : 0u;
     P_JobSubmit(job);
 }
 
@@ -671,7 +671,7 @@ function void Prog__MakeThumbnail(Prog_State *state, Prog_IconRequest request)
 // A job each, so that each shows as soon as it is made rather than once a batch of large videos is.
 function void Prog__MakeThumbnails(Prog_State *state)
 {
-    Prog_ArrayIconRequest *waiting = &state->thumbnailWaiting;
+    Prog_ArrayIconRequest *waiting = &state->icons.thumbnailWaiting;
     for (;;) {
         u64 best = UINT64_MAX, bestWanted = 0;
         for (u64 i = 0; i < waiting->header.count;) {
@@ -682,7 +682,7 @@ function void Prog__MakeThumbnails(Prog_State *state)
                 --waiting->header.count;
                 continue;
             }
-            b32 room = state->thumbnailsMaking < state->queues[Prog_Queue_Thumbnails].threadCount && (!request->slowDisk || !state->thumbnailsMakingSlow);
+            b32 room = state->icons.thumbnailsMaking < state->queues[Prog_Queue_Thumbnails].threadCount && (!request->slowDisk || !state->icons.thumbnailsMakingSlow);
             if (room && (best == UINT64_MAX || icon->wanted > bestWanted)) best = i, bestWanted = icon->wanted;
             ++i;
         }
@@ -693,27 +693,27 @@ function void Prog__MakeThumbnails(Prog_State *state)
         Prog__MakeThumbnail(state, request);
     }
     // Only with nothing else to make, one at a time, the last one shown first.
-    if (!waiting->header.count && !state->thumbnailsMaking && !state->opening && state->thumbnailWarming.header.count) {
-        Prog_IconRequest request = state->thumbnailWarming.v[--state->thumbnailWarming.header.count];
+    if (!waiting->header.count && !state->icons.thumbnailsMaking && !state->opening && state->icons.thumbnailWarming.header.count) {
+        Prog_IconRequest request = state->icons.thumbnailWarming.v[--state->icons.thumbnailWarming.header.count];
         Prog__MakeThumbnail(state, request);
     }
     if (!waiting->header.count) {
         *waiting = (Prog_ArrayIconRequest){0};
-        ArenaClear(&state->thumbnailWaitArena);
+        ArenaClear(&state->icons.thumbnailWaitArena);
     }
 }
 
 function void Prog_SubmitIconRequests(Prog_State *state)
 {
-    u64 total = state->iconRequests.header.count, thumbnails = 0;
-    for (u64 i = 0; i < total; ++i) thumbnails += state->iconRequests.v[i].size != state->iconSize && !state->iconRequests.v[i].plain;
+    u64 total = state->icons.requests.header.count, thumbnails = 0;
+    for (u64 i = 0; i < total; ++i) thumbnails += state->icons.requests.v[i].size != state->icons.size && !state->icons.requests.v[i].plain;
     // The icons in a few jobs side by side, as the shell takes several milliseconds for each folder's own, which the first frame waits for.
     enum { Prog_IconsAJob = 3, Prog_IconJobs = 4 };
     u64 icons = total - thumbnails, share = Max((u64)Prog_IconsAJob, (icons + Prog_IconJobs - 1) / Prog_IconJobs);
     for (u64 at = 0; at < icons; at += share) Prog__SubmitIconJob(state, false, at, Min(share, icons - at));
     // The thumbnails ask the system's cache first, all in one job, as that answers at once; those it lacks wait to be made.
     Prog__SubmitIconJob(state, true, 0, thumbnails);
-    state->iconRequests = (Prog_ArrayIconRequest){0};
+    state->icons.requests = (Prog_ArrayIconRequest){0};
     Prog__MakeThumbnails(state);
 }
 

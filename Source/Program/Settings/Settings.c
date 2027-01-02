@@ -177,8 +177,8 @@ function void Prog_ApplySettings(Prog_State *state, String text)
     b32 showHidden = true;
     u32 inspectorFontSize = Prog_InspectorFontSize;
     u8 inspectorLayout = Prog_InspectorLayout_Auto;
-    state->userHotkeyCount = 0;
-    MemZero(state->hotkeyOverridden, sizeof(state->hotkeyOverridden));
+    state->hotkeys.userCount = 0;
+    MemZero(state->hotkeys.overridden, sizeof(state->hotkeys.overridden));
     Scratch scratch = GetScratch();
     ArrayStr lines = StrSplit(scratch.arena, text, '\n');
     for (u64 l = 0; l < lines.header.count; ++l) {
@@ -409,13 +409,13 @@ function void Prog_ApplySettings(Prog_State *state, String text)
             String command = StrFrom(name, 7);
             for (u32 k = Prog_CommandKind_None + 1; k < Prog_CommandKind_Count; ++k) {
                 if (!StrIsEqual(command, Prog_Commands[k].name)) continue;
-                state->hotkeyOverridden[k] = true;
+                state->hotkeys.overridden[k] = true;
                 if (Prog_EqualFolded(value, S("none"))) break;
                 for (u64 at = 0; at < value.length;) {
                     Index comma = StrIndexChar(StrFrom(value, at), ',', SSF_CountOnFail);
                     Prog_Hotkey hotkey = { .command = (u16)k };
-                    if (Prog_ParseHotkey(StrFromTo(value, at, (i64)(at + comma.value)), &hotkey) && state->userHotkeyCount < CArrayCount(state->userHotkeys)) {
-                        state->userHotkeys[state->userHotkeyCount++] = hotkey;
+                    if (Prog_ParseHotkey(StrFromTo(value, at, (i64)(at + comma.value)), &hotkey) && state->hotkeys.userCount < CArrayCount(state->hotkeys.user)) {
+                        state->hotkeys.user[state->hotkeys.userCount++] = hotkey;
                     }
                     at += comma.value + 1;
                 }
@@ -618,7 +618,7 @@ function b32 Prog_OptionApplies(Prog_State *state, Prog_Option option)
     // Torrents download with Aria2 Next.
     if (option == Prog_Option_DeleteFinishedTorrents) {
         Prog_LookUpPrograms(state);
-        return state->hasAria2Next;
+        return state->programs.aria2Next;
     }
     return true;
 }

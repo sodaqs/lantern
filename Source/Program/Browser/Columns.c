@@ -456,7 +456,7 @@ function void Prog_Header(Prog_State *state, const Prog_Columns *columns, const 
                     UI_SetNextPrefWidth(UI_Pixels(slot));
                     UI_SetNextPrefHeight(UI_Pixels(m->row));
                     UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
-                    UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, theme->icon);
+                    UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, theme->icon);
                     UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
                 }
             }

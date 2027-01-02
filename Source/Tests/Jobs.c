@@ -36,18 +36,18 @@ function void TestAskedAt(String line, u32 count, i32 at)
 #define TestNoticed(state, key) TestNoticedAt((state), StrFromCStr(key), __LINE__)
 function void TestNoticedAt(Prog_State *state, String key, i32 at)
 {
-    b32 found = !key.length && !state->noticeCount;
-    for (u32 i = 0; i < state->noticeCount; ++i) found |= StrIsEqual(StrMake((const char *)state->notices[i].key, state->notices[i].keyLength), key);
+    b32 found = !key.length && !state->notices.count;
+    for (u32 i = 0; i < state->notices.count; ++i) found |= StrIsEqual(StrMake((const char *)state->notices.v[i].key, state->notices.v[i].keyLength), key);
     if (!found) {
         ++CheckFailures;
-        fprintf(stderr, "check failed: Jobs.c:%d: no notice \"%.*s\" among %u\n", at, (i32)key.length, key.value, state->noticeCount);
-        for (u32 i = 0; i < state->noticeCount; ++i) {
-            const Prog_Notice *notice = &state->notices[i];
+        fprintf(stderr, "check failed: Jobs.c:%d: no notice \"%.*s\" among %u\n", at, (i32)key.length, key.value, state->notices.count);
+        for (u32 i = 0; i < state->notices.count; ++i) {
+            const Prog_Notice *notice = &state->notices.v[i];
             fprintf(stderr, "  %.*s: %.*s: %.*s\n", (i32)notice->keyLength, (const char *)notice->key, (i32)notice->titleLength, (const char *)notice->title, (i32)notice->messageLength,
                     (const char *)notice->message);
         }
     }
-    state->noticeCount = 0;
+    state->notices.count = 0;
 }
 
 // Frames until `condition` holds, for what is not over when every job stands still.
@@ -402,7 +402,7 @@ function void TestJobsTransfers(TestStage *t)
     TestScreenDo(t, DeleteConfirm, 0);
     TestNoticed(state, "delete.failed");
     TestScreenDo(t, Trash, 0);
-    Check(state->noticeCount == 1 && state->notices[0].kind == Prog_NoticeKind_Warning);
+    Check(state->notices.count == 1 && state->notices.v[0].kind == Prog_NoticeKind_Warning);
     TestNoticed(state, "trash.failed");
     Check(state->files.undo.header.count == steps);
     TestScreenDo(t, Undo, 0);
@@ -580,7 +580,7 @@ function void TestJobsGit(TestStage *t)
     behind[2] = (TestWorldAnswer){ .program = S("git"), .word = S("switch"), .answer = S("error: index.html\n"), .fails = true };
     Prog_GitPull(state);
     TestScreenSettle(t);
-    Check(state->noticeCount == 1 && StrIsEqual(StrMake((const char *)state->notices[0].message, state->notices[0].messageLength), S("fatal: no hint")));
+    Check(state->notices.count == 1 && StrIsEqual(StrMake((const char *)state->notices.v[0].message, state->notices.v[0].messageLength), S("fatal: no hint")));
     TestNoticed(state, "pull.failed");
     Prog_SwitchBranch(state, S("design"));
     TestScreenSettle(t);

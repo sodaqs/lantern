@@ -22,34 +22,34 @@ function void Prog_AimDrop(Prog_State *state)
         }
     }
     Prog_UsePanel(state, state->activePanel);
-    if (state->dropPlace.length) drop = state->dropPlace, intoPanel = false, onFile = false;
+    if (state->drop.place.length) drop = state->drop.place, intoPanel = false, onFile = false;
     // Nothing goes into what is being dragged, nor into a folder inside it.
     for (u64 i = 0; state->files.dragging && drop.length && i < state->files.draggedCount; ++i) {
         if (Prog_EqualFolded(drop, state->files.draggedPaths[i]) || Prog_IsUnder(drop, state->files.draggedPaths[i])) drop = (String){0}, intoPanel = false;
     }
     // Held over a folder for a moment, a drag opens it, in the panel under the pointer, else the active one, and goes on into it.
     String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};
-    if (!StrIsEqual(spring, state->springPath)) {
-        ArenaClear(&state->springArena);
-        state->springPath = StrCopy(&state->springArena, spring);
-        state->springSince = UI->nowMicroseconds;
-        state->springFired = false;
+    if (!StrIsEqual(spring, state->drop.springPath)) {
+        ArenaClear(&state->drop.springArena);
+        state->drop.springPath = StrCopy(&state->drop.springArena, spring);
+        state->drop.springSince = UI->nowMicroseconds;
+        state->drop.springFired = false;
     }
-    if (spring.length && !state->springFired && UI->nowMicroseconds - state->springSince >= Prog_SpringMicroseconds) {
+    if (spring.length && !state->drop.springFired && UI->nowMicroseconds - state->drop.springSince >= Prog_SpringMicroseconds) {
         u32 into = dropPanel != UINT32_MAX ? dropPanel : state->activePanel;
         Prog_UsePanel(state, into);
         if (!StrIsEqual(spring, state->tab.directory.path)) Prog_RequestDirectory(state, spring, true, 0);
         Prog_UsePanel(state, state->activePanel);
         // Once only, until the drag moves to another folder.
-        state->springFired = true;
-    } else if (spring.length && !state->springFired) {
-        UI_WakeAt(state->springSince + Prog_SpringMicroseconds);
+        state->drop.springFired = true;
+    } else if (spring.length && !state->drop.springFired) {
+        UI_WakeAt(state->drop.springSince + Prog_SpringMicroseconds);
     }
     String archive = {0}, inner = {0};
     if (Prog_ArchiveSplit(drop, &archive, &inner) && (!P_ArchiveWritable(archive) || Prog_ArchiveNested(drop))) drop = (String){0}, intoPanel = false;
     P_SetDropOnFile(onFile);
     P_SetDropDirectory(drop);
-    state->dropPanel = intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0;
+    state->drop.panel = intoPanel && dropPanel != UINT32_MAX && P_DropPending() ? state->panels[dropPanel].id : 0;
 }
 
 // Takes what was dropped since the last time, and tells the system which drops over the bookmarks, the user's groups and the covers are

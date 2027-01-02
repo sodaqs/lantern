@@ -5,10 +5,10 @@ function void Prog__MenuEditIcon(Prog_State *state, String label, f32 height, f3
 {
     i64 at = Prog_ListPlace(&state->menu.editSystem, label);
     const Prog_Icon *icon = at >= 0 && state->menu.editIcons ? Prog_ImageIcon(state, state->menu.editIcons[at]) : NULL;
-    UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + floorf(8.0f * m->scale + 0.5f)));
+    UI_SetNextPrefWidth(UI_Pixels((f32)state->icons.size + floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-    if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, opacity });
+    if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, (R_Color){ 1, 1, 1, opacity });
     UI_AddBlock(icon ? UI_Flag_DrawImage : 0);
 }
 

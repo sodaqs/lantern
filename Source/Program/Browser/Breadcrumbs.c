@@ -351,7 +351,7 @@ function u64 Prog__Breadcrumbs(Prog_State *state, f32 room, b32 *fromStart, cons
                                                                   UI->mouse.y >= crumb->rect.y0 && UI->mouse.y < crumb->rect.y1)) hovered = end;
                 // Under a drag, a folder up the path takes it, lit, and opens if it is held there.
                 if (!current && P_DropPending() && UI_Contains(crumb->rect, UI->mouse)) {
-                    state->dropPlace = StrCopy(&state->dropPlaceArena, Prog_CrumbFolder(path, end));
+                    state->drop.place = StrCopy(&state->drop.placeArena, Prog_CrumbFolder(path, end));
                     crumb->props.colors.background = theme->selection;
                     crumb->flags |= UI_Flag_DrawBackground;
                 }
@@ -384,7 +384,7 @@ function void Prog_FilesPopup(Prog_State *state, const Prog_Metrics *m)
     // It opens as the menus do, fading in while its rows spread into place.
     Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("FilesPopupReveal")));
     pitch = floorf(pitch * look.scale + 0.5f);
-    f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->iconSize;
+    f32 radius = floorf(8.0f * s + 0.5f), above = floorf(2.4f * s + 0.5f), iconSize = (f32)state->icons.size;
     // Under its crumb; before the first layout has placed the crumb, under the top of the window.
     R_Rect anchor = state->browser.filesAnchor;
     f32 x = anchor.x1 > anchor.x0 ? anchor.x0 : view.x0 + m->bar * 4, y = anchor.y1 > anchor.y0 ? anchor.y1 + floorf(2.4f * s + 0.5f) : view.y0 + m->bar * 2;

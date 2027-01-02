@@ -209,7 +209,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 // keyboard is in.
 function void Prog_InspectorTick(Prog_State *state)
 {
-    if (!state->options.videoAutoplay || !state->preview.shown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
+    if (!state->options.videoAutoplay || !state->preview.shown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->programs.ffmpeg) return;
     String path = state->preview.path;
     if (!path.length || !Prog_IsVideo(path) || state->preview.job || state->preview.imageWidth <= 0 || state->preview.imageHeight <= 0) return;
     u64 hash = MapHashBytes(path.value, path.length);

@@ -38,13 +38,13 @@ function void Prog_ServerBanner(Prog_State *state, const Prog_Metrics *m)
         UI_Block *banner = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(frame, "ServerBanner/%" PRIu64, Prog_PanelId(state))), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip);
         UI_Parent(banner) {
             const Prog_Icon *spinner = connecting ? Prog_SpinnerIcon(state, now) : NULL;
-            f32 lead = (f32)state->iconSize + floorf(7.2f * m->scale + 0.5f);
+            f32 lead = (f32)state->icons.size + floorf(7.2f * m->scale + 0.5f);
             if (spinner) {
                 UI_KeepAnimating();
                 UI_SetNextPrefWidth(UI_Pixels(lead));
                 UI_SetNextPrefHeight(UI_Pixels(tall));
                 UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, theme->icon);
+                UI_SetNextImage(spinner->texture, spinner->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, theme->icon);
                 UI_AddBlock(UI_Flag_DrawImage);
             } else {
                 Prog_IconBlock(lost ? Icon_TriangleAlert : Icon_Server, lead, tall, lost ? tint : theme->icon, 0, m);
@@ -137,7 +137,7 @@ function void Prog__SshHostRow(Prog_State *state, u32 index, b32 picked, f32 wid
     const Prog_SshHost *host = &state->servers.sshHosts.v[index];
     UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SshHost/%S", host->name));
     b32 hot = UI->hotKey == key && !picked;
-    f32 pad = m->gap, icon = (f32)state->iconSize + m->gap;
+    f32 pad = m->gap, icon = (f32)state->icons.size + m->gap;
     R_Color washed = theme->selection;
     washed.a *= theme->hoverAmount.r;
     UI_SetNextPrefWidth(UI_Flex());

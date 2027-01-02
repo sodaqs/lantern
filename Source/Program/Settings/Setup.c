@@ -38,7 +38,7 @@ function void Prog_OpenSetup(Prog_State *state)
 // filtered, so that it scales smoothly as it moves rather than a pixel at a time.
 function void Prog__LoadLogo(Prog_State *state)
 {
-    i32 size = 2 * (i32)floorf(128.0f * (state->iconScale > 0 ? state->iconScale : 1.0f) + 0.5f);
+    i32 size = 2 * (i32)floorf(128.0f * (state->icons.scale > 0 ? state->icons.scale : 1.0f) + 0.5f);
     if (state->setup.logoSize != size) {
         R_TextureRelease(state->setup.logo);
         state->setup.logo = (R_TextureHandle){0};

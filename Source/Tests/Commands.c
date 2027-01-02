@@ -337,8 +337,8 @@ function b32 TestCommandsTry(TestStage *t, Prog_State *before, Prog_CommandKind 
     StrBuildStr(arena, line, StrFormat(arena, "%S\n   asked %S\n   window", changed.buffer, notes));
     for (u32 i = 0; i < CArrayCount(TestWindowCalls); ++i) StrBuildStr(arena, line, StrFormat(arena, " %u", TestWindowCalls[i]));
     StrBuildStr(arena, line, StrFormat(arena, " %u, notices", TestRaises));
-    for (u32 i = 0; i < state->noticeCount; ++i) {
-        const Prog_Notice *notice = &state->notices[i];
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        const Prog_Notice *notice = &state->notices.v[i];
         StrBuildStr(arena, line, StrFormat(arena, " %S \"%S\" \"%S\"", StrMake((const char *)notice->key, notice->keyLength), StrMake((const char *)notice->title, notice->titleLength),
                                            StrMake((const char *)notice->message, notice->messageLength)));
     }

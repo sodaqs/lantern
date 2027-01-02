@@ -15,8 +15,8 @@ function b32 Prog__ProgramsDone(Prog_State *state, P_Job *job)
 {
     const Prog__ProgramsFound *found = job->result;
     if (!found) return false;
-    state->hasFfmpeg = found->ffmpeg;
-    state->hasAria2Next = found->aria2Next;
+    state->programs.ffmpeg = found->ffmpeg;
+    state->programs.aria2Next = found->aria2Next;
     return true;
 }
 
@@ -25,7 +25,7 @@ global const Prog_JobType Prog_ProgramsJob = { .name = "Programs", .queue = Prog
 // Looks for ffmpeg and Aria2 Next on the PATH, once a run, off the UI thread; they count as missing until the answer comes.
 function void Prog_LookUpPrograms(Prog_State *state)
 {
-    if (state->programsAsked || state->opening || !state->queues[Prog_Queue_Quick].initialized) return;
-    state->programsAsked = true;
+    if (state->programs.asked || state->opening || !state->queues[Prog_Queue_Quick].initialized) return;
+    state->programs.asked = true;
     P_JobSubmit(Prog_JobCreate(state, &Prog_ProgramsJob, Prog_JobOwner_Window));
 }

@@ -20,7 +20,7 @@ function void Prog_OnNewWindow(Prog_State *state, const Prog_Command *command)
     }
 }
 
-function void Prog_OnWindowMove(Prog_State *state, const Prog_Command *command) { state->moveRequested = true; }
+function void Prog_OnWindowMove(Prog_State *state, const Prog_Command *command) { state->window.moveRequested = true; }
 function void Prog_OnWindowMinimize(Prog_State *state, const Prog_Command *command) { PlatformWindowMinimize(); }
 function void Prog_OnWindowToggleMaximize(Prog_State *state, const Prog_Command *command) { PlatformWindowToggleMaximize(); }
 function void Prog_OnWindowClose(Prog_State *state, const Prog_Command *command) { PlatformWindowClose(); }

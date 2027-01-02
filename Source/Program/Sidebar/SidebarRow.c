@@ -244,13 +244,13 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     if (P_DropPending() && path.length && (!server || (connection == P_ServerState_On && server->home.length)) && !StrIsEqual(path, Prog_ThisPC) && UI_Contains(row->rect, UI->mouse)) {
         f32 edge = group == Prog_Group_Bookmarks || own ? (row->rect.y1 - row->rect.y0) * 0.25f : 0;
         if (UI->mouse.y >= row->rect.y0 + edge && UI->mouse.y < row->rect.y1 - edge) {
-            state->dropPlace = StrCopy(&state->dropPlaceArena, path);
+            state->drop.place = StrCopy(&state->drop.placeArena, path);
             row->flags |= UI_Flag_DrawBackground;
         }
     }
     // A bookmark dragged away is dragged as its folder, which the bookmarks' edges take to move it among them.
     if (group == Prog_Group_Bookmarks && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->files.dragging && !state->files.dragRequested) {
-        state->dragPlace = StrCopy(&state->dropPlaceArena, path);
+        state->drop.from = StrCopy(&state->drop.placeArena, path);
         state->files.dragRequested = true;
     }
     if (interaction.pressed && interaction.button == MouseButton_Right) {
@@ -280,9 +280,9 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         if (interaction.pressCount == 1 && StrIsEqual(path, state->tab.directory.path) && Prog_SidebarRenamable(group, path) && !Prog_PinnedRow(state, group, index)) Prog__AskSidebarRename(state, group, index);
     }
     if (UI->hotKey == key && !UI->activeKey && path.length && !StrIsEqual(path, Prog_ThisPC)) {
-        state->tooltipKey = key;
-        state->tooltipRect = row->rect;
-        state->tooltipPath = path;
+        state->tooltip.key = key;
+        state->tooltip.rect = row->rect;
+        state->tooltip.path = path;
     }
     if (interaction.clicked && inTab) {
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarOpenInTab, (u64)group, 0, interaction.clickOrder);
@@ -302,7 +302,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_Interaction unfold = UI_InteractionFromBlock(UI_AddBlockFromKey(arrowKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (unfold.clicked) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, node, 0, unfold.clickOrder);
         }
-        f32 slot = (f32)state->iconSize + Prog_SidebarIconGap(m);
+        f32 slot = (f32)state->icons.size + Prog_SidebarIconGap(m);
         // A drive spinning up a disc shows a spinner until it answers.
         const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
         if (spinner) UI_KeepAnimating();
@@ -315,7 +315,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextPrefWidth(UI_Pixels(slot));
             UI_SetNextPrefHeight(UI_Pixels(m->row));
             UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-            UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
+            UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, spinner ? theme->icon : (R_Color){ 1, 1, 1, faded ? theme->hiddenAmount.r : 1 });
             UI_AddBlock(UI_Flag_DrawImage);
         } else {
             Prog_IconBlock(server ? Icon_Server : drive ? Icon_HardDrive : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, slot, m->row, faded ? theme->iconDisabled : theme->icon, 0, m);

@@ -117,7 +117,7 @@ function void Prog_UpdateBulk(Prog_State *state)
     Scratch scratch = GetScratch();
     ArrayStr paths = {0};
     String folder = {0};
-    b32 shown = state->preview.shown && state->hasFfmpeg && !state->panel.loading && !Prog_Distant(state);
+    b32 shown = state->preview.shown && state->programs.ffmpeg && !state->panel.loading && !Prog_Distant(state);
     if (shown && state->tab.selectedCount >= 2) {
         Prog__AudioRows(state);
         for (u64 i = 0; i < state->tab.directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {

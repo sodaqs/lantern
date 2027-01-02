@@ -941,7 +941,7 @@ function void TestDriveOrder(void)
 function void TestThumbnailSlots(void)
 {
     Prog_State state = {0};
-    state.iconSize = 16;
+    state.icons.size = 16;
     for (u64 frame = 1; frame < 4; ++frame) {
         state.ui.frameIndex = frame;
         Prog_ThumbnailSlot *lower = Prog__ThumbnailSlot(&state, 192), *large = Prog__ThumbnailSlot(&state, 384);
@@ -979,9 +979,9 @@ function void TestThumbnailSlots(void)
     Check(Prog__ThumbnailSlot(&state, 192)->atlas.size == 192);
     // The list icons' size is not a tier of its own.
     state.ui.frameIndex = 20;
-    state.iconSize = 64;
+    state.icons.size = 64;
     Check(Prog__ThumbnailSlot(&state, 64)->atlas.size == 96);
-    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state.thumbnailSlots[i].arena);
+    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state.icons.thumbnailSlots[i].arena);
     // A picture fitted to its cell's width is measured by the rows it covers; an icon short of the sides, or a picture filling the
     // cell, is drawn square.
     u32 pixels[8 * 8] = {0};

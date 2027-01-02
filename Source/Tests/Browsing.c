@@ -456,9 +456,9 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_Notify(&noticed, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
         Prog_Notify(&noticed, Prog_NoticeKind_Info, S("undo.nothing"), S("Nothing to undo"), (String){0});
         Prog_Notify(&noticed, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
-        Check(noticed.noticeCount == 2 && noticed.notices[1].count == 2 && noticed.notices[1].kind == Prog_NoticeKind_Error && noticed.notices[0].count == 1);
+        Check(noticed.notices.count == 2 && noticed.notices.v[1].count == 2 && noticed.notices.v[1].kind == Prog_NoticeKind_Error && noticed.notices.v[0].count == 1);
         for (u32 i = 0; i < 5; ++i) Prog_Notify(&noticed, Prog_NoticeKind_Warning, S("test.warned"), S("Warned"), StrFormat(&noticed.frameArena, "%u", i));
-        Check(noticed.noticeCount == Prog_MaxNotices && noticed.notices[0].kind == Prog_NoticeKind_Warning);
+        Check(noticed.notices.count == Prog_MaxNotices && noticed.notices.v[0].kind == Prog_NoticeKind_Warning);
         Check(Prog_NoticeLeft(&(Prog_Notice){ .kind = Prog_NoticeKind_Error, .since = 0 }, UINT64_C(1) << 40) == UINT64_MAX);
         Check(Prog_NoticeLeft(&(Prog_Notice){ .kind = Prog_NoticeKind_Info, .since = 0 }, UINT64_C(1) << 40) == 0);
         Check(Prog_NoticeLeft(&(Prog_Notice){ .kind = Prog_NoticeKind_Info, .stays = true, .since = 0 }, UINT64_C(1) << 40) == UINT64_MAX);
@@ -467,12 +467,12 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_ApplySettings(&quiet, S("notices = errors\n"));
         Prog_Notify(&quiet, Prog_NoticeKind_Warning, S("test.warned"), S("Warned"), (String){0});
         Prog_Notify(&quiet, Prog_NoticeKind_Error, S("test.failed"), S("Failed"), (String){0});
-        Check(quiet.noticeCount == 1 && quiet.notices[0].kind == Prog_NoticeKind_Error && Prog_OptionValue(&quiet, Prog_Option_Notices) == Prog_NoticeKind_Error);
+        Check(quiet.notices.count == 1 && quiet.notices.v[0].kind == Prog_NoticeKind_Error && Prog_OptionValue(&quiet, Prog_Option_Notices) == Prog_NoticeKind_Error);
         Check(quiet.options.noticesInSidebar);
         Prog_ApplySettings(&quiet, S("notices = off\nnotices.sidebar = false\n"));
         Check(!quiet.options.noticesInSidebar && Prog_OptionValue(&quiet, Prog_Option_NoticesInSidebar) == 0);
         Prog_Notify(&quiet, Prog_NoticeKind_Error, S("test.failed"), S("Failed again"), (String){0});
-        Check(quiet.noticeCount == 1);
+        Check(quiet.notices.count == 1);
         // Without a settings file, every option is at its default; one set away from it goes back with a restore.
         Prog_State fresh = {0};
         Prog_ApplySettings(&fresh, (String){0});
@@ -733,7 +733,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Prog_Notify(&muted, Prog_NoticeKind_Info, S("undo.nothing"), S("Nothing to redo"), (String){0});
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("copy.failed"), S("Copy failed"), S("Access is denied."));
         Prog_Notify(&muted, Prog_NoticeKind_Error, S("move.failed"), S("Move failed"), S("Access is denied."));
-        Check(muted.noticeCount == 1 && StrIsEqual(StrMake((const char *)muted.notices[0].key, muted.notices[0].keyLength), S("move.failed")));
+        Check(muted.notices.count == 1 && StrIsEqual(StrMake((const char *)muted.notices.v[0].key, muted.notices.v[0].keyLength), S("move.failed")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("rename.failed")), S("Rename failed")) && StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("undo.nothing")), S("Nothing to undo or redo")));
         Check(StrIsEqual(Prog_NoticeKindName(&muted.frameArena, S("custom")), S("custom")));
         ArenaRelease(&muted.frameArena);
@@ -1142,10 +1142,10 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
               P__TestWriteFile(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.dmp"), 4, false));
         Prog_State crashed = { .cacheDirectory = Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache")) };
         Prog_CheckCrashes(&crashed);
-        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.updates.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
+        Check(crashed.notices.count == 1 && crashed.notices.v[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.updates.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
         Check(P_PathExists(Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"))));
         Prog_CheckCrashes(&crashed);
-        Check(crashed.noticeCount == 1);
+        Check(crashed.notices.count == 1);
         Check(StrIsEqual(Prog_UrlEncode(&state.frameArena, S("a b/c\n~")), S("a%20b%2Fc%0A~")));
         Check(P__TestRemovePath(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"), false) && P__TestRemovePath(fixture, S("CrashCache/Crashes"), true) &&
               P__TestRemovePath(fixture, S("CrashCache"), true));
@@ -4993,14 +4993,14 @@ function void TestNoticeCopy(TestFileFixture *fixture)
     if (!state.queues[Prog_Queue_Quick].initialized || !TestWaitDirectory(&state)) return;
     u64 now = 1;
     for (u32 withAction = 0; withAction < 2; ++withAction) {
-        state.noticeCount = 0;
+        state.notices.count = 0;
         if (withAction) Prog_NotifyAction(&state, Prog_NoticeKind_Info, S("test.action"), S("Lantern 9.9.9 is out"), S("Whats new"), Prog_CommandKind_UpdateInstall, S("Update"));
         else Prog_Notify(&state, Prog_NoticeKind_Error, S("test.copy"), S("Couldn't do it"), S("The reason why"));
         for (u32 i = 0; i < 4; ++i) TestWindowFrame(&state, NULL, 0, now++);
-        Check(state.noticeCount == 1);
-        if (!state.noticeCount) continue;
+        Check(state.notices.count == 1);
+        if (!state.notices.count) continue;
         UI_Block *copy = NULL;
-        String name = StrFormat(&state.frameArena, "NoticeCopy/%" PRIu64, state.notices[0].id);
+        String name = StrFormat(&state.frameArena, "NoticeCopy/%" PRIu64, state.notices.v[0].id);
         for (u32 slot = 0; slot < UI_HashSlotCount && !copy; ++slot) {
             for (UI_Block *block = state.ui.hashSlots[slot]; block && !copy; block = block->hashNext) {
                 for (u32 p = 0; p <= state.panelCount && !copy; ++p) {
@@ -5766,10 +5766,10 @@ function void TestPanels(TestFileFixture *fixture)
         u32 tabs = state.panel.tabCount, active = state.panel.activeTab;
         while (state.panel.tabCount < Prog_MaxTabs) Check(Prog_OpenTab(&state, fixture->path, state.panel.tabCount, false));
         String shown = StrCopy(&full, state.tab.directory.path);
-        u32 notices = state.noticeCount;
+        u32 notices = state.notices.count;
         Check(!Prog_ShowInFolder(&state, Prog_JoinPath(&full, fixture->path, S("Folder2/inside.txt")), true));
-        Check(state.panel.tabCount == Prog_MaxTabs && StrIsEqual(state.tab.directory.path, shown) && !state.browser.selectLength && state.noticeCount == notices + 1);
-        Check(StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("No room for another tab")));
+        Check(state.panel.tabCount == Prog_MaxTabs && StrIsEqual(state.tab.directory.path, shown) && !state.browser.selectLength && state.notices.count == notices + 1);
+        Check(StrIsEqual(StrMake((const char *)state.notices.v[state.notices.count - 1].title, state.notices.v[state.notices.count - 1].titleLength), S("No room for another tab")));
         while (state.panel.tabCount > tabs) {
             Prog_SelectTab(&state, state.panel.tabCount - 1);
             TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
@@ -6214,7 +6214,7 @@ function void TestUndo(TestFileFixture *fixture)
     }
     Check(TestHasFile(&arena, fixture, S(""), S("plain.txt")) && !TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
     Prog_UndoLast(&state);
-    Check(state.noticeCount && StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("Nothing to undo")));
+    Check(state.notices.count && StrIsEqual(StrMake((const char *)state.notices.v[state.notices.count - 1].title, state.notices.v[state.notices.count - 1].titleLength), S("Nothing to undo")));
     // Redo moves it again, which Undo can then reverse once more.
     for (start = PlatformNowMicroseconds(); !state.files.redo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
@@ -6234,7 +6234,7 @@ function void TestUndo(TestFileFixture *fixture)
     }
     Check(TestHasFile(&arena, fixture, S(""), S("plain.txt")));
     Prog_UndoLast(&state);
-    Check(state.noticeCount && StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("Nothing to undo")));
+    Check(state.notices.count && StrIsEqual(StrMake((const char *)state.notices.v[state.notices.count - 1].title, state.notices.v[state.notices.count - 1].titleLength), S("Nothing to undo")));
     Check(TestWaitDirectory(&state));
     Prog_Release(&state);
     Check(P__TestRemovePath(fixture, S("UndoTarget"), true));
@@ -6264,7 +6264,7 @@ function void TestSaveAgain(TestFileFixture *fixture)
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
         Prog_Tick(&state);
         b32 saving = false;
-        for (u32 i = 0; i < CArrayCount(state.saving); ++i) saving |= state.saving[i] || state.saveNext[i];
+        for (u32 i = 0; i < CArrayCount(state.saves.saving); ++i) saving |= state.saves.saving[i] || state.saves.next[i];
         if (!saving) break;
     }
     for (u32 i = 0; i < CArrayCount(files); ++i) {

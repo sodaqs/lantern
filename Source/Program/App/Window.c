@@ -183,7 +183,7 @@ function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
 #endif
 function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *icons, f32 scale)
 {
-    state->iconsPending = 0;
+    state->icons.pending = 0;
     state->hotToolbarCommand = Prog_CommandKind_None;
     state->inspector.permissionsPath = (String){0};
     state->browser.tabGhost = NULL;
@@ -191,9 +191,9 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->browser.hasHoverRow = false;
     state->browser.hoverSpacePanel = 0;
     state->browser.hoverMenuPath = (String){0};
-    state->tooltipKey = 0;
-    state->tooltipAbove = false;
-    state->tooltipPath = (String){0};
+    state->tooltip.key = 0;
+    state->tooltip.above = false;
+    state->tooltip.path = (String){0};
     state->cursor = PlatformCursor_Arrow;
     for (u32 i = 0; i < state->panelCount; ++i) state->panels[i].inspectorRect = state->panels[i].listRect = (R_Rect){0}, state->panels[i].listHeader = 0;
     state->preview.textRect = (R_Rect){0};
@@ -201,8 +201,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->inspector.coverDropShownLength = 0;
     state->inspector.coverDropBulkShown = false;
     state->sidebar.userGroupDropShown = state->sidebar.userGroupDropShownIn = 0;
-    ArenaClear(&state->dropPlaceArena);
-    state->dropPlace = (String){0};
+    ArenaClear(&state->drop.placeArena);
+    state->drop.place = (String){0};
     state->browser.pointerPanel = 0;
     Prog_EnsureTab(state);
     // A dragged tab is let go where the last build found it would go; Ctrl, held now, copies it.
@@ -220,9 +220,9 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     i32 iconSize = (i32)floorf(16.0f * scale + 0.5f);
     // Icons from another theme or the system's updated ones are loaded again in place; a new size's start over.
     b32 iconsChanged = P_IconThemeChanged();
-    if (iconSize != state->iconSize) Prog_ResetIcons(state, iconSize);
+    if (iconSize != state->icons.size) Prog_ResetIcons(state, iconSize);
     else if (iconsChanged) Prog_ReloadIcons(state);
-    state->iconScale = scale;
+    state->icons.scale = scale;
     const Prog_Metrics *m = &metrics;
     // Maximized or full screen, the screen's top edge is the title bar's: the pointer pressed against it reaches the buttons along it, which
     // sit a little below.
@@ -255,7 +255,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // The panels lie on the chrome, the title bar and the sidebar, as a sheet with an edge of its own, rounded where it meets the sidebar and
     // in step with it as it slides, as Sonora's page lies on its chrome.
     f32 sheetTop = view.y0 + Prog_TitleStripHeight(m);
-    state->sheetCorner = sidebar > 0 && !UI->squareCorners ? floorf(Prog__SheetRadius(m) * MinF32(1, sidebar / full) + 0.5f) : 0;
+    state->window.sheetCorner = sidebar > 0 && !UI->squareCorners ? floorf(Prog__SheetRadius(m) * MinF32(1, sidebar / full) + 0.5f) : 0;
     if (sidebar > 0) {
         UI_SetNextPrefWidth(UI_Pixels(sidebar));
         UI_SetNextPrefHeight(UI_Pixels(view.y1 - view.y0));
@@ -276,7 +276,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_SetNextFloatingOffset((UI_Vec2){ area.x0 - view.x0, top - view.y0 });
         UI_SetNextPrefWidth(UI_Pixels(view.x1 - area.x0));
         UI_SetNextPrefHeight(UI_Pixels(MaxF32(0, view.y1 - top)));
-        UI_SetNextCornerRadius(MaxF32(0, state->sheetCorner - m->separator));
+        UI_SetNextCornerRadius(MaxF32(0, state->window.sheetCorner - m->separator));
         UI_SetNextShape(R_Shape_SquareTopRight | R_Shape_SquareBottomLeft | R_Shape_SquareBottomRight);
         UI_SetNextBlur(-1);
         UI_SetNextColors((UI_Colors){ .background = sheet });
@@ -310,8 +310,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     }
     UI->keySeed = 0;
     if (sidebar > 0) {
-        Prog_SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->sheetCorner), view.y1, scale, m);
-        Prog__SheetCorner(view.x0 + sidebar - m->separator, sheetTop, state->sheetCorner, m);
+        Prog_SidebarEdge(state, view.x0 + sidebar - full, view.x0 + sidebar, sheetTop + MaxF32(m->separator, state->window.sheetCorner), view.y1, scale, m);
+        Prog__SheetCorner(view.x0 + sidebar - m->separator, sheetTop, state->window.sheetCorner, m);
     }
     // The sidebar's toggle stays at the window's top left corner, as Sonora's does, over the sidebar's title bar or the strip that takes its
     // place, rather than sliding with the sidebar; in the middle of the strip above its line.
@@ -330,8 +330,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     Prog_UsePanel(state, state->activePanel);
     // Under a moving pointer, the panel it is over takes the keyboard, as a click there would, and one the keyboard switched to keeps it
     // until the pointer moves. A panel's inspector counts as the panel; nothing switches while a press, a text box or a popup has the input.
-    b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
-    state->focusMouse = UI->mouse;
+    b32 moved = UI->mouse.x != state->window.focusMouse.x || UI->mouse.y != state->window.focusMouse.y;
+    state->window.focusMouse = UI->mouse;
     if (!state->options.clickToFocus && moved && UI->mouseKnown && state->browser.pointerPanel && !UI->activeKey && !state->browser.tabDrag && !state->files.dragging && !state->files.renaming && !state->panel.filtering &&
         !state->preview.filtering && !state->menu.open && !state->palette.open && !state->browser.typesOpen && !state->browser.zoomShown && !state->files.confirmingDelete && !state->settings.hotkeyKind) {
         u64 under = Prog__FocusOwner(state, state->browser.pointerPanel);

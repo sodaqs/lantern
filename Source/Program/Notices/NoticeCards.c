@@ -98,7 +98,7 @@ function void Prog__NoticeButtons(Prog_State *state, const Prog_Notice *notice, 
 // A notice under the pointer does not fade.
 function void Prog_Notices(Prog_State *state, Prog_CardStack stack, const Prog_Metrics *m)
 {
-    if (!state->noticeCount) return;
+    if (!state->notices.count) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Arena *frame = &state->frameArena;
@@ -106,8 +106,8 @@ function void Prog_Notices(Prog_State *state, Prog_CardStack stack, const Prog_M
     f32 width = floorf(MinF32(m->line * 26, stack.corner.x1 - stack.corner.x0 - 2 * stack.margin)), pad = m->inset * 0.75f, lineHeight = m->detail->lineHeight + floorf(1.6f * m->scale + 0.5f);
     f32 slot = floorf(m->line * 1.6f + 0.5f), bottom = stack.bottom;
     b32 narrow = Prog_NarrowCard(width, m);
-    for (u32 n = state->noticeCount; n-- > 0;) {
-        Prog_Notice *notice = &state->notices[n];
+    for (u32 n = state->notices.count; n-- > 0;) {
+        Prog_Notice *notice = &state->notices.v[n];
         u64 left = Prog_NoticeLeft(notice, now);
         if (!left) continue;
         R_Color tint = notice->kind == Prog_NoticeKind_Error ? theme->danger : notice->kind == Prog_NoticeKind_Warning ? Prog_GitInk(Prog_GitMark_Modified) : theme->accent;

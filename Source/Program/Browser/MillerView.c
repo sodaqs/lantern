@@ -127,18 +127,18 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
             // list's items are, and a right press opens its own menu.
             if (press.clicked && press.button == MouseButton_Left) Prog_QueueCommand(state, Prog_CommandKind_MillerSelect, row, press.pressCount, press.clickOrder)->target = slot;
             if (press.active && press.isDragging && press.button == MouseButton_Left && !state->files.dragging && !state->files.dragRequested) {
-                state->dragPlace = StrCopy(&state->dropPlaceArena, path);
+                state->drop.from = StrCopy(&state->drop.placeArena, path);
                 state->files.dragRequested = true;
             }
             if (press.pressed && press.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_MillerMenu, row, 0, press.pressOrder)->target = slot;
             if (hot) state->browser.hoverMenuPath = path;
             // Under a drag, a folder takes it in, lit, as the list's folders do.
             b32 dropping = folder && P_DropPending() && UI_Contains(line->rect, UI->mouse);
-            if (dropping) state->dropPlace = StrCopy(&state->dropPlaceArena, path);
+            if (dropping) state->drop.place = StrCopy(&state->drop.placeArena, path);
             UI_Parent(line) {
                 Prog__ItemBox(Prog_ItemLookOf(row == litRow || dropping, hot, false), UI_Percent(1), m);
                 const Prog_Icon *icon = entry->file.ownIcon ? Prog_FolderIcon(state, path) : Prog_PathIcon(state, path, entry->file.kind);
-                f32 size = (f32)state->iconSize;
+                f32 size = (f32)state->icons.size;
                 if (icon) {
                     UI_SetNextPrefWidth(UI_Pixels(m->iconSlot - m->gap));
                     UI_SetNextPrefHeight(UI_Pixels(pitch));

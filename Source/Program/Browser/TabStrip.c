@@ -403,13 +403,13 @@ function void Prog_TabStrip(Prog_State *state, f32 width, b32 caption, f32 lead,
                 b32 server = !own && P_IsServerPath(path);
                 const Prog_Icon *icon = spinner ? spinner : path.length && !server ? Prog_FolderIcon(state, path) : NULL;
                 if (icon) {
-                    UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + floorf(4.8f * scale + 0.5f)));
+                    UI_SetNextPrefWidth(UI_Pixels((f32)state->icons.size + floorf(4.8f * scale + 0.5f)));
                     UI_SetNextPrefHeight(UI_Pixels(inner));
                     UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                    UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
+                    UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, spinner ? theme->icon : (R_Color){ 1, 1, 1, 1 });
                     UI_AddBlock(UI_Flag_DrawImage);
                 } else {
-                    Prog_IconBlock(own ? Icon_Settings : server ? Icon_Server : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->iconSize + floorf(4.8f * scale + 0.5f), inner,
+                    Prog_IconBlock(own ? Icon_Settings : server ? Icon_Server : StrIsEqual(path, Prog_ThisPC) ? Icon_Monitor : Icon_FolderFilled, (f32)state->icons.size + floorf(4.8f * scale + 0.5f), inner,
                                    own ? theme->text : theme->icon, 0, m);
                 }
                 Prog_Label(name, UI_Flex(), inner, 0, theme->text, 0);
@@ -575,13 +575,13 @@ function void Prog_TabGhost(Prog_State *state, f32 scale, const Prog_Metrics *m)
         UI_Parent(tab) {
             const Prog_Icon *icon = path.length ? Prog_FolderIcon(state, path) : NULL;
             if (icon) {
-                UI_SetNextPrefWidth(UI_Pixels((f32)state->iconSize + m->gap));
+                UI_SetNextPrefWidth(UI_Pixels((f32)state->icons.size + m->gap));
                 UI_SetNextPrefHeight(UI_Pixels(height));
                 UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, (R_Color){ 1, 1, 1, 1 });
+                UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, (R_Color){ 1, 1, 1, 1 });
                 UI_AddBlock(UI_Flag_DrawImage);
             } else {
-                Prog_IconBlock(Icon_FolderFilled, (f32)state->iconSize + m->gap, height, theme->icon, 0, m);
+                Prog_IconBlock(Icon_FolderFilled, (f32)state->icons.size + m->gap, height, theme->icon, 0, m);
             }
             Prog_Label(Prog_PathName(state, path), UI_Flex(), height, 0, theme->text, 0);
         }

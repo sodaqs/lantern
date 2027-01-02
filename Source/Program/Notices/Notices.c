@@ -17,25 +17,25 @@ function String Prog_NoticeKindName(Arena *arena, String key)
 // Win+E, which newer Windows' Explorer keeps for itself, comes to Lantern once Explorer starts again; until the user signs out the notice stays.
 function void Prog_NotifyWinEKey(Prog_State *state)
 {
-    u32 before = state->noticeCount;
-    u64 id = state->noticeIds;
+    u32 before = state->notices.count;
+    u64 id = state->notices.ids;
     Prog_Notify(state, Prog_NoticeKind_Warning, S("default.winE"), Tr("Sign out or restart once to use Win+E"),
                 Tr("Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
-    if (state->noticeCount < before || state->noticeIds == id || !state->noticeCount) return;
-    state->notices[state->noticeCount - 1].stays = true;
+    if (state->notices.count < before || state->notices.ids == id || !state->notices.count) return;
+    state->notices.v[state->notices.count - 1].stays = true;
 }
 
 // The notices whose time is up go. True when one did.
 function b32 Prog_NoticesSettle(Prog_State *state)
 {
     b32 result = false;
-    for (u32 i = 0; i < state->noticeCount;) {
-        if (Prog_NoticeLeft(&state->notices[i], PlatformNowMicroseconds())) {
+    for (u32 i = 0; i < state->notices.count;) {
+        if (Prog_NoticeLeft(&state->notices.v[i], PlatformNowMicroseconds())) {
             ++i;
             continue;
         }
-        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
-        --state->noticeCount;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
         result = true;
     }
     return result;

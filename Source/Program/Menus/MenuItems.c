@@ -352,7 +352,7 @@ function void Prog_MenuPrepend(Prog_State *state, P_MenuItem item, String icon)
     u32 shift = state->menu.content.count ? 2 : 1;
     P_MenuItem *items = ArenaPushArray(&state->menu.arena, state->menu.content.count + shift, P_MenuItem);
     items[0] = item;
-    if (icon.length) P_LoadFileIcon(&state->menu.arena, icon, P_FileKind_Directory, Max(state->iconSize, 16), state->iconScale, true, &items[0].icon);
+    if (icon.length) P_LoadFileIcon(&state->menu.arena, icon, P_FileKind_Directory, Max(state->icons.size, 16), state->icons.scale, true, &items[0].icon);
     if (shift == 2) items[1] = (P_MenuItem){ .separator = true };
     for (u32 i = 0; i < state->menu.content.count; ++i) {
         items[i + shift] = state->menu.content.items[i];
@@ -408,7 +408,7 @@ function void Prog__MenuAddVideo(Prog_State *state)
     for (u32 i = 0; i < state->menu.rowCount; ++i) torrent |= Prog_IsTorrent(state->tab.directory.entries[state->menu.rows[i]].file.name);
     b32 audio = false;
     Prog_LookUpPrograms(state);
-    for (u32 i = 0; i < state->menu.rowCount && state->hasFfmpeg; ++i) audio |= Prog_IsAudio(state->tab.directory.entries[state->menu.rows[i]].file.name);
+    for (u32 i = 0; i < state->menu.rowCount && state->programs.ffmpeg; ++i) audio |= Prog_IsAudio(state->tab.directory.entries[state->menu.rows[i]].file.name);
     if (video) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_CompressVideo), .action = P_MenuAction_CompressVideo });
     if (audio) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_ConvertAudio), .action = P_MenuAction_ConvertAudio });
     if (torrent) Prog__MenuAddLast(state, (P_MenuItem){ .label = Prog_CommandLabel(Prog_CommandKind_DownloadTorrent), .action = P_MenuAction_DownloadTorrent });

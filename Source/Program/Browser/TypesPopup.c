@@ -69,7 +69,7 @@ function void Prog_TypesPopup(Prog_State *state, const Prog_Metrics *m)
         UI_SetNextChildrenLayout(UI_Layout_Vertical);
         UI_Block *list = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TypesList")), UI_Flag_Clip | (count > visible ? UI_Flag_Scrollable : 0));
         String typed = Prog_EditText(&state->browser.typesSearch);
-        f32 box16 = floorf(14.4f * s + 0.5f), iconSize = (f32)state->iconSize;
+        f32 box16 = floorf(14.4f * s + 0.5f), iconSize = (f32)state->icons.size;
         UI_Parent(list) for (u32 i = 0; i < count; ++i) {
             u32 t = rows[i];
             UI_Key rowKey = UI_KeyFromStr(0, StrFormat(frame, "Types/%S", state->browser.typeNames[t])), checkKey = UI_KeyFromStr(rowKey, S("Check"));

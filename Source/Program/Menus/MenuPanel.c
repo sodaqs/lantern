@@ -283,7 +283,7 @@ function void Prog__QuickActions(Prog_State *state, f32 y, f32 width, f32 height
                                                    theme->icon, theme->text, theme->iconDisabled, Prog_CommandAvailable(state, Prog_QuickActionCommands[action]), m);
             // Its command's name and hotkeys, drawn over the menu as the tips of a menu's own buttons are.
             Prog_DescribeTooltip(state, Prog_QuickActionCommands[action], (String){0});
-            if (state->tooltipKey == UI->parent->last->key) state->tooltipAbove = true;
+            if (state->tooltip.key == UI->parent->last->key) state->tooltip.above = true;
             if (press.clicked) {
                 Prog_QueueCommand(state, Prog_CommandKind_ContextMenuClose, 0, 0, press.clickOrder);
                 Prog_QueueCommand(state, Prog_QuickActionCommands[action], action == Prog_QuickAction_Copy, 0, press.clickOrder);
@@ -346,7 +346,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
     Prog_HotkeyChip *chips = ArenaPushArray(&state->frameArena, Max(shown, 1u) * 3, Prog_HotkeyChip);
     u32 *chipCounts = ArenaPushArray(&state->frameArena, Max(shown, 1u), u32);
     u16 *chipKinds = ArenaPushArray(&state->frameArena, Max(shown, 1u), u16);
-    f32 iconLeft = floorf(7.0f * m->scale + 0.5f), iconColumn = (f32)state->iconSize + floorf(8.0f * m->scale + 0.5f);
+    f32 iconLeft = floorf(7.0f * m->scale + 0.5f), iconColumn = (f32)state->icons.size + floorf(8.0f * m->scale + 0.5f);
     // The search field is a band across the top in the inner color, over a line and a little room before the items.
     f32 fieldInset = floorf(2.4f * m->scale + 0.5f), fieldHeight = floorf(30.4f * m->scale + 0.5f);
     f32 searchHeight = search ? fieldInset + fieldHeight + line + floorf(4.0f * m->scale + 0.5f) - pad : 0;
@@ -683,7 +683,7 @@ function b32 Prog__MenuPanel(Prog_State *state, u32 level, Prog_MenuPlace place,
                 UI_SetNextPrefWidth(UI_Pixels(iconColumn));
                 UI_SetNextPrefHeight(UI_Pixels(itemHeight));
                 UI_SetNextTextAlignment((UI_Vec2){ 0, 0.5f });
-                if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->iconSize, (f32)state->iconSize }, enabled ? (R_Color){ 1, 1, 1, 1 } : (R_Color){ 1, 1, 1, 0.4f });
+                if (icon) UI_SetNextImage(icon->texture, icon->uv, (UI_Vec2){ (f32)state->icons.size, (f32)state->icons.size }, enabled ? (R_Color){ 1, 1, 1, 1 } : (R_Color){ 1, 1, 1, 0.4f });
                 // A glyph of its own, or a check for the chosen one of a set.
                 String glyph = command && command->icon.length ? command->icon : command && item->isDefault && !command->toggle ? Icon_Check : (String){0};
                 if (!icon && glyph.length) {

@@ -259,7 +259,7 @@ function void Prog_CopyFlash(u64 start, R_Color color, f32 amount, UI_Vec2 offse
 function void Prog__GoButton(Prog_State *state, String identity, String icon, Prog_CommandKind kind, b32 able, String to, const Prog_Metrics *m)
 {
     Prog_ToolbarButton(state, identity, icon, kind, able, m);
-    if (to.length && state->tooltipKey == UI->parent->last->key) state->tooltipDetail = P_NativePath(&state->frameArena, to);
+    if (to.length && state->tooltip.key == UI->parent->last->key) state->tooltip.detail = P_NativePath(&state->frameArena, to);
 }
 
 function void Prog__Toolbar(Prog_State *state, const Prog_Metrics *m)

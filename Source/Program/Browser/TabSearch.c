@@ -95,7 +95,7 @@ function void Prog_TabSearch(Prog_State *state, const Prog_Metrics *m)
                 // The folder's own picture filling the slot, as the icon views draw it, or its list icon while that loads; This PC, no folder, has the computer's icon.
                 const Prog_Icon *picture = path.length && !StrIsEqual(path, Prog_ThisPC) ? Prog_FolderPicture(state, path, (i32)floorf(32.0f * s + 0.5f)) : NULL;
                 const Prog_Icon *icon = picture ? picture : path.length ? Prog_FolderIcon(state, path) : NULL;
-                f32 drawn = picture ? floorf(32.0f * s + 0.5f) : (f32)state->iconSize;
+                f32 drawn = picture ? floorf(32.0f * s + 0.5f) : (f32)state->icons.size;
                 UI_SetNextPrefWidth(UI_Pixels(iconSlot));
                 UI_SetNextPrefHeight(UI_Pixels(rowHeight));
                 UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });

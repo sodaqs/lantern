@@ -4,12 +4,12 @@
 function void Prog__NoteTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String label)
 {
     if (!block || UI->hotKey != block->key || UI->activeKey) return;
-    state->tooltipKey = block->key;
-    state->tooltipRect = block->rect;
-    state->tooltipKind = (u16)kind;
-    state->tooltipLabel = label;
-    state->tooltipDetail = (String){0};
-    state->tooltipDescribes = false;
+    state->tooltip.key = block->key;
+    state->tooltip.rect = block->rect;
+    state->tooltip.kind = (u16)kind;
+    state->tooltip.label = label;
+    state->tooltip.detail = (String){0};
+    state->tooltip.describes = false;
 }
 
 // The same for the block added last, with `label` for the command's own where there is one.
@@ -19,9 +19,9 @@ function void Prog_NoteTooltip(Prog_State *state, Prog_CommandKind kind, String 
 function void Prog_DescribeTooltipOf(Prog_State *state, const UI_Block *block, Prog_CommandKind kind, String words)
 {
     Prog__NoteTooltipOf(state, block, kind, (String){0});
-    if (!block || state->tooltipKey != block->key) return;
-    state->tooltipDetail = words;
-    state->tooltipDescribes = true;
+    if (!block || state->tooltip.key != block->key) return;
+    state->tooltip.detail = words;
+    state->tooltip.describes = true;
 }
 
 // The same for the button just added.
@@ -32,7 +32,7 @@ function void Prog_PopupTooltip(Prog_State *state, String words)
 {
     Prog_DescribeTooltip(state, Prog_CommandKind_None, words);
     UI_Block *button = UI->parent->last;
-    if (button && state->tooltipKey == button->key) state->tooltipAbove = true;
+    if (button && state->tooltip.key == button->key) state->tooltip.above = true;
 }
 
 // A toolbar's icon button, which runs `kind`.

@@ -4,7 +4,7 @@
 function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    String path = state->tooltipPath;
+    String path = state->tooltip.path;
     // A drive's tip is its room, which is known, rather than what it holds, which would walk all of it.
     const P_Place *drive = NULL;
     for (u64 i = 0; i < state->sidebar.drives.header.count && !drive; ++i) if (Prog_PathsEqual(state->sidebar.drives.v[i].path, path)) drive = &state->sidebar.drives.v[i];
@@ -50,7 +50,7 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     for (u32 i = 0; i < CArrayCount(chips); ++i) commandWidth += chipGap + R_TextWidth(m->detail, chips[i]) + 2 * chipPad;
     f32 width = 2 * side + column + MaxF32(valueWidth, commandWidth);
     f32 height = 2 * pad + (f32)shown * row;
-    R_Rect view = UI->root->rect, item = state->tooltipRect;
+    R_Rect view = UI->root->rect, item = state->tooltip.rect;
     // Right of the row and level with it.
     f32 x = item.x1, y = floorf((item.y0 + item.y1 - height) * 0.5f);
     x = floorf(MaxF32(view.x0 + margin, MinF32(x, view.x1 - margin - width)));
@@ -84,34 +84,34 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
 {
     // A folder's tip gone, or another's shown, as a drive's, what it was counting stops, as a big folder's walk would go on to its end for nothing.
     // A press hides the tip only while it is held, which keeps the count.
-    if (state->inspector.tipJob && !StrIsEqual(state->tooltipPath, state->inspector.tipPath) && (state->tooltipPath.length || !UI->activeKey)) {
+    if (state->inspector.tipJob && !StrIsEqual(state->tooltip.path, state->inspector.tipPath) && (state->tooltip.path.length || !UI->activeKey)) {
         P_RequestCancel(&state->inspector.tipJob->cancelToken);
         state->inspector.tipJob = NULL;
         state->inspector.tipPath = (String){0};
         state->inspector.tipKnown = false;
     }
-    if (state->options.noTooltips || !state->tooltipKey || ((state->menu.open || state->palette.open) && !state->tooltipAbove)) return;
+    if (state->options.noTooltips || !state->tooltip.key || ((state->menu.open || state->palette.open) && !state->tooltip.above)) return;
     // None while something is dragged.
     if (state->browser.tabDrag || state->files.dragging || P_DropPending()) return;
-    u64 waited = UI_TimeSince(UI_KeyFromStr(state->tooltipKey, S("TooltipWait")));
+    u64 waited = UI_TimeSince(UI_KeyFromStr(state->tooltip.key, S("TooltipWait")));
     if (waited < 700000) {
         UI_WakeAt(UI->nowMicroseconds + 700000 - waited);
         return;
     }
     const Prog_Theme *theme = Prog_CurrentTheme();
-    f32 s = m->scale, opacity = UI_Animate(UI_KeyFromStr(state->tooltipKey, S("TooltipShown")), 1, 0);
-    if (state->tooltipPath.length) {
+    f32 s = m->scale, opacity = UI_Animate(UI_KeyFromStr(state->tooltip.key, S("TooltipShown")), 1, 0);
+    if (state->tooltip.path.length) {
         Prog__FolderTip(state, opacity, m);
         return;
     }
-    String label = state->tooltipLabel.length ? state->tooltipLabel : Prog_CommandLabel((Prog_CommandKind)state->tooltipKind);
+    String label = state->tooltip.label.length ? state->tooltip.label : Prog_CommandLabel((Prog_CommandKind)state->tooltip.kind);
     // A tip with a place to go shows it over the command and leaves the hotkeys out.
     // A described button's words go over its command a line each, with its hotkeys or "Blank"; a tip of no command is only its words.
-    String detail = state->tooltipDetail;
-    b32 plain = state->tooltipKind == Prog_CommandKind_None, described = state->tooltipDescribes || plain;
+    String detail = state->tooltip.detail;
+    b32 plain = state->tooltip.kind == Prog_CommandKind_None, described = state->tooltip.describes || plain;
     String hotkeys[3];
     b8 idle[3] = {0};
-    u32 hotkeyCount = plain || (detail.length && !described) ? 0 : Prog_HotkeyTexts(&state->frameArena, state, (Prog_CommandKind)state->tooltipKind, hotkeys, idle, 3);
+    u32 hotkeyCount = plain || (detail.length && !described) ? 0 : Prog_HotkeyTexts(&state->frameArena, state, (Prog_CommandKind)state->tooltip.kind, hotkeys, idle, 3);
     if (described && !plain && !hotkeyCount) hotkeys[hotkeyCount++] = Tr("Blank");
     ArrayStr lines = detail.length ? StrSplit(&state->frameArena, detail, '\n') : (ArrayStr){0};
     f32 pad = floorf(9.6f * s + 0.5f), gap = floorf(4.8f * s + 0.5f), chipGap = floorf(8.0f * s + 0.5f), lineHeight = floorf(37.6f * s + 0.5f);
@@ -126,7 +126,7 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
     for (u32 i = 0; i < hotkeyCount; ++i) width += chipGap + MaxF32(R_TextWidth(m->detail, hotkeys[i]) + 2 * floorf(4.8f * s + 0.5f), floorf(30.4f * s + 0.5f));
     for (u64 i = 0; i < lines.header.count; ++i) width = MaxF32(width, R_TextWidth(m->font, lines.v[i]));
     width += 2 * pad;
-    R_Rect view = UI->root->rect, button = state->tooltipRect;
+    R_Rect view = UI->root->rect, button = state->tooltip.rect;
     // Centered under the button and kept a little inside the window.
     f32 x = floorf((button.x0 + button.x1 - width) * 0.5f);
     f32 y = button.y1 + margin;

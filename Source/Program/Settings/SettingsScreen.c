@@ -126,7 +126,7 @@ function void Prog_SettingsScreen(Prog_State *state, R_Rect area, f32 scale, con
     UI_Parent(holder) {
         // The window's top border over the strip, which keeps clear of the sidebar's toggle at the window's left edge.
         Prog_Box(UI_Flex(), UI_Pixels(m->separator), UI_Layout_Horizontal, theme->tabBorder, 0);
-        Prog_TabStrip(state, width, true, MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - view.x0)), true, state->sheetCorner, scale, m);
+        Prog_TabStrip(state, width, true, MaxF32(0, Prog_ToggleRoom(m) - (area.x0 - view.x0)), true, state->window.sheetCorner, scale, m);
         // The page is the sheet, in the background color; over a see-through window the sheet's tint is under it already.
         b32 tinted = Prog_SheetTint(state->options.transparent).a > 0;
         UI_SetNextPrefWidth(UI_Pixels(width));

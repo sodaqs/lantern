@@ -399,7 +399,7 @@ function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) {
 
 // Files on a server are worked on once they are copied here.
 function b32 Prog_HasLocalItems(const Prog_State *state, Prog_CommandKind kind) { return Prog_CanDuplicate(state, kind) && !Prog_Distant(state); }
-function b32 Prog_CanConvertAudio(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasLocalItems(state, kind) && state->hasFfmpeg; }
+function b32 Prog_CanConvertAudio(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasLocalItems(state, kind) && state->programs.ffmpeg; }
 
 function b32 Prog_CanExtract(const Prog_State *state, Prog_CommandKind kind)
 {

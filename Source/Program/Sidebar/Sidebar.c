@@ -204,7 +204,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                             UI_Block *empty = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
                             UI_Parent(empty) {
                                 // In line with the folders' names, past where their icons are.
-                                f32 indent = Prog_SidebarIndent(m) + (f32)state->iconSize + Prog_SidebarIconGap(m);
+                                f32 indent = Prog_SidebarIndent(m) + (f32)state->icons.size + Prog_SidebarIconGap(m);
                                 Prog_Spacer(UI_Pixels(indent), UI_Pixels(m->row));
                                 Prog_Label(Tr("No recent folders yet"), UI_Flex(), m->row, 0, Prog_CurrentTheme()->textDim, 0);
                             }
@@ -273,7 +273,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                     }
                     // Not while filtering, which leaves bookmarks out from between the others.
                     b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
-                    state->sidebar.bookmarkGap = P_DropPending() && inZone && !state->dropPlace.length ? before + 1 : 0;
+                    state->sidebar.bookmarkGap = P_DropPending() && inZone && !state->drop.place.length ? before + 1 : 0;
                     if (state->sidebar.bookmarkGap) {
                         f32 thickness = MaxF32(2, floorf(2 * m->scale)), left = floorf(12.0f * m->scale + 0.5f), right = floorf(14.4f * m->scale + 0.5f);
                         // Floating offsets start inside the sidebar's padding.
@@ -386,7 +386,7 @@ function void Prog__Sidebar(Prog_State *state, const Prog_Metrics *m)
                         zone.y1 = MaxF32(zone.y1, body->rect.y1);
                     }
                     b32 inZone = UI->mouse.x >= sidebar->rect.x0 && UI->mouse.x < sidebar->rect.x1 && UI->mouse.y >= zone.y0 && UI->mouse.y < zone.y1 && !state->sidebar.filter.length;
-                    b32 dragging = state->sidebar.drag && state->sidebar.dragGroup == id + 1, dropping = P_DropPending() && !state->dropPlace.length && inZone;
+                    b32 dragging = state->sidebar.drag && state->sidebar.dragGroup == id + 1, dropping = P_DropPending() && !state->drop.place.length && inZone;
                     if (dragging) state->sidebar.gap = inZone ? before + 1 : 0;
                     if (dropping) {
                         state->sidebar.userGroupDropShown = before + 1;
@@ -521,7 +521,7 @@ function void Prog_SidebarColumn(Prog_State *state, f32 width, f32 height, f32 s
             UI_SetNextPrefHeight(UI_Flex());
             UI_SetNextChildrenLayout(UI_Layout_Vertical);
             UI_Parent(UI_AddBlock(0)) {
-                Prog_Spacer(UI_Pixels(m->separator), UI_Pixels(MaxF32(0, state->sheetCorner - m->separator)));
+                Prog_Spacer(UI_Pixels(m->separator), UI_Pixels(MaxF32(0, state->window.sheetCorner - m->separator)));
                 Prog_Box(UI_Pixels(m->separator), UI_Flex(), UI_Layout_Horizontal, theme->tabBorder, 0);
             }
         }

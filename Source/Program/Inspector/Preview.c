@@ -397,7 +397,7 @@ function void Prog_DropUnseen(Prog_State *state)
         *line = (Prog_LongLine){0};
     }
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) {
-        Prog_ThumbnailSlot *slot = &state->thumbnailSlots[i];
+        Prog_ThumbnailSlot *slot = &state->icons.thumbnailSlots[i];
         if (!slot->atlas.size || slot->drawn + 1 >= state->ui.frameIndex) {
             slot->unseen = 0;
             continue;

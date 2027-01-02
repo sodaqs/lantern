@@ -4,8 +4,8 @@ function void Prog_OnNoticeMute(Prog_State *state, const Prog_Command *command)
 {
     // Its kind joins the muted ones, and every notice of that kind goes.
     String key = {0};
-    for (u32 i = 0; i < state->noticeCount; ++i) {
-        if (state->notices[i].id == command->row) key = StrCopy(&state->frameArena, StrMake((const char *)state->notices[i].key, state->notices[i].keyLength));
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        if (state->notices.v[i].id == command->row) key = StrCopy(&state->frameArena, StrMake((const char *)state->notices.v[i].key, state->notices.v[i].keyLength));
     }
     if (!key.length) return;
     u64 count = state->muted.kinds.header.count;
@@ -15,13 +15,13 @@ function void Prog_OnNoticeMute(Prog_State *state, const Prog_Command *command)
     if (!known) names[count++] = key;
     Prog_SetList(&state->muted.arena, &state->muted.kinds, names, count);
     Prog_SaveList(state, Prog_MutedNoticesFile, state->muted.kinds);
-    for (u32 i = 0; i < state->noticeCount;) {
-        if (!StrIsEqual(StrMake((const char *)state->notices[i].key, state->notices[i].keyLength), key)) {
+    for (u32 i = 0; i < state->notices.count;) {
+        if (!StrIsEqual(StrMake((const char *)state->notices.v[i].key, state->notices.v[i].keyLength), key)) {
             ++i;
             continue;
         }
-        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
-        --state->noticeCount;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
     }
 }
 
@@ -49,16 +49,16 @@ function void Prog_OnNoticeUnmute(Prog_State *state, const Prog_Command *command
 
 function void Prog_OnNoticeCopy(Prog_State *state, const Prog_Command *command)
 {
-    for (u32 i = 0; i < state->noticeCount; ++i) {
-        Prog_Notice *notice = &state->notices[i];
+    for (u32 i = 0; i < state->notices.count; ++i) {
+        Prog_Notice *notice = &state->notices.v[i];
         if (notice->id != command->row) continue;
         if (command->kind == Prog_CommandKind_NoticeCopy) {
             String title = StrMake((const char *)notice->title, notice->titleLength), message = StrMake((const char *)notice->message, notice->messageLength);
             PlatformClipboardSetText(message.length ? StrFormat(&state->frameArena, "%S: %S", title, message) : title);
             break;
         }
-        MemMove(&state->notices[i], &state->notices[i + 1], (state->noticeCount - i - 1) * sizeof(Prog_Notice));
-        --state->noticeCount;
+        MemMove(&state->notices.v[i], &state->notices.v[i + 1], (state->notices.count - i - 1) * sizeof(Prog_Notice));
+        --state->notices.count;
         break;
     }
 }

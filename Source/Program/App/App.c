@@ -3,7 +3,7 @@
 // Whether the window has what its first frame should show: the folder listed, the sidebar's places, and every file icon the last build drew.
 function b32 Prog_ReadyToShow(const Prog_State *state)
 {
-    return !state->panel.loading && !state->panel.directoryJob && (state->sidebar.places.header.count || !state->sidebar.placesWanted) && !state->iconsPending;
+    return !state->panel.loading && !state->panel.directoryJob && (state->sidebar.places.header.count || !state->sidebar.placesWanted) && !state->icons.pending;
 }
 
 typedef struct Prog__TidyInput {
@@ -242,10 +242,10 @@ function b32 Prog_Tick(Prog_State *state)
 function void Prog_Release(Prog_State *state)
 {
     Prog_CloseMenu(state);
-    if (state->mcpWanted) PlatformControlStop();
-    state->mcpWanted = false;
+    if (state->window.mcpWanted) PlatformControlStop();
+    state->window.mcpWanted = false;
     // The session is written while the panels still hold it, by whichever window closes last, so that one is the next run's.
-    if (state->configDirectory.length && state->panelCount && !state->leavesSession) {
+    if (state->configDirectory.length && state->panelCount && !state->window.leavesSession) {
         Scratch scratch = GetScratch();
         P_WriteFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, Prog_SessionFile), Prog_LayoutText(scratch.arena, state));
         ReleaseScratch(scratch);
@@ -270,7 +270,7 @@ function void Prog_Release(Prog_State *state)
         String files[3] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_TorrentsFile };
         for (u32 i = 0; i < 3; ++i) {
             // The torrents only when there are some or their save was still on its way, so that a run without any leaves no file.
-            if (i == 2 && !state->torrents.v.header.count && !state->saving[8]) continue;
+            if (i == 2 && !state->torrents.v.header.count && !state->saves.saving[8]) continue;
             String text = i == 1 ? Prog_RecentsText(scratch.arena, state) : Prog_ListText(scratch.arena, lists[i]);
             P_WriteFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, files[i]), text);
         }
@@ -280,16 +280,16 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->usage.scan.arena);
     ArenaRelease(&state->usage.cellsArena);
     ArenaRelease(&state->frameArena);
-    ArenaRelease(&state->iconArena);
-    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state->thumbnailSlots[i].arena);
-    ArenaRelease(&state->folderPictureArena);
+    ArenaRelease(&state->icons.arena);
+    for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state->icons.thumbnailSlots[i].arena);
+    ArenaRelease(&state->icons.folderPictureArena);
     // The jobs of the connections still being made lie in the queues' arenas.
     Prog_ReleaseServers(state);
     for (u32 i = 0; i < Prog_Queue_Count; ++i) ArenaRelease(&state->queueArenas[i]);
     ArenaRelease(&state->inspector.bulkArena);
     R_TextureRelease(state->inspector.bulkCover);
-    ArenaRelease(&state->thumbnailWaitArena);
-    ArenaRelease(&state->warmArena);
+    ArenaRelease(&state->icons.thumbnailWaitArena);
+    ArenaRelease(&state->icons.warmArena);
     ArenaRelease(&state->browser.closedArena);
     ArenaRelease(&state->files.confirmArena);
     ArenaRelease(&state->sidebar.placesArena);

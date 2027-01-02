@@ -299,9 +299,9 @@ function void TestHotkeyDispatch(void)
         TestKeysTaken = false;
         Prog_ApplySettings(&keys, S("hotkey.GoToAnywhere = none"));
         Prog_HandleInput(&keys, (PlatformEventList){0});
-        Check(!TestHeldKeys && !keys.globalKeysTaken);
+        Check(!TestHeldKeys && !keys.hotkeys.globalKeysTaken);
         // A window of its own beside the main one holds none.
-        keys.separateWindow = true;
+        keys.window.separateWindow = true;
         Prog_ApplySettings(&keys, (String){0});
         Prog_HandleInput(&keys, (PlatformEventList){0});
         Check(!TestHeldKeys);
