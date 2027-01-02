@@ -113,7 +113,8 @@ function void Prog_MarkedLabel(Arena *frame, String text, String search, const R
     }
 }
 
-// `text` broken at its spaces into lines no wider than `width`, the first no wider than `first`, at most `most`, the last one cut with an ellipsis when more is left.
+// `text` broken at its spaces into lines no wider than `width`, the first no wider than `first`, at most `most`, the last one cut with an ellipsis
+// when more is left. A word wider than a line, as a path is or a text in a language without spaces, breaks where the line ends.
 function u32 Prog_WrapLines(Arena *arena, const R_Font *font, String text, f32 first, f32 width, String *lines, u32 most)
 {
     u32 count = 0;
@@ -127,16 +128,25 @@ function u32 Prog_WrapLines(Arena *arena, const R_Font *font, String text, f32 f
             lines[count++] = Prog_Ellipsize(arena, font, StrFrom(text, at), width);
             break;
         }
-        // As many words as fit, or the first one whole however long.
+        // As many words as fit, and the letters that do of one too long for a line of its own; one letter at least.
         u64 end = at, fit = at;
         while (end < text.length) {
             u64 next = end;
             while (next < text.length && text.value[next] == ' ') ++next;
+            u64 word = next;
             while (next < text.length && text.value[next] != ' ') ++next;
-            if (fit > at && R_TextWidth(font, StrFromTo(text, at, (i64)next)) > width) break;
+            if (R_TextWidth(font, StrFromTo(text, at, (i64)next)) > width) {
+                if (fit > at && R_TextWidth(font, StrFromTo(text, word, (i64)next)) <= full) break;
+                while (word < next) {
+                    StrDecodeUtf8(text, &word);
+                    if (fit > at && R_TextWidth(font, StrFromTo(text, at, (i64)word)) > width) break;
+                    fit = word;
+                }
+                break;
+            }
             fit = end = next;
         }
-        lines[count++] = Prog_Ellipsize(arena, font, StrFromTo(text, at, (i64)fit), width);
+        lines[count++] = StrFromTo(text, at, (i64)fit);
         at = fit;
     }
     return count;

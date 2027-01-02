@@ -231,6 +231,7 @@ int main(void)
     TestGoToScore();
     TestInspectorWrap();
     TestIconNameWrap();
+    TestSentenceWrap();
     TestCodegenParse();
     TestRules();
     TestHotkeyDispatch();
