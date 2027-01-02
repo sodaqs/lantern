@@ -41,6 +41,7 @@
 #include "Widgets/Progress.c"
 #include "Widgets/Dialog.c"
 #include "Widgets/Toast.c"
+#include "Widgets/Sheet.c"
 #include "Program/Core/Commands.c"
 #include "Program/Core/Hotkeys.c"
 #include "Program/Core/EditKeys.c"

@@ -11,6 +11,7 @@ typedef struct TestStage {
     R_Font font, icons, details, section, title, smallIcons, mediumIcons, mono, setup[4];
     b32 shown;
     b32 accept;
+    b32 sheet;           // the widget sheet is over the window
     i32 width, height;
     Arena arena;         // what lasts as long as the test
     String kept;         // the file's text
@@ -62,6 +63,10 @@ function void TestScreenFrame(TestStage *t, PlatformEvent *events, u32 count)
     Prog_HandleInput(state, list);
     Prog_ProcessCommands(state);
     Prog_BuildUI(state, &t->font, &t->icons, 1);
+    if (t->sheet) {
+        Prog_Metrics metrics = Prog_FrameMetrics(state, &t->font, &t->icons, 1);
+        Prog_WidgetSheet(&state->frameArena, &metrics);
+    }
     UI_EndFrame();
     Prog_ProcessCommands(state);
     if (!state->opening) Prog_PrepareMenu(state);
@@ -756,6 +761,22 @@ function void TestScreensLooks(TestStage *t)
     t->width = width, t->height = height;
 }
 
+// Every widget in each of its states, in both of the neutral themes and over a see-through window.
+function void TestScreensWidgets(TestStage *t)
+{
+    local_persist const struct { const char *name; String settings; } themes[] = {
+        { "dark", SInit("theme = neutral-dark\ntransparent = false\n") }, { "light", SInit("theme = neutral-light\ntransparent = false\n") }, { "see-through", SInit("") },
+    };
+    for (u32 i = 0; i < CArrayCount(themes); ++i) {
+        TestScreenOpen(t, S(TestWorldHome "/Documents"), themes[i].settings);
+        t->sheet = true;
+        TestScreenWait(t, 1000);
+        TestScreenShot(t, StrFormat(&t->arena, "widgets/%s", themes[i].name));
+        t->sheet = false;
+        TestScreenClose(t);
+    }
+}
+
 // Halfway through what moves.
 function void TestScreensMotion(TestStage *t)
 {
@@ -822,6 +843,7 @@ function void TestScreens(void)
     TestScreensWork(&t);
     TestScreensDialogs(&t);
     TestScreensLooks(&t);
+    TestScreensWidgets(&t);
     TestScreensMotion(&t);
     TestWorldOn = false;
     if (wish && t.accept) Check(!P_WriteFile(&t.arena, file, t.summary.buffer).code);

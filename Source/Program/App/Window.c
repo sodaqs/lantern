@@ -63,16 +63,22 @@ function void Prog__WindowBorder(const Prog_Metrics *m)
 }
 
 #if defined(DEBUG)
+// Whether the environment asks for a sheet, looked up once and kept in `wanted`, which starts at -1.
+function b32 Prog__SheetWanted(String variable, i32 *wanted)
+{
+    if (*wanted < 0) {
+        Scratch scratch = GetScratch();
+        *wanted = P_EnvironmentValue(scratch.arena, variable).length != 0;
+        ReleaseScratch(scratch);
+    }
+    return *wanted;
+}
+
 // LANTERN_ICON_SHEET=1 covers a debug build's window with every icon glyph at the three sizes drawn, each under its number in Icons.txt, then the icons drawn by hand, so that they can be compared side by side.
 function void Prog__IconSheet(Prog_State *state, const Prog_Metrics *m)
 {
     local_persist i32 wanted = -1;
-    if (wanted < 0) {
-        Scratch scratch = GetScratch();
-        wanted = P_EnvironmentValue(scratch.arena, S("LANTERN_ICON_SHEET")).length != 0;
-        ReleaseScratch(scratch);
-    }
-    if (!wanted) return;
+    if (!Prog__SheetWanted(S("LANTERN_ICON_SHEET"), &wanted)) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     R_Rect view = UI->root->rect;
@@ -226,6 +232,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     Prog_OpenedQuestion(state, m);
 #if defined(DEBUG)
     Prog__IconSheet(state, m);
+    local_persist i32 widgets = -1;
+    if (Prog__SheetWanted(S("LANTERN_WIDGET_SHEET"), &widgets)) Prog_WidgetSheet(&state->frameArena, m);
 #endif
     Prog__WindowBorder(m);
     Prog_SettingsFrameEnd(state);

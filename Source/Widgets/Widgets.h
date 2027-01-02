@@ -374,3 +374,5 @@ function Prog_Choice Prog_AskText(String identity, String title, const Prog_Text
 // Toast.c
 function Prog_ToastsShown Prog_Toasts(Arena *frame, const Prog_Toast *toasts, u32 count, Prog_ToastsPlace place, b32 mayOpen, const Prog_Metrics *m);
 
+// Sheet.c
+function void Prog_WidgetSheet(Arena *frame, const Prog_Metrics *m);
