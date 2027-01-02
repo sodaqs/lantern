@@ -465,7 +465,7 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
             R_Color ink = open ? theme->contentSelection : hot ? theme->text : theme->textDim;
             Prog_IconBlock(Icon_Settings, glyph, row, open ? theme->contentSelection : hot ? theme->text : theme->icon, 0.5f, m);
             // A dot in the accent color over the gear's corner while a newer version waits, which the About page offers.
-            if (state->update.version.length) {
+            if (state->updates.latest.version.length) {
                 f32 dot = floorf(6.0f * s + 0.5f);
                 UI_SetNextFloatingOffset((UI_Vec2){ Prog_SidebarIndent(m) + glyph - floorf(dot * 0.6f), floorf((row - glyph) * 0.5f) - floorf(dot * 0.3f) });
                 UI_SetNextPrefWidth(UI_Pixels(dot));

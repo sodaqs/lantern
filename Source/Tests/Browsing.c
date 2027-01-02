@@ -1142,7 +1142,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
               P__TestWriteFile(fixture, S("CrashCache/Crashes/Lantern-0.1.0-1.dmp"), 4, false));
         Prog_State crashed = { .cacheDirectory = Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache")) };
         Prog_CheckCrashes(&crashed);
-        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
+        Check(crashed.noticeCount == 1 && crashed.notices[0].action == (Prog_HasRepository ? Prog_CommandKind_CrashReport : 0) && StrIsEqual(crashed.updates.crashReport, S("Lantern-0.1.0-1.seen.dmp")));
         Check(P_PathExists(Prog_JoinPath(&state.frameArena, fixture->path, S("CrashCache/Crashes/Lantern-0.1.0-1.seen.dmp"))));
         Prog_CheckCrashes(&crashed);
         Check(crashed.noticeCount == 1);
@@ -3777,13 +3777,13 @@ function void TestUpdates(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, file, Prog_UpdateText(&arena, 1234, &later, S("999.0.0"))).code);
     Prog_ReadUpdate(&state);
     // Without the project's repository, nothing is read back.
-    if (!Prog_HasRepository) Check(!state.updateChecked && !state.update.version.length);
-    else Check(state.updateChecked == 1234 && StrIsEqual(state.update.version, S("999.0.0")) && StrIsEqual(state.update.asset, S("https://example.com/a.zip")) && StrIsEqual(state.updateShown, S("999.0.0")));
+    if (!Prog_HasRepository) Check(!state.updates.checked && !state.updates.latest.version.length);
+    else Check(state.updates.checked == 1234 && StrIsEqual(state.updates.latest.version, S("999.0.0")) && StrIsEqual(state.updates.latest.asset, S("https://example.com/a.zip")) && StrIsEqual(state.updates.shown, S("999.0.0")));
     Prog_LatestRelease old = { S("0.0.1"), S("p"), S("a"), true, false };
     Check(!P_WriteFile(&arena, file, Prog_UpdateText(&arena, 5, &old, S("0.0.1"))).code);
     Prog_ReadUpdate(&state);
-    Check(!state.update.version.length && (!Prog_HasRepository || StrIsEqual(state.updateShown, S("0.0.1"))));
-    ArenaRelease(&state.updateArena);
+    Check(!state.updates.latest.version.length && (!Prog_HasRepository || StrIsEqual(state.updates.shown, S("0.0.1"))));
+    ArenaRelease(&state.updates.arena);
     P__TestRemovePath(fixture, Prog_UpdateFile, false);
     // The new file takes the old one's place; on Windows the old one moves aside, as the running one has to.
     String executable = Prog_JoinPath(&arena, fixture->path, S("app.exe")), replacement = Prog_JoinPath(&arena, fixture->path, S("new.bin")), contents = {0};

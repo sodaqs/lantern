@@ -805,7 +805,7 @@ function void TestJobsWindow(TestStage *t)
     release[1] = (TestWorldAnswer){ .program = S("curl"), .word = S("releases"), .answer = StrFormat(&arena, "{\"tag_name\": \"v99.0.0\", \"assets\": [{\"browser_download_url\": \"%S\"}]}", asset) };
     TestScreenDo(t, CheckForUpdates, 0);
     TestNoticed(state, "update.available");
-    Check(StrIsEqual(state->update.version, S("99.0.0")) && StrIsEqual(state->update.asset, asset));
+    Check(StrIsEqual(state->updates.latest.version, S("99.0.0")) && StrIsEqual(state->updates.latest.asset, asset));
     // Refused first, then in the running one's place, which starts it and quits once nothing is copied any more.
     TestWorldObeys = false;
     TestScreenDo(t, UpdateInstall, 0);
@@ -817,9 +817,9 @@ function void TestJobsWindow(TestStage *t)
     TestJobsStall("copy to");
     TestScreenDo(t, Paste, 0);
     TestScreenDo(t, UpdateInstall, 0);
-    Check(state->updateReady && TestWindowCalls[2] == closed);
+    Check(state->updates.ready && TestWindowCalls[2] == closed);
     TestJobsGoOn(t);
-    Check(!state->updateReady && TestWindowCalls[2] == closed + 1);
+    Check(!state->updates.ready && TestWindowCalls[2] == closed + 1);
     executable = StrFormat(&arena, "replace ~/Run/Update/%S", name);
     Check(TestJobsAsked(executable) == 1);
     TestScreenClose(t);

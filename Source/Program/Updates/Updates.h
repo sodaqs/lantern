@@ -12,6 +12,23 @@ typedef struct Prog_LatestRelease {
     b32 notify;
 } Prog_LatestRelease;
 
+// A newer release looked for and installed, and the crash report to send.
+typedef struct Prog_UpdatesState {
+    // A release newer than this build, in the arena, as GitHub gave it at most a day ago, which Update.conf in the cache folder keeps between runs with
+    // when it was asked (checked) and the version offered last (shown). The job asks again or, with `installing`, downloads it and puts it in
+    // place of `executable`, which starts again once `ready` and no copies are under way.
+    Arena arena;
+    Prog_LatestRelease latest;
+    String shown;
+    String executable;
+    i64 checked;
+    P_Job *job;
+    b32 installing;
+    b32 manual;         // Check For Updates asked, which says so when there is nothing newer
+    b32 ready;
+    String crashReport;       // the crash report the last start found, in settingsArena, which Report on GitHub offers
+} Prog_UpdatesState;
+
 // Updates.c
 function String Prog_CrashFolder(Arena *arena, const Prog_State *state);
 function b32 Prog_VersionNewer(String release, String current);

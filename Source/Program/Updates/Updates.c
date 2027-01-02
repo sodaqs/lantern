@@ -22,7 +22,7 @@ function void Prog_CheckCrashes(Prog_State *state)
         if (file->modifiedTimeUnix >= newestTime) newestTime = file->modifiedTimeUnix, newest = seen;
     }
     if (newest.length) {
-        state->crashReport = StrCopy(&state->settingsArena, newest);
+        state->updates.crashReport = StrCopy(&state->settingsArena, newest);
         // Without a repository to report it to, the report is only kept, in the cache folder's Crashes.
         if (!Prog_HasRepository) {
             Prog_Notify(state, Prog_NoticeKind_Warning, S("crash.report"), Tr("Lantern closed unexpectedly"), Tr("A crash report was saved in the Crashes folder of Lantern's cache."));
@@ -122,28 +122,28 @@ function String Prog_UpdateText(Arena *arena, i64 checked, const Prog_LatestRele
 // What the last run learned of the latest release, kept only while it is newer than this build, as it is not once this build is that release.
 function void Prog_ReadUpdate(Prog_State *state)
 {
-    ArenaClear(&state->updateArena);
-    state->update = (Prog_LatestRelease){0};
-    state->updateShown = (String){0};
-    state->updateChecked = 0;
+    ArenaClear(&state->updates.arena);
+    state->updates.latest = (Prog_LatestRelease){0};
+    state->updates.shown = (String){0};
+    state->updates.checked = 0;
     // Without a repository nothing is offered, whatever an older build that asked another project left in the cache.
     if (!Prog_HasRepository) return;
     String text = {0};
-    if (!state->cacheDirectory.length || !P_ReadFile(&state->updateArena, Prog_JoinPath(&state->updateArena, state->cacheDirectory, Prog_UpdateFile), &text)) return;
-    ArrayStr lines = StrSplit(&state->updateArena, text, '\n');
+    if (!state->cacheDirectory.length || !P_ReadFile(&state->updates.arena, Prog_JoinPath(&state->updates.arena, state->cacheDirectory, Prog_UpdateFile), &text)) return;
+    ArrayStr lines = StrSplit(&state->updates.arena, text, '\n');
     for (u64 i = 0; i < lines.header.count; ++i) {
         String line = lines.v[i];
         while (line.length && (line.value[line.length - 1] == '\r' || line.value[line.length - 1] == ' ')) --line.length;
         Index space = StrIndexChar(line, ' ', SSF_None);
         String word = space.exists ? StrFromTo(line, 0, (i64)space.value) : line, value = space.exists ? StrFrom(line, space.value + 1) : (String){0};
         u64 number = 0;
-        if (StrIsEqual(word, S("checked")) && Prog_TakeNumber(&value, &number)) state->updateChecked = (i64)number;
-        else if (StrIsEqual(word, S("version"))) state->update.version = value;
-        else if (StrIsEqual(word, S("page"))) state->update.page = value;
-        else if (StrIsEqual(word, S("asset"))) state->update.asset = value;
-        else if (StrIsEqual(word, S("shown"))) state->updateShown = value;
+        if (StrIsEqual(word, S("checked")) && Prog_TakeNumber(&value, &number)) state->updates.checked = (i64)number;
+        else if (StrIsEqual(word, S("version"))) state->updates.latest.version = value;
+        else if (StrIsEqual(word, S("page"))) state->updates.latest.page = value;
+        else if (StrIsEqual(word, S("asset"))) state->updates.latest.asset = value;
+        else if (StrIsEqual(word, S("shown"))) state->updates.shown = value;
     }
-    if (!Prog_VersionNewer(state->update.version, S(LANTERN_VERSION))) state->update = (Prog_LatestRelease){0};
+    if (!Prog_VersionNewer(state->updates.latest.version, S(LANTERN_VERSION))) state->updates.latest = (Prog_LatestRelease){0};
 }
 
 // GitHub's answer for the latest release, or LANTERN_UPDATE_URL's in its place, as a test gives a file's; none without a repository.
@@ -176,18 +176,18 @@ function void Prog__UpdateCheckRun(P_Job *job)
 
 function b32 Prog__UpdateCheckDone(Prog_State *state, P_Job *job)
 {
-    if (state->updateJob == job) state->updateJob = NULL;
+    if (state->updates.job == job) state->updates.job = NULL;
     Prog_LatestRelease *release = job->result;
-    b32 manual = state->updateManual;
-    state->updateManual = false;
+    b32 manual = state->updates.manual;
+    state->updates.manual = false;
     if (release && release->fetched) {
         // What the job kept, now here: the release while it is newer, and the version offered last.
         b32 newer = Prog_VersionNewer(release->version, S(LANTERN_VERSION));
-        String shown = StrCopy(&state->frameArena, release->notify ? release->version : state->updateShown);
-        ArenaClear(&state->updateArena);
-        state->updateShown = StrCopy(&state->updateArena, shown);
-        state->update = !newer ? (Prog_LatestRelease){0} : (Prog_LatestRelease){ StrCopy(&state->updateArena, release->version), StrCopy(&state->updateArena, release->page),
-                                                                      StrCopy(&state->updateArena, release->asset), true, false };
+        String shown = StrCopy(&state->frameArena, release->notify ? release->version : state->updates.shown);
+        ArenaClear(&state->updates.arena);
+        state->updates.shown = StrCopy(&state->updates.arena, shown);
+        state->updates.latest = !newer ? (Prog_LatestRelease){0} : (Prog_LatestRelease){ StrCopy(&state->updates.arena, release->version), StrCopy(&state->updates.arena, release->page),
+                                                                      StrCopy(&state->updates.arena, release->asset), true, false };
         if (newer && (release->notify || manual)) {
             b32 own = release->asset.length != 0;
             Prog_NotifyAction(state, Prog_NoticeKind_Info, S("update.available"), StrFormat(&state->frameArena, TrF("Lantern %S is out"), release->version),
@@ -207,10 +207,10 @@ global const Prog_JobType Prog_UpdateCheckJob = { .name = "UpdateCheck", .queue 
 // Asks GitHub for the latest release in a job; `manual`, from Check For Updates, says so when there is nothing newer.
 function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
 {
-    state->updateManual |= manual;
-    if (state->updateJob || !state->cacheDirectory.length) return;
+    state->updates.manual |= manual;
+    if (state->updates.job || !state->cacheDirectory.length) return;
     // Not again for a day, whatever the answer.
-    state->updateChecked = P_NowUnix();
+    state->updates.checked = P_NowUnix();
     P_Job *job = Prog_JobCreate(state, &Prog_UpdateCheckJob, Prog_JobOwner_Window);
     Prog__UpdateCheckInput *input = job->input = ArenaPushStruct(&job->arena, Prog__UpdateCheckInput);
     input->file = Prog_JoinPath(&job->arena, state->cacheDirectory, Prog_UpdateFile);
@@ -219,9 +219,9 @@ function void Prog_CheckForUpdates(Prog_State *state, b32 manual)
         P_JobRelease(job);
         return;
     }
-    input->shown = StrCopy(&job->arena, state->updateShown);
-    state->updateJob = job;
-    state->updateInstalling = false;
+    input->shown = StrCopy(&job->arena, state->updates.shown);
+    state->updates.job = job;
+    state->updates.installing = false;
     P_JobSubmit(job);
 }
 
@@ -254,12 +254,12 @@ function void Prog__UpdateInstallRun(P_Job *job)
 function b32 Prog__UpdateInstallDone(Prog_State *state, P_Job *job)
 {
     const Prog__UpdateInstallInput *input = job->input;
-    if (state->updateJob == job) state->updateJob = NULL;
-    state->updateInstalling = false;
+    if (state->updates.job == job) state->updates.job = NULL;
+    state->updates.installing = false;
     const P_FileError *error = job->result;
     if (error && !error->code) {
-        state->updateExecutable = StrCopy(&state->updateArena, input->executable);
-        state->updateReady = true;
+        state->updates.executable = StrCopy(&state->updates.arena, input->executable);
+        state->updates.ready = true;
     } else {
         Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't update Lantern"), error ? Prog_Tr(error->message) : (String){0});
     }
@@ -272,37 +272,37 @@ global const Prog_JobType Prog_UpdateInstallJob = { .name = "UpdateInstall", .qu
 // system, the release's page opens instead.
 function void Prog_InstallUpdate(Prog_State *state)
 {
-    if (!state->update.version.length || state->updateJob || state->updateReady) return;
-    if (!state->update.asset.length) {
-        P_OpenUrl(&state->frameArena, state->update.page);
+    if (!state->updates.latest.version.length || state->updates.job || state->updates.ready) return;
+    if (!state->updates.latest.asset.length) {
+        P_OpenUrl(&state->frameArena, state->updates.latest.page);
         return;
     }
     P_Job *job = Prog_JobCreate(state, &Prog_UpdateInstallJob, Prog_JobOwner_Window);
     Prog__UpdateInstallInput *input = job->input = ArenaPushStruct(&job->arena, Prog__UpdateInstallInput);
     input->executable = P_ExecutablePath(&job->arena);
-    input->asset = StrCopy(&job->arena, state->update.asset);
-    input->version = StrCopy(&job->arena, state->update.version);
-    state->updateJob = job;
-    state->updateInstalling = true;
+    input->asset = StrCopy(&job->arena, state->updates.latest.asset);
+    input->version = StrCopy(&job->arena, state->updates.latest.version);
+    state->updates.job = job;
+    state->updates.installing = true;
     P_JobSubmit(job);
-    Prog_Notify(state, Prog_NoticeKind_Info, S("update.downloading"), StrFormat(&state->frameArena, TrF("Downloading Lantern %S..."), state->update.version), (String){0});
+    Prog_Notify(state, Prog_NoticeKind_Info, S("update.downloading"), StrFormat(&state->frameArena, TrF("Downloading Lantern %S..."), state->updates.latest.version), (String){0});
 }
 
 // Each frame: looks for a newer release, and starts one that was put in place.
 function void Prog_UpdatesTick(Prog_State *state)
 {
     // GitHub is asked for a newer release at most once a day, by the main window.
-    if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updateJob && state->cacheDirectory.length && P_NowUnix() - state->updateChecked >= 86400) {
+    if (state->checkUpdates && !state->opening && !state->separateWindow && !state->updates.job && state->cacheDirectory.length && P_NowUnix() - state->updates.checked >= 86400) {
         Prog_CheckForUpdates(state, false);
     }
     // A new version in place starts, as this one quits, once the copies and downloads under way are done.
-    if (state->updateReady) {
+    if (state->updates.ready) {
         b32 busy = false;
         for (u32 i = 0; i < Prog_TransferSlots; ++i) busy |= state->transfers[i].job != NULL;
         busy |= Prog_OpenedUnsent(state, NULL) != 0;
         if (!busy) {
-            state->updateReady = false;
-            P_FileError error = P_Restart(&state->frameArena, state->updateExecutable);
+            state->updates.ready = false;
+            P_FileError error = P_Restart(&state->frameArena, state->updates.executable);
             if (error.code) Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't start the new Lantern"), error.message);
             else PlatformWindowClose();
         }

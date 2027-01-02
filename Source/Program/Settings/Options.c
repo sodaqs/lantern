@@ -328,7 +328,7 @@ function b32 Prog_SettingsRowShown(Prog_State *state, u32 row)
         return kind < Prog_CommandKind_Count && Prog_Commands[kind].label.length && Prog_CommandApplies(kind);
     }
     if (row == Prog_SettingsRow_Themes || row == Prog_SettingsRow_About) return true;
-    if (row == Prog_SettingsRow_Update) return state->update.version.length != 0;
+    if (row == Prog_SettingsRow_Update) return state->updates.latest.version.length != 0;
     if (row == Prog_SettingsRow_Setup) return P_CanInstall();
     if (row == Prog_SettingsRow_Source) return Prog_HasRepository;
     if (row >= Prog_Option_Count || !Prog_OptionApplies(state, (Prog_Option)row)) return false;

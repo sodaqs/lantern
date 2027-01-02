@@ -103,6 +103,7 @@ typedef struct Prog_State {
     Prog_Command *commandLast;
     // What the features keep for the window.
     Prog_GitState git;
+    Prog_UpdatesState updates;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -299,19 +300,6 @@ typedef struct Prog_State {
     u32 globalKeysTaken;
     u16 hotToolbarCommand;    // the command of the toolbar button under the pointer, which a press during a rename leaves to its click
     String permissionsPath;   // the item whose permissions the inspector shows this frame, which its letters change
-    String crashReport;       // the crash report the last start found, in settingsArena, which Report on GitHub offers
-    // A release newer than this build, in updateArena, as GitHub gave it at most a day ago, which Update.conf in the cache folder keeps
-    // between runs with when it was asked (updateChecked) and the version offered last (updateShown). updateJob asks again or, with
-    // updateInstalling, downloads it and puts it in place of updateExecutable, which starts again once updateReady and no copies are under way.
-    Arena updateArena;
-    Prog_LatestRelease update;
-    String updateShown;
-    String updateExecutable;
-    i64 updateChecked;
-    P_Job *updateJob;
-    b32 updateInstalling;
-    b32 updateManual;         // Check For Updates asked, which says so when there is nothing newer
-    b32 updateReady;
     b32 checkUpdates;         // updates.check
     u64 wakeAt;               // when the frame wants another without input, for what shows only after a while; 0 for no such time
     u8 optionHovered;         // the Settings screen's option under the pointer, plus one

@@ -22,9 +22,9 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
         --state->noticeCount;
         break;
     }
-    if (!state->crashReport.length) return;
+    if (!state->updates.crashReport.length) return;
     Arena *frame = &state->frameArena;
-    String folder = Prog_CrashFolder(frame, state), name = state->crashReport;
+    String folder = Prog_CrashFolder(frame, state), name = state->updates.crashReport;
     // A text report, as Linux writes, goes into the issue itself; a minidump is attached by hand.
     String details = {0};
     if (Prog_ContainsFolded(name, S(".txt")) && P_ReadFile(frame, Prog_JoinPath(frame, folder, name), &details)) details = StrFromTo(details, 0, (i64)Min(details.length, (u64)3000));
@@ -57,4 +57,4 @@ function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command)
     ArrayPush(&state->pickArena, state->pickNames, StrCopy(&state->pickArena, attached.length ? attached : name));
 }
 
-function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind) { return state->update.version.length && !state->updateJob && !state->updateReady; }
+function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind) { return state->updates.latest.version.length && !state->updates.job && !state->updates.ready; }

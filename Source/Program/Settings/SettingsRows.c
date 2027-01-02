@@ -536,7 +536,7 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
             Prog_DescribeTooltip(state, Prog_CommandKind_None, Tr("Copy the version, as for a bug report."));
         }
         if (Prog_HasRepository) {
-            UI_Interaction check = Prog_SettingsButton(S("SettingsCheckUpdates"), Prog_CommandLabel(Prog_CommandKind_CheckForUpdates), Icon_RotateCcw, state->updateJob == NULL, m);
+            UI_Interaction check = Prog_SettingsButton(S("SettingsCheckUpdates"), Prog_CommandLabel(Prog_CommandKind_CheckForUpdates), Icon_RotateCcw, state->updates.job == NULL, m);
             if (check.clicked) Prog_QueueCommand(state, Prog_CommandKind_CheckForUpdates, 0, 0, check.clickOrder);
         }
         return;
@@ -547,8 +547,8 @@ function void Prog__SettingsAboutRow(Prog_State *state, u32 row, f32 width, f32 
     Prog__SettingsRowName(state, StrFormat(frame, "Row%u", row), label, tooltip, room, height, false, m);
     Prog_Spacer(UI_Flex(), UI_Pixels(height));
     if (row == Prog_SettingsRow_Update) {
-        b32 busy = state->updateJob != NULL || state->updateReady;
-        UI_Interaction update = Prog_SettingsButton(S("SettingsUpdate"), StrFormat(frame, TrF("Update to %S"), state->update.version), Icon_Download, !busy, m);
+        b32 busy = state->updates.job != NULL || state->updates.ready;
+        UI_Interaction update = Prog_SettingsButton(S("SettingsUpdate"), StrFormat(frame, TrF("Update to %S"), state->updates.latest.version), Icon_Download, !busy, m);
         if (update.clicked) Prog_QueueCommand(state, Prog_CommandKind_UpdateInstall, 0, 0, update.clickOrder);
     } else if (row == Prog_SettingsRow_Setup) {
         UI_Interaction setup = Prog_SettingsButton(S("SettingsSetup"), Tr("Open Setup"), Icon_HardDriveDownload, true, m);
