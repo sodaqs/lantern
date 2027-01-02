@@ -16,8 +16,7 @@ system Program/Torrents/TorrentFile.c 2
 system Program/Updates/UpdateCommands.c 1
 system Program/Updates/Updates.c 3
 
-// Functions of more than 200 lines, which step 8 divides.
-long P_ContextMenuOpen
+// Functions of more than 200 lines: none. One that has to be would stand here as `long Name  // why`.
 
 // Calls from one feature to another. Those to Browser, which the features build on, are not counted.
 call Browser Files 31

@@ -1205,23 +1205,250 @@ function b32 P__ReadAction(Arena *arena, String file, String folder, String dire
     return true;
 }
 
-// Every item is something Lantern carries out itself: Open and Rename by their verbs, Open With and Open in Terminal through P_ContextMenuInvoke, the rest by their actions.
+// A menu being built: its items as they are added, the top level's and then each submenu's, and for each what choosing it does, which P__MenuData
+// keeps after.
+enum { P__MenuMaxApps = 16, P__MenuMaxExtras = 16, P__MenuMaxItems = 28 + 2 * P__MenuMaxApps + 2 * P__MenuMaxExtras };
+typedef struct P__MenuBuild {
+    Arena *arena;      // the menu's
+    P__MenuData *data;
+    u64 selected;      // the items the menu is for, 0 for the folder's background
+    b32 trash, inTrash;  // for the trash itself, and for what is in it
+    b32 terminal;      // there is one to open
+    P__App *apps[P__MenuMaxApps];
+    u64 appCount;
+    String seen[64];   // the files of the user's actions read already, over which no later folder's come
+    u32 seenCount, actions;
+    b32 separated;     // a line is over the actions and the scripts already
+    String scriptFiles[P__MenuMaxExtras];
+    u32 scriptCount;
+    u32 openWith, newItem, scriptsItem;  // the items with a submenu, UINT32_MAX without one
+    u32 count;
+    P_MenuItem items[P__MenuMaxItems];
+    P__App *itemApps[P__MenuMaxItems];
+    String templateFor[P__MenuMaxItems];
+    b8 itemDefault[P__MenuMaxItems], itemInTerminal[P__MenuMaxItems], itemTerminal[P__MenuMaxItems];
+    String itemCommand[P__MenuMaxItems], itemScript[P__MenuMaxItems];
+} P__MenuBuild;
+
+// Adds `item`, and gives its place.
+function u32 P__MenuAdd(P__MenuBuild *build, P_MenuItem item)
+{
+    build->items[build->count] = item;
+    return build->count++;
+}
+
+// The top level's items for what the menu was opened on. The user's own, their scripts, come after them.
+function void P__MenuMainItems(P__MenuBuild *build, b32 oneFolder)
+{
+    if (build->inTrash) {
+        if (build->selected) P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Delete"), .action = P_MenuAction_Delete });
+    } else if (build->selected) {
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Open"), .verb = S("open"), .isDefault = true });
+        if (build->appCount) {
+            build->openWith = P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Open With") });
+        }
+    }
+    if (build->terminal) {
+        build->itemTerminal[build->count] = true;
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Open in Terminal"), .verb = S("openterminal") });
+    }
+    // A folder, or the one shown, in a window of Lantern's own run as root, as Nemo offers, where pkexec is there to ask for the password.
+    build->data->rootItem = UINT32_MAX;
+    if (!build->trash && !build->inTrash && (!build->selected || oneFolder) && geteuid() != 0) {
+        Scratch probe = GetScratchEx(build->arena);
+        u32 error = 0;
+        if (P__FindExecutable(probe.arena, S("pkexec"), &error)) {
+            build->data->rootItem = P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Open as Root"), .verb = S("openroot") });
+        }
+        ReleaseScratch(probe);
+    }
+    if (build->selected && !build->trash && !build->inTrash) {
+        P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Cut"), .verb = S("cut"), .action = P_MenuAction_Cut });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Copy"), .verb = S("copy"), .action = P_MenuAction_Copy });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Duplicate"), .action = P_MenuAction_Duplicate });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Copy As Path"), .action = P_MenuAction_CopyAsPath });
+        P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        if (build->selected == 1) P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Rename"), .verb = S("rename") });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Trash"), .verb = S("delete"), .action = P_MenuAction_Trash });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Delete"), .action = P_MenuAction_Delete });
+        // A removable drive's own folder, or a phone's, can be ejected, as Windows' menus offer.
+        if (build->data->eject.length) {
+            P__MenuAdd(build, (P_MenuItem){ .separator = true });
+            build->data->ejectItem = build->count;
+            b32 server = StrIsEqual(build->data->eject, build->data->paths[0]) && StrIndexStr(build->data->eject, S("/gvfs/"), SSF_None).exists;
+            P__MenuAdd(build, (P_MenuItem){ .own = true, .label = server ? S("Disconnect") : S("Eject"), .verb = S("eject") });
+        }
+    } else if (!build->selected && !build->inTrash) {
+        P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Paste"), .verb = S("paste"), .action = P_MenuAction_Paste });
+        P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        build->newItem = P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("New"), .verb = S("new") });
+    }
+}
+
+// The actions in the folder `folder`, in the order of their file names, but those whose names a folder before it had.
+function void P__MenuActionsOf(P__MenuBuild *build, Arena *scratch, String folder, String language)
+{
+    P_DirectoryResult listing = P_EnumerateDirectory(scratch, folder, NULL);
+    String files[64];
+    u32 fileCount = 0;
+    for (u64 i = 0; i < listing.files.header.count && fileCount < CArrayCount(files); ++i) {
+        String name = listing.files.v[i].name, suffix = S(".nemo_action");
+        if (name.length <= suffix.length || !StrIsEqual(StrFrom(name, name.length - suffix.length), suffix)) continue;
+        b32 taken = false;
+        for (u32 k = 0; k < build->seenCount && !taken; ++k) taken = StrIsEqual(build->seen[k], name);
+        if (taken) continue;
+        if (build->seenCount < CArrayCount(build->seen)) build->seen[build->seenCount++] = name;
+        u32 at = fileCount++;
+        while (at > 0 && P__CompareFolded(files[at - 1], name) > 0) files[at] = files[at - 1], --at;
+        files[at] = name;
+    }
+    for (u32 i = 0; i < fileCount && build->actions < P__MenuMaxExtras; ++i) {
+        P__Action action = {0};
+        if (!P__ReadAction(build->arena, StrFormat(scratch, "%S/%S", folder, files[i]), folder, build->data->directory, build->data->paths, build->selected, language, &action)) continue;
+        if (!build->separated) P__MenuAdd(build, (P_MenuItem){ .separator = true }), build->separated = true;
+        build->itemCommand[build->count] = action.command;
+        build->itemInTerminal[build->count] = (b8)action.terminal;
+        P__MenuAdd(build, (P_MenuItem){ .label = action.name, .verb = S("action") });
+        ++build->actions;
+    }
+}
+
+// The programs in the scripts folder `scripts`, which run on what is selected, for a submenu of their own.
+function void P__MenuScripts(P__MenuBuild *build, Arena *scratch, String scripts)
+{
+    P_DirectoryResult listing = build->selected ? P_EnumerateDirectory(scratch, scripts, NULL) : (P_DirectoryResult){0};
+    for (u64 i = 0; i < listing.files.header.count && build->scriptCount < P__MenuMaxExtras; ++i) {
+        const P_File *file = &listing.files.v[i];
+        String path = StrFormat(scratch, "%S/%S", scripts, file->name);
+        if (file->kind != P_FileKind_File || !P__HasProgram(scratch, path)) continue;
+        u32 at = build->scriptCount++;
+        while (at > 0 && P__CompareFolded(build->scriptFiles[at - 1], path) > 0) build->scriptFiles[at] = build->scriptFiles[at - 1], --at;
+        build->scriptFiles[at] = StrCopy(build->arena, path);
+    }
+    if (build->scriptCount) {
+        if (!build->separated) P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        build->scriptsItem = P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Scripts") });
+    }
+}
+
+// The user's Nemo actions and scripts, after the rest, as Nemo shows them: the actions folders' in the order of their file names, the
+// user's own over the system's of the same name, then the scripts folder's programs in a submenu of their own.
+function void P__MenuExtras(P__MenuBuild *build)
+{
+    Scratch extras = GetScratchEx(build->arena);
+    const P__TypeWords *words = atomic_load(&P__typeWords);
+    String language = words ? words->language : (String){0};
+    ArrayStr dataDirs = P__DataDirs(extras.arena);
+    for (u64 d = 0; d < dataDirs.header.count && build->actions < P__MenuMaxExtras; ++d) {
+        String folder = StrFormat(extras.arena, "%S/nemo/actions", dataDirs.v[d]);
+        P__MenuActionsOf(build, extras.arena, folder, language);
+    }
+    // Scripts run on what is selected, so the background has none to run.
+    String scripts = StrFormat(extras.arena, "%S/nemo/scripts", dataDirs.header.count ? dataDirs.v[0] : S(""));
+    P__MenuScripts(build, extras.arena, scripts);
+    ReleaseScratch(extras);
+}
+
+// The New item's submenu: a folder, a file, then a copy of each file in the templates folder, by its name without the extension, as Nemo offers them.
+function void P__MenuNewItems(P__MenuBuild *build)
+{
+    build->items[build->newItem].firstChild = build->count;
+    P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Folder"), .action = P_MenuAction_NewFolder });
+    P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("File"), .action = P_MenuAction_NewFile });
+    Scratch scratch = GetScratchEx(build->arena);
+    String folder = P__TemplatesDir(scratch.arena);
+    P_DirectoryResult listing = folder.length ? P_EnumerateDirectory(scratch.arena, folder, NULL) : (P_DirectoryResult){0};
+    u32 first = build->count;
+    for (u64 i = 0; i < listing.files.header.count && build->count < P__MenuMaxItems - 1; ++i) {
+        const P_File *file = &listing.files.v[i];
+        if (file->kind != P_FileKind_File || file->hidden || (file->name.length && file->name.value[0] == '.')) continue;
+        if (build->count == first) P__MenuAdd(build, (P_MenuItem){ .separator = true });
+        Index dot = StrIndexChar(file->name, '.', SSF_SearchBackwards);
+        String label = dot.exists && dot.value ? StrFromTo(file->name, 0, (i64)dot.value) : file->name;
+        build->templateFor[build->count] = StrFormat(build->arena, "%S/%S", folder, file->name);
+        P__MenuAdd(build, (P_MenuItem){ .label = StrCopy(build->arena, label), .verb = S("template") });
+    }
+    // In the order of their names.
+    for (u32 i = first + 2; i < build->count; ++i) {
+        for (u32 j = i; j > first + 1 && P__CompareFolded(build->items[j - 1].label, build->items[j].label) > 0; --j) {
+            P_MenuItem item = build->items[j]; build->items[j] = build->items[j - 1]; build->items[j - 1] = item;
+            String path = build->templateFor[j]; build->templateFor[j] = build->templateFor[j - 1]; build->templateFor[j - 1] = path;
+        }
+    }
+    ReleaseScratch(scratch);
+    build->items[build->newItem].childCount = build->count - build->items[build->newItem].firstChild;
+}
+
+// The Open With item's submenu: the applications, then Set as Default with them again, which makes the one chosen open the type from then on.
+function void P__MenuOpenWithItems(P__MenuBuild *build)
+{
+    build->items[build->openWith].firstChild = build->count;
+    build->items[build->openWith].childCount = (u32)build->appCount + 2;
+    // Each by its icon from the theme, or the file its entry names, as other file managers show them.
+    P_Image *icons = ArenaPushArray(build->arena, build->appCount, P_Image);
+    for (u64 i = 0; i < build->appCount; ++i) {
+        String name = build->apps[i]->icon;
+        if (!name.length) continue;
+        Scratch scratch = GetScratchEx(build->arena);
+        String path = name.value[0] == '/' ? name : P__FindIcon(scratch.arena, name, 32, 1);
+        if (path.length) P__DecodeIcon(build->arena, path, 32, &icons[i]);
+        ReleaseScratch(scratch);
+    }
+    for (u64 i = 0; i < build->appCount; ++i) {
+        build->itemApps[build->count] = build->apps[i];
+        P__MenuAdd(build, (P_MenuItem){ .label = build->apps[i]->name, .verb = S("openwith"), .isDefault = i == 0, .icon = icons[i] });
+    }
+    P__MenuAdd(build, (P_MenuItem){ .separator = true });
+    u32 setDefault = P__MenuAdd(build, (P_MenuItem){ .own = true, .label = S("Set as Default") });
+    build->items[setDefault].firstChild = build->count;
+    build->items[setDefault].childCount = (u32)build->appCount;
+    for (u64 i = 0; i < build->appCount; ++i) {
+        build->itemApps[build->count] = build->apps[i];
+        build->itemDefault[build->count] = true;
+        P__MenuAdd(build, (P_MenuItem){ .label = build->apps[i]->name, .verb = S("setdefault"), .isDefault = i == 0, .icon = icons[i] });
+    }
+}
+
+// What was added, as the menu and the data its items are run by.
+function void P__MenuDone(P__MenuBuild *build, P_ContextMenu *menu)
+{
+    P__MenuData *data = build->data;
+    if (!data->eject.length) data->ejectItem = build->count;
+    menu->items = ArenaPushArray(build->arena, build->count, P_MenuItem);
+    data->apps = ArenaPushArray(build->arena, build->count, P__App *);
+    data->terminal = ArenaPushArray(build->arena, build->count, b8);
+    data->templates = ArenaPushArray(build->arena, build->count, String);
+    data->setDefault = ArenaPushArray(build->arena, build->count, b8);
+    data->commands = ArenaPushArray(build->arena, build->count, String);
+    data->inTerminal = ArenaPushArray(build->arena, build->count, b8);
+    data->scripts = ArenaPushArray(build->arena, build->count, String);
+    data->itemCount = build->count;
+    for (u32 i = 0; i < build->count; ++i) {
+        menu->items[i] = build->items[i];
+        if (!build->items[i].separator) menu->items[i].id = i + 1;
+        data->apps[i] = build->itemApps[i];
+        data->terminal[i] = build->itemTerminal[i];
+        data->templates[i] = build->templateFor[i];
+        data->setDefault[i] = build->itemDefault[i];
+        data->commands[i] = build->itemCommand[i];
+        data->inTerminal[i] = build->itemInTerminal[i];
+        data->scripts[i] = build->itemScript[i];
+    }
+    menu->count = build->count;
+}
+
+// Every item is something Lantern carries out itself: Open and Rename by their verbs, Open With and Open in Terminal through P_ContextMenuInvoke,
+// the rest by their actions.
 function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *names, u64 count, P_ContextMenu *menu)
 {
     *menu = (P_ContextMenu){0};
     // The computer is an icon here, not an item with a menu of its own.
     if (count == 1 && StrIsEqual(names[0], P_ComputerIconPath())) return false;
     pthread_once(&P__appsOnce, P__LoadGlobalApps);
-    enum { MaxApps = 16, MaxExtras = 16, MaxItems = 28 + 2 * MaxApps + 2 * MaxExtras };
-    P_MenuItem items[MaxItems];
-    P__App *itemApps[MaxItems] = {0};
-    String templateFor[MaxItems] = {0};
-    b8 itemDefault[MaxItems] = {0}, itemInTerminal[MaxItems] = {0};
-    String itemCommand[MaxItems] = {0}, itemScript[MaxItems] = {0};
-    b8 itemTerminal[MaxItems] = {0};
-    u32 itemCount = 0;
-    P_MenuItem separator = { .separator = true };
     P__MenuData *data = ArenaPushStruct(arena, P__MenuData);
+    P__MenuBuild made = { .arena = arena, .data = data, .selected = count, .openWith = UINT32_MAX, .newItem = UINT32_MAX, .scriptsItem = UINT32_MAX }, *build = &made;
     data->directory = StrCopy(arena, directory);
     data->count = count ? count : 1;
     data->paths = ArenaPushArray(arena, data->count, String);
@@ -1233,217 +1460,36 @@ function b32 P_ContextMenuOpen(Arena *arena, String directory, const String *nam
     // Folders open in Lantern itself, so Open With and the terminal are offered for one folder or for files.
     // The trash is a place to look in, as Windows' Recycle Bin is, rather than a folder to copy or delete; the program adds emptying it.
     Scratch scratch = GetScratchEx(arena);
-    b32 trash = count == 1 && P_IsTrashFolder(data->paths[0]);
+    build->trash = count == 1 && P_IsTrashFolder(data->paths[0]);
     // What is in it, named by its place under the trash's files folder, is only deleted for good; the program adds putting it back.
     Index slash = StrIndexChar(directory, '/', SSF_SearchBackwards);
-    b32 inTrash = P_IsTrashFolder(directory) ||
-                  (slash.exists && StrIsEqual(StrFrom(directory, slash.value + 1), S("files")) && P_IsTrashFolder(StrFromTo(directory, 0, (i64)slash.value)));
+    build->inTrash = P_IsTrashFolder(directory) ||
+                     (slash.exists && StrIsEqual(StrFrom(directory, slash.value + 1), S("files")) && P_IsTrashFolder(StrFromTo(directory, 0, (i64)slash.value)));
     b32 oneFolder = count == 1 && P__IsDirectory(scratch.arena, data->paths[0]);
     data->eject = count == 1 ? P__EjectTarget(arena, data->paths[0]) : (String){0};
-    P__App *apps[MaxApps];
-    u64 appCount = count && !trash && !inTrash ? P__AppsFor(&P__apps, P__MimeForName(names[0], oneFolder), false, apps, MaxApps) : 0;
+    build->appCount = count && !build->trash && !build->inTrash ? P__AppsFor(&P__apps, P__MimeForName(names[0], oneFolder), false, build->apps, P__MenuMaxApps) : 0;
     const char *run[2] = {0};
-    b32 terminal = !trash && !inTrash && (!count || oneFolder) && P__FindTerminal(scratch.arena, run) != NULL;
+    build->terminal = !build->trash && !build->inTrash && (!count || oneFolder) && P__FindTerminal(scratch.arena, run) != NULL;
     ReleaseScratch(scratch);
-    u32 openWith = UINT32_MAX, newItem = UINT32_MAX;
-    if (inTrash) {
-        if (count) items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Delete"), .action = P_MenuAction_Delete };
-    } else if (count) {
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open"), .verb = S("open"), .isDefault = true };
-        if (appCount) {
-            openWith = itemCount;
-            items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open With") };
+    P__MenuMainItems(build, oneFolder);
+    if (!build->trash && !build->inTrash && directory.length) P__MenuExtras(build);
+    u32 rootCount = build->count;
+    if (build->scriptsItem != UINT32_MAX) {
+        build->items[build->scriptsItem].firstChild = build->count;
+        build->items[build->scriptsItem].childCount = build->scriptCount;
+        for (u32 i = 0; i < build->scriptCount; ++i) {
+            build->itemScript[build->count] = build->scriptFiles[i];
+            P__MenuAdd(build, (P_MenuItem){ .label = StrFrom(build->scriptFiles[i], StrIndexChar(build->scriptFiles[i], '/', SSF_SearchBackwards | SSF_IndexPlusOne).value), .verb = S("script") });
         }
     }
-    if (terminal) {
-        itemTerminal[itemCount] = true;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open in Terminal"), .verb = S("openterminal") };
-    }
-    // A folder, or the one shown, in a window of Lantern's own run as root, as Nemo offers, where pkexec is there to ask for the password.
-    data->rootItem = UINT32_MAX;
-    if (!trash && !inTrash && (!count || oneFolder) && geteuid() != 0) {
-        Scratch probe = GetScratchEx(arena);
-        u32 error = 0;
-        if (P__FindExecutable(probe.arena, S("pkexec"), &error)) {
-            data->rootItem = itemCount;
-            items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Open as Root"), .verb = S("openroot") };
-        }
-        ReleaseScratch(probe);
-    }
-    if (count && !trash && !inTrash) {
-        items[itemCount++] = separator;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Cut"), .verb = S("cut"), .action = P_MenuAction_Cut };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Copy"), .verb = S("copy"), .action = P_MenuAction_Copy };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Duplicate"), .action = P_MenuAction_Duplicate };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Copy As Path"), .action = P_MenuAction_CopyAsPath };
-        items[itemCount++] = separator;
-        if (count == 1) items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Rename"), .verb = S("rename") };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Trash"), .verb = S("delete"), .action = P_MenuAction_Trash };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Delete"), .action = P_MenuAction_Delete };
-        // A removable drive's own folder, or a phone's, can be ejected, as Windows' menus offer.
-        if (data->eject.length) {
-            items[itemCount++] = separator;
-            data->ejectItem = itemCount;
-            b32 server = StrIsEqual(data->eject, data->paths[0]) && StrIndexStr(data->eject, S("/gvfs/"), SSF_None).exists;
-            items[itemCount++] = (P_MenuItem){ .own = true, .label = server ? S("Disconnect") : S("Eject"), .verb = S("eject") };
-        }
-    } else if (!count && !inTrash) {
-        items[itemCount++] = separator;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Paste"), .verb = S("paste"), .action = P_MenuAction_Paste };
-        items[itemCount++] = separator;
-        newItem = itemCount;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("New"), .verb = S("new") };
-    }
-    // The user's Nemo actions and scripts, after the rest, as Nemo shows them: the actions folders' in the order of their file names, the
-    // user's own over the system's of the same name, then the scripts folder's programs in a submenu of their own.
-    u32 scriptsItem = UINT32_MAX;
-    String scriptFiles[MaxExtras];
-    u32 scriptCount = 0;
-    if (!trash && !inTrash && directory.length) {
-        Scratch extras = GetScratchEx(arena);
-        const P__TypeWords *words = atomic_load(&P__typeWords);
-        String language = words ? words->language : (String){0};
-        ArrayStr dataDirs = P__DataDirs(extras.arena);
-        String seen[64];
-        u32 seenCount = 0, actions = 0;
-        b32 separated = false;
-        for (u64 d = 0; d < dataDirs.header.count && actions < MaxExtras; ++d) {
-            String folder = StrFormat(extras.arena, "%S/nemo/actions", dataDirs.v[d]);
-            P_DirectoryResult listing = P_EnumerateDirectory(extras.arena, folder, NULL);
-            String files[64];
-            u32 fileCount = 0;
-            for (u64 i = 0; i < listing.files.header.count && fileCount < CArrayCount(files); ++i) {
-                String name = listing.files.v[i].name, suffix = S(".nemo_action");
-                if (name.length <= suffix.length || !StrIsEqual(StrFrom(name, name.length - suffix.length), suffix)) continue;
-                b32 taken = false;
-                for (u32 k = 0; k < seenCount && !taken; ++k) taken = StrIsEqual(seen[k], name);
-                if (taken) continue;
-                if (seenCount < CArrayCount(seen)) seen[seenCount++] = name;
-                u32 at = fileCount++;
-                while (at > 0 && P__CompareFolded(files[at - 1], name) > 0) files[at] = files[at - 1], --at;
-                files[at] = name;
-            }
-            for (u32 i = 0; i < fileCount && actions < MaxExtras; ++i) {
-                P__Action action = {0};
-                if (!P__ReadAction(arena, StrFormat(extras.arena, "%S/%S", folder, files[i]), folder, data->directory, data->paths, count, language, &action)) continue;
-                if (!separated) items[itemCount++] = separator, separated = true;
-                itemCommand[itemCount] = action.command;
-                itemInTerminal[itemCount] = (b8)action.terminal;
-                items[itemCount++] = (P_MenuItem){ .label = action.name, .verb = S("action") };
-                ++actions;
-            }
-        }
-        // Scripts run on what is selected, so the background has none to run.
-        String scripts = StrFormat(extras.arena, "%S/nemo/scripts", dataDirs.header.count ? dataDirs.v[0] : S(""));
-        P_DirectoryResult listing = count ? P_EnumerateDirectory(extras.arena, scripts, NULL) : (P_DirectoryResult){0};
-        for (u64 i = 0; i < listing.files.header.count && scriptCount < MaxExtras; ++i) {
-            const P_File *file = &listing.files.v[i];
-            String path = StrFormat(extras.arena, "%S/%S", scripts, file->name);
-            if (file->kind != P_FileKind_File || !P__HasProgram(extras.arena, path)) continue;
-            u32 at = scriptCount++;
-            while (at > 0 && P__CompareFolded(scriptFiles[at - 1], path) > 0) scriptFiles[at] = scriptFiles[at - 1], --at;
-            scriptFiles[at] = StrCopy(arena, path);
-        }
-        if (scriptCount) {
-            if (!separated) items[itemCount++] = separator;
-            scriptsItem = itemCount;
-            items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Scripts") };
-        }
-        ReleaseScratch(extras);
-    }
-    u32 rootCount = itemCount;
-    if (scriptsItem != UINT32_MAX) {
-        items[scriptsItem].firstChild = itemCount;
-        items[scriptsItem].childCount = scriptCount;
-        for (u32 i = 0; i < scriptCount; ++i) {
-            itemScript[itemCount] = scriptFiles[i];
-            items[itemCount++] = (P_MenuItem){ .label = StrFrom(scriptFiles[i], StrIndexChar(scriptFiles[i], '/', SSF_SearchBackwards | SSF_IndexPlusOne).value), .verb = S("script") };
-        }
-    }
-    if (newItem != UINT32_MAX) {
-        items[newItem].firstChild = itemCount;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Folder"), .action = P_MenuAction_NewFolder };
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("File"), .action = P_MenuAction_NewFile };
-        // Then a copy of each file in the templates folder, by its name without the extension, as Nemo offers them.
-        Scratch scratch = GetScratchEx(arena);
-        String folder = P__TemplatesDir(scratch.arena);
-        P_DirectoryResult listing = folder.length ? P_EnumerateDirectory(scratch.arena, folder, NULL) : (P_DirectoryResult){0};
-        u32 first = itemCount;
-        for (u64 i = 0; i < listing.files.header.count && itemCount < MaxItems - 1; ++i) {
-            const P_File *file = &listing.files.v[i];
-            if (file->kind != P_FileKind_File || file->hidden || (file->name.length && file->name.value[0] == '.')) continue;
-            if (itemCount == first) items[itemCount++] = separator;
-            Index dot = StrIndexChar(file->name, '.', SSF_SearchBackwards);
-            String label = dot.exists && dot.value ? StrFromTo(file->name, 0, (i64)dot.value) : file->name;
-            templateFor[itemCount] = StrFormat(arena, "%S/%S", folder, file->name);
-            items[itemCount++] = (P_MenuItem){ .label = StrCopy(arena, label), .verb = S("template") };
-        }
-        // In the order of their names.
-        for (u32 i = first + 2; i < itemCount; ++i) {
-            for (u32 j = i; j > first + 1 && P__CompareFolded(items[j - 1].label, items[j].label) > 0; --j) {
-                P_MenuItem item = items[j]; items[j] = items[j - 1]; items[j - 1] = item;
-                String path = templateFor[j]; templateFor[j] = templateFor[j - 1]; templateFor[j - 1] = path;
-            }
-        }
-        ReleaseScratch(scratch);
-        items[newItem].childCount = itemCount - items[newItem].firstChild;
-    }
-    if (openWith != UINT32_MAX) {
-        // The applications, then Set as Default with them again, which makes the one chosen open the type from then on.
-        items[openWith].firstChild = itemCount;
-        items[openWith].childCount = (u32)appCount + 2;
-        // Each by its icon from the theme, or the file its entry names, as other file managers show them.
-        P_Image *icons = ArenaPushArray(arena, appCount, P_Image);
-        for (u64 i = 0; i < appCount; ++i) {
-            String name = apps[i]->icon;
-            if (!name.length) continue;
-            Scratch scratch = GetScratchEx(arena);
-            String path = name.value[0] == '/' ? name : P__FindIcon(scratch.arena, name, 32, 1);
-            if (path.length) P__DecodeIcon(arena, path, 32, &icons[i]);
-            ReleaseScratch(scratch);
-        }
-        for (u64 i = 0; i < appCount; ++i) {
-            itemApps[itemCount] = apps[i];
-            items[itemCount++] = (P_MenuItem){ .label = apps[i]->name, .verb = S("openwith"), .isDefault = i == 0, .icon = icons[i] };
-        }
-        items[itemCount++] = separator;
-        u32 setDefault = itemCount;
-        items[itemCount++] = (P_MenuItem){ .own = true, .label = S("Set as Default") };
-        items[setDefault].firstChild = itemCount;
-        items[setDefault].childCount = (u32)appCount;
-        for (u64 i = 0; i < appCount; ++i) {
-            itemApps[itemCount] = apps[i];
-            itemDefault[itemCount] = true;
-            items[itemCount++] = (P_MenuItem){ .label = apps[i]->name, .verb = S("setdefault"), .isDefault = i == 0, .icon = icons[i] };
-        }
-    }
-    if (!data->eject.length) data->ejectItem = itemCount;
-    menu->items = ArenaPushArray(arena, itemCount, P_MenuItem);
-    data->apps = ArenaPushArray(arena, itemCount, P__App *);
-    data->terminal = ArenaPushArray(arena, itemCount, b8);
-    data->templates = ArenaPushArray(arena, itemCount, String);
-    data->setDefault = ArenaPushArray(arena, itemCount, b8);
-    data->commands = ArenaPushArray(arena, itemCount, String);
-    data->inTerminal = ArenaPushArray(arena, itemCount, b8);
-    data->scripts = ArenaPushArray(arena, itemCount, String);
-    data->itemCount = itemCount;
-    if (count && appCount) {
+    if (build->newItem != UINT32_MAX) P__MenuNewItems(build);
+    if (build->openWith != UINT32_MAX) P__MenuOpenWithItems(build);
+    P__MenuDone(build, menu);
+    if (count && build->appCount) {
         Scratch types = GetScratchEx(arena);
         data->mime = StrCopy(arena, P__MimeForName(names[0], P__IsDirectory(types.arena, data->paths[0])));
         ReleaseScratch(types);
     }
-    for (u32 i = 0; i < itemCount; ++i) {
-        menu->items[i] = items[i];
-        if (!items[i].separator) menu->items[i].id = i + 1;
-        data->apps[i] = itemApps[i];
-        data->terminal[i] = itemTerminal[i];
-        data->templates[i] = templateFor[i];
-        data->setDefault[i] = itemDefault[i];
-        data->commands[i] = itemCommand[i];
-        data->inTerminal[i] = itemInTerminal[i];
-        data->scripts[i] = itemScript[i];
-    }
-    menu->count = itemCount;
     menu->rootCount = rootCount;
     menu->native = data;
     return true;
