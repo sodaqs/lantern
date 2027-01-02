@@ -540,7 +540,7 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# Lines are \"name = value\", switches true or false; remove the # in front of a setting to change it.\n\n"
                                 "# The size of everything, beyond the display's own scale.\n# scale = 1\n\n"
                                 "# A theme by its name: lantern-dark, catppuccin-frappe, catppuccin-latte, nord, gruvbox, tokyo-night, one-dark,\n"
-                                "# sonora-dark or a custom one; colors set before this line are replaced.\n# theme = lantern-dark\n"
+                                "# sonora-dark, neutral-dark, neutral-light or a custom one; colors set before this line are replaced.\n# theme = lantern-dark\n"
                                 "# Without a theme line, the system's light mode brings theme.light, and its dark mode theme.dark.\n# theme.light = catppuccin-latte\n# theme.dark = lantern-dark\n\n"
                                 "# How the lists look: the space between items from 0 to 13, the corners, every other row tinted,\n"
                                 "# and how much of inactive panels shows, from 0 to 100.\n# spacing = 4\n# corners = round\n# rows.alternate = false\n# inactive.opacity = 60\n\n"

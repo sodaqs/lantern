@@ -15,6 +15,9 @@ global const u32 Prog_SchemeColors[Prog_BuiltInSchemes][Prog_ColorGroupCount] = 
     // Sonora's Dark theme: its chrome, its page's sheet and the sheet's edge, its see-through colors laid over the page, and its rows lit gray
     // as its sidebar's are rather than blue.
     { 0x070707, 0x070707, 0x0B0B0B, 0x141414, 0x262626, 0x171717, 0x181818, 0x2C2C2C, 0x1E1E1E, 0x0F0F0F, 0x919191, 0xFAFAFA, 0x919191, 0x8A8A8A, 0xFAFAFA, 0xFAFAFA, 0x7F1D1D, 0xF5F5F5, 0x262626, 0xA3A3A3, 0x60A5FA, 0x707070, 0x8C8C8C, 0x5E5E5E, 0xFAFAFA, 0xFAFAFA, 0xA3A3A3, 0x5C5C5C, 0xF5F5F5, 0x262626, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
+    // Grays alone, a dark theme and a light one, in even steps of lightness, with the text's color for what other themes have an accent for.
+    { 0x121212, 0x181818, 0x121212, 0x1F1F1F, 0x353535, 0x161616, 0x2B2B2B, 0x313131, 0x1B1B1B, 0x161616, 0xB4B4B4, 0xF2F2F2, 0x989898, 0x8C8C8C, 0xF2F2F2, 0xF2F2F2, 0xF2716C, 0xE8E8E8, 0x2E2E2E, 0x9E9E9E, 0x60A5FA, 0x707070, 0x595959, 0x5E5E5E, 0xF2F2F2, 0xF2F2F2, 0x9E9E9E, 0x5E5E5E, 0xE8E8E8, 0x333333, 0x60A5FA, 0x93C5FD, 0x3B82F6, 0xC678DD, 0x98C379, 0xD19A66, 0x61AFEF },
+    { 0xF8F8F8, 0xF8F8F8, 0xFFFFFF, 0xFFFFFF, 0xDCDCDC, 0xFFFFFF, 0xE3E3E3, 0xDEDEDE, 0xF0F0F0, 0xFAFAFA, 0x585858, 0x161616, 0x6C6C6C, 0x767676, 0x161616, 0x161616, 0xC9302D, 0x1F1F1F, 0xE8E8E8, 0x636363, 0x1D5FD1, 0x808080, 0x666666, 0x666666, 0x161616, 0x161616, 0x767676, 0xB0B0B0, 0x1F1F1F, 0xDCDCDC, 0x1D5FD1, 0x1D5FD1, 0x6C95DC, 0x8839EF, 0x2F7D1F, 0xB5500B, 0x1E66F5 },
 };
 
 function R_Color Prog_HexColor(u32 hex) { return (R_Color){ (f32)((hex >> 16) & 255) / 255.0f, (f32)((hex >> 8) & 255) / 255.0f, (f32)(hex & 255) / 255.0f, 1 }; }
@@ -82,9 +85,9 @@ function b32 Prog_ParseColor(String text, R_Color *color)
 // The built-in schemes, before the custom ones, by their names in the settings and as the choices show them.
 // The first is the default, and Prog_LightScheme the light one that "light" names.
 global const String Prog_OptionSchemes[] = { SInit(Prog_DefaultScheme), SInit("catppuccin-frappe"), SInit("catppuccin-latte"), SInit("nord"), SInit("gruvbox"), SInit("tokyo-night"),
-                                             SInit("one-dark"), SInit("sonora-dark") };
+                                             SInit("one-dark"), SInit("sonora-dark"), SInit("neutral-dark"), SInit("neutral-light") };
 global const char *const Prog_OptionSchemeLabels[] = { NoTrF("Lantern Dark"), NoTrF("Catppuccin Frappé"), NoTrF("Catppuccin Latte"), NoTrF("Nord"), NoTrF("Gruvbox"),
-                                                        NoTrF("Tokyo Night"), NoTrF("One Dark"), NoTrF("Sonora Dark") };
+                                                        NoTrF("Tokyo Night"), NoTrF("One Dark"), NoTrF("Sonora Dark"), NoTrF("Neutral Dark"), NoTrF("Neutral Light") };
 static_assert(Prog_LightScheme < Prog_BuiltInSchemes, "the light scheme built in");
 static_assert(CArrayCount(Prog_OptionSchemeLabels) == Prog_BuiltInSchemes, "the built-in schemes labeled");
 static_assert(CArrayCount(Prog_OptionSchemes) == Prog_BuiltInSchemes, "the built-in schemes counted");

@@ -263,7 +263,7 @@ typedef enum Prog_InspectorLayout {
 } Prog_InspectorLayout;
 
 // Default and the reference's six, which the custom schemes follow.
-#define Prog_BuiltInSchemes 8
+#define Prog_BuiltInSchemes 10
 // The first built-in scheme, shown where the settings name none, and the light one that "light" names.
 #define Prog_DefaultScheme "lantern-dark"
 #define Prog_LightScheme 2
