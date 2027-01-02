@@ -133,10 +133,10 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
             Prog_LabelPadded(Tr("Waiting for a free slot"), UI_TextContent(), bar, apart, apart, theme->textDim, 0);
         } else if (slot == UINT32_MAX) {
             // Not without a file ticked that is still to come, once its files are known.
-            b32 any = !state->torrent.fileCount;
-            for (u32 i = 0; i < state->torrent.fileCount && state->torrentSkip; ++i) {
-                b32 whole = state->torrentDone && state->torrentDone[i] >= state->torrent.files[i].size;
-                any |= !state->torrentSkip[i] && !state->torrent.files[i].pad && !whole;
+            b32 any = !state->torrent.info.fileCount;
+            for (u32 i = 0; i < state->torrent.info.fileCount && state->torrent.skip; ++i) {
+                b32 whole = state->torrent.done && state->torrent.done[i] >= state->torrent.info.files[i].size;
+                any |= !state->torrent.skip[i] && !state->torrent.info.files[i].pad && !whole;
             }
             UI_Interaction go = Prog_ActionButton(S("InspectorDownload"), Tr("Download"), any, m);
             Prog_NoteTooltip(state, Prog_CommandKind_DownloadTorrent, (String){0});

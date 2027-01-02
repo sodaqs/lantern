@@ -94,8 +94,8 @@ function void Prog_SaveList(Prog_State *state, String file, ArrayStr list)
 // The files chosen for the download of the .torrent at `path` when it last started, empty for all of them or for one not noted.
 function String Prog_SavedSelection(const Prog_State *state, String path)
 {
-    for (u64 i = 0; i < state->torrents.header.count; ++i) {
-        String line = state->torrents.v[i];
+    for (u64 i = 0; i < state->torrents.v.header.count; ++i) {
+        String line = state->torrents.v.v[i];
         Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
         if (StrIsEqual(StrFromTo(line, 0, (i64)tab.value), path)) return StrFrom(line, Min(tab.value + 1, line.length));
     }

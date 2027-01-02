@@ -653,12 +653,12 @@ function void TestJobsMedia(TestStage *t)
     state = t->state;
     TestScreenPick(t, S("two films.torrent"));
     TestScreenDo(t, TogglePreview, 0);
-    Check(state->torrent.fileCount == 2 && state->torrentDone && state->torrentDone[0] == 1048576 && state->torrentDone[1] == 0);
+    Check(state->torrent.info.fileCount == 2 && state->torrent.done && state->torrent.done[0] == 1048576 && state->torrent.done[1] == 0);
     TestJobsStall("run aria2-next");
     TestScreenDo(t, DownloadTorrent, 0);
-    Check(state->torrents.header.count == 1 && Prog_TorrentSlot(state, state->previewPath) != UINT32_MAX);
+    Check(state->torrents.v.header.count == 1 && Prog_TorrentSlot(state, state->previewPath) != UINT32_MAX);
     TestJobsGoOn(t);
-    Check(!state->torrents.header.count && !TestJobsTransferring(state));
+    Check(!state->torrents.v.header.count && !TestJobsTransferring(state));
     TestAsked("trash ~/Downloads/two films.torrent", 1);
     TestNoticed(state, "");
     // One that fails is over too; one whose panel is closed as well.
@@ -666,18 +666,18 @@ function void TestJobsMedia(TestStage *t)
     TestScreenPick(t, S("two films.torrent"));
     TestScreenDo(t, DownloadTorrent, 0);
     TestNoticed(state, "download.failed");
-    Check(!state->torrents.header.count);
+    Check(!state->torrents.v.header.count);
     TestScreenDo(t, SplitRight, 0);
     Prog_RequestDirectory(state, S(TestWorldHome "/Downloads"), true, 0);
     TestScreenSettle(t);
     TestScreenPick(t, S("two films.torrent"));
     TestJobsStall("run aria2-next");
     TestScreenDo(t, DownloadTorrent, 0);
-    Check(state->torrents.header.count == 1);
+    Check(state->torrents.v.header.count == 1);
     TestScreenDo(t, TabClose, 0);
     TestJobsGoOn(t);
     TestNoticed(state, "");
-    Check(Prog_LayoutPanels(state) == 1 && !state->torrents.header.count && !TestJobsTransferring(state));
+    Check(Prog_LayoutPanels(state) == 1 && !state->torrents.v.header.count && !TestJobsTransferring(state));
     TestScreenClose(t);
     TestWorldMore = NULL, TestWorldMoreCount = 0;
     TestWorldAnswers = NULL, TestWorldAnswerCount = 0;

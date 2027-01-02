@@ -23,6 +23,24 @@ typedef struct Prog_TorrentInfo {
 // The file in a download's state that says the files it writes are its own: none of them was there before it began.
 #define Prog__TorrentMark "Own"
 
+// The torrent downloads.
+typedef struct Prog_TorrentsState {
+    // The torrent downloads under way, running or waiting for a slot, and those a quit left, which the next run starts again, in the order they
+    // start: "<.torrent path>\t<files chosen>" a line, from Torrents.conf.
+    Arena arena;
+    ArrayStr v;
+    P_Job *progressJob;  // the read of how far the files of the torrent an inspector shows are, and when the last one started
+    u64 progressAt;
+} Prog_TorrentsState;
+
+// The .torrent each tab's inspector shows: its files, in the preview's arena, and those unticked, which its download leaves out.
+typedef struct Prog_TorrentTab {
+    Prog_TorrentInfo info;
+    b8 *skip;
+    u64 *done;  // each file's bytes downloaded, NULL until known
+    b32 read;   // asked for once already
+} Prog_TorrentTab;
+
 // TorrentFile.c
 
 // Removes what a torrent's download stopped short left in `folder`: the files it was writing, and the folders that held them once they are

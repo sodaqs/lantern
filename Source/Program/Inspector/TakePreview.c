@@ -89,14 +89,14 @@ function void Prog__TakeMedia(Prog_State *state, const Prog_Preview *preview)
 // A torrent's files, ticked as its download last chose them, or all of them.
 function void Prog__TakeTorrent(Prog_State *state, const Prog_TorrentInfo *torrent)
 {
-    state->torrent = (Prog_TorrentInfo){ .name = StrCopy(&state->previewArena, torrent->name), .size = torrent->size, .fileCount = torrent->fileCount };
-    state->torrent.files = ArenaPushArray(&state->previewArena, torrent->fileCount, Prog_TorrentFile);
+    state->torrent.info = (Prog_TorrentInfo){ .name = StrCopy(&state->previewArena, torrent->name), .size = torrent->size, .fileCount = torrent->fileCount };
+    state->torrent.info.files = ArenaPushArray(&state->previewArena, torrent->fileCount, Prog_TorrentFile);
     for (u32 i = 0; i < torrent->fileCount; ++i) {
-        state->torrent.files[i] = torrent->files[i];
-        state->torrent.files[i].path = StrCopy(&state->previewArena, torrent->files[i].path);
+        state->torrent.info.files[i] = torrent->files[i];
+        state->torrent.info.files[i].path = StrCopy(&state->previewArena, torrent->files[i].path);
     }
-    state->torrentSkip = ArenaPushArray(&state->previewArena, torrent->fileCount, b8);
-    Prog_TorrentSkip(Prog_SavedSelection(state, state->previewPath), &state->torrent, state->torrentSkip);
+    state->torrent.skip = ArenaPushArray(&state->previewArena, torrent->fileCount, b8);
+    Prog_TorrentSkip(Prog_SavedSelection(state, state->previewPath), &state->torrent.info, state->torrent.skip);
 }
 
 // The text and where its lines start and, for code, what each starts inside of; the rest of the colors come for the lines in sight as they are

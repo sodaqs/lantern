@@ -5,19 +5,19 @@
 function void Prog_NoteTorrent(Prog_State *state, String path, String selection, b32 keep)
 {
     Scratch scratch = GetScratch();
-    String *lines = ArenaPushArray(scratch.arena, state->torrents.header.count + 1, String);
+    String *lines = ArenaPushArray(scratch.arena, state->torrents.v.header.count + 1, String);
     u64 count = 0;
     b32 had = false;
-    for (u64 i = 0; i < state->torrents.header.count; ++i) {
-        String line = state->torrents.v[i];
+    for (u64 i = 0; i < state->torrents.v.header.count; ++i) {
+        String line = state->torrents.v.v[i];
         Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
         if (StrIsEqual(StrFromTo(line, 0, (i64)tab.value), path)) had = true;
         else lines[count++] = line;
     }
     if (keep) lines[count++] = StrFormat(scratch.arena, "%S\t%S", path, selection);
     if (keep || had) {
-        Prog_SetList(&state->torrentArena, &state->torrents, lines, count);
-        Prog_SaveList(state, Prog_TorrentsFile, state->torrents);
+        Prog_SetList(&state->torrents.arena, &state->torrents.v, lines, count);
+        Prog_SaveList(state, Prog_TorrentsFile, state->torrents.v);
     }
     ReleaseScratch(scratch);
 }
@@ -69,17 +69,17 @@ function void Prog__TorrentProgressRun(P_Job *job)
 function b32 Prog__TorrentProgressDone(Prog_State *state, P_Job *job)
 {
     const Prog__TorrentProgressInput *input = job->input;
-    if (state->torrentProgressJob == job) state->torrentProgressJob = NULL;
+    if (state->torrents.progressJob == job) state->torrents.progressJob = NULL;
     // For the torrent the inspector still shows: by its download under way, else whole where its files are there, of those ticked, as
     // an earlier choice may have left pieces of the others; unknown while none of them is.
     const Prog__TorrentProgress *result = job->result;
-    u32 count = state->torrent.fileCount;
-    if (result && StrIsEqual(input->torrent, state->previewPath) && count == input->count && state->torrentSkip) {
+    u32 count = state->torrent.info.fileCount;
+    if (result && StrIsEqual(input->torrent, state->previewPath) && count == input->count && state->torrent.skip) {
         b32 any = result->under;
-        for (u32 i = 0; !any && i < count; ++i) any = result->exists[i] && !state->torrent.files[i].pad;
-        if (any && !state->torrentDone) state->torrentDone = ArenaPushArray(&state->previewArena, count, u64);
+        for (u32 i = 0; !any && i < count; ++i) any = result->exists[i] && !state->torrent.info.files[i].pad;
+        if (any && !state->torrent.done) state->torrent.done = ArenaPushArray(&state->previewArena, count, u64);
         for (u32 i = 0; any && i < count; ++i) {
-            state->torrentDone[i] = result->under ? result->done[i] : result->exists[i] && !state->torrentSkip[i] ? state->torrent.files[i].size : 0;
+            state->torrent.done[i] = result->under ? result->done[i] : result->exists[i] && !state->torrent.skip[i] ? state->torrent.info.files[i].size : 0;
         }
         return true;
     }
@@ -92,14 +92,14 @@ global const Prog_JobType Prog_TorrentProgressJob = { .name = "TorrentProgress",
 // once more after.
 function void Prog_TorrentsTick(Prog_State *state)
 {
-    if (!state->previewShown || !state->torrent.fileCount || !state->torrentSkip || state->torrentProgressJob) return;
-    u64 now = PlatformNowMicroseconds(), next = state->torrentProgressAt + 2000000;
+    if (!state->previewShown || !state->torrent.info.fileCount || !state->torrent.skip || state->torrents.progressJob) return;
+    u64 now = PlatformNowMicroseconds(), next = state->torrents.progressAt + 2000000;
     b32 running = Prog_TorrentSlot(state, state->previewPath) != UINT32_MAX;
-    if (state->torrentRead && (!running || now < next)) {
+    if (state->torrent.read && (!running || now < next)) {
         if (running) Prog_WakeAt(state, next);
         return;
     }
-    const Prog_TorrentInfo *torrent = &state->torrent;
+    const Prog_TorrentInfo *torrent = &state->torrent.info;
     P_Job *job = Prog_JobCreate(state, &Prog_TorrentProgressJob, Prog_JobOwner_Window);
     Prog__TorrentProgressInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TorrentProgressInput);
     input->torrent = StrCopy(&job->arena, state->previewPath);
@@ -113,9 +113,9 @@ function void Prog_TorrentsTick(Prog_State *state)
         input->files[i] = Prog_TorrentFilePath(&job->arena, torrent, folder, i);
         input->sizes[i] = torrent->files[i].size;
     }
-    state->torrentProgressJob = job;
-    state->torrentProgressAt = now;
-    state->torrentRead = true;
+    state->torrents.progressJob = job;
+    state->torrents.progressAt = now;
+    state->torrent.read = true;
     P_JobSubmit(job);
     if (running) Prog_WakeAt(state, now + 2000000);
 }
@@ -131,8 +131,8 @@ function u32 Prog_TorrentSlot(const Prog_State *state, String path)
 // Where the .torrent at `path` is among Torrents.conf's lines while it waits for a slot, UINT64_MAX while it downloads or is not there.
 function u64 Prog_TorrentWaiting(const Prog_State *state, String path)
 {
-    for (u64 i = 0; i < state->torrents.header.count; ++i) {
-        String line = state->torrents.v[i];
+    for (u64 i = 0; i < state->torrents.v.header.count; ++i) {
+        String line = state->torrents.v.v[i];
         Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
         if (StrIsEqual(StrFromTo(line, 0, (i64)tab.value), path)) return Prog_TorrentSlot(state, path) == UINT32_MAX ? i : UINT64_MAX;
     }
@@ -143,9 +143,9 @@ function u64 Prog_TorrentWaiting(const Prog_State *state, String path)
 function void Prog__StartWaitingTorrents(Prog_State *state)
 {
     Scratch scratch = GetScratch();
-    u64 count = state->torrents.header.count;
+    u64 count = state->torrents.v.header.count;
     String *lines = ArenaPushArray(scratch.arena, count + 1, String);
-    for (u64 i = 0; i < count; ++i) lines[i] = StrCopy(scratch.arena, state->torrents.v[i]);
+    for (u64 i = 0; i < count; ++i) lines[i] = StrCopy(scratch.arena, state->torrents.v.v[i]);
     for (u64 i = 0; i < count; ++i) {
         Index tab = StrIndexChar(lines[i], '\t', SSF_CountOnFail);
         String path = StrFromTo(lines[i], 0, (i64)tab.value), selection = StrFrom(lines[i], Min(tab.value + 1, lines[i].length));
@@ -180,11 +180,11 @@ function void Prog__StartTorrent(Prog_State *state, String path, String selectio
 function void Prog_DownloadTorrentFile(Prog_State *state, String path)
 {
     String selection = Prog_SavedSelection(state, path);
-    if (state->torrent.fileCount && state->torrentSkip && StrIsEqual(path, state->previewPath)) {
+    if (state->torrent.info.fileCount && state->torrent.skip && StrIsEqual(path, state->previewPath)) {
         b32 any = false;
-        for (u32 i = 0; i < state->torrent.fileCount; ++i) any |= !state->torrentSkip[i] && !state->torrent.files[i].pad;
+        for (u32 i = 0; i < state->torrent.info.fileCount; ++i) any |= !state->torrent.skip[i] && !state->torrent.info.files[i].pad;
         if (!any) return;
-        selection = Prog_TorrentSelection(&state->frameArena, &state->torrent, state->torrentSkip);
+        selection = Prog_TorrentSelection(&state->frameArena, &state->torrent.info, state->torrent.skip);
     }
     Prog__StartTorrent(state, path, selection);
 }
@@ -201,7 +201,7 @@ function void Prog_TorrentOver(Prog_State *state, String path)
 function void Prog_TorrentDone(Prog_State *state, String path, String selection, b32 finished)
 {
     // Its files are read once more, to show what it left.
-    if (StrIsEqual(state->previewPath, path)) state->torrentRead = false;
+    if (StrIsEqual(state->previewPath, path)) state->torrent.read = false;
     // One downloaded whole goes to the bin when the settings say so, as nothing more comes from it; the bin gives it back.
     if (finished && state->deleteFinishedTorrents && Prog_TorrentWhole(path, selection)) Prog_TrashPaths(state, &path, 1, Prog_ParentPath(path));
 }

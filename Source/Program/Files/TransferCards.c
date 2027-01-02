@@ -224,8 +224,8 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
     // The torrents waiting for a slot, over the running ones' cards: the first few by name, each with a button that drops it.
     u32 waiting = 0, listed = 0;
     u64 rows[4];
-    for (u64 i = 0; i < state->torrents.header.count; ++i) {
-        String line = state->torrents.v[i];
+    for (u64 i = 0; i < state->torrents.v.header.count; ++i) {
+        String line = state->torrents.v.v[i];
         Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
         if (Prog_TorrentSlot(state, StrFromTo(line, 0, (i64)tab.value)) != UINT32_MAX) continue;
         if (listed < CArrayCount(rows)) rows[listed++] = i;
@@ -250,7 +250,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
         UI_Parent(card) {
             Prog_Label(StrFormat(&state->frameArena, TrN(waiting, "%u torrent waiting to start", "%u torrents waiting to start"), waiting), UI_Flex(), m->row, 0, theme->text, 0);
             for (u32 k = 0; k < listed; ++k) {
-                String line = state->torrents.v[rows[k]];
+                String line = state->torrents.v.v[rows[k]];
                 Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(m->row));

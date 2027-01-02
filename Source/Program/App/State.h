@@ -10,6 +10,7 @@
 // With groupBy the view runs group after group, as `groups` says, and the groups folded away, by their labels in groupsFolded, leave their items out of it.
 // treeAll names the folders the next listing unfolds with everything inside them, which it takes.
 #define Prog_TabFields(X) \
+    X(Prog_TorrentTab, torrent) \
     X(Arena, directoryArena) X(Prog_Directory, directory) X(Arena, historyArena) X(ArrayStr, history) X(u64, historyAt) \
     X(u64, focusedRow) X(u64, anchorRow) X(u64, selectedCount) X(b32, hasFocus) X(b32, hasAnchor) \
     X(b32, showHidden) X(enum8(Prog_Sort), sort) X(b32, descending) X(enum8(Prog_FolderSort), folderSort) X(u32, zoom) X(Prog_ColumnSet, columnSet) \
@@ -105,6 +106,7 @@ typedef struct Prog_State {
     Prog_GitState git;
     Prog_UpdatesState updates;
     Prog_MutedState muted;
+    Prog_TorrentsState torrents;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -906,12 +908,6 @@ typedef struct Prog_State {
     struct { MapHeader header; struct { String key; b32 value; } *v; } cutPaths;
     u32 cutSequence;
     Prog_Notice notices[Prog_MaxNotices];  // oldest first
-    // The torrent downloads under way, running or waiting for a slot, and those a quit left, which the next run starts again, in the order they
-    // start: "<.torrent path>\t<files chosen>" a line, from Torrents.conf.
-    Arena torrentArena;
-    ArrayStr torrents;
-    P_Job *torrentProgressJob;  // the read of how far the files of the torrent an inspector shows are, and when the last one started
-    u64 torrentProgressAt;
     u32 noticeCount;
     u64 noticeIds;
     // The inspector's disk usage view, while inspectorUsage, of usage.path: its tree's open folders, the folder and the type chosen (UINT32_MAX for none) and the one pointed at, and its treemap's cells as last laid out for usageCellsFor.

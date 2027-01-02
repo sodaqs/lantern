@@ -602,9 +602,9 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             Prog_NoteTorrent(&notes, S("C:/t/a.torrent"), S("1,3"), true);
             Prog_NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, true);
             Prog_NoteTorrent(&notes, S("C:/t/a.torrent"), S("2"), true);
-            Check(notes.torrents.header.count == 2 && StrIsEqual(Prog_SavedSelection(&notes, S("C:/t/a.torrent")), S("2")));
+            Check(notes.torrents.v.header.count == 2 && StrIsEqual(Prog_SavedSelection(&notes, S("C:/t/a.torrent")), S("2")));
             Prog_NoteTorrent(&notes, S("C:/t/b.torrent"), (String){0}, false);
-            Check(notes.torrents.header.count == 1 && !Prog_SavedSelection(&notes, S("C:/t/b.torrent")).length);
+            Check(notes.torrents.v.header.count == 1 && !Prog_SavedSelection(&notes, S("C:/t/b.torrent")).length);
             // A torrent downloads in one of the torrents' own slots, after the others', and one noted without a slot waits at its place in the list.
             String a = S("C:/t/a.torrent"), c = S("C:/t/c.torrent");
             Prog_NoteTorrent(&notes, c, S("2"), true);
@@ -612,7 +612,7 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             notes.transfers[0] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(c.value, c.length) };
             Check(Prog_TorrentSlot(&notes, a) == Prog_MaxTransfers + 1 && Prog_TorrentWaiting(&notes, a) == UINT64_MAX);
             Check(Prog_TorrentSlot(&notes, c) == UINT32_MAX && Prog_TorrentWaiting(&notes, c) == 1 && Prog_TorrentWaiting(&notes, S("C:/t/d.torrent")) == UINT64_MAX);
-            ArenaRelease(&notes.torrentArena);
+            ArenaRelease(&notes.torrents.arena);
             // The decoded sound comes in pieces that may cut a frame, which waits for the next, and plays at the volume set as it comes.
             {
                 atomic_uint volume = 50;

@@ -38,10 +38,10 @@ function void Prog_TidyRunFolders(Prog_State *state)
     P_Job *job = Prog_JobCreate(state, &Prog_TidyJob, Prog_JobOwner_Window);
     Prog__TidyInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TidyInput);
     input->cache = StrCopy(&job->arena, state->cacheDirectory);
-    input->torrentCount = state->torrents.header.count;
+    input->torrentCount = state->torrents.v.header.count;
     input->torrents = ArenaPushArray(&job->arena, input->torrentCount + 1, String);
     for (u64 i = 0; i < input->torrentCount; ++i) {
-        String line = state->torrents.v[i];
+        String line = state->torrents.v.v[i];
         input->torrents[i] = StrCopy(&job->arena, StrFromTo(line, 0, (i64)StrIndexChar(line, '\t', SSF_CountOnFail).value));
     }
     P_JobSubmit(job);
@@ -129,7 +129,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_LoadUserGroups(state);
     Prog_LoadServers(state);
     Prog_LoadList(state, Prog_MutedNoticesFile, &state->muted.arena, &state->muted.kinds, &found);
-    Prog_LoadList(state, Prog_TorrentsFile, &state->torrentArena, &state->torrents, &found);
+    Prog_LoadList(state, Prog_TorrentsFile, &state->torrents.arena, &state->torrents.v, &found);
     Prog_LoadList(state, Prog_QuickCommandsFile, &state->quickArena, &state->quickCommands, &found);
     if (!found) Prog_DefaultQuick(state);
     Prog_ReloadSettingsFile(state);
@@ -266,11 +266,11 @@ function void Prog_Release(Prog_State *state)
     // Shutting down drops saves still waiting in the queue, and the workers are done, so the lists are written once more here.
     if (state->configDirectory.length) {
         Scratch scratch = GetScratch();
-        ArrayStr lists[3] = { state->bookmarks, state->recents, state->torrents };
+        ArrayStr lists[3] = { state->bookmarks, state->recents, state->torrents.v };
         String files[3] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_TorrentsFile };
         for (u32 i = 0; i < 3; ++i) {
             // The torrents only when there are some or their save was still on its way, so that a run without any leaves no file.
-            if (i == 2 && !state->torrents.header.count && !state->saving[8]) continue;
+            if (i == 2 && !state->torrents.v.header.count && !state->saving[8]) continue;
             String text = i == 1 ? Prog_RecentsText(scratch.arena, state) : Prog_ListText(scratch.arena, lists[i]);
             P_WriteFile(scratch.arena, Prog_JoinPath(scratch.arena, state->configDirectory, files[i]), text);
         }

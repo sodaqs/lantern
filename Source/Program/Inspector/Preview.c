@@ -149,10 +149,10 @@ function void Prog_ClearPreview(Prog_State *state, String path)
     state->previewTags = (Prog_AudioTags){0};
     R_TextureRelease(state->previewCover);
     state->previewCover = (R_TextureHandle){0};
-    state->torrent = (Prog_TorrentInfo){0};
-    state->torrentSkip = NULL;
-    state->torrentDone = NULL;
-    state->torrentRead = false;
+    state->torrent.info = (Prog_TorrentInfo){0};
+    state->torrent.skip = NULL;
+    state->torrent.done = NULL;
+    state->torrent.read = false;
     state->previewAnchor = state->previewCaret = 0;
     state->previewTextFocus = false;
     state->previewDropped = state->previewDraft = false;

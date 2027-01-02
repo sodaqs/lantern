@@ -68,7 +68,7 @@ function void TestCommandsUsage(TestStage *t)
 function void TestCommandsTorrent(TestStage *t)
 {
     String waiting[] = { S(TestWorldHome "/Downloads/two films.torrent\t") };
-    Prog_SetList(&t->state->torrentArena, &t->state->torrents, waiting, 1);
+    Prog_SetList(&t->state->torrents.arena, &t->state->torrents.v, waiting, 1);
 }
 
 function void TestCommandsUndone(TestStage *t)

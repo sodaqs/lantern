@@ -116,7 +116,7 @@ function void Prog_Inspector(Prog_State *state, f32 size, b32 below, const Prog_
             UI_Block *converting = Prog_Box(UI_Flex(), UI_Pixels(lineHeight), UI_Layout_Horizontal, theme->background, UI_Flag_Clip);
             if (convertLine) UI_Parent(converting) Prog__ConvertLine(state, MaxF32(0, pane->rect.x1 - pane->rect.x0 - 2 * m->inset), m->pill, m);
         }
-        if (entry && state->torrent.fileCount && state->torrentSkip) {
+        if (entry && state->torrent.info.fileCount && state->torrent.skip) {
             Prog_InspectorTorrent(state, entry, m);
         } else if (text && state->previewHex) {
             Prog__InspectorHex(state, m);

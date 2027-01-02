@@ -32,7 +32,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    const Prog_TorrentInfo *torrent = &state->torrent;
+    const Prog_TorrentInfo *torrent = &state->torrent.info;
     f32 s = m->scale, row = m->row, gutter = Prog_ScrollGutter(m), box = floorf(16.0f * s + 0.5f);
     String path = Prog_JoinPath(frame, state->directory.path, entry->file.name);
     b32 fixed = Prog_TorrentSlot(state, path) != UINT32_MAX || Prog_TorrentWaiting(state, path) != UINT64_MAX;
@@ -42,7 +42,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
     for (u32 i = 0; i < torrent->fileCount; ++i) {
         if (torrent->files[i].pad) continue;
         shown[count++] = i;
-        if (!state->torrentSkip[i]) ++ticked, bytes += torrent->files[i].size;
+        if (!state->torrent.skip[i]) ++ticked, bytes += torrent->files[i].size;
     }
     // Keyed, for its width from the last frame, which the name is cut to; level with the rows' sizes, left of their scroll bar's room.
     UI_SetNextPrefWidth(UI_Flex());
@@ -83,7 +83,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
             nameWidth = MaxF32(nameWidth, R_TextWidth(m->font, torrent->files[shown[k]].path));
         }
         sizeWidth += m->gap;
-        f32 usageWidth = state->torrentDone ? m->gap + floorf(UI_Clamp(width - sizeWidth - nameWidth - 2 * m->gap, 96.0f * s, 240.0f * s)) : 0;
+        f32 usageWidth = state->torrent.done ? m->gap + floorf(UI_Clamp(width - sizeWidth - nameWidth - 2 * m->gap, 96.0f * s, 240.0f * s)) : 0;
         R_Color washed = theme->selection;
         washed.a *= theme->hoverAmount.r;
         for (u32 k = first; k < last; ++k) {
@@ -101,7 +101,7 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
             UI_Interaction pick = UI_InteractionFromBlock(line);
             if (pick.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorTorrentToggle, index, 0, pick.clickOrder);
             UI_Parent(line) {
-                Prog__TorrentCheck(state, UI_KeyFromStr(key, S("Check")), state->torrentSkip[index] ? 0 : 2, index, fixed, row, m);
+                Prog__TorrentCheck(state, UI_KeyFromStr(key, S("Check")), state->torrent.skip[index] ? 0 : 2, index, fixed, row, m);
                 Prog_Spacer(UI_Pixels(m->gap), UI_Pixels(row));
                 // Its name whole where it fits, its folders cut first.
                 String size = Prog_FormatSize(frame, file->size);
@@ -110,11 +110,11 @@ function void Prog_InspectorTorrent(Prog_State *state, const Prog_Entry *entry, 
                 String folders = slash.exists ? StrFromTo(file->path, 0, (i64)slash.value + 1) : (String){0}, leaf = slash.exists ? StrFrom(file->path, slash.value + 1) : file->path;
                 f32 leafWidth = R_TextWidth(m->font, leaf);
                 if (folders.length) Prog_Label(Prog_Ellipsize(frame, m->font, folders, MaxF32(0, room - leafWidth)), UI_TextContent(), row, 0, theme->textDim, 0);
-                Prog_Label(Prog_Ellipsize(frame, m->font, leaf, room), UI_TextContent(), row, 0, state->torrentSkip[index] ? theme->textDim : theme->text, 0);
+                Prog_Label(Prog_Ellipsize(frame, m->font, leaf, room), UI_TextContent(), row, 0, state->torrent.skip[index] ? theme->textDim : theme->text, 0);
                 Prog_Spacer(UI_Flex(), UI_Pixels(row));
                 // How far it is once that is known: a bar filled that far, then its percent.
-                if (state->torrentDone) {
-                    f32 share = file->size ? (f32)Min(state->torrentDone[index], file->size) / (f32)file->size : 1;
+                if (state->torrent.done) {
+                    f32 share = file->size ? (f32)Min(state->torrent.done[index], file->size) / (f32)file->size : 1;
                     Prog_UsageBarCell(StrFormat(frame, "%u%%", (u32)floorf(share * 100)), usageWidth, row, m->gap, 0, share >= 1 ? theme->accent : theme->textDim, m);
                 }
                 UI_SetNextFont(m->detail);
