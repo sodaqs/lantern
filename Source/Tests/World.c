@@ -173,6 +173,16 @@ function b32 TestWorld__Find(String path, P_File *file, String *text)
 global atomic_flag TestWorldNoting = ATOMIC_FLAG_INIT;
 global Arena TestWorldNotesArena;
 global StrBuilder TestWorldNotes;
+
+// Forgets all that was asked until now, and gives its memory back. A job still running may be adding to it.
+function void TestWorldForget(void)
+{
+    while (atomic_flag_test_and_set(&TestWorldNoting)) {}
+    ArenaRelease(&TestWorldNotesArena);
+    TestWorldNotes = (StrBuilder){0};
+    atomic_flag_clear(&TestWorldNoting);
+}
+
 // What is asked in a line that starts with these words stands still, unless it is stopped, until they are others or none; TestWorldHeld counts
 // what does.
 global _Atomic(const char *) TestWorldStalls;

@@ -2,13 +2,6 @@
 // what it asked of the computer and what became of its result are looked at. None of this names a kind of job, so that how jobs are made and
 // taken can change under these tests.
 
-// The world as it is before a job: nothing written down, obeyed, and nothing standing still.
-function void TestJobsForget(void)
-{
-    ArenaClear(&TestWorldNotesArena);
-    TestWorldNotes = (StrBuilder){0};
-}
-
 function u32 TestJobsAsked(String line)
 {
     u32 result = 0;
@@ -21,7 +14,7 @@ function u32 TestJobsAsked(String line)
     return result;
 }
 
-// Checks that the computer was asked for `line` `count` times since TestJobsForget, and says what it was asked for instead.
+// Checks that the computer was asked for `line` `count` times since TestWorldForget, and says what it was asked for instead.
 #define TestAsked(line, count) TestAskedAt(StrFromCStr(line), (count), __LINE__)
 function void TestAskedAt(String line, u32 count, i32 at)
 {
@@ -72,7 +65,7 @@ function void TestJobsOpen(TestStage *t, String folder, String settings)
 {
     TestScreenOpen(t, folder, settings);
     TestNoticed(t->state, "");
-    TestJobsForget();
+    TestWorldForget();
 }
 
 function b32 TestJobsShows(const Prog_State *state, String name)
@@ -293,7 +286,7 @@ function void TestJobsTransfers(TestStage *t)
     Check(!state->files.undo.header.count && !state->files.redo.header.count);
 
     // A move goes back to where it was.
-    TestJobsForget();
+    TestWorldForget();
     PlatformClipboardSetFiles(&film, 1, true);
     TestScreenDo(t, Paste, 0);
     TestAsked("move to ~/Documents, ~/Videos/Sea.mkv", 1);
@@ -313,7 +306,7 @@ function void TestJobsTransfers(TestStage *t)
     Check(state->files.undo.header.count == 3 && state->files.undo.v[2].kind == Prog_UndoKind_Create);
     P_Trashed notes[] = { { .file = { .name = S("bin-9.txt"), .kind = P_FileKind_File }, .name = S("Notes.txt"), .original = here, .deletedTimeUnix = TestWorldNow } };
     TestWorldBin = (P_ArrayTrashed){ .header = { .count = 1 }, .v = notes };
-    TestJobsForget();
+    TestWorldForget();
     TestJobsStall("trash ~/Documents/New folder");
     TestScreenDo(t, Undo, 0);
     TestScreenDo(t, Undo, 0);
@@ -332,7 +325,7 @@ function void TestJobsTransfers(TestStage *t)
     TestWorldBin = (P_ArrayTrashed){0};
 
     // One stopped from its card ends without a word, and so does one whose panel is closed.
-    TestJobsForget();
+    TestWorldForget();
     PlatformClipboardSetFiles(&film, 1, false);
     TestJobsStall("copy to");
     TestScreenDo(t, Paste, 0);
@@ -361,7 +354,7 @@ function void TestJobsTransfers(TestStage *t)
     Check(!state->files.undoJob && !state->files.undoMore);
 
     // Deleted for good after the question.
-    TestJobsForget();
+    TestWorldForget();
     TestScreenPick(t, S("Notes.txt"));
     TestScreenDo(t, SelectionDelete, 0);
     TestScreenDo(t, DeleteConfirm, 0);
@@ -527,7 +520,7 @@ function void TestJobsGit(TestStage *t)
     TestScreenDo(t, SplitRight, 0);
     Prog_RequestDirectory(state, site, true, 0);
     TestScreenWait(t, 3000);
-    TestJobsForget();
+    TestWorldForget();
     // After five minutes again, from the panel in front, whose closing takes nothing from the other.
     atomic_fetch_add(&TestWorldClock, Millions(301));
     TestScreenWait(t, 500);
@@ -550,7 +543,7 @@ function void TestJobsGit(TestStage *t)
     Prog_Repo *repo = MapsGetPtrNull(state->gitPanel.repos, S("site"));
     Check(repo && StrIsEqual(repo->branch, S("main")) && repo->behind == 2 && repo->changes >= 0);
     TestAsked("run git, fetch", 0);
-    TestJobsForget();
+    TestWorldForget();
     state->options.gitFetch = true;
     TestScreenSettle(t);
     TestAsked("run git, fetch", 1);
@@ -845,6 +838,6 @@ function void TestJobKinds(void)
     TestJobsWindow(&t);
     TestWorldOn = TestWorldObeys = false;
     printf("the jobs run in %.1f s\n", (f64)(TestRealNow() - start) / 1e6);
-    ArenaRelease(&TestWorldNotesArena);
+    TestWorldForget();
     ArenaRelease(&TestUILogArena);
 }

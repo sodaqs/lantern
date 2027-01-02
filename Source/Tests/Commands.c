@@ -261,7 +261,7 @@ function void TestCommandsOpen(TestStage *t, const TestCommandPlace *place)
     if (!place->fleeting) TestScreenSettle(t);
     TestWorldSettings = (String){0};
     ArenaRelease(&arena);
-    TestJobsForget();
+    TestWorldForget();
     MemZero(TestWindowCalls, sizeof(TestWindowCalls));
     TestRaises = 0;
 }
@@ -416,6 +416,6 @@ function void TestCommands(void)
     fprintf(wish ? stderr : stdout, "%u commands tried in %.1f s\n", tried, (f64)(TestRealNow() - start) / 1e6);
     free(before);
     ArenaRelease(&arena);
-    ArenaRelease(&TestWorldNotesArena);
+    TestWorldForget();
     ArenaRelease(&TestUILogArena);
 }
