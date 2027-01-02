@@ -57,12 +57,15 @@ jobs:
             exit 1
           }
       # Only Windows' screens have their hashes in the repository (Source/Tests/Screens.c). A change that leaves those as they were has to draw
-      # Linux's as the commit before did, unless a commit says "Screens: changed on Linux"; any other has to draw them the same twice.
+      # Linux's as the commit before did, unless a commit says "Screens: changed on Linux"; any other has to draw them the same twice. Where the
+      # commit before does not build, a commit says with "Screens: since <commit>" which one to compare with.
       - name: Compare the screens
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -o pipefail
+          since=$(git log --format=%B "$BEFORE"..HEAD | awk '/^Screens: since [0-9a-f]+$/ && !since { since = $3 } END { print since }')
+          BEFORE=${since:-$BEFORE}
           before=.
           if git diff --quiet "$BEFORE" HEAD -- Source/Tests/Screens.windows.txt && ! git log --format=%B "$BEFORE"..HEAD | grep -q '^Screens: changed on Linux'; then
             before=Bin/before
