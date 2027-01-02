@@ -29,8 +29,9 @@ restyled, so it can be as busy or as minimal as you like.
 - Tabs joined to the panel with curved sides, as Chrome's, or rounded, flat ones
 - Menus and popups frosted over what is under them, with the blur and tint you choose
 - A see-through glass theme over a blur of what is behind the window, or Windows' Mica
-- Built-in themes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark), picked from previews, a light and a
-  dark one following the system, your own themes, and colors taken from your wallpaper
+- Built-in themes (Lantern Dark, Catppuccin, Nord, Gruvbox, Tokyo Night, One Dark, Sonora Dark, Neutral Dark and
+  Neutral Light), picked from previews, a light and a dark one following the system, your own themes, and colors
+  taken from your wallpaper
 - Sized as Sonora is: Inter at 14 pixels, a 36 pixel title bar and 32 pixel rows, the sidebar's toggle at the top left and
   Settings at the foot of the sidebar
 - Lucide icons throughout, spring animations, and a status bar, sidebar filter and tab list button you can turn on or off

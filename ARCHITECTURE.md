@@ -179,12 +179,15 @@ Every popup is opened the same way. `Prog_PopupBox` draws its shadow and its box
 
 ```c
 Prog_CloseOutside(state, S("BranchesCatcher"), Prog_CommandKind_GitBranchesOpen, 0);
-Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("BranchesReveal")));
-Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = radius, .opacity = look.opacity, .edge = line, .fill = theme->menu };
+Prog_PopupLook look = Prog_PopupOpening(UI_KeyFromStr(0, S("BranchesReveal")), m);
+Prog_Popup popup = { .x = x, .y = y, .width = width, .height = height, .radius = m->panel, .opacity = look.opacity, .scale = look.scale,
+                     .lift = look.lift, .edge = m->stroke, .fill = theme->menu };
 UI_Parent(Prog_PopupBox(UI_KeyFromStr(0, S("Branches")), &popup, UI_Flag_LeftMouseClickable, m)) { ... }
 ```
 
 A question over the whole window is a `Prog_DialogBox` over a `Prog_DialogBackdrop`.
+
+Once a popup is no longer built, its last frame fades away by itself: `UI_SetNextLeave`, which `Prog_PopupBox` sets, keeps a copy of it, and the feature that closed it has nothing to remember. A popup that goes by an animation of its own, as the palette, says `.stays`.
 
 Every time and spring is a name in `Widgets/Motion.h`, one for each job it does (a popup coming, a popup leaving, a fold). A view never writes a number of milliseconds; what only eases toward its target does so at the UI layer's one rate, and how often a job looks at the disk is the job's own. The shapes and the motion follow [CUI](https://github.com/yappologistic/CUI) (MIT), written anew on Lantern's own blocks.
 
@@ -196,7 +199,7 @@ Every time and spring is a name in `Widgets/Motion.h`, one for each job it does 
 | A command | Its entry in `Commands.txt` and `Prog_On<Name>` in the feature's `*Commands.c`, with the function its `available` names if it cannot always be done | Codegen fills the table, the palette and the Shortcuts tab |
 | Background work | A `Prog_JobType` with `run` and `done` in the feature | Core is not touched |
 | An option | Its line in `Prog_Options` and in `Prog_SettingsRows` | A test checks that it is shown once |
-| A widget | A file in `Widgets/`, and its states on the widget sheet, once there is one | What runs a command with it goes to `Core/CommandWidgets.c`, or stays in the view when only one does |
+| A widget | A file in `Widgets/`, its line in `Program/Sources.inc`, and its states on the widget sheet, `Widgets/Sheet.c` | What runs a command with it goes to `Core/CommandWidgets.c`, or stays in the view when only one does |
 | A file format | A reader in `Formats/` that takes bytes and an arena | The inspector's view of it in `Inspector/` |
 | A field of the state | It in the feature's part, in its header, and a function there for each thing that others make happen to it | Codegen finds who else writes it |
 | A box or a popup that takes the keyboard | `Prog_<What>Input` in the feature, which says whether it took the event, and its place in the order in `App/Input.c` | |
@@ -245,7 +248,7 @@ Source/
 ├─ Common/     Paths Format Fuzzy Tr
 ├─ Formats/    Syntax Media AudioTags Convert Office Blp Zip
 │  └─ Model/   Mesh Obj Stl Ply Gltf Fbx Blend BlendModifiers Usd UsdText Collada 3mf 3ds Model Draw
-├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress Motion Toast
+├─ Widgets/    Theme Metrics Icon Label Button Toggle Field Edit Dropdown Popup Dialog ScrollBar Progress Motion Toast Sheet
 ├─ Program/
 │  ├─ Commands.txt  the commands, which each feature does in its <Feature>Commands.c
 │  ├─ Core/      Jobs Commands Hotkeys CommandWidgets EditKeys Look Dragging Notify Storage Language Programs FileIcons

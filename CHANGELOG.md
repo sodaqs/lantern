@@ -4,6 +4,18 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Look
+
+- Every control is drawn anew: buttons, switches, check boxes, sliders, fields, pickers, menus, tips, dialogs and the cards of copies, all from
+  one set of shapes, with rounder corners and softer colors.
+- They move, too. A button gives under a press, a switch's knob slides over, a tick is drawn, the shown tab's face glides to the tab you choose,
+  a tip goes from one button to the next, and menus and dialogs fade away as they close. Animations on the Settings screen turns all of it off.
+- Two new themes of grays alone, Neutral Dark and Neutral Light.
+- The selected row of Lantern Dark is calmer, and its secondary text easier to read.
+- The list under a setting is as wide as its button, and the keys at the foot of Go To are no longer cut off.
+- In a theme of your own, Outline is the edge of every control and Outline Hover that of the one under the pointer, both while Transparency is
+  off, as a see-through window takes its edges from the text's color. Outline Selection is the edge of the box you type in. A `color.hover` line in `Settings.conf` does nothing any more: `color.hoverAmount` says how strongly things light up.
+
 ### Notices
 
 - Notices show at the foot of the window over the files, in its middle or, with Notification Place on the Settings screen, at its right,
