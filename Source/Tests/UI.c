@@ -413,6 +413,68 @@ function void TestUISlides(void)
     ArenaRelease(&frame);
 }
 
+// A box that leaves is drawn as it was for a moment after the last frame that built it, faded and smaller, while what is under it takes the
+// presses; then it is gone and no more frames are asked for. Without animations it goes at once, and built again it is there as before.
+function void TestUILeaving(void)
+{
+    UI_Context context = { .animate = true };
+    Arena frame = {0};
+    u64 now = 1000000;
+    for (u32 i = 0; i < 40; ++i, now += 16667) {
+        PlatformEvent press = { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = 60, .y = 60, .timeMicroseconds = now };
+        b32 built = i < 3 || (i >= 30 && i < 33);
+        if (i == 30) context.animate = false;
+        TestUIBegin(&context, &frame, i == 5 ? TestUIEvents(&press, 1) : (PlatformEventList){0}, now);
+        UI_Block *under = TestUIBlock(1, UI_Flag_LeftMouseClickable | UI_Flag_DrawBackground, UI_Pixels(200), UI_Pixels(150));
+        if (built) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 20, 20 });
+            UI_SetNextLeave((UI_Leave){ 0.16f, 0.5f, 8 });
+            UI_SetNextColors((UI_Colors){ .background = { 1, 1, 1, 1 } });
+            UI_Block *box = TestUIBlock(2, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_DrawBackground, UI_Pixels(100), UI_Pixels(100));
+            UI_Parent(box) {
+                UI_SetNextText(S("held"));
+                TestUIBlock(0, UI_Flag_DrawText, UI_Pixels(80), UI_Pixels(20));
+            }
+        }
+        Check(UI_InteractionFromBlock(under).pressed == (i == 5));
+        UI_EndFrame();
+        TestUIDrawCount = TestUIClipDepth = 0;
+        UI_Draw();
+        // The box under it, and the box with its text while it is there or on its way out: about a seventh of a second.
+        u32 drawn = built || (i >= 3 && i < 12) ? 3 : 1;
+        if (i < 12 || i > 16) Check(TestUIDrawCount == drawn);
+        if (i == 4) Check(TestUIDraws[1].color.a < 1 && TestUIDraws[1].color.a > 0.3f);
+        if (i > 16) Check(!context.animating);
+    }
+    UI_Release(&context);
+    ArenaRelease(&frame);
+}
+
+// What leaves together is drawn in the order it was built in, whatever its keys: a box stays over its shadow.
+function void TestUILeavingOrder(void)
+{
+    UI_Context context = { .animate = true };
+    Arena frame = {0};
+    const UI_Key keys[] = { 900, 2, 500 };
+    for (u32 i = 0; i < 3; ++i) {
+        TestUIBegin(&context, &frame, (PlatformEventList){0}, 1000000 + (u64)i * 16667);
+        for (u32 k = 0; k < CArrayCount(keys) && !i; ++k) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+            UI_SetNextLeave((UI_Leave){ .seconds = 0.16f });
+            UI_SetNextColors((UI_Colors){ .background = { (f32)k, 1, 1, 1 } });
+            TestUIBlock(keys[k], UI_Flag_Floating | UI_Flag_DrawBackground, UI_Pixels(100), UI_Pixels(100));
+        }
+        UI_EndFrame();
+        Check(UI_IsKept(2) && !UI_IsKept(3));
+        TestUIDrawCount = TestUIClipDepth = 0;
+        UI_Draw();
+        Check(TestUIDrawCount == CArrayCount(keys));
+        for (u32 k = 0; k < TestUIDrawCount; ++k) Check(TestUIDraws[k].color.r == (f32)k);
+    }
+    UI_Release(&context);
+    ArenaRelease(&frame);
+}
+
 // A scroll bar stays out of sight until its view scrolls, shows for a while after, fades, and shows for as long as it is held.
 function void TestUIScrollBarShown(void)
 {

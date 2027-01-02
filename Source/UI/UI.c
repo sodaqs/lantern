@@ -445,6 +445,8 @@ function void UI_SetNextSoftness(f32 softness) { UI->next.softness = softness; }
 function void UI_SetNextEdgeFade(f32 pixels) { UI->next.edgeFade = pixels; }
 function void UI_SetNextQuads(const UI_Quad *quads, u32 count) { UI->next.quads = quads, UI->next.quadCount = count; }
 function void UI_SetNextScale(f32 scale) { UI->next.scale = scale; }
+function void UI_SetNextLift(f32 pixels) { UI->next.lift = pixels; }
+function void UI_SetNextLeave(UI_Leave leave) { UI->next.leave = leave; }
 function void UI_SetNextRotation(f32 radians) { UI->next.rotation = radians; }
 function void UI_SetNextCascade(f32 seconds) { UI->next.cascade = seconds; }
 
@@ -585,6 +587,72 @@ function void UI__Arrange(UI_Block *block, R_Rect rect, R_Rect clip)
     block->lastOrder = UI->drawOrder;
 }
 
+// A copy of `block` and all in it that outlives the frame, for drawing alone.
+function UI_Block *UI__CopyTree(Arena *arena, const UI_Block *block)
+{
+    UI_Block *result = ArenaPushStruct(arena, UI_Block);
+    *result = *block;
+    result->parent = result->first = result->last = result->next = result->hashNext = NULL;
+    result->props.text = StrCopy(arena, block->props.text);
+    if (block->props.quadCount) {
+        UI_Quad *quads = ArenaPushArrayNoZero(arena, block->props.quadCount, UI_Quad);
+        MemCopy(quads, block->props.quads, block->props.quadCount * sizeof(UI_Quad));
+        result->props.quads = quads;
+    }
+    b32 seen = block->clipRect.x1 > block->clipRect.x0 && block->clipRect.y1 > block->clipRect.y0;
+    if (!seen && FlagIntersects(block->flags, UI_Flag_Clip | UI_Flag_Scrollable)) return result;
+    for (const UI_Block *child = block->first; child; child = child->next) {
+        UI_Block *copy = UI__CopyTree(arena, child);
+        QueuePush(result->first, result->last, copy);
+    }
+    return result;
+}
+
+function UI_Leaving *UI__LeavingOf(UI_Key key)
+{
+    for (u32 i = 0; i < UI_MaxLeaving; ++i) {
+        if (UI->leaving[i].block && UI->leaving[i].key == key) return &UI->leaving[i];
+    }
+    return NULL;
+}
+
+function b32 UI_IsKept(UI_Key key) { return UI__LeavingOf(key) != NULL; }
+
+// Keeps `block`, which is built this frame, as it is now, for the frames after the last that builds it.
+function void UI__KeepForLeaving(const UI_Block *block)
+{
+    UI_Leaving *kept = UI__LeavingOf(block->key);
+    for (u32 i = 0; i < UI_MaxLeaving && !kept; ++i) {
+        if (!UI->leaving[i].block) kept = &UI->leaving[i];
+    }
+    if (!kept) return;
+    if (!kept->block || kept->leftAt) kept->cameAt = UI->nowMicroseconds;
+    ArenaClear(&kept->arena);
+    kept->key = block->key;
+    kept->block = UI__CopyTree(&kept->arena, block);
+    kept->leftAt = 0;
+    kept->lastFrameTouched = UI->frameIndex;
+}
+
+// How much is left of a block `since` microseconds after it went, from 1 to 0: along a spring that does not pass its end, `seconds` its swing.
+function f32 UI__LeftOf(u64 since, f32 seconds)
+{
+    f32 t = 6.2831853f * (f32)since / 1e6f / seconds;
+    return (1 + t) * expf(-t);
+}
+
+// What was not built this frame starts to leave, and what has left makes room.
+function void UI__AdvanceLeaving(void)
+{
+    for (u32 i = 0; i < UI_MaxLeaving; ++i) {
+        UI_Leaving *kept = &UI->leaving[i];
+        if (!kept->block || kept->lastFrameTouched == UI->frameIndex) continue;
+        if (!kept->leftAt) kept->leftAt = UI->nowMicroseconds;
+        if (!UI->animate || UI__LeftOf(UI_Since(kept->leftAt), kept->block->props.leave.seconds) < 0.01f) kept->block = NULL;
+        else UI->animating = true;
+    }
+}
+
 function void UI_EndFrame(void)
 {
     Assert(UI && UI->parent == UI->root);
@@ -603,10 +671,12 @@ function void UI_EndFrame(void)
                 *link = block->hashNext;
                 PoolFree(UI->blockPool, block);
             } else {
+                if (block->key && block->props.leave.seconds > 0 && UI->animate) UI__KeepForLeaving(block);
                 link = &block->hashNext;
             }
         }
     }
+    UI__AdvanceLeaving();
     for (u32 i = 0; i < UI->animationCount;) {
         if (UI->animations[i].lastFrameTouched != UI->frameIndex) UI->animations[i] = UI->animations[--UI->animationCount];
         else ++i;
@@ -642,17 +712,46 @@ function void UI__DrawCascaded(UI_Block *block, f32 opacity, f32 seconds, u32 in
     R_PopScale();
 }
 
+// The lowest of what is leaving, left before `cameAt` and is not drawn yet, or NULL: a popup's box lies over its shadow as it goes too.
+function UI_Leaving *UI__NextLeaving(u64 cameAt)
+{
+    UI_Leaving *result = NULL;
+    for (u32 i = 0; i < UI_MaxLeaving; ++i) {
+        UI_Leaving *kept = &UI->leaving[i];
+        if (!kept->block || !kept->leftAt || kept->leftAt > cameAt || kept->lastFrameDrawn == UI->frameIndex) continue;
+        if (!result || kept->block->drawOrder < result->block->drawOrder) result = kept;
+    }
+    return result;
+}
+
+// Draws what is leaving and left before `cameAt`, as what came since is over it.
+function void UI__DrawLeaving(u64 cameAt)
+{
+    for (UI_Leaving *kept; (kept = UI__NextLeaving(cameAt)) != NULL;) {
+        kept->lastFrameDrawn = UI->frameIndex;
+        // From how it was, which may be on its way in still.
+        UI_Properties was = kept->block->props;
+        f32 left = UI__LeftOf(UI_Since(kept->leftAt), was.leave.seconds), scale = was.scale > 0 ? was.scale : 1, end = was.leave.scale > 0 ? was.leave.scale : 1;
+        kept->block->props.fade = 1 - (1 - was.fade) * left;
+        kept->block->props.scale = MinF32(scale, end + (scale - end) * left);
+        kept->block->props.lift = was.leave.lift + (was.lift - was.leave.lift) * left;
+        UI->drawingLeaving = true;
+        UI__DrawBlock(kept->block, 1);
+        UI->drawingLeaving = false;
+        kept->block->props = was;
+    }
+}
+
 function void UI__DrawBlock(UI_Block *block, f32 opacity)
 {
     if (FlagExists(block->flags, UI_Flag_Detached)) return;
-    f32 scale = block->props.scale;
-    if (scale <= 0 || scale == 1) {
-        UI__DrawBlockScaled(block, opacity);
-        return;
-    }
-    R_PushScale((block->rect.x0 + block->rect.x1) * 0.5f, (block->rect.y0 + block->rect.y1) * 0.5f, scale);
+    f32 scale = block->props.scale, lift = block->props.lift;
+    b32 scaled = scale > 0 && scale != 1;
+    if (lift != 0) R_PushShift(0, lift);
+    if (scaled) R_PushScale((block->rect.x0 + block->rect.x1) * 0.5f, (block->rect.y0 + block->rect.y1) * 0.5f, scale);
     UI__DrawBlockScaled(block, opacity);
-    R_PopScale();
+    if (scaled) R_PopScale();
+    if (lift != 0) R_PopScale();
 }
 
 function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
@@ -710,7 +809,7 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
             R_DrawLine(block->rect.x0 + from.x, block->rect.y0 + from.y, block->rect.x0 + to.x, block->rect.y0 + to.y, block->props.lineThickness,
                        UI__Faded(block->props.colors.background, opacity));
         }
-        if (FlagExists(block->flags, UI_Flag_DrawImage)) {
+        if (FlagExists(block->flags, UI_Flag_DrawImage) && (!UI->drawingLeaving || R_TextureExists(block->props.image))) {
             UI_Padding pad = block->props.childrenPadding;
             UI_Vec2 size = block->props.imageSize;
             f32 innerWidth = block->rect.x1 - block->rect.x0 - pad.left - pad.right;
@@ -742,7 +841,11 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
         u32 index = 0;
         for (UI_Block *child = block->first; child; child = child->next) UI__DrawCascaded(child, opacity, block->props.cascade, index++);
     } else {
-        for (UI_Block *child = block->first; child; child = child->next) UI__DrawBlock(child, opacity);
+        for (UI_Block *child = block->first; child; child = child->next) {
+            const UI_Leaving *kept = child->props.leave.seconds > 0 ? UI__LeavingOf(child->key) : NULL;
+            if (kept && !kept->leftAt) UI__DrawLeaving(kept->cameAt);
+            UI__DrawBlock(child, opacity);
+        }
     }
     // Over the content, coming in as far as it has scrolled, so that a list at its top or end keeps its first or last row clear.
     f32 fade = block->props.edgeFade;
@@ -762,7 +865,12 @@ function void UI__DrawBlockScaled(UI_Block *block, f32 opacity)
     }
 }
 
-function void UI_Draw(void) { Assert(UI && UI->root); UI__DrawBlock(UI->root, 1); }
+function void UI_Draw(void)
+{
+    Assert(UI && UI->root);
+    UI__DrawBlock(UI->root, 1);
+    UI__DrawLeaving(UI->nowMicroseconds);
+}
 
 function void UI_DrawDetached(UI_Block *block)
 {
@@ -775,5 +883,6 @@ function void UI_Release(UI_Context *context)
 {
     if (UI == context) UI = NULL;
     ArenaRelease(&context->arena);
+    for (u32 i = 0; i < UI_MaxLeaving; ++i) ArenaRelease(&context->leaving[i].arena);
     ZeroStruct(context);
 }

@@ -224,6 +224,8 @@ int main(void)
     TestUIClippingAndDrawOrder();
     TestUIScrolling();
     TestUISlides();
+    TestUILeaving();
+    TestUILeavingOrder();
     TestUIScrollBarShown();
     TestUIFrameFontLifetime();
     TestUICommandEventOrder();

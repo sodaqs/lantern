@@ -235,6 +235,8 @@ function void R_MeshDraw(R_MeshHandle mesh, R_TextureHandle target, i32 width, i
 }
 
 
+function b32 R_TextureExists(R_TextureHandle texture) { return TestUIFindTexture(texture) != NULL; }
+
 function void R_TextureRelease(R_TextureHandle texture)
 {
     TestUITexture *gone = TestUIFindTexture(texture);

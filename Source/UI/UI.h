@@ -44,6 +44,10 @@ typedef enum UI_Layout {
     UI_Layout_Count,
 } UI_Layout;
 
+// How a block goes once it is no longer built: over about `seconds`, 0 for at once, fading as it shrinks to `scale` of its size around its
+// center and moves down by `lift` pixels. What is drawn is how it was in its last frame, which takes no presses.
+typedef struct UI_Leave { f32 seconds, scale, lift; } UI_Leave;
+
 // A rectangle drawn over a block's background, from the block's top left corner, shaded from its corners' colors: top left, top right, bottom left and bottom right.
 typedef struct UI_Quad {
     R_Rect rect;
@@ -71,6 +75,8 @@ typedef struct UI_Properties {
     f32 borderThickness;  // 0 draws one pixel
     f32 fade;  // 0 is opaque and 1 invisible, for this block and everything inside it
     f32 scale; // 0 draws it at its size; otherwise it and everything inside it are drawn that much larger around its center
+    f32 lift;  // it and everything inside it are drawn this many pixels lower than where it is laid out and takes presses
+    UI_Leave leave;
     f32 rotation; // each glyph of its text turned clockwise by this many radians about its own center, as a single icon turns
     // Above 0, the seconds since its children started to cascade in: each, a little after the one before it, drops into place from above
     // as it fades in, settling as a weight would.
@@ -118,6 +124,16 @@ struct UI_Block {
 typedef struct UI_Animation { UI_Key key; f32 value, velocity; u64 startMicroseconds, lastFrameTouched; } UI_Animation;
 #define UI_MaxAnimations 2048
 
+// A block that leaves rather than goes at once, as it and all in it were in the last frame that built it, in an arena of its own.
+typedef struct UI_Leaving {
+    UI_Key key;
+    Arena arena;
+    UI_Block *block;            // NULL for a free one
+    u64 cameAt, leftAt;         // when it was first built, and when it no longer was, 0 until then
+    u64 lastFrameTouched, lastFrameDrawn;
+} UI_Leaving;
+#define UI_MaxLeaving 12
+
 #define UI_HashSlotCount 1024
 typedef struct UI_Context {
     Arena arena;
@@ -139,6 +155,7 @@ typedef struct UI_Context {
     // The pointer in the window's top `snapAbove` pixels acts as if at `snapTo`, as along a maximized window's top edge, where a flick to
     // the screen's edge lands on the title bar's buttons. 0 leaves it where it is.
     f32 snapAbove, snapTo;
+    b32 drawingLeaving;  // what is drawn is of an earlier frame, whose pictures may be gone
     b32 drawingLayer;  // a fading block is being drawn into a layer, inside which its parts draw unfaded
     b32 squareCorners; // every corner is drawn square
     b32 reverseScroll; // the wheel scrolls the other way
@@ -158,6 +175,7 @@ typedef struct UI_Context {
     u32 noInput;  // inside UI_NoInput, blocks take no presses
     UI_Animation animations[UI_MaxAnimations];
     u32 animationCount;
+    UI_Leaving leaving[UI_MaxLeaving];
     // Each animation's place plus one, by its key, which is a hash already; 0 is empty. Rebuilt as the frame's untouched ones go.
     u16 animationSlots[UI_MaxAnimations * 2];
 } UI_Context;
@@ -221,6 +239,10 @@ function void UI_SetNextSoftness(f32 softness);
 function void UI_SetNextEdgeFade(f32 pixels);
 function void UI_SetNextQuads(const UI_Quad *quads, u32 count);
 function void UI_SetNextScale(f32 scale);
+function void UI_SetNextLift(f32 pixels);
+function void UI_SetNextLeave(UI_Leave leave);
+// Whether what `key` was set to leave with is kept still: what it is drawn with, such as a picture, is not to be let go of until it is not.
+function b32 UI_IsKept(UI_Key key);
 function void UI_SetNextRotation(f32 radians);
 function void UI_SetNextCascade(f32 seconds);
 // The seconds a cascade of `count` children takes, after which they are all in place.

@@ -89,6 +89,7 @@ typedef i64       GLsizeiptr;
     X(void,            Scissor,                 GLint x, GLint y, GLsizei width, GLsizei height) \
     X(void,            GenTextures,             GLsizei n, GLuint *textures) \
     X(void,            DeleteTextures,          GLsizei n, const GLuint *textures) \
+    X(GLboolean,       IsTexture,               GLuint texture) \
     X(void,            BindTexture,             GLenum target, GLuint texture) \
     X(void,            TexImage2D,              GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels) \
     X(void,            TexSubImage2D,           GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels) \
@@ -797,6 +798,13 @@ function void R_TextureRelease(R_TextureHandle texture)
     // Its name may be given to another texture, which the pending handle must not reach.
     u32 at = (u32)texture.u64[0];
     if ((texture.u64[0] & GL__TexturePending) && at && at <= GL.pendingCount) GL.pendingNames[at - 1] = 0;
+}
+
+function b32 R_TextureExists(R_TextureHandle texture)
+{
+    if (!GL.ready) return GL__KeptTexture(texture) != NULL;
+    GLuint ref = GL__TextureRefFromHandle(texture);
+    return ref && GL.IsTexture(ref);
 }
 
 function R_TextureHandle R_TextureCreateRGBA(i32 width, i32 height, const u32 *pixels)

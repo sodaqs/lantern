@@ -78,6 +78,8 @@ function void R_TextureLinear(R_TextureHandle texture);
 function u32 R_TextureReadPixel(R_TextureHandle texture, i32 x, i32 y);
 // A {0} handle is ignored.
 function void R_TextureRelease(R_TextureHandle texture);
+// Whether it has not been released, for what is drawn after the frame it was made for.
+function b32 R_TextureExists(R_TextureHandle texture);
 // The same texture, marked as holding colors premultiplied by their alpha, which R_DrawImage then draws as they are.
 function R_TextureHandle R_TexturePremultiplied(R_TextureHandle texture);
 
