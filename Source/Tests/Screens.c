@@ -645,7 +645,8 @@ function void TestScreensWork(TestStage *t)
     TestScreenShot(t, S("transfers/notices"));
     TestScreenDo(t, NoticeDismiss, 0);
     atomic_store(&TestWorldStalls, NULL);
-    TestScreenWait(t, 500);
+    // Until the notice rests: where the copies fail a frame apart, it comes over the second one's card first and goes down from there.
+    TestScreenWait(t, 1500);
     TestScreenShot(t, S("transfers/failed"));
     PlatformClipboardSetText(S(""));
     TestScreenClose(t);
