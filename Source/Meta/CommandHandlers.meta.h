@@ -285,6 +285,8 @@ function void Prog_OnCheckForUpdates(Prog_State *state, const Prog_Command *comm
 function void Prog_OnUpdateInstall(Prog_State *state, const Prog_Command *command);
 function b32 Prog_CanUpdate(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnCrashReport(Prog_State *state, const Prog_Command *command);
+function void Prog_OnNoticeDismiss(Prog_State *state, const Prog_Command *command);
+function b32 Prog_HasNotices(const Prog_State *state, Prog_CommandKind kind);
 function void Prog_OnNoticeMute(Prog_State *state, const Prog_Command *command);
 function void Prog_OnMutedNoticesOpen(Prog_State *state, const Prog_Command *command);
 function void Prog_OnNoticeUnmute(Prog_State *state, const Prog_Command *command);
@@ -741,6 +743,7 @@ global const Prog_CommandHandler Prog_CommandHandlers[Prog_CommandKind_Count] = 
     [Prog_CommandKind_UpdateInstall] = { Prog_OnUpdateInstall, Prog_CanUpdate },
     [Prog_CommandKind_CrashReport] = { Prog_OnCrashReport, NULL },
     [Prog_CommandKind_NoticeClose] = { Prog_OnNoticeCopy, NULL },
+    [Prog_CommandKind_NoticeDismiss] = { Prog_OnNoticeDismiss, Prog_HasNotices },
     [Prog_CommandKind_NoticeMute] = { Prog_OnNoticeMute, NULL },
     [Prog_CommandKind_MutedNoticesOpen] = { Prog_OnMutedNoticesOpen, NULL },
     [Prog_CommandKind_NoticeUnmute] = { Prog_OnNoticeUnmute, NULL },

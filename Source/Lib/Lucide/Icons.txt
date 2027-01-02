@@ -108,3 +108,4 @@ palette
 keyboard
 mouse-pointer-click
 server
+circle-check

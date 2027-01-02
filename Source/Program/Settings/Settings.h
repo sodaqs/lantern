@@ -87,6 +87,7 @@ typedef enum Prog_Option {
     Prog_Option_VideoAutoplay,
     Prog_Option_VideoMuted,
     Prog_Option_Notices,
+    Prog_Option_NoticesPlace,
     Prog_Option_MutedNotices,
     Prog_Option_NoticesInSidebar,
     Prog_Option_CheckUpdates,
@@ -238,6 +239,13 @@ typedef enum Prog_TabStyle {
     Prog_TabStyle_Count,
 } Prog_TabStyle;
 
+// Where along the window's foot the notices go.
+typedef enum Prog_NoticePlace {
+    Prog_NoticePlace_Center,
+    Prog_NoticePlace_Right,
+    Prog_NoticePlace_Count,
+} Prog_NoticePlace;
+
 // How long the recents are kept: across runs, until the app closes, or not at all.
 typedef enum Prog_StoreRecents {
     Prog_StoreRecents_Persistent,
@@ -343,11 +351,12 @@ typedef struct Prog_OptionValues {
     b32 downloadPlaylist;  // the address of a video in a playlist downloads all of the playlist
     b32 deleteFinishedTorrents;  // a torrent downloaded whole sends its .torrent to the bin
     u8 audioVolume;     // how loud the inspector plays audio, 0 to 100
-    u8 noticeLevel;  // the least Prog_NoticeKind shown, Prog_NoticeKind_Count for none
+    enum8(Prog_NoticeLevel) noticeLevel;
+    enum8(Prog_NoticePlace) noticePlace;
     b32 showTabList;       // tabs.list: the title bar's button for searching the tabs; off, Search Tabs (Ctrl+Shift+A) still opens there
     b32 showSidebarFilter; // sidebar.filter: the Quick Access filter's box over the sidebar; off, it shows only while it filters (Alt+F)
     b32 showStatusBar;     // statusbar: each panel's bottom bar, with the filter box, the counts and the view; off, the filter's box shows only while it filters
-    b32 noticesInSidebar;  // the notices and the progress cards stack at the bottom of the sidebar while it shows
+    b32 noticesInSidebar;  // notices.sidebar: the progress cards stack at the bottom of the sidebar while it shows
     b32 showRecents, sortRecents;
     b32 noVSync;
     enum8(Prog_WindowOpening) windowOpening;  // read as the window opens too, by Prog_StartupWindow

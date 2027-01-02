@@ -329,8 +329,14 @@ How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smalle
 Notifications
 = Powiadomienia
 
-Which notices show in the window's corner: all, warnings and errors, errors only, or none.
-= Które powiadomienia pokazywać w rogu okna: wszystkie, ostrzeżenia i błędy, tylko błędy lub żadne.
+Which notices show at the window's foot: all, warnings and errors, errors only, or none.
+= Które powiadomienia pokazywać u dołu okna: wszystkie, ostrzeżenia i błędy, tylko błędy lub żadne.
+
+Notification Place
+= Miejsce powiadomień
+
+Where along the window's foot the notices show.
+= Gdzie u dołu okna pokazywać powiadomienia.
 
 Muted Notifications
 = Wyciszone powiadomienia
@@ -338,11 +344,11 @@ Muted Notifications
 Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again.
 = Rodzaje powiadomień wyciszone dzwonkiem, zapisane w MutedNotices.conf; z listy można je przywrócić.
 
-Notifications In Sidebar
-= Powiadomienia na pasku bocznym
+Progress In Sidebar
+= Postęp na pasku bocznym
 
-Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
-= Pokazuje powiadomienia i postęp kopiowania, pobierania i innych zadań na dole paska bocznego, a nie w rogu panelu.
+Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
+= Pokazuje postęp kopiowania, pobierania i innych zadań na dole paska bocznego, a nie w rogu panelu.
 
 Store Recents
 = Przechowuj ostatnie
@@ -544,6 +550,12 @@ Smooth
 
 Instant
 = Natychmiastowe
+
+Center
+= Na środku
+
+Right
+= Po prawej
 
 Select a system command...
 = Wybierz polecenie systemowe...
@@ -2461,6 +2473,12 @@ Lantern Setup
 
 Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
 = Instaluje lub odinstalowuje Lantern, z opcjami utworzenia skrótów na pulpicie i w menu Start oraz dodania do PATH.
+
+Close Notification
+= Zamknij powiadomienie
+
+Close the newest notice at the window's foot.
+= Zamyka najnowsze powiadomienie u dołu okna.
 
 Restore Muted Notifications
 = Przywróć wyciszone powiadomienia

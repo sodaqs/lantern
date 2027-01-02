@@ -67,8 +67,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
             own->wasActive = (b8)active;
             own->drawn = true;
         }
-        // Hide UI, or the status bar turned off, leaves a panel its status bar only while it filters, as the filter's box is in it.
-        f32 shown = active && ((!state->sidebar.uiHidden && state->options.showStatusBar) || state->panel.filtering || state->tab.filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
+        f32 shown = active && Prog_StatusBarShown(state) ? 1 : 0, dimmed = active ? 0 : 1;
         if (own->focusMicroseconds && UI->animate) {
             u64 since = UI_Since(own->focusMicroseconds);
             if (shown > 0 || !active) shown = active ? Prog_Decayed(since, Prog_Motion_StatusCome) : 1 - Prog_Decayed(since, Prog_Motion_StatusGo);

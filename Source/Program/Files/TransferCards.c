@@ -40,6 +40,9 @@ function u32 Prog__CardPanel(const Prog_State *state, u64 targetHash, R_Rect vie
     return result;
 }
 
+// A card narrower than this puts on lines of their own what a wide one has side by side.
+function b32 Prog__NarrowCard(f32 width, const Prog_Metrics *m) { return width < m->line * 22; }
+
 // A transfer card's buttons that pause it and stop it.
 function void Prog__TransferButtons(Prog_State *state, u32 slot, b32 paused, const Prog_Metrics *m)
 {
@@ -219,7 +222,7 @@ function void Prog__TransferCardShow(Prog_State *state, Prog__TransferCard *card
     const Prog_Transfer *transfer = card->transfer;
     card->pad = m->inset * 0.75f;
     card->width = Prog__CardWidth(at, m);
-    card->narrow = Prog_NarrowCard(card->width, m);
+    card->narrow = Prog__NarrowCard(card->width, m);
     // An encoding's or a download's speed and time left stay whole after its name, which is cut short first; a narrow card has them under it.
     card->name = Prog_TransferName(&state->frameArena, &card->transfer->progress);
     Index dot = transfer->op >= Prog_TransferOp_CompressVideo ? StrIndexStr(card->name, S(" \u00B7 "), SSF_None) : (Index){0};
@@ -281,17 +284,19 @@ function void Prog__TorrentsWaiting(Prog_State *state, Prog_CardStack *at, const
 }
 
 // The copy and move cards in the corners of the panels they go into, or at the bottom of the sidebar `sidebar` wide as it slides, the newest
-// lowest; it gives the stack the notices go over.
-function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m)
+// lowest. It gives the top of those that reach between `x0` and `x1`, for the notices there to stand over, or the window's height where none does.
+function f32 Prog_Transfers(Prog_State *state, f32 sidebar, f32 x0, f32 x1, const Prog_Metrics *m)
 {
     R_Rect view = UI->root->rect;
     u64 now = PlatformNowMicroseconds();
     // Each panel's stack, then the window's and the sidebar's.
     u32 windowStack = Prog_MaxPanels, sidebarStack = Prog_MaxPanels + 1;
     Prog_CardStack stacks[Prog_MaxPanels + 2];
+    f32 feet[Prog_MaxPanels + 1];
     for (u32 k = 0; k <= windowStack; ++k) {
         R_Rect corner = k == state->currentPanel ? state->panel.rect : k < state->panelCount ? state->panels[k].panel.rect : view;
         stacks[k] = (Prog_CardStack){ corner, m->inset, corner.y1 - view.y0 - m->pill - m->inset };
+        feet[k] = stacks[k].bottom;
     }
     f32 edge = view.x0 + sidebar - m->separator;
     f32 snug = floorf(m->gap * 0.75f + 0.5f);
@@ -327,9 +332,14 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
         ++waiting;
     }
     if (waiting) Prog__TorrentsWaiting(state, &stacks[inSidebar ? sidebarStack : Min(Prog__CardPanel(state, torrentTarget, view), windowStack)], rows, listed, waiting, m);
-    // The sidebar's list stops over its cards, which last, while the notices float over it.
+    // The sidebar's list stops over its cards.
     f32 foot = Prog_SidebarFooterHeight(m);
     f32 cards = inSidebar && stacks[sidebarStack].bottom < view.y1 - view.y0 - snug - foot ? view.y1 - view.y0 - foot - stacks[sidebarStack].bottom + snug : 0;
     Prog_StopSidebarOver(state, cards);
-    return stacks[inSidebar ? sidebarStack : Min(Prog__CardPanel(state, 0, view), windowStack)];
+    f32 top = view.y1 - view.y0;
+    for (u32 k = 0; k <= windowStack; ++k) {
+        f32 right = stacks[k].corner.x1 - view.x0 - stacks[k].margin;
+        if (stacks[k].bottom < feet[k] && right > x0 && right - Prog__CardWidth(&stacks[k], m) < x1) top = MinF32(top, stacks[k].bottom);
+    }
+    return top;
 }

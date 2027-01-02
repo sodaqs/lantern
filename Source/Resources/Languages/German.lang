@@ -328,8 +328,14 @@ How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smalle
 Notifications
 = Benachrichtigungen
 
-Which notices show in the window's corner: all, warnings and errors, errors only, or none.
-= Welche Hinweise in der Fensterecke erscheinen: alle, Warnungen und Fehler, nur Fehler oder keine.
+Which notices show at the window's foot: all, warnings and errors, errors only, or none.
+= Welche Hinweise unten im Fenster erscheinen: alle, Warnungen und Fehler, nur Fehler oder keine.
+
+Notification Place
+= Ort der Benachrichtigungen
+
+Where along the window's foot the notices show.
+= Wo unten im Fenster die Hinweise erscheinen.
 
 Muted Notifications
 = Stummgeschaltete Benachrichtigungen
@@ -337,11 +343,11 @@ Muted Notifications
 Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again.
 = Arten von Hinweisen, die mit ihrer Glocke stummgeschaltet wurden, gespeichert in MutedNotices.conf; über die Liste lassen sie sich wieder anzeigen.
 
-Notifications In Sidebar
-= Benachrichtigungen in der Seitenleiste
+Progress In Sidebar
+= Fortschritt in der Seitenleiste
 
-Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
-= Zeigt Hinweise und den Fortschritt von Kopiervorgängen, Downloads und anderen Aufgaben unten in der Seitenleiste statt in der Ecke eines Bereichs.
+Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
+= Zeigt den Fortschritt von Kopiervorgängen, Downloads und anderen Aufgaben unten in der Seitenleiste statt in der Ecke eines Bereichs.
 
 Store Recents
 = Zuletzt verwendete speichern
@@ -543,6 +549,12 @@ Smooth
 
 Instant
 = Sofort
+
+Center
+= Mitte
+
+Right
+= Rechts
 
 Select a system command...
 = Systembefehl auswählen...
@@ -2460,6 +2472,12 @@ Lantern Setup
 
 Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
 = Lantern installieren oder deinstallieren, mit Optionen für Verknüpfungen auf dem Desktop und im Startmenü und für den Eintrag in PATH.
+
+Close Notification
+= Benachrichtigung schließen
+
+Close the newest notice at the window's foot.
+= Schließt den neuesten Hinweis unten im Fenster.
 
 Restore Muted Notifications
 = Stummgeschaltete Benachrichtigungen zurückholen

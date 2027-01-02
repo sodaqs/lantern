@@ -26,6 +26,27 @@ function PlatformEventList TestUIEvents(PlatformEvent *events, u64 count)
     return (PlatformEventList){.first = count ? events : NULL, .last = count ? &events[count - 1] : NULL, .count = count};
 }
 
+// A spring comes to rest at its target, however large it is, as one in pixels over a wide window: one that does not draws frames forever.
+function void TestUISpring(void)
+{
+    UI_Context context = { .animate = true }, *before = UI;
+    UI = &context;
+    f32 targets[] = { 0, 1, 400, 1182, 2200, 7680 };
+    u32 rates[] = { 60, 144, 165, 480 };
+    for (u32 i = 0; i < CArrayCount(targets) * CArrayCount(rates); ++i) {
+        f32 target = targets[i / CArrayCount(rates)];
+        u32 rate = rates[i % CArrayCount(rates)], frames = 0;
+        UI_Animation animation = { .value = target / 2 - 1 };
+        // Each frame takes a little more or less than the last.
+        for (b32 moves = true; moves && frames < 3 * rate; ++frames) {
+            context.dt = (1 + 0.1f * (f32)(frames * 7 % 5) - 0.2f) / (f32)rate;
+            moves = UI_SpringStep(&animation, target, 0.4f, 1);
+        }
+        Check(frames < 3 * rate && animation.value == target);
+    }
+    UI = before;
+}
+
 function void TestUILayout(void)
 {
     UI_Context context = {0};

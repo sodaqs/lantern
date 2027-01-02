@@ -10,7 +10,7 @@ function void TestOptionDefaults(void)
     for (u32 o = 0; o < Prog_Option_Count; ++o) Check(Prog_OptionIsDefault(&fresh, (Prog_Option)o));
     Check(!Prog_OptionIsDefault(&state, Prog_Option_Notices));
     Prog_RestoreOption(&state, Prog_Option_Notices);
-    Check(Prog_OptionIsDefault(&state, Prog_Option_Notices) && state.options.noticeLevel == Prog_NoticeKind_Info);
+    Check(Prog_OptionIsDefault(&state, Prog_Option_Notices) && state.options.noticeLevel == Prog_NoticeLevel_All);
     Prog_ApplySettings(&state, S("font = Consolas\n"));
     Check(!Prog_OptionIsDefault(&state, Prog_Option_Font));
     Prog_RestoreOption(&state, Prog_Option_Font);

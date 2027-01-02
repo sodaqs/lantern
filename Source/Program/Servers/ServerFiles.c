@@ -270,7 +270,7 @@ function b32 Prog__ServerSaveDone(Prog_State *state, P_Job *job)
         file->base = result->base;
         file->local = result->local;
         file->unsent = file->declined = file->begun = file->told = false;
-        Prog_Notify(state, Prog_NoticeKind_Info, S("server.saved"), StrFormat(frame, TrF("Uploaded \"%S\""), name), StrFormat(frame, TrF("It is on %S now."), server));
+        Prog_Notify(state, Prog_NoticeKind_Done, S("server.saved"), StrFormat(frame, TrF("Uploaded \"%S\""), name), StrFormat(frame, TrF("It is on %S now."), server));
         Prog_ServerListsChanged(state, Prog_ParentPath(file->path), true);
         return true;
     }

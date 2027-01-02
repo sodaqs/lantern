@@ -186,17 +186,29 @@ typedef struct Prog_ThumbnailSlot {
 #define Prog_ServersFile S("Servers.conf")
 #define Prog_TorrentsFile S("Torrents.conf")
 
-// A notice in the window's corner: an error stays until closed, a warning and an info fade after a while, and the same one again counts up.
+// A notice at the window's foot: an error stays until closed, the others go once there was time to read them, and the same one again counts up.
 typedef enum Prog_NoticeKind {
     Prog_NoticeKind_Info,
+    Prog_NoticeKind_Done,     // what was asked for is done
     Prog_NoticeKind_Warning,
     Prog_NoticeKind_Error,
     Prog_NoticeKind_Count,
 } Prog_NoticeKind;
 
+// The notices the settings show, by how much they matter.
+typedef enum Prog_NoticeLevel {
+    Prog_NoticeLevel_All,
+    Prog_NoticeLevel_Warnings,
+    Prog_NoticeLevel_Errors,
+    Prog_NoticeLevel_None,
+    Prog_NoticeLevel_Count,
+} Prog_NoticeLevel;
+
 typedef struct Prog_Notice {
-    u64 id;       // keys its card and its buttons' commands
-    u64 since;    // when it came, or came again, or was last under the pointer, which its fading counts from
+    u64 id;       // keys its toast and its buttons' commands
+    u64 order;    // its place among all that came, a new one each time it comes again
+    u64 read;     // how long it has shown, in microseconds, without the time it was under the pointer or another program had the keyboard
+    u64 counted;  // when that was last added to; for one on its way out, when it began to go
     enum8(Prog_NoticeKind) kind;
     b8 stays;     // stays until closed whatever its kind, for what holds until the user acts
     u32 count;
@@ -315,9 +327,16 @@ typedef struct Prog_HotkeysState {
 
 // The notices shown.
 typedef struct Prog_NoticesState {
-    Prog_Notice v[Prog_MaxNotices];  // oldest first
+    Prog_Notice v[Prog_MaxNotices];      // oldest first
     u32 count;
-    u64 ids;  // the last one's
+    u32 goingCount;
+    Prog_Notice going[Prog_MaxNotices];  // those closed or read, for as long as they take to go
+    u64 ids, orders;                     // the last one's
+    b32 pointed;                         // the pointer is on them, as of the last frame
+    b32 away;                            // another program has the keyboard
+    // Where the pointer was as the last one came, which opens them only once it has moved: one that comes under a resting pointer goes in its time.
+    UI_Vec2 mouse;
+    b32 moved;
 } Prog_NoticesState;
 
 // The saves of the lists: one of each list at a time, since two writing one file at once collide; what one saves next, for a change during its save,
@@ -464,5 +483,10 @@ function void Prog_WakeAt(Prog_State *state, u64 at);
 // Notify.c
 function void Prog_Notify(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
 function void Prog_NotifyStays(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message);
+function u64 Prog_NoticeLeft(const Prog_Notice *notice);
 function void Prog_DropNotice(Prog_State *state, u64 id);
+function void Prog_NoticesFocus(Prog_State *state, b32 focused);
+function void Prog_NoticesPointed(Prog_State *state, b32 pointed);
+function b32 Prog_NoticesMayOpen(Prog_State *state);
+function b32 Prog_NoticesSettle(Prog_State *state);
 function void Prog_NotifyAction(Prog_State *state, Prog_NoticeKind kind, String key, String title, String message, Prog_CommandKind action, String label);

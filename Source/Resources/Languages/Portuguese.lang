@@ -329,8 +329,14 @@ How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smalle
 Notifications
 = Notificações
 
-Which notices show in the window's corner: all, warnings and errors, errors only, or none.
-= Quais notificações aparecem no canto da janela: todas, avisos e erros, apenas erros ou nenhuma.
+Which notices show at the window's foot: all, warnings and errors, errors only, or none.
+= Quais notificações aparecem na parte inferior da janela: todas, avisos e erros, apenas erros ou nenhuma.
+
+Notification Place
+= Lugar das Notificações
+
+Where along the window's foot the notices show.
+= Onde, na parte inferior da janela, as notificações aparecem.
 
 Muted Notifications
 = Notificações Silenciadas
@@ -338,11 +344,11 @@ Muted Notifications
 Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again.
 = Tipos de notificação silenciados com o sino, guardados em MutedNotices.conf; a lista permite mostrar qualquer um deles de novo.
 
-Notifications In Sidebar
-= Notificações na Barra Lateral
+Progress In Sidebar
+= Progresso na Barra Lateral
 
-Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
-= Mostra as notificações e o progresso de cópias, downloads e outras tarefas na parte inferior da barra lateral, em vez de no canto de um painel.
+Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
+= Mostra o progresso de cópias, downloads e outras tarefas na parte inferior da barra lateral, em vez de no canto de um painel.
 
 Store Recents
 = Guardar Recentes
@@ -544,6 +550,12 @@ Smooth
 
 Instant
 = Instantânea
+
+Center
+= Centro
+
+Right
+= Direita
 
 Select a system command...
 = Selecione um comando do sistema...
@@ -2461,6 +2473,12 @@ Lantern Setup
 
 Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
 = Instala ou desinstala o Lantern, com opções para criar atalhos na área de trabalho e no menu Iniciar e adicioná-lo ao PATH.
+
+Close Notification
+= Fechar Notificação
+
+Close the newest notice at the window's foot.
+= Fecha a notificação mais recente na parte inferior da janela.
 
 Restore Muted Notifications
 = Restaurar Notificações Silenciadas

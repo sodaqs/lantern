@@ -7,6 +7,7 @@ function void Prog__SystemEvent(Prog_State *state, const PlatformEvent *event)
     // The settings take the system's new mode, and with it its scheme.
     if (event->kind == PlatformEventKind_ColorsChanged && state->options.systemScheme) Prog_ReloadSettingsFile(state);
     if (event->kind == PlatformEventKind_OpenPaths) Prog_OpenPaths(state, event->text);
+    if (event->kind == PlatformEventKind_FocusChanged && !event->panel) Prog_NoticesFocus(state, event->focused);
     if (event->kind == PlatformEventKind_TabHover) Prog_TabHover(state, event);
     // A request on the control channel is answered at once, from what the window shows now.
     if (event->kind == PlatformEventKind_ControlRequest) {
@@ -20,7 +21,7 @@ function void Prog__SystemEvent(Prog_State *state, const PlatformEvent *event)
 // in turn: the first that takes it keeps it from the rest.
 function b32 Prog__OverInput(Prog_State *state, PlatformEvent *event, u64 order)
 {
-    if (Prog_RebindInput(state, event, order)) return true;
+    if (Prog_RebindInput(state, event, order) || Prog_NoticeInput(state, event, order)) return true;
     Prog_MenuPress(state, event);
     if (Prog_TabDragInput(state, event) || Prog_SetupInput(state, event, order) || Prog_MutedInput(state, event, order) || Prog_SchemesInput(state, event, order) ||
         Prog_HexInput(state, event, order) || Prog_TagInput(state, event, order) || Prog_MenuEditorInput(state, event, order) || Prog_SliderInput(state, event, order) ||
@@ -78,7 +79,7 @@ function void Prog__GiveEvent(Prog_State *state, PlatformEvent *event, u64 order
     if (Prog_MenuInput(state, event, order) || Prog_InspectorFilterInput(state, event, order) || Prog_TypedInput(state, event, order) ||
         Prog__WheelInput(state, event, inspected, order) || event->kind != PlatformEventKind_KeyDown) return;
     // Escape cancels a copy or move that waits on a question about a taken name, unless the filter box has the keyboard.
-    for (u32 i = 0; i < Prog_TransferSlots && event->key == Key_Escape && !state->panel.filtering; ++i) {
+    for (u32 i = 0; i < Prog_TransferSlots && event->key == Key_Escape && !event->mods && !state->panel.filtering; ++i) {
         if (!state->files.transfers[i].job || !atomic_load(&state->files.transfers[i].progress.asking)) continue;
         Prog_QueueCommand(state, Prog_CommandKind_TransferCancel, i, 0, order);
         return;

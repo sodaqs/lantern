@@ -57,136 +57,70 @@ function void Prog_MutedDropdown(Prog_State *state, const Prog_Metrics *m)
     }
 }
 
-// Copies and moves that take a while, in cards at the bottom right: what goes where, the file being copied, how far it is, and a question when a name is taken.
-// How long `notice` has left before it is gone, or UINT64_MAX for an error or one made to stay, which stays until closed.
-function u64 Prog_NoticeLeft(const Prog_Notice *notice, u64 now)
+// Where the notices go over the panels of `area`: at its foot, in the middle or at its right, over the status bar, and over the list alone where the
+// inspector beside it leaves them room.
+function Prog_ToastsPlace Prog_NoticesPlace(Prog_State *state, R_Rect area, const Prog_Metrics *m)
 {
-    if (notice->kind == Prog_NoticeKind_Error || notice->action || notice->stays) return UINT64_MAX;
-    u64 lasts = Prog_Microseconds(notice->kind == Prog_NoticeKind_Warning ? Prog_Wait_NoticeWarning : Prog_Wait_NoticeInfo), gone = now - Min(notice->since, now);
-    return gone < lasts ? lasts - gone : 0;
+    R_Rect view = UI->root->rect, inspector = state->panels[0].inspectorRect;
+    f32 margin = floorf(16.0f * m->scale + 0.5f), width = floorf(400.0f * m->scale + 0.5f);
+    b32 alone = state->panelCount == 1 && !state->settings.open && inspector.x1 > inspector.x0 && inspector.x0 - area.x0 >= width + 2 * margin;
+    // Only what shows is moved there, as a spring draws frames until it rests.
+    b32 shown = state->notices.count || state->notices.goingCount;
+    f32 beside = alone ? area.x1 - inspector.x0 : 0;
+    area.x1 -= shown ? Prog_SpringTo(UI_KeyFromStr(0, S("NoticesBeside")), beside, beside, Prog_Spring_ToastMove) : beside;
+    width = MaxF32(0, MinF32(width, area.x1 - area.x0 - 2 * margin));
+    Prog_ToastsPlace result = { .width = width, .top = Prog_TitleStripHeight(m) + floorf(8.0f * m->scale + 0.5f), .bottom = view.y1 - view.y0 - margin };
+    result.x = floorf((state->options.noticePlace == Prog_NoticePlace_Right ? area.x1 - margin - width : (area.x0 + area.x1 - width) * 0.5f) - view.x0);
+    const R_Rect *panel = &state->panel.rect;
+    f32 raised = 0;
+    if (!state->settings.open && Prog_StatusBarShown(state) && panel->y1 >= view.y1 - 1 && panel->x0 - view.x0 < result.x + width && panel->x1 - view.x0 > result.x) raised = m->pill;
+    result.bottom -= shown ? Prog_SpringTo(UI_KeyFromStr(0, S("NoticesRaised")), raised, raised, Prog_Spring_ToastMove) : raised;
+    return result;
 }
 
-// A card narrower than this puts on lines of their own what a wide one has side by side.
-function b32 Prog_NarrowCard(f32 width, const Prog_Metrics *m)
+// The notices, `place` being theirs and `cards` the top of the cards under them, which they stand over. They wait while the pointer is on them,
+// and nothing is drawn anew for them until the next one's time is up.
+function void Prog_Notices(Prog_State *state, Prog_ToastsPlace place, f32 cards, const Prog_Metrics *m)
 {
-    return width < m->line * 22;
-}
-
-// The buttons that mute a notice's kind and copy its message.
-function void Prog__NoticeButtons(Prog_State *state, const Prog_Notice *notice, const Prog_Metrics *m)
-{
+    const Prog_NoticesState *notices = &state->notices;
+    u32 count = 0;
+    Prog_Toast toasts[2 * Prog_MaxNotices] = {0};
     const Prog_Theme *theme = Prog_CurrentTheme();
-    Arena *frame = &state->frameArena;
-    // A warning or an info can be muted; an error only by hand, in MutedNotices.conf.
-    if (notice->kind != Prog_NoticeKind_Error && notice->keyLength) {
-        UI_Interaction mute = Prog_TextButton(StrFormat(frame, "NoticeMute/%" PRIu64, notice->id), Icon_BellOff, m->iconsSmall, UI_Pixels(m->row), m->row, 0,
-                                              theme->icon, theme->text, theme->iconDisabled, true, m);
-        if (mute.clicked) Prog_QueueCommand(state, Prog_CommandKind_NoticeMute, notice->id, 0, mute.clickOrder);
-        Prog_PopupTooltip(state, Tr("Don't show this again."));
-    }
-    UI_Interaction copy = Prog_TextButton(StrFormat(frame, "NoticeCopy/%" PRIu64, notice->id), Icon_Copy, m->iconsSmall, UI_Pixels(m->row), m->row, 0,
-                                          theme->icon, theme->text, theme->iconDisabled, true, m);
-    if (copy.clicked) Prog_QueueCommand(state, Prog_CommandKind_NoticeCopy, notice->id, 0, copy.clickOrder);
-    Prog_PopupTooltip(state, Tr("Copy the message."));
-}
-
-// The notices over the copy and move cards of `stack`, the newest lowest: the kind's icon in its color, the title, how many times it came,
-// and buttons to mute it, copy it and close it, over its message, a few lines at most; a narrow card has the first two under its message.
-// A notice under the pointer does not fade.
-function void Prog_Notices(Prog_State *state, Prog_CardStack stack, const Prog_Metrics *m)
-{
-    if (!state->notices.count) return;
-    const Prog_Theme *theme = Prog_CurrentTheme();
-    R_Rect view = UI->root->rect;
-    Arena *frame = &state->frameArena;
-    u64 now = PlatformNowMicroseconds();
-    f32 width = floorf(MinF32(m->line * 26, stack.corner.x1 - stack.corner.x0 - 2 * stack.margin)), pad = m->inset * 0.75f, lineHeight = m->detail->lineHeight + floorf(1.6f * m->scale + 0.5f);
-    f32 slot = floorf(m->line * 1.6f + 0.5f), bottom = stack.bottom;
-    b32 narrow = Prog_NarrowCard(width, m);
-    for (u32 n = state->notices.count; n-- > 0;) {
-        Prog_Notice *notice = &state->notices.v[n];
-        u64 left = Prog_NoticeLeft(notice, now);
-        if (!left) continue;
-        R_Color tint = notice->kind == Prog_NoticeKind_Error ? theme->danger : notice->kind == Prog_NoticeKind_Warning ? Prog_GitInk(Prog_GitMark_Modified) : theme->accent;
-        String icon = notice->kind == Prog_NoticeKind_Error ? Icon_CircleX : notice->kind == Prog_NoticeKind_Warning ? Icon_TriangleAlert : Icon_Info;
-        String title = StrMake((const char *)notice->title, notice->titleLength), message = StrMake((const char *)notice->message, notice->messageLength);
-        String lines[4];
-        u32 lineCount = Prog_WrapLines(frame, m->detail, message, width - 2 * pad - slot, width - 2 * pad - slot, lines, CArrayCount(lines));
-        // The title beside the close button, and the mute and copy buttons on a wide card, going on to a second line, under them, where it is longer.
-        f32 room = width - 2 * pad - slot - Prog_ToolbarButtonWidth(m) - (narrow ? 0 : 2) * m->row - (notice->count > 1 ? m->line * 2 : 0) - m->gap;
-        String titles[2] = { title };
-        u32 titleCount = Max(Prog_WrapLines(frame, m->font, title, MaxF32(0, room), width - 2 * pad - slot, titles, CArrayCount(titles)), 1u);
-        f32 actionHeight = notice->action ? m->bar : narrow ? m->row : 0;
-        f32 height = 2 * pad + m->row + (f32)(titleCount - 1) * m->line + (f32)lineCount * lineHeight + actionHeight;
-        bottom -= height + m->gap;
-        UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "Notice/%" PRIu64, notice->id));
-        // It fades in its last moment, and comes in as the menus do.
-        f32 opacity = MinF32(Prog_FadeIn(key), left < Prog_Microseconds(Prog_Motion_NoticeGo) ? (f32)left / (f32)Prog_Microseconds(Prog_Motion_NoticeGo) : 1);
-        // Over a shadow, as the dialogs are, which sets it apart from the see-through window under it.
-        Prog_CardShadow(stack.corner, view, stack.corner.x1 - view.x0 - width - stack.margin, floorf(bottom), width, height, opacity, m);
-        UI_SetNextPrefWidth(UI_Pixels(width));
-        UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextFloatingOffset((UI_Vec2){ stack.corner.x1 - view.x0 - width - stack.margin, floorf(bottom) });
-        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-        UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-        UI_SetNextCornerRadius(m->radius * 2);
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextBlur(Prog_FloatingBlur(m));
-        UI_SetNextOpacity(opacity);
-        R_Color edge = tint;
-        edge.a *= 0.7f;
-        UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = edge });
-        UI_Block *card = UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-        b32 hovered = UI->hotKey && (UI->hotKey == key || UI->hotKey == UI_KeyFromStr(0, StrFormat(frame, "NoticeCopy/%" PRIu64, notice->id)) ||
-                                     UI->hotKey == UI_KeyFromStr(0, StrFormat(frame, "NoticeMute/%" PRIu64, notice->id)) ||
-                                     UI->hotKey == UI_KeyFromStr(0, StrFormat(frame, "NoticeClose/%" PRIu64, notice->id)));
-        if (hovered && notice->kind != Prog_NoticeKind_Error) notice->since = now;
-        UI_Parent(card) {
-            UI_Block *head = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
-            UI_Parent(head) {
-                Prog_IconBlock(icon, slot, m->row, tint, 0, m);
-                Prog_Label(titles[0], UI_Flex(), m->row, 0, theme->text, 0);
-                if (notice->count > 1) {
-                    UI_SetNextFont(m->detail);
-                    Prog_Label(StrFormat(frame, "\u00D7%u", notice->count), UI_TextContent(), m->row, floorf(4.0f * m->scale + 0.5f), theme->textDim, 0);
-                }
-                if (!narrow) Prog__NoticeButtons(state, notice, m);
-                UI_Interaction close = Prog_CloseButton(StrFormat(frame, "NoticeClose/%" PRIu64, notice->id), m);
-                if (close.clicked) Prog_QueueCommand(state, Prog_CommandKind_NoticeClose, notice->id, 0, close.clickOrder);
-            }
-            for (u32 t = 1; t < titleCount; ++t) {
-                UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(m->line), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(line) {
-                    Prog_Spacer(UI_Pixels(slot), UI_Pixels(m->line));
-                    Prog_Label(titles[t], UI_Flex(), m->line, 0, theme->text, 0);
-                }
-            }
-            for (u32 l = 0; l < lineCount; ++l) {
-                UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(lineHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(line) {
-                    Prog_Spacer(UI_Pixels(slot), UI_Pixels(lineHeight));
-                    UI_SetNextFont(m->detail);
-                    Prog_Label(lines[l], UI_Flex(), lineHeight, 0, theme->textDim, 0);
-                }
-            }
-            // Its own button, at the right under the message, and a narrow card's others after it.
-            if (notice->action || narrow) {
-                UI_SetNextChildrenAlignment((UI_Vec2){ 1, 1 });
-                UI_Block *actions = Prog_Box(UI_Flex(), UI_Pixels(actionHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(actions) {
-                    Prog_Spacer(UI_Flex(), UI_Pixels(actionHeight));
-                    if (notice->action) {
-                        String label = StrMake((const char *)notice->actionLabel, notice->actionLength);
-                        UI_Interaction act = Prog_TextButton(StrFormat(frame, "NoticeAction/%" PRIu64, notice->id), label, NULL, UI_TextContent(), Prog_ToolbarButtonHeight(m), m->inset,
-                                                             theme->contentSelection, theme->contentSelection, theme->iconDisabled, true, m);
-                        UI->parent->last->props.colors.background = theme->selection;
-                        UI->parent->last->flags |= UI_Flag_DrawBackground;
-                        if (act.clicked) Prog_QueueCommand(state, (Prog_CommandKind)notice->action, notice->id, 0, act.clickOrder);
-                    }
-                    if (narrow) Prog__NoticeButtons(state, notice, m);
-                }
-            }
+    for (u32 live = 0, going = 0; live < notices->count || going < notices->goingCount;) {
+        // Those on their way out keep their places among the rest.
+        b32 goes = going < notices->goingCount && (live == notices->count || notices->going[going].order < notices->v[live].order);
+        const Prog_Notice *notice = goes ? &notices->going[going++] : &notices->v[live++];
+        Prog_Toast *toast = &toasts[count++];
+        *toast = (Prog_Toast){
+            .id = notice->id, .count = notice->count, .going = (b8)goes,
+            .title = StrMake((const char *)notice->title, notice->titleLength), .message = StrMake((const char *)notice->message, notice->messageLength),
+            .action = StrMake((const char *)notice->actionLabel, notice->actionLength),
+            // An error is muted only by hand, in MutedNotices.conf.
+            .mutes = notice->kind != Prog_NoticeKind_Error && notice->keyLength,
+        };
+        switch (notice->kind) {
+            case Prog_NoticeKind_Done: toast->icon = Icon_CircleCheck, toast->tint = Prog_GitInk(Prog_GitMark_Added); break;
+            case Prog_NoticeKind_Warning: toast->icon = Icon_TriangleAlert, toast->tint = Prog_GitInk(Prog_GitMark_Modified); break;
+            case Prog_NoticeKind_Error: toast->icon = Icon_CircleX, toast->tint = theme->danger; break;
+            default: toast->icon = Icon_Info, toast->tint = theme->accent; break;
         }
-        if (left != UINT64_MAX) UI_KeepAnimating();
     }
+    if (!count) {
+        Prog_NoticesPointed(state, false);
+        return;
+    }
+    f32 over = MaxF32(0, place.bottom - (cards - floorf(8.0f * m->scale + 0.5f)));
+    place.bottom = floorf(place.bottom - Prog_SpringTo(UI_KeyFromStr(0, S("NoticesOver")), over, over, Prog_Spring_ToastMove));
+    Prog_ToastsShown shown = Prog_Toasts(&state->frameArena, toasts, count, place, Prog_NoticesMayOpen(state), m);
+    Prog_NoticesPointed(state, shown.open);
+    local_persist const u16 commands[Prog_ToastPart_Count] = { [Prog_ToastPart_Close] = Prog_CommandKind_NoticeClose, [Prog_ToastPart_Copy] = Prog_CommandKind_NoticeCopy, [Prog_ToastPart_Mute] = Prog_CommandKind_NoticeMute };
+    u16 command = commands[shown.pressed];
+    for (u32 i = 0; i < notices->count && shown.pressed == Prog_ToastPart_Action; ++i) if (notices->v[i].id == shown.id) command = notices->v[i].action;
+    if (command) Prog_QueueCommand(state, (Prog_CommandKind)command, shown.id, 0, shown.order);
+    if (shown.hot == Prog_ToastPart_Mute) Prog_DescribeTooltipOf(state, shown.button, Prog_CommandKind_None, Tr("Don't show this again."));
+    if (shown.hot == Prog_ToastPart_Copy) Prog_DescribeTooltipOf(state, shown.button, Prog_CommandKind_None, Tr("Copy the message."));
+    if (notices->goingCount) UI_KeepAnimating();
+    u64 left = UINT64_MAX;
+    for (u32 i = 0; i < notices->count; ++i) left = Min(left, Prog_NoticeLeft(&notices->v[i]));
+    if (left != UINT64_MAX && !notices->pointed && !notices->away) UI_WakeAt(PlatformNowMicroseconds() + left);
 }

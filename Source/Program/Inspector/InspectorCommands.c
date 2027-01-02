@@ -261,7 +261,7 @@ function void Prog_OnInspectorCopyDetail(Prog_State *state, const Prog_Command *
     // A long one, as lyrics, shows its start, so that the notice stays small and still says where it went.
     String shown = Prog_CutUtf8(value, 160);
     if (shown.length < value.length) shown = StrFormat(&state->frameArena, "%S…", shown);
-    Prog_Notify(state, Prog_NoticeKind_Info, S("detail.copied"), Tr("Copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), shown));
+    Prog_Notify(state, Prog_NoticeKind_Done, S("detail.copied"), Tr("Copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), shown));
 }
 
 function void Prog_OnInspectorPickCover(Prog_State *state, const Prog_Command *command)

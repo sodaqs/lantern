@@ -22,7 +22,6 @@ call Browser Sidebar 18
 call Files GoTo 1
 call Files Inspector 11
 call Files Menus 3
-call Files Notices 1
 call Files Servers 2
 call Files Sidebar 10
 call Files Torrents 15

@@ -206,7 +206,7 @@ function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, Stri
 // TransferCards.c
 function String Prog_TransferName(Arena *arena, P_Progress *progress);
 function String Prog_Clock(Arena *arena, u64 milliseconds);
-function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m);
+function f32 Prog_Transfers(Prog_State *state, f32 sidebar, f32 x0, f32 x1, const Prog_Metrics *m);
 
 
 // Questions.c

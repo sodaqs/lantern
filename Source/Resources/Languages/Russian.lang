@@ -328,8 +328,14 @@ How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smalle
 Notifications
 = Уведомления
 
-Which notices show in the window's corner: all, warnings and errors, errors only, or none.
-= Какие уведомления показывать в углу окна: все, предупреждения и ошибки, только ошибки или никаких.
+Which notices show at the window's foot: all, warnings and errors, errors only, or none.
+= Какие уведомления показывать внизу окна: все, предупреждения и ошибки, только ошибки или никаких.
+
+Notification Place
+= Место уведомлений
+
+Where along the window's foot the notices show.
+= Где внизу окна показывать уведомления.
 
 Muted Notifications
 = Отключённые уведомления
@@ -337,11 +343,11 @@ Muted Notifications
 Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again.
 = Виды уведомлений, отключённые кнопкой с колокольчиком; хранятся в MutedNotices.conf, а из списка их можно вернуть.
 
-Notifications In Sidebar
-= Уведомления на боковой панели
+Progress In Sidebar
+= Ход работы на боковой панели
 
-Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
-= Показывает уведомления и ход копирования, загрузок и другой работы внизу боковой панели, а не в углу панели.
+Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
+= Показывает ход копирования, загрузок и другой работы внизу боковой панели, а не в углу панели.
 
 Store Recents
 = Хранить недавние
@@ -543,6 +549,12 @@ Smooth
 
 Instant
 = Мгновенное
+
+Center
+= По центру
+
+Right
+= Справа
 
 Select a system command...
 = Выберите системную команду...
@@ -2459,6 +2471,12 @@ Lantern Setup
 
 Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
 = Установить или удалить Lantern, с ярлыками на рабочем столе и в меню «Пуск» и добавлением в PATH.
+
+Close Notification
+= Закрыть уведомление
+
+Close the newest notice at the window's foot.
+= Закрывает последнее уведомление внизу окна.
 
 Restore Muted Notifications
 = Вернуть отключённые уведомления

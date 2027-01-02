@@ -189,7 +189,7 @@ function b32 Prog__UpdateCheckDone(Prog_State *state, P_Job *job)
                               own ? Tr("Update downloads it and starts Lantern again in it, with the panels and tabs as they are.") : Tr("Its page has the downloads."),
                               Prog_CommandKind_UpdateInstall, own ? Tr("Update") : Tr("Open Page"));
         } else if (manual && !newer) {
-            Prog_Notify(state, Prog_NoticeKind_Info, S("update.none"), Tr("Lantern is up to date"), StrFormat(&state->frameArena, TrF("%S is the latest version."), S(LANTERN_VERSION)));
+            Prog_Notify(state, Prog_NoticeKind_Done, S("update.none"), Tr("Lantern is up to date"), StrFormat(&state->frameArena, TrF("%S is the latest version."), S(LANTERN_VERSION)));
         }
     } else if (manual) {
         Prog_Notify(state, Prog_NoticeKind_Error, S("update.failed"), Tr("Couldn't check for updates"), Tr("GitHub did not answer, or curl is missing."));

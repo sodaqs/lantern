@@ -329,8 +329,14 @@ How hard archives Lantern makes or adds to are compressed: 0 stores, 9 is smalle
 Notifications
 = Notifications
 
-Which notices show in the window's corner: all, warnings and errors, errors only, or none.
-= Les notifications affichées dans le coin de la fenêtre : toutes, avertissements et erreurs, erreurs seulement ou aucune.
+Which notices show at the window's foot: all, warnings and errors, errors only, or none.
+= Les notifications affichées en bas de la fenêtre : toutes, avertissements et erreurs, erreurs seulement ou aucune.
+
+Notification Place
+= Emplacement des notifications
+
+Where along the window's foot the notices show.
+= Où les notifications s'affichent en bas de la fenêtre.
 
 Muted Notifications
 = Notifications désactivées
@@ -338,11 +344,11 @@ Muted Notifications
 Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again.
 = Types de notifications désactivés avec leur cloche, enregistrés dans MutedNotices.conf ; la liste permet de réactiver chacun d'eux.
 
-Notifications In Sidebar
-= Notifications dans la barre latérale
+Progress In Sidebar
+= Progression dans la barre latérale
 
-Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
-= Affiche les notifications et la progression des copies, des téléchargements et des autres tâches en bas de la barre latérale, plutôt que dans le coin d'un panneau.
+Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner.
+= Affiche la progression des copies, des téléchargements et des autres tâches en bas de la barre latérale, plutôt que dans le coin d'un panneau.
 
 Store Recents
 = Conserver les récents
@@ -544,6 +550,12 @@ Smooth
 
 Instant
 = Instantané
+
+Center
+= Centre
+
+Right
+= Droite
 
 Select a system command...
 = Sélectionnez une commande système...
@@ -2461,6 +2473,12 @@ Lantern Setup
 
 Install or uninstall Lantern, with options to create Desktop and Start menu shortcuts and add it to the PATH.
 = Installer ou désinstaller Lantern, avec des options pour créer des raccourcis sur le Bureau et dans le menu Démarrer et l'ajouter au PATH.
+
+Close Notification
+= Fermer la notification
+
+Close the newest notice at the window's foot.
+= Ferme la notification la plus récente en bas de la fenêtre.
 
 Restore Muted Notifications
 = Rétablir les notifications désactivées

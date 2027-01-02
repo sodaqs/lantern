@@ -4,6 +4,16 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 ## [Unreleased]
 
+### Notices
+
+- Notices show at the foot of the window over the files, in its middle or, with Notification Place on the Settings screen, at its right,
+  rather than in the sidebar. They stack, the newest in front, and open under the pointer, each with all of its text and the buttons that
+  copy it and keep its kind from showing again.
+- A notice stays long enough to be read: six seconds, ten for a warning, and until you close it for an error or one with a button. The time
+  stands still while the pointer is on the notices and while you are in another program.
+- What you asked for and is done has a green check. Shift+Esc closes the newest notice.
+- The progress of copies and downloads stays at the bottom of the sidebar, and Progress In Sidebar moves it to the panel's corner.
+
 ### Git
 
 - The colors of git's marks and of warnings are the darker ones in a light theme over a see-through window too, where they were hard to read.

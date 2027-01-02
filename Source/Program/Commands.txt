@@ -2513,6 +2513,14 @@ command NoticeClose {
     handler = "NoticeCopy"
 }
 
+// The same for the newest one, from the keyboard.
+command NoticeDismiss {
+    label   = "Close Notification^dismiss,notice,toast,hide"
+    tooltip = "Close the newest notice at the window's foot."
+    hotkey  = "Shift+Escape"
+    available = "Prog_HasNotices"
+}
+
 // A notice's bell: that kind of notice is not shown again; carries the notice's id.
 command NoticeMute {
 }

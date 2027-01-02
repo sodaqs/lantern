@@ -435,7 +435,7 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
             server->saved = true;
             Prog_SaveServers(state);
         }
-        if (again && !opens) Prog_Notify(state, Prog_NoticeKind_Info, S("server.back"), StrFormat(frame, TrF("Connected to %S again"), server->name), (String){0});
+        if (again && !opens) Prog_Notify(state, Prog_NoticeKind_Done, S("server.back"), StrFormat(frame, TrF("Connected to %S again"), server->name), (String){0});
         Prog_LookAtDrives(state);
         // Its folders already shown come back, and the one asked for opens where it was asked.
         Prog__ServerReload(state, server);

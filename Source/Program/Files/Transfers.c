@@ -260,7 +260,7 @@ function b32 Prog__TransferDone(Prog_State *state, P_Job *job)
     Prog__NotifyFailed(state, job, error, Prog_NoticeKind_Error, notice->key, Prog_Tr(notice->title));
     if (!error.code && result && result->sizeBefore) {
         u32 percent = (u32)((result->sizeAfter * 100 + result->sizeBefore / 2) / result->sizeBefore);
-        Prog_Notify(state, Prog_NoticeKind_Info, S("video.compressed"), Tr("Compressed"),
+        Prog_Notify(state, Prog_NoticeKind_Done, S("video.compressed"), Tr("Compressed"),
                     StrFormat(&state->frameArena, TrF("%S became %S, %u%% of the size."), Prog_FormatSize(&state->frameArena, result->sizeBefore),
                               Prog_FormatSize(&state->frameArena, result->sizeAfter), percent));
     }

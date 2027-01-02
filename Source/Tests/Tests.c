@@ -217,6 +217,7 @@ int main(void)
     TestMaps();
     TestModalFrames();
     TestUILayout();
+    TestUISpring();
     TestUINestedSizing();
     TestUIPropertiesAndLifetime();
     TestUIInteractions();
@@ -263,6 +264,7 @@ int main(void)
     TestTorrentNotes();
     TestGitChanges();
     TestNotices();
+    TestNoticeTime();
     TestSidebarKeys();
     TestIndexPatch();
 #if defined(_WIN32)

@@ -198,7 +198,8 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }
     Prog_TabDragView(state, scale, m);
-    Prog_Notices(state, Prog_Transfers(state, sidebar, m), m);
+    Prog_ToastsPlace notices = Prog_NoticesPlace(state, area, m);
+    Prog_Notices(state, notices, Prog_Transfers(state, sidebar, notices.x, notices.x + notices.width, m), m);
     Prog_ContextMenu(state, m);
     Prog_MenuEditor(state, m);
     Prog_TypesPopup(state, m);

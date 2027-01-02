@@ -967,6 +967,7 @@ function f32 Prog__ZoomIconSize(u32 zoom, f32 scale);
 function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m);
 
 // StatusBar.c
+function b32 Prog_StatusBarShown(const Prog_State *state);
 function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m);
 
 // LayoutViews.c

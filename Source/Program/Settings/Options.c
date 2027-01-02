@@ -161,12 +161,14 @@ global const Prog_OptionDesc Prog_Options[Prog_Option_Count] = {
                                     Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("video.autoplay") },
     [Prog_Option_VideoMuted] = { TrInit("Start Videos Muted"), TrInit("A video starts with its sound off, which its speaker turns on."),
                                  Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("video.muted") },
-    [Prog_Option_Notices] = { TrInit("Notifications"), TrInit("Which notices show in the window's corner: all, warnings and errors, errors only, or none."),
+    [Prog_Option_Notices] = { TrInit("Notifications"), TrInit("Which notices show at the window's foot: all, warnings and errors, errors only, or none."),
                               Prog_OptionControl_Choice, 0, 0, Prog_OptionNotices, CArrayCount(Prog_OptionNotices), SInit("notices") },
+    [Prog_Option_NoticesPlace] = { TrInit("Notification Place"), TrInit("Where along the window's foot the notices show."),
+                                   Prog_OptionControl_Choice, 0, 0, Prog_OptionNoticePlaces, CArrayCount(Prog_OptionNoticePlaces), SInit("notices.place") },
     [Prog_Option_MutedNotices] = { TrInit("Muted Notifications"), TrInit("Kinds of notice muted with their bell, kept in MutedNotices.conf; the list shows any of them again."),
                                    Prog_OptionControl_Muted, 0, 0, NULL, 0, {0} },
-    [Prog_Option_NoticesInSidebar] = { TrInit("Notifications In Sidebar"),
-                                       TrInit("Shows notices and the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner."),
+    [Prog_Option_NoticesInSidebar] = { TrInit("Progress In Sidebar"),
+                                       TrInit("Shows the progress of copies, downloads and other work at the bottom of the sidebar, rather than in a panel's corner."),
                                        Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("notices.sidebar") },
     [Prog_Option_CheckUpdates] = { TrInit("Update Check"), TrInit("Asks GitHub once a day whether a newer Lantern is out, and offers to update to it."),
                                    Prog_OptionControl_Switch, 0, 1, Prog_OptionSwitch, 2, SInit("updates.check") },
@@ -275,7 +277,8 @@ global const struct { u8 group; u16 row; } Prog_SettingsRows[] = {
     { Prog_SettingsGroup_General, Prog_Option_Language }, { Prog_SettingsGroup_General, Prog_Option_LoadOnStartup },
     { Prog_SettingsGroup_General, Prog_Option_NewTabShow }, { Prog_SettingsGroup_General, Prog_Option_NewTabView },
     { Prog_SettingsGroup_General, Prog_Option_SingleWindow }, { Prog_SettingsGroup_General, Prog_Option_GoToWindow }, { Prog_SettingsGroup_General, Prog_Option_CheckUpdates },
-    { Prog_SettingsGroup_Notifications, Prog_Option_Notices }, { Prog_SettingsGroup_Notifications, Prog_Option_NoticesInSidebar },
+    { Prog_SettingsGroup_Notifications, Prog_Option_Notices }, { Prog_SettingsGroup_Notifications, Prog_Option_NoticesPlace },
+    { Prog_SettingsGroup_Notifications, Prog_Option_NoticesInSidebar },
     { Prog_SettingsGroup_Notifications, Prog_Option_MutedNotices },
     { Prog_SettingsGroup_System, Prog_Option_Mcp }, { Prog_SettingsGroup_System, Prog_Option_LongPaths }, { Prog_SettingsGroup_System, Prog_Option_VSync },
     { Prog_SettingsGroup_About, Prog_SettingsRow_About }, { Prog_SettingsGroup_About, Prog_SettingsRow_Update },
@@ -511,6 +514,7 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
         case Prog_Option_AudioVolume: return state->options.audioVolume;
         case Prog_Option_StoreRecents: return state->options.storeRecents;
         case Prog_Option_Notices: return state->options.noticeLevel;
+        case Prog_Option_NoticesPlace: return state->options.noticePlace;
         case Prog_Option_NoticesInSidebar: return state->options.noticesInSidebar;
         case Prog_Option_CheckUpdates: return state->options.checkUpdates;
         case Prog_Option_Language: {
@@ -744,7 +748,7 @@ function i32 Prog__OptionDefault(Prog_Option option)
         case Prog_Option_NewTabShow: return Prog_NewTab_Root;
         case Prog_Option_NewTabView: return Prog_NewTabView_Details;
         case Prog_Option_StoreRecents: return Prog_StoreRecents_Persistent;
-        case Prog_Option_Notices: return Prog_NoticeKind_Info;
+        case Prog_Option_Notices: return Prog_NoticeLevel_All;
         case Prog_Option_CharacterKeyAction: return Prog_CharacterKeys_TypeInFilter;
         case Prog_Option_PopupBlur: return Prog_DefaultGlassBlur;
         case Prog_Option_CompressionLevel: return 9;
@@ -818,7 +822,7 @@ function String Prog__OptionName(Arena *arena, Prog_Option option, String name)
     // The names below come of the settings' words with a capital first letter; listed here, they are translated as the rest are.
     local_persist const String words[] = { TrInit("Square"), TrInit("Round"), TrInit("Auto"), TrInit("Never"), TrInit("Always"), TrInit("Default"), TrInit("Acrylic"),
                                            TrInit("Mica"), TrInit("Tabbed"), TrInit("None"), TrInit("Persistent"), TrInit("Session"), TrInit("Root"), TrInit("Home"),
-                                           TrInit("Current"), TrInit("All"), TrInit("Standard"), TrInit("Smooth"), TrInit("Instant") };
+                                           TrInit("Current"), TrInit("All"), TrInit("Standard"), TrInit("Smooth"), TrInit("Instant"), TrInit("Center"), TrInit("Right") };
     (void)words;
     if (option == Prog_Option_LoadThumbnails && StrIsEqual(name, S("local"))) return Tr("Local Disks");
     if (option == Prog_Option_AudioFormat) {

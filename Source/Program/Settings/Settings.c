@@ -83,9 +83,9 @@ function f32 Prog__ParseNumber(String value)
 // The words Settings.conf has for the choices of the start, new tabs and recents.
 global const String Prog_OptionStoreRecents[Prog_StoreRecents_Count] = { SInit("persistent"), SInit("session"), SInit("never") };
 global const String Prog_OptionTabStyles[Prog_TabStyle_Count] = { SInit("rounded"), SInit("classic") };
-// The notices shown, by Prog_NoticeKind: all of them, warnings and errors, errors, or none.
 global const String Prog_OptionVideoCodecs[] = { SInit("hevc"), SInit("h264"), SInit("av1") };
-global const String Prog_OptionNotices[Prog_NoticeKind_Count + 1] = { SInit("all"), SInit("warnings"), SInit("errors"), SInit("off") };
+global const String Prog_OptionNotices[Prog_NoticeLevel_Count] = { SInit("all"), SInit("warnings"), SInit("errors"), SInit("off") };
+global const String Prog_OptionNoticePlaces[Prog_NoticePlace_Count] = { SInit("center"), SInit("right") };
 global const String Prog_OptionStartups[Prog_Startup_Count] = { SInit("session"), SInit("root"), SInit("home") };
 global const String Prog_OptionNewTabs[Prog_NewTab_Count] = { SInit("root"), SInit("home"), SInit("current") };
 global const String Prog_OptionNewTabViews[Prog_NewTabView_Count] = { SInit("details"), SInit("list"), SInit("columns"), SInit("icons"), SInit("large"), SInit("xlarge") };
@@ -169,7 +169,7 @@ global const struct { String name; u64 offset; const String *words; u64 count; }
     Prog__Choice("glass.backdrop", glassBackdrop, Prog_OptionBackdrops), Prog__Choice("tabs.style", tabStyle, Prog_OptionTabStyles),
     Prog__Choice("newtab", newTab, Prog_OptionNewTabs), Prog__Choice("newtab.view", newTabView, Prog_OptionNewTabViews),
     Prog__Choice("video.codec", videoCodec, Prog_OptionVideoCodecs), Prog__Choice("audio.format", audioFormat, Prog_AudioFormats),
-    Prog__Choice("notices", noticeLevel, Prog_OptionNotices), Prog__Choice("recents.store", storeRecents, Prog_OptionStoreRecents),
+    Prog__Choice("notices", noticeLevel, Prog_OptionNotices), Prog__Choice("notices.place", noticePlace, Prog_OptionNoticePlaces), Prog__Choice("recents.store", storeRecents, Prog_OptionStoreRecents),
     Prog__Choice("window.opening", windowOpening, Prog_OptionOpenings), Prog__Choice("keys.character", characterKeys, Prog_OptionCharacterKeys),
 #undef Prog__Choice
 };
@@ -240,7 +240,8 @@ function void Prog__ResetSettings(Prog_State *state)
     options->downloadAudio = options->downloadPlaylist = options->deleteFinishedTorrents = false;
     options->videoAutoplay = options->videoSound = false;
     options->audioVolume = 100;
-    options->noticeLevel = Prog_NoticeKind_Info;
+    options->noticeLevel = Prog_NoticeLevel_All;
+    options->noticePlace = Prog_NoticePlace_Center;
     options->noticesInSidebar = true;
     options->checkUpdates = Prog_HasRepository;
     options->showRecents = options->sortRecents = options->noVSync = options->noHighlight = false;
@@ -577,8 +578,9 @@ function String Prog_SettingsTemplate(Arena *arena, const Prog_State *state)
                                 "# Whether Go To opens in a window of its own in the middle of the screen, on Windows, rather than over Lantern's; hotkey.GoToAnywhere\n"
                                 "# opens it from any program while Lantern runs.\n# goto.window = true\n\n"
                                 "# Whether AI agents can see what Lantern shows and act in it, through `lantern --mcp`, which an agent starts as an MCP server.\n# mcp = false\n\n"
-                                "# The notices in the window's corner: all, warnings (and errors), errors or off.\n# notices = all\n"
-                                "# Whether they and the progress of copies and downloads stack at the bottom of the sidebar while it shows, not in a panel's corner.\n"
+                                "# The notices at the window's foot: all, warnings (and errors), errors or off; and where along it they show, center or right.\n"
+                                "# notices = all\n# notices.place = center\n"
+                                "# Whether the progress of copies and downloads shows at the bottom of the sidebar while it shows, not in a panel's corner.\n"
                                 "# notices.sidebar = true\n\n"
                                 "# Whether GitHub is asked once a day for a newer Lantern, which the main menu and a notice then offer to update to.\n# updates.check = true\n\n"
                                 "# How long recently visited folders are kept: persistent, session or never; whether lists mark them and sort them first.\n"

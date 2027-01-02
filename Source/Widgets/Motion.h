@@ -11,7 +11,7 @@ enum {
     Prog_Motion_PopupGrow = 18,       // and growing into place, a decay
     Prog_Motion_PaletteCome = 250,    // the palette and Go To rising into place
     Prog_Motion_PaletteGo = 120,      // and fading out once closed
-    Prog_Motion_NoticeGo = 300,       // a notice fading out
+    Prog_Motion_NoticeGo = 220,       // a notice on its way out, along Prog_Spring_ToastGo, before it is over
     // What folds and turns.
     Prog_Motion_Turn = 150,           // a fold's arrow
     Prog_Motion_PaletteFold = 180,    // a group of the palette
@@ -45,8 +45,8 @@ enum {
 enum {
     Prog_Wait_Tooltip = 700,          // the pointer resting before its tip comes
     Prog_Wait_DragOpen = 700,         // a drag held over a folder before the folder opens under it
-    Prog_Wait_NoticeInfo = 3000,      // a notice read and gone
-    Prog_Wait_NoticeWarning = 6000,
+    Prog_Wait_Notice = 6000,          // a notice read and gone
+    Prog_Wait_NoticeWarning = 10000,
     Prog_Wait_Progress = 400,         // work under way before it says how far it is, as most is done by then
     Prog_Wait_SlowListing = 1000,     // a listing before it shows its spinner and its clock
     Prog_Wait_ProgressFrame = 50,     // from a frame to the next while only the progress of work changes, as often as a number can be read
@@ -67,6 +67,9 @@ typedef struct Prog_Spring { f32 response, damping; } Prog_Spring;
 
 #define Prog_Spring_SideOpen ((Prog_Spring){ 0.28f, 0.76f })  // the sidebar and the inspector coming
 #define Prog_Spring_SideShut ((Prog_Spring){ 0.2f, 1.0f })    // and going
+#define Prog_Spring_ToastCome ((Prog_Spring){ 0.38f, 1.0f })  // a notice rising into place
+#define Prog_Spring_ToastGo ((Prog_Spring){ 0.22f, 1.0f })    // and going back down
+#define Prog_Spring_ToastMove ((Prog_Spring){ 0.4f, 1.0f })   // the notices making room for one another, and the stack opening
 
 // Motion.c
 function u64 Prog_Microseconds(u32 milliseconds);

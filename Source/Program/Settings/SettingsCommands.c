@@ -17,7 +17,7 @@ function void Prog_OnLanguageCreate(Prog_State *state, const Prog_Command *comma
     Prog_OpenTab(state, state->configDirectory, state->panel.activeTab + 1, true);
     Prog_PickNone(state);
     Prog_PickNext(state, file);
-    Prog_Notify(state, Prog_NoticeKind_Info, S("language.created"), Tr("Custom language ready"),
+    Prog_Notify(state, Prog_NoticeKind_Done, S("language.created"), Tr("Custom language ready"),
                 StrFormat(frame, TrF("Open %S in a text editor and write the translations; each save shows at once."), file));
 }
 
@@ -247,5 +247,5 @@ function void Prog_OnOptionRestore(Prog_State *state, const Prog_Command *comman
 function void Prog_OnCopyVersion(Prog_State *state, const Prog_Command *command)
 {
     PlatformClipboardSetText(S(LANTERN_VERSION));
-    Prog_Notify(state, Prog_NoticeKind_Info, S("version.copied"), Tr("Version copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), S(LANTERN_VERSION)));
+    Prog_Notify(state, Prog_NoticeKind_Done, S("version.copied"), Tr("Version copied"), StrFormat(&state->frameArena, TrF("%S is on the clipboard."), S(LANTERN_VERSION)));
 }

@@ -61,4 +61,10 @@ function void Prog_OnNoticeCopy(Prog_State *state, const Prog_Command *command)
     }
 }
 
+function void Prog_OnNoticeDismiss(Prog_State *state, const Prog_Command *command)
+{
+    if (state->notices.count) Prog_DropNotice(state, state->notices.v[state->notices.count - 1].id);
+}
+
+function b32 Prog_HasNotices(const Prog_State *state, Prog_CommandKind kind) { return state->notices.count != 0; }
 function b32 Prog_HasMutedNotices(const Prog_State *state, Prog_CommandKind kind) { return state->muted.kinds.header.count != 0; }

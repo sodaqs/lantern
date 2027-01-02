@@ -155,6 +155,40 @@ typedef struct Prog_CardStack {
     f32 bottom;
 } Prog_CardStack;
 
+// What a toast says, a notice at the window's foot, and what can be done with it.
+typedef struct Prog_Toast {
+    u64 id;            // keys it for as long as it shows
+    String icon;
+    R_Color tint;      // the icon's, which alone has the color of what kind of notice it is
+    String title, message;
+    String action;     // the label of a button of its own; empty for none
+    u32 count;         // how many times it came
+    b8 mutes;          // it has the button that keeps its kind from showing again
+    b8 going;          // it is on its way out
+} Prog_Toast;
+
+// Where the toasts go, from the window's corner: the front one's left edge and its foot, and how high the open stack may reach.
+typedef struct Prog_ToastsPlace { f32 x, top, bottom, width; } Prog_ToastsPlace;
+
+// The parts of a toast that take a press.
+typedef enum Prog_ToastPart {
+    Prog_ToastPart_None,
+    Prog_ToastPart_Close,
+    Prog_ToastPart_Action,
+    Prog_ToastPart_Copy,
+    Prog_ToastPart_Mute,
+    Prog_ToastPart_Count,
+} Prog_ToastPart;
+
+// What the pointer did with the toasts this frame: whether it is on them, which opens the stack, the button clicked, of the toast `id`, with the
+// click's order among this frame's, and the button under it, for its tip.
+typedef struct Prog_ToastsShown {
+    b32 open;
+    u64 id, order;
+    Prog_ToastPart pressed, hot;
+    const UI_Block *button;
+} Prog_ToastsShown;
+
 // Theme.c
 function const Prog_Theme *Prog_CurrentTheme(void);
 function R_Color Prog_CaptionInk(const Prog_Theme *theme);
@@ -272,3 +306,6 @@ function UI_Interaction Prog_DialogBackdrop(UI_Key key, f32 opacity);
 function UI_Block *Prog_DialogBox(UI_Key key, f32 width, f32 height, f32 top, Prog_PopupLook look, const Prog_Metrics *m);
 function Prog_Answer Prog_Question(String identity, String icon, String title, const String *details, u32 detailCount, String note, String refusal, String other, String answer, R_Color tint,
                                       const Prog_Metrics *m);
+
+// Toast.c
+function Prog_ToastsShown Prog_Toasts(Arena *frame, const Prog_Toast *toasts, u32 count, Prog_ToastsPlace place, b32 mayOpen, const Prog_Metrics *m);

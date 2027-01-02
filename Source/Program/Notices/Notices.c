@@ -1,4 +1,4 @@
-// The notices in the window's corner: made, muted and timed.
+// The notices at the window's foot: made, muted and timed.
 
 // A kind of notice as the Settings screen lists it: "rename.failed" as "Rename failed", the rest by their own names.
 function String Prog_NoticeKindName(Arena *arena, String key)
@@ -21,22 +21,17 @@ function void Prog_NotifyWinEKey(Prog_State *state)
                      Tr("Win+E opens Lantern from the next sign-in or restart. Windows now starts Explorer ahead of time, which keeps the key until then."));
 }
 
-// The notices whose time is up go. True when one did.
-function b32 Prog_NoticesSettle(Prog_State *state)
-{
-    b32 result = false;
-    for (u32 i = 0; i < state->notices.count;) {
-        if (Prog_NoticeLeft(&state->notices.v[i], PlatformNowMicroseconds())) {
-            ++i;
-            continue;
-        }
-        Prog_DropNotice(state, state->notices.v[i].id);
-        result = true;
-    }
-    return result;
-}
-
 function void Prog_CloseMuted(Prog_State *state) { state->muted.open = false; }
+
+// Shift+Escape closes the newest notice whatever is open under it, which Escape with or without Shift closes otherwise. The Setup page shows none.
+function b32 Prog_NoticeInput(Prog_State *state, const PlatformEvent *event, u64 order)
+{
+    if (!state->notices.count || state->setup.open || event->kind != PlatformEventKind_KeyDown || event->key != Key_Escape) return false;
+    const Prog_Hotkey *own = Prog_FindHotkey(state, Prog_HotkeyScope_Browser, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
+    if (!own || own->command != Prog_CommandKind_NoticeDismiss) return false;
+    if (!event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_NoticeDismiss, 0, 0, order);
+    return true;
+}
 
 // The muted notices' dropdown closes with Escape, and keeps the rest of the keyboard from Options while open.
 function b32 Prog_MutedInput(Prog_State *state, const PlatformEvent *event, u64 order)

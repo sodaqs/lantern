@@ -95,8 +95,10 @@ function f32 UI_Animate(UI_Key key, f32 target, f32 initial)
 function b32 UI_SpringStep(UI_Animation *animation, f32 target, f32 response, f32 damping)
 {
     f32 x = animation->value, v = animation->velocity;
-    // At rest once within a thousandth of the way and nearly still, or at once without animations.
-    if (!UI->animate || (fabsf(x - target) < 0.001f && fabsf(v) < 0.01f)) {
+    // At rest once within a thousandth and nearly still, or at once without animations. A value in the hundreds or thousands, as one in pixels,
+    // rests a little sooner: its last steps are too small for its float to hold, and it would stay short of the target and never rest.
+    f32 rest = MaxF32(0.001f, fabsf(target) * 0.00005f);
+    if (!UI->animate || (fabsf(x - target) < rest && fabsf(v) < rest * 10)) {
         animation->value = target;
         animation->velocity = 0;
         return false;
@@ -393,6 +395,12 @@ function UI_Interaction UI_InteractionFromBlock(UI_Block *block)
     return result;
 }
 
+function b32 UI_HotWithin(const UI_Block *block)
+{
+    const UI_Block *hot = UI_Find(UI->hotKey);
+    return hot && hot->drawOrder >= block->drawOrder && hot->drawOrder <= block->lastOrder;
+}
+
 function UI_Block *UI_PushParent(UI_Block *block)
 {
     Assert(UI && block && block->lastFrameTouched == UI->frameIndex);
@@ -574,6 +582,7 @@ function void UI__Arrange(UI_Block *block, R_Rect rect, R_Rect clip)
         }
         UI__Arrange(child, (R_Rect){position.x, position.y, position.x + size.x, position.y + size.y}, clip);
     }
+    block->lastOrder = UI->drawOrder;
 }
 
 function void UI_EndFrame(void)

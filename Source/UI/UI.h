@@ -104,6 +104,7 @@ struct UI_Block {
     UI_Flags flags;
     u32 childCount;  // kept with the block until it is built again, while children without a key go with their frame
     u64 lastFrameTouched, drawOrder;
+    u64 lastOrder;   // the drawOrder of the last block in it
     UI_Properties props;
     R_Rect rect, clipRect;
     // scrollOffset is where scrolling is headed; scrollShown follows it and places the children.
@@ -186,6 +187,8 @@ function void UI_Release(UI_Context *context);
 function UI_Block *UI_AddBlockFromKey(UI_Key key, UI_Flags flags);
 function UI_Block *UI_AddBlock(UI_Flags flags);
 function UI_Interaction UI_InteractionFromBlock(UI_Block *block);
+// Whether the pointer is on `block` or on anything in it, as of the last layout, with nothing over them that takes presses.
+function b32 UI_HotWithin(const UI_Block *block);
 // Ends the current press without a release, for when the OS took the button up.
 function void UI_CancelActive(void);
 function UI_Block *UI_PushParent(UI_Block *block);

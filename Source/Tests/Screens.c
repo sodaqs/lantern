@@ -613,6 +613,22 @@ function void TestScreensWork(TestStage *t)
     TestScreenShot(t, S("transfers"));
     TestScreenDo(t, ToggleQuickAccess, 0);
     TestScreenShot(t, S("transfers/without-sidebar"));
+    // At the right, a notice stands over the cards in the corner; in the middle, where there are none, it is at the window's foot.
+    Prog_Notify(t->state, Prog_NoticeKind_Error, S("test.error"), S("Couldn't rename the folder"), (String){0});
+    TestScreenWait(t, 600);
+    const UI_Block *stack = UI_Find(UI_KeyFromStr(0, S("Toasts")));
+    Check(stack && stack->rect.y1 == (f32)t->height - 16);
+    t->state->options.noticePlace = Prog_NoticePlace_Right;
+    TestScreenWait(t, 1000);
+    f32 top = (f32)t->height;
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) {
+        const UI_Block *card = UI_Find(UI_KeyFromStr(0, StrFormat(&t->arena, "Transfer/%u", i)));
+        if (card) top = MinF32(top, card->rect.y0);
+    }
+    stack = UI_Find(UI_KeyFromStr(0, S("Toasts")));
+    Check(top < (f32)t->height && stack && stack->rect.y1 == top - 8 && stack->rect.x1 == (f32)t->width - 16);
+    TestScreenShot(t, S("transfers/notices"));
+    TestScreenDo(t, NoticeDismiss, 0);
     atomic_store(&TestWorldStalls, NULL);
     TestScreenWait(t, 500);
     TestScreenShot(t, S("transfers/failed"));
@@ -666,6 +682,18 @@ function void TestScreensDialogs(TestStage *t)
     Prog_NotifyAction(t->state, Prog_NoticeKind_Info, S("test.info"), S("Lantern 9.9.9 is out"), S("What is new"), Prog_CommandKind_UpdateInstall, S("Update"));
     TestScreenWait(t, 500);
     TestScreenShot(t, S("notices"));
+    UI_Vec2 stack = TestScreenMiddle(t, S("Toasts"));
+    TestScreenPoint(t, stack.x, stack.y, 60);
+    TestScreenShot(t, S("notices/opening"));
+    TestScreenWait(t, 600);
+    TestScreenShot(t, S("notices/open"));
+    TestScreenPoint(t, 0, 0, 600);
+    TestScreenRun(t, Prog_CommandKind_NoticeDismiss, 0, 50);
+    TestScreenShot(t, S("notices/closing"));
+    Prog_Notify(t->state, Prog_NoticeKind_Done, S("test.done"), S("Uploaded \"Notes.txt\""), S("It is on the server now."));
+    for (u32 i = 0; i < 2; ++i) Prog_Notify(t->state, Prog_NoticeKind_Info, S("test.again"), S("Nothing to undo"), (String){0});
+    TestScreenWait(t, 600);
+    TestScreenShot(t, S("notices/four"));
     TestScreenDo(t, ToggleQuickAccess, 0);
     TestScreenShot(t, S("notices/without-sidebar"));
     TestScreenDo(t, SetupOpen, 0);
@@ -697,6 +725,23 @@ function void TestScreensLooks(TestStage *t)
     t->width = 640, t->height = 420;
     TestScreenOpen(t, S(TestWorldHome "/Documents"), S(""));
     TestScreenShot(t, S("look/small-window"));
+    // Where the open stack has no room for all, the newest show, each within the window and under its title strip.
+    for (u32 i = 0; i < 5; ++i) {
+        Prog_NotifyAction(t->state, Prog_NoticeKind_Warning, S("test.action"), StrFormat(&t->arena, "Lantern 9.9.%u is out", i),
+                          S("What is new in it takes a few lines to say, more of them than a closed notice shows, as the window is narrow and so is the notice."), Prog_CommandKind_UpdateInstall, S("Update"));
+    }
+    TestScreenWait(t, 600);
+    UI_Vec2 stack = TestScreenMiddle(t, S("Toasts"));
+    TestScreenPoint(t, stack.x, stack.y, 50);
+    TestScreenPoint(t, stack.x + 1, stack.y, 1000);
+    u32 seen = 0;
+    for (u32 i = 0; i < t->state->notices.count; ++i) {
+        const UI_Block *card = UI_Find(UI_KeyFromStr(0, StrFormat(&t->arena, "Toast/%" PRIu64, t->state->notices.v[i].id)));
+        Check(!card || (card->rect.y0 >= 36 && card->rect.y1 <= (f32)t->height - 16));
+        seen += card != NULL;
+    }
+    Check(t->state->notices.count == Prog_MaxNotices && seen && seen < Prog_MaxNotices);
+    TestScreenShot(t, S("look/small-window-notices"));
     TestScreenClose(t);
     t->width = width, t->height = height;
 }

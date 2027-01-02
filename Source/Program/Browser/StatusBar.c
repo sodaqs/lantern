@@ -2,6 +2,12 @@
 
 function void Prog__FolderSortIcon(Prog_FolderSort sort, R_Color color, f32 width, const Prog_Metrics *m);
 
+// Whether the panel in use shows its status bar: Hide UI, or the bar turned off, leaves it only while the panel filters, as the filter's box is in it.
+function b32 Prog_StatusBarShown(const Prog_State *state)
+{
+    return (!state->sidebar.uiHidden && state->options.showStatusBar) || state->panel.filtering || state->tab.filter.length;
+}
+
 function void Prog_StatusBar(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
