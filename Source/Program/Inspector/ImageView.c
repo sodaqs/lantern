@@ -3,13 +3,13 @@
 // The pixel at (`x`, `y`) of the inspector's picture, read back from the graphics card as the pointer comes to it.
 function u32 Prog__PreviewPixel(Prog_State *state, i32 x, i32 y)
 {
-    u64 texture = state->previewTexture.u64[0];
-    if (state->pixelRead.texture != texture || state->pixelRead.filled != state->previewSubmitted || state->pixelRead.x != x || state->pixelRead.y != y) {
-        state->pixelRead.texture = texture, state->pixelRead.filled = state->previewSubmitted;
-        state->pixelRead.x = x, state->pixelRead.y = y;
-        state->pixelRead.color = R_TextureReadPixel(state->previewTexture, x, y);
+    u64 texture = state->preview.texture.u64[0];
+    if (state->inspector.pixelRead.texture != texture || state->inspector.pixelRead.filled != state->preview.submitted || state->inspector.pixelRead.x != x || state->inspector.pixelRead.y != y) {
+        state->inspector.pixelRead.texture = texture, state->inspector.pixelRead.filled = state->preview.submitted;
+        state->inspector.pixelRead.x = x, state->inspector.pixelRead.y = y;
+        state->inspector.pixelRead.color = R_TextureReadPixel(state->preview.texture, x, y);
     }
-    return state->pixelRead.color;
+    return state->inspector.pixelRead.color;
 }
 
 // The inspector's image: fitted, at its own size or zoomed, centered in the view and dragged to move it while it does not fit,
@@ -24,38 +24,38 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
     UI_Block *view = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorImage")), UI_Flag_Clip | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
     UI_Interaction drag = UI_InteractionFromBlock(view);
     f32 roomWidth = MaxF32(1, view->rect.x1 - view->rect.x0 - left - right), roomHeight = MaxF32(1, view->rect.y1 - view->rect.y0 - top - bottom);
-    f32 width = (f32)Max(state->previewImageWidth, 1), height = (f32)Max(state->previewImageHeight, 1);
+    f32 width = (f32)Max(state->preview.imageWidth, 1), height = (f32)Max(state->preview.imageHeight, 1);
     f32 fit = MinF32(roomWidth / width, roomHeight / height), least = MinF32(fit, 1), fitted = Prog__FittedScale(state, fit);
-    state->imageFit = fit;
-    f32 scale = state->imageScaleMode == Prog_ImageScale_Fit ? fitted : state->imageScaleMode == Prog_ImageScale_Original ? 1 : state->imageScale;
+    state->preview.imageFit = fit;
+    f32 scale = state->preview.imageScaleMode == Prog_ImageScale_Fit ? fitted : state->preview.imageScaleMode == Prog_ImageScale_Original ? 1 : state->preview.imageScale;
     // The wheel zooms by a steady ratio, a fine-grained one smoothly, and a double click goes between fitting the view and 1:1, both about
     // the point under the pointer, which stays where it is.
     f32 wanted = scale;
-    b32 audio = state->previewWaveform;
+    b32 audio = state->preview.waveform;
     if (!audio && UI->hotKey == view->key && UI->wheel.y != 0 && !(UI->mods & KeyMod_Control)) wanted = MinF32(MaxF32(scale * powf(1.2f, UI->wheel.y), least), 32.0f);
-    b32 toFit = !audio && drag.pressed && drag.pressCount == 2 && state->imageScaleMode != Prog_ImageScale_Fit;
+    b32 toFit = !audio && drag.pressed && drag.pressCount == 2 && state->preview.imageScaleMode != Prog_ImageScale_Fit;
     if (!audio && drag.pressed && drag.pressCount == 2) wanted = toFit ? fitted : 1;
     if (wanted != scale || toFit) {
         f32 px = UI->mouse.x - view->rect.x0 - left, py = UI->mouse.y - view->rect.y0 - top;
-        f32 u = (px - ((roomWidth - width * scale) * 0.5f + state->imagePan.x)) / scale, v = (py - ((roomHeight - height * scale) * 0.5f + state->imagePan.y)) / scale;
-        state->imagePan.x = px - u * wanted - (roomWidth - width * wanted) * 0.5f;
-        state->imagePan.y = py - v * wanted - (roomHeight - height * wanted) * 0.5f;
-        state->imageScaleMode = toFit ? Prog_ImageScale_Fit : wanted == 1 ? Prog_ImageScale_Original : Prog_ImageScale_Custom;
-        state->imageScale = wanted;
+        f32 u = (px - ((roomWidth - width * scale) * 0.5f + state->preview.imagePan.x)) / scale, v = (py - ((roomHeight - height * scale) * 0.5f + state->preview.imagePan.y)) / scale;
+        state->preview.imagePan.x = px - u * wanted - (roomWidth - width * wanted) * 0.5f;
+        state->preview.imagePan.y = py - v * wanted - (roomHeight - height * wanted) * 0.5f;
+        state->preview.imageScaleMode = toFit ? Prog_ImageScale_Fit : wanted == 1 ? Prog_ImageScale_Original : Prog_ImageScale_Custom;
+        state->preview.imageScale = wanted;
         scale = wanted;
     }
     f32 shownWidth = audio ? roomWidth : floorf(width * scale + 0.5f), shownHeight = audio ? roomHeight : floorf(height * scale + 0.5f);
-    if (drag.pressed) state->imageDragFrom = UI->mouse;
-    if (drag.active && drag.isDragging && !audio && !state->scrubbing) {
-        state->imagePan.x += UI->mouse.x - state->imageDragFrom.x;
-        state->imagePan.y += UI->mouse.y - state->imageDragFrom.y;
-        state->imageDragFrom = UI->mouse;
+    if (drag.pressed) state->preview.imageDragFrom = UI->mouse;
+    if (drag.active && drag.isDragging && !audio && !state->player.scrubbing) {
+        state->preview.imagePan.x += UI->mouse.x - state->preview.imageDragFrom.x;
+        state->preview.imagePan.y += UI->mouse.y - state->preview.imageDragFrom.y;
+        state->preview.imageDragFrom = UI->mouse;
     }
     f32 spareX = MaxF32(0, (shownWidth - roomWidth) * 0.5f), spareY = MaxF32(0, (shownHeight - roomHeight) * 0.5f);
-    state->imagePan.x = MinF32(MaxF32(state->imagePan.x, -spareX), spareX);
-    state->imagePan.y = MinF32(MaxF32(state->imagePan.y, -spareY), spareY);
+    state->preview.imagePan.x = MinF32(MaxF32(state->preview.imagePan.x, -spareX), spareX);
+    state->preview.imagePan.y = MinF32(MaxF32(state->preview.imagePan.y, -spareY), spareY);
     // In the room's coordinates.
-    f32 x = floorf((roomWidth - shownWidth) * 0.5f + state->imagePan.x), y = floorf((roomHeight - shownHeight) * 0.5f + state->imagePan.y);
+    f32 x = floorf((roomWidth - shownWidth) * 0.5f + state->preview.imagePan.x), y = floorf((roomHeight - shownHeight) * 0.5f + state->preview.imagePan.y);
     UI_Parent(view) {
         UI_SetNextFloatingOffset((UI_Vec2){ left, top });
         UI_SetNextPrefWidth(UI_Pixels(roomWidth));
@@ -63,7 +63,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
         UI_Block *room = UI_AddBlock(UI_Flag_Floating | UI_Flag_Clip);
         UI_Parent(room) {
             // The grid: squares a little lighter than the background between plain ones.
-            if (!state->imageHideGrid && !audio) {
+            if (!state->inspector.imageHideGrid && !audio) {
                 f32 cell = floorf(36.0f * s + 0.5f);
                 R_Color light = theme->background;
                 light.r += 4.0f / 255.0f, light.g += 4.0f / 255.0f, light.b += 5.0f / 255.0f;
@@ -84,29 +84,29 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             f32 start = view->rect.x0 + left + x;
             f32 pointed = UI_Clamp((UI->mouse.x - start) / MaxF32(shownWidth, 1), 0, 1);
             // A video plays under controls of its own, Prog__VideoControls.
-            b32 video = !audio && Prog_IsVideo(state->previewPath);
+            b32 video = !audio && Prog_IsVideo(state->preview.path);
             b32 across = UI->mouse.x >= start && UI->mouse.x < start + shownWidth;
-            if (audio && drag.pressed && across) state->scrubbing = true;
+            if (audio && drag.pressed && across) state->player.scrubbing = true;
             // A video's controls keep it themselves, built after this.
-            if (!video && (!audio || (!drag.active && !drag.released))) state->scrubbing = false;
+            if (!video && (!audio || (!drag.active && !drag.released))) state->player.scrubbing = false;
             // The frame it is let go in still shows it where it was dropped, as the seek starts playing from there only on the next.
-            b32 dropped = state->scrubbing && drag.released;
+            b32 dropped = state->player.scrubbing && drag.released;
             if (dropped) {
-                Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * state->previewSeconds * 1000);
-                state->scrubbing = false;
+                Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * state->preview.seconds * 1000);
+                state->player.scrubbing = false;
             }
-            u64 previewHash = MapHashBytes(state->previewPath.value, state->previewPath.length);
-            b32 played = audio && state->playerJob && state->playerHash == previewHash;
+            u64 previewHash = MapHashBytes(state->preview.path.value, state->preview.path.length);
+            b32 played = audio && state->player.job && state->player.hash == previewHash;
             // A video shows the frame that plays, and the one it stopped on, in place of its still.
-            b32 framed = video && state->videoTexture.u64[0] && state->videoHash == previewHash;
+            b32 framed = video && state->player.videoTexture.u64[0] && state->player.videoHash == previewHash;
 
-            P_Progress *progress = &state->playerProgress[state->playerSlot];
+            P_Progress *progress = &state->player.progress[state->player.slot];
             u64 heard = atomic_load(&progress->doneBytes), now = UI->nowMicroseconds;
-            if (heard != state->playheadHeard) state->playheadHeard = heard, state->playheadAt = now;
-            u64 since = played && !atomic_load(&progress->paused) ? Min((now - Min(state->playheadAt, now)) / 1000, (u64)250) : 0;
-            f64 length = MaxF64(state->previewSeconds * 1000, 1);
-            f64 along = state->scrubbing || dropped ? (f64)pointed : played ? MinF64((f64)(heard + since) / length, 1) : 0;
-            b32 split = audio && (state->scrubbing || dropped || played);
+            if (heard != state->player.playheadHeard) state->player.playheadHeard = heard, state->player.playheadAt = now;
+            u64 since = played && !atomic_load(&progress->paused) ? Min((now - Min(state->player.playheadAt, now)) / 1000, (u64)250) : 0;
+            f64 length = MaxF64(state->preview.seconds * 1000, 1);
+            f64 along = state->player.scrubbing || dropped ? (f64)pointed : played ? MinF64((f64)(heard + since) / length, 1) : 0;
+            b32 split = audio && (state->player.scrubbing || dropped || played);
             f32 cut = split ? floorf((f32)along * shownWidth) : shownWidth;
             R_Color dim = theme->accent;
             dim.a *= 0.35f;
@@ -118,7 +118,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextPrefHeight(UI_Pixels(shownHeight));
                 R_Rect uv = { from / shownWidth, 0, to / shownWidth, 1 };
                 R_Color tint = !audio ? (R_Color){ 1, 1, 1, 1 } : part ? dim : theme->accent;
-                UI_SetNextImage(framed ? state->videoTexture : state->previewTexture, audio ? uv : (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ to - from, shownHeight }, tint);
+                UI_SetNextImage(framed ? state->player.videoTexture : state->preview.texture, audio ? uv : (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ to - from, shownHeight }, tint);
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
             }
             if (video) Prog__VideoControls(state, view, x, y, shownWidth, shownHeight, roomWidth, roomHeight, m);
@@ -132,7 +132,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 // Thirty times a second is as smooth as a playhead this slow can look.
                 if (played && !atomic_load(&progress->paused)) UI_WakeAt(now + 33000);
             }
-            if (audio && !state->scrubbing && UI->hotKey == view->key && UI->mouse.x >= start && UI->mouse.x < start + shownWidth) {
+            if (audio && !state->player.scrubbing && UI->hotKey == view->key && UI->mouse.x >= start && UI->mouse.x < start + shownWidth) {
                 R_Color faint = theme->text;
                 faint.a *= 0.3f;
                 UI_SetNextFloatingOffset((UI_Vec2){ x + floorf(pointed * shownWidth) - floorf(head * 0.5f), y });
@@ -142,8 +142,8 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
             // The time under the pointer, or where the playhead is dragged to, beside it and inside the waveform.
-            if (audio && state->previewSeconds > 0 && (state->scrubbing || (UI->hotKey == view->key && across))) {
-                String at = Prog_Clock(&state->frameArena, (u64)((f64)pointed * state->previewSeconds * 1000));
+            if (audio && state->preview.seconds > 0 && (state->player.scrubbing || (UI->hotKey == view->key && across))) {
+                String at = Prog_Clock(&state->frameArena, (u64)((f64)pointed * state->preview.seconds * 1000));
                 f32 pad = floorf(4.8f * s + 0.5f), tagWidth = R_TextWidth(m->detail, at) + 2 * pad, tagHeight = floorf(m->line * 1.3f), lineX = x + floorf(pointed * shownWidth);
                 UI_SetNextFloatingOffset((UI_Vec2){ lineX + pad + tagWidth > x + shownWidth ? lineX - pad - tagWidth : lineX + pad, y + pad });
                 UI_SetNextPrefWidth(UI_Pixels(tagWidth));
@@ -168,10 +168,10 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
         // copy has none of its own.
         f32 overX = UI->mouse.x - (view->rect.x0 + left + x), overY = UI->mouse.y - (view->rect.y0 + top + y);
         b32 over = UI->hotKey == view->key && !drag.active && overX >= 0 && overY >= 0 && overX < shownWidth && overY < shownHeight;
-        if (!audio && over && scale >= 4 && state->previewImage && !state->previewDraft && state->previewTexture.u64[0] && state->previewTextureWidth > 0 && state->previewTextureHeight > 0) {
+        if (!audio && over && scale >= 4 && state->preview.image && !state->preview.draft && state->preview.texture.u64[0] && state->preview.textureWidth > 0 && state->preview.textureHeight > 0) {
             i32 px = Min((i32)(overX / scale), (i32)width - 1), py = Min((i32)(overY / scale), (i32)height - 1);
-            i32 tx = Min((i32)((f32)px * (f32)state->previewTextureWidth / width), state->previewTextureWidth - 1);
-            i32 ty = Min((i32)((f32)py * (f32)state->previewTextureHeight / height), state->previewTextureHeight - 1);
+            i32 tx = Min((i32)((f32)px * (f32)state->preview.textureWidth / width), state->preview.textureWidth - 1);
+            i32 ty = Min((i32)((f32)py * (f32)state->preview.textureHeight / height), state->preview.textureHeight - 1);
             u32 pixel = Prog__PreviewPixel(state, tx, ty);
             u32 r = pixel & 0xFF, g = (pixel >> 8) & 0xFF, b = (pixel >> 16) & 0xFF, a = pixel >> 24;
             Arena *frame = &state->frameArena;
@@ -208,7 +208,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             }
         }
         // The minimap: the whole picture dimmed in the bottom right corner, with the part in sight bright and outlined.
-        if (!state->imageHideMinimap && (shownWidth > roomWidth + 0.5f || shownHeight > roomHeight + 0.5f)) {
+        if (!state->inspector.imageHideMinimap && (shownWidth > roomWidth + 0.5f || shownHeight > roomHeight + 0.5f)) {
             f32 most = floorf(240.0f * s + 0.5f), tall = floorf(160.0f * s + 0.5f), shrink = MinF32(most / width, tall / height);
             f32 mapWidth = floorf(width * shrink), mapHeight = floorf(height * shrink), edge = floorf(1.6f * s + 0.5f);
             f32 mapX = left + roomWidth - floorf(10.4f * s + 0.5f) - mapWidth, mapY = top + roomHeight - floorf(10.4f * s + 0.5f) - mapHeight;
@@ -221,7 +221,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextFloatingOffset((UI_Vec2){ mapX, mapY });
             UI_SetNextPrefWidth(UI_Pixels(mapWidth));
             UI_SetNextPrefHeight(UI_Pixels(mapHeight));
-            UI_SetNextImage(state->previewTexture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ mapWidth, mapHeight }, (R_Color){ 0.35f, 0.35f, 0.35f, 1 });
+            UI_SetNextImage(state->preview.texture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ mapWidth, mapHeight }, (R_Color){ 0.35f, 0.35f, 0.35f, 1 });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
             R_Rect seen = {
                 MaxF32(0, -x / shownWidth), MaxF32(0, -y / shownHeight),
@@ -231,7 +231,7 @@ function void Prog__InspectorImage(Prog_State *state, const Prog_Metrics *m)
             UI_SetNextFloatingOffset((UI_Vec2){ mapX + floorf(seen.x0 * mapWidth), mapY + floorf(seen.y0 * mapHeight) });
             UI_SetNextPrefWidth(UI_Pixels(seenWidth));
             UI_SetNextPrefHeight(UI_Pixels(seenHeight));
-            UI_SetNextImage(state->previewTexture, seen, (UI_Vec2){ seenWidth, seenHeight }, (R_Color){ 1, 1, 1, 1 });
+            UI_SetNextImage(state->preview.texture, seen, (UI_Vec2){ seenWidth, seenHeight }, (R_Color){ 1, 1, 1, 1 });
             UI_SetNextBorderThickness(MaxF32(1, floorf(1.2f * s + 0.5f)));
             UI_SetNextColors((UI_Colors){ .border = theme->text });
             UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage | UI_Flag_DrawBorder);

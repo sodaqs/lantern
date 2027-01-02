@@ -139,7 +139,7 @@ function P_DirectoryTotals Prog_ArchiveTotals(const P_FileArray *items)
 // shows bytes is previewed as a file.
 function b32 Prog_PreviewsArchive(const Prog_State *state, const Prog_Entry *entry)
 {
-    return entry->file.kind != P_FileKind_Directory && Prog_IsArchiveName(entry->file.name) && !state->inspectorHex;
+    return entry->file.kind != P_FileKind_Directory && Prog_IsArchiveName(entry->file.name) && !state->inspector.hex;
 }
 
 // What an archive holds, a line each in its order: the size right aligned, then the path inside it, a folder's ending in '/'; first a line
@@ -208,7 +208,7 @@ function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
         for (u32 p = 0; p < state->panelCount; ++p) {
             Prog_UsePanel(state, p);
             // An inspector showing it reads it again, for its counts.
-            if (StrIsEqual(state->previewPath, input->archive)) state->previewPath = (String){0};
+            if (StrIsEqual(state->preview.path, input->archive)) state->preview.path = (String){0};
             if (p == back) continue;
             String shown = state->directory.path;
             if (shown.length >= input->archive.length && StrIsEqual(StrFromTo(shown, 0, (i64)input->archive.length), input->archive) &&

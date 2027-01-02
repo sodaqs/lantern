@@ -84,9 +84,9 @@ function b32 Prog_TakeDrops(Prog_State *state)
     // audio file's cover takes its place.
     ArrayStr pinned = P_TakeDroppedKept(&state->frameArena);
     if (pinned.header.count) {
-        String dropped = StrMake((const char *)state->coverDrop, state->coverDropLength);
-        if (state->coverDropBulk) Prog_SetCover(state, state->bulk.paths, state->bulk.count, pinned.v[0]);
-        else if (state->coverDropLength) Prog_SetCover(state, &dropped, 1, pinned.v[0]);
+        String dropped = StrMake((const char *)state->inspector.coverDrop, state->inspector.coverDropLength);
+        if (state->inspector.coverDropBulk) Prog_SetCover(state, state->inspector.bulk.paths, state->inspector.bulk.count, pinned.v[0]);
+        else if (state->inspector.coverDropLength) Prog_SetCover(state, &dropped, 1, pinned.v[0]);
         else if (state->sidebar.userGroupDropIn) Prog_UserGroupAdd(state, state->sidebar.userGroupDropIn - 1, &pinned, state->sidebar.userGroupDrop - 1);
         else Prog_PinBookmarks(state, &pinned, state->sidebar.bookmarkDrop ? state->sidebar.bookmarkDrop - 1 : state->sidebar.bookmarks.header.count);
         result = true;
@@ -94,9 +94,9 @@ function b32 Prog_TakeDrops(Prog_State *state)
     state->sidebar.bookmarkDrop = state->sidebar.bookmarkDropShown;
     state->sidebar.userGroupDrop = state->sidebar.userGroupDropShown;
     state->sidebar.userGroupDropIn = state->sidebar.userGroupDropShownIn;
-    MemCopy(state->coverDrop, state->coverDropShown, state->coverDropShownLength);
-    state->coverDropLength = state->coverDropShownLength;
-    state->coverDropBulk = state->coverDropBulkShown;
-    P_SetDropKeeps(state->coverDropLength || state->coverDropBulk ? P_DropKeep_Files : state->sidebar.bookmarkDrop != 0 || state->sidebar.userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
+    MemCopy(state->inspector.coverDrop, state->inspector.coverDropShown, state->inspector.coverDropShownLength);
+    state->inspector.coverDropLength = state->inspector.coverDropShownLength;
+    state->inspector.coverDropBulk = state->inspector.coverDropBulkShown;
+    P_SetDropKeeps(state->inspector.coverDropLength || state->inspector.coverDropBulk ? P_DropKeep_Files : state->sidebar.bookmarkDrop != 0 || state->sidebar.userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
     return result;
 }

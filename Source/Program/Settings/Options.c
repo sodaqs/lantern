@@ -466,8 +466,8 @@ function i32 Prog_OptionValue(const Prog_State *state, Prog_Option option)
 {
     switch (option) {
         case Prog_Option_FontSize: return (i32)floorf((state->uiScale > 0 ? state->uiScale : 1) * Prog_FontPixels + 0.5f);
-        case Prog_Option_InspectorFontSize: return (i32)(state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize);
-        case Prog_Option_InspectorLayout: return state->inspectorLayout;
+        case Prog_Option_InspectorFontSize: return (i32)(state->inspector.fontSize ? state->inspector.fontSize : Prog_InspectorFontSize);
+        case Prog_Option_InspectorLayout: return state->inspector.layout;
         case Prog_Option_Animations: return !state->animationsOff;
         case Prog_Option_ColorScheme: return Prog_ShownScheme(state, NULL);
         case Prog_Option_DarkScheme: return state->scheme;
@@ -611,7 +611,7 @@ function void Prog_PreviewOption(Prog_State *state, Prog_Option option, i32 valu
     if (!desc || desc->choices) return;
     value = Min(Max(value, desc->least), desc->most);
     if (option == Prog_Option_FontSize) state->uiScale = (f32)value / Prog_FontPixels;
-    if (option == Prog_Option_InspectorFontSize) state->inspectorFontSize = (u32)value;
+    if (option == Prog_Option_InspectorFontSize) state->inspector.fontSize = (u32)value;
     if (option == Prog_Option_PopupBlur) Prog_GlassBlur = (f32)value;
     if (option == Prog_Option_PopupOpacity) Prog_GlassPopup.a = (f32)value / 100.0f;
     if (option == Prog_Option_WindowOpacity) Prog_GlassWindow.a = (f32)value / 100.0f;

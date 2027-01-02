@@ -229,7 +229,7 @@ function void Prog__ShowPlaced(Prog_State *state, const Prog_TransferInput *inpu
     // Not while the user has gone on to another item since it started, which they keep.
     if (Prog_WentOn(state, frame, input->focusedAtStart)) return;
     // What was pasted into the folder shown is selected, all of it; a torrent fetched for its files to be chosen shows them in the inspector.
-    if (input->op == Prog_TransferOp_TorrentFetch) state->previewShown = true;
+    if (input->op == Prog_TransferOp_TorrentFetch) state->preview.shown = true;
     ArenaClear(&state->pickArena);
     state->pickNames = (ArrayStr){0};
     for (u64 i = 0; i < placed.header.count; ++i) {

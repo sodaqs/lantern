@@ -10,14 +10,13 @@
 // With groupBy the view runs group after group, as `groups` says, and the groups folded away, by their labels in groupsFolded, leave their items out of it.
 // treeAll names the folders the next listing unfolds with everything inside them, which it takes.
 #define Prog_TabFields(X) \
-    X(Prog_TorrentTab, torrent) \
+    X(Prog_TorrentTab, torrent) X(Prog_InspectorTab, preview) \
     X(Arena, directoryArena) X(Prog_Directory, directory) X(Arena, historyArena) X(ArrayStr, history) X(u64, historyAt) \
     X(u64, focusedRow) X(u64, anchorRow) X(u64, selectedCount) X(b32, hasFocus) X(b32, hasAnchor) \
     X(b32, showHidden) X(enum8(Prog_Sort), sort) X(b32, descending) X(enum8(Prog_FolderSort), folderSort) X(u32, zoom) X(Prog_ColumnSet, columnSet) \
     X(b32, ownView) X(Prog_ViewSettings, ownSettings) \
     X(Prog_TextEdit, filter) X(b32, filterSwapped) X(b32, filterSticky) X(b32, expanded) X(b32, tree) X(Arena, treeArena) X(ArrayStr, treeOpen) X(Arena, treeAllArena) X(ArrayStr, treeAll) X(b32, treeNested) X(enum8(Prog_GroupBy), groupBy) X(Arena, groupArena) X(ArrayStr, groupsFolded) X(b32, hideFolders) X(b32, hideFiles) X(Prog_TypeFilter, types) \
-    X(Arena, viewArena) X(u64 *, view) X(u64 *, viewAt) X(u64, viewCount) X(u64, viewFolders) X(Prog_ListGroup *, groups) X(u32, groupCount) X(UI_Vec2, scroll) X(Prog_Trail, trail) \
-    Prog_PreviewFields(X)
+    X(Arena, viewArena) X(u64 *, view) X(u64 *, viewAt) X(u64, viewCount) X(u64, viewFolders) X(Prog_ListGroup *, groups) X(u32, groupCount) X(UI_Vec2, scroll) X(Prog_Trail, trail)
 
 #define Prog__TabField(type, name) type name;
 typedef struct Prog_Tab {
@@ -115,6 +114,9 @@ typedef struct Prog_State {
     Prog_SidebarState sidebar;
     Prog_MenuState menu;
     Prog_FilesState files;
+    Prog_InspectorState inspector;
+    Prog_PlayerState player;
+    Prog_UsageState usage;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -162,11 +164,6 @@ typedef struct Prog_State {
     // Each tier in use has a slot of its own, so that panels zoomed apart keep theirs; a new tier takes the slot drawn from longest ago, and until its thumbnails come another slot's are drawn.
     // A full atlas gives a new thumbnail the cell of the one drawn longest ago, and drops its slot's thumbnails only when every one was drawn in the last frame.
     Prog_ThumbnailSlot thumbnailSlots[Prog_ThumbnailSlots];
-    // The long lines of text last drawn. Every text taken by an inspector counts textVersion up, as its memory may be where another's was.
-    Prog_LongLine longLines[Prog_LongLines];
-    u32 textVersion;
-    // The picture's pixel last read out under the pointer: of which texture, as which preview filled it, where and what.
-    struct { u64 texture, filled; i32 x, y; u32 color; } pixelRead;
     // The tiers whose slots were taken while they showed, which borrow the nearest while every slot is drawn, and the frame each was last asked for in; one not asked for since the frame before is forgotten.
     i32 thumbnailDisplaced[Prog_MaxPanels];
     u64 thumbnailDisplacedAt[Prog_MaxPanels];
@@ -189,12 +186,6 @@ typedef struct Prog_State {
     R_Rect tooltipRect;
     enum16(Prog_CommandKind) tooltipKind;
     String tooltipLabel;      // the command's label when empty
-    // A sidebar item's tip: its folder, inspected by tipJob into tipArena.
-    String tipPath;
-    Arena tipArena;
-    P_Job *tipJob;
-    b32 tipKnown;
-    Prog_Inspected tip;
     String tooltipDetail;     // a line over the command, such as the folder a history button goes to
     b32 tooltipDescribes;     // that line says what the button does, and the command's hotkeys stay
     String tooltipPath;       // a sidebar folder, whose tip shows what it holds instead
@@ -226,7 +217,6 @@ typedef struct Prog_State {
     u64 globalKeys;
     u32 globalKeysTaken;
     u16 hotToolbarCommand;    // the command of the toolbar button under the pointer, which a press during a rename leaves to its click
-    String permissionsPath;   // the item whose permissions the inspector shows this frame, which its letters change
     b32 checkUpdates;         // updates.check
     u64 wakeAt;               // when the frame wants another without input, for what shows only after a while; 0 for no such time
     u8 optionHovered;         // the Settings screen's option under the pointer, plus one
@@ -265,18 +255,6 @@ typedef struct Prog_State {
     R_TextureHandle pickerSquare, pickerStrip;  // the saturations and brightnesses of pickerSquareHue, and the hues
     f32 pickerSquareHue;
     u8 hexOption;                 // the color group whose hex box is being typed in, or 0
-    // The tag of the inspector's audio file being typed in, plus one, or 0, the file's path, and the value it had.
-    u8 tagField;
-    R_Rect tagFieldRect;  // where it was in the last build, which a press inside leaves it typing
-    u8 tagPath[1024];
-    u32 tagPathLength;
-    Prog_TextEdit tagEdit, tagBefore;
-    // The audio file whose cover a drag is over in the last build, which a drop there replaces, and the one the drop goes to as this frame
-    // takes it.
-    u8 detailCopy[8192];    // the value clicked in the inspector's details, for InspectorCopyDetail to put on the clipboard, a long path's too
-    u32 detailCopyLength;
-    u8 coverDropShown[1024], coverDrop[1024];
-    u32 coverDropShownLength, coverDropLength;
     Prog_TextEdit hexEdit;
     u8 sliderOption;              // the option whose slider is being typed in, plus one, or 0
     b32 sliderInvalid;            // what was typed there does not read as a number
@@ -343,17 +321,6 @@ typedef struct Prog_State {
     u8 audioFormat;   // what Convert Audio converts to, a Prog_AudioFormats index
     u8 audioFolder[128];  // and the folder beside the files it goes into, the format's own when empty
     u32 audioFolderLength;
-    // The tags the audio files the active panel's inspector is on share: those selected, or those of the folder it shows, from bulkJob, for
-    // the set whose hash is bulkKey, in bulkArena, with their cover.
-    P_Job *bulkJob;
-    u64 bulkKey;
-    b8 bulkStale;     // a write changed them, so they are read again
-    Arena bulkArena;
-    Prog_BulkTags bulk;
-    R_TextureHandle bulkCover;
-    b8 pickingCover;  // the system's dialog for a cover is open, which a job waits on, so that another click opens no second one
-    b8 warmPdf;    // the app's, not the tests': the system's PDF renderer is to be started ahead, as the first folder with a PDF in it shows
-    b8 coverDropBulkShown, coverDropBulk;  // the drag over the cover is over the shared one, as coverDrop is over a file's
     u8 videoQuality;  // its constant quality, 0 (best) to 51
     b32 downloadAudio;  // downloads by URL take the sound alone, as MP3
     b32 videoAutoplay;  // video.autoplay: a video the inspector shows plays at once, rather than waiting for Play
@@ -380,36 +347,6 @@ typedef struct Prog_State {
     b32 noFolderSizes;
     b32 noFolderSizesSolidState, folderSizesSpinning, folderSizesNetwork;
     R_Rect tabListRect;       // that button in the last layout
-    // The audio file the inspector plays, by the hash of its path: its job, and the progress that counts the milliseconds played and pauses
-    // it, two in turn, so that a job stopped for a seek does not write over the next one's.
-    P_Job *playerJob;
-    P_Progress playerProgress[2];
-    u32 playerSlot;
-    u64 playerHash;
-    atomic_uint playerVolume;  // what it plays at, which the inspector's volume bar sets as it moves
-    atomic_bool playerHeld;    // a video's sound waiting for its first frame, decoded ahead meanwhile
-    // A video playing in the inspector, the player's file, its sound played by the player: the job decoding its frames into `video`, a ring
-    // in the job's arena; the texture the frame shown is in, of the file `videoHash`; and its clock, the sound's as it plays, smoothed from
-    // what it last said (`videoHeard` at `videoHeardAt`), or without sound, from `videoClockBase` milliseconds at `videoClockAt`.
-    P_Job *videoJob;
-    Prog_VideoFrames *video;
-    R_TextureHandle videoTexture;
-    i32 videoTextureWidth, videoTextureHeight;
-    u64 videoHash;
-    b32 videoPaused, videoWall, videoHeardMoved;
-    // Waiting for the first frame where it starts or was sought to, with the sound and the clock held for it.
-    b32 videoWaiting;
-    Prog_VideoStrip strip;
-    u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
-    b32 audioMuted;      // the speaker button's, for the session
-    b32 videoUnmuted;    // and the video's playing, which starts as video.muted says
-    u64 autoplayedHash;  // the video the inspector shows that has started playing by itself, which it does once each time it is shown
-    u64 videoPointerAt;  // when the pointer last moved over the video, whose controls show for a while after over it
-    UI_Vec2 videoPointer;  // and where it was
-    b32 volumeDragging;  // the volume follows the pointer along its bar until the press ends
-    u8 volumeDragged;
-    b32 scrubbing;  // the playhead follows the pointer over the waveform until the press ends
-    u64 playheadHeard, playheadAt;  // the milliseconds last heard and when that came, which the playhead goes on from smoothly
     Arena sizeArena;
     Prog_SizeMap sizes;
     // Saved layouts, kept in Layouts.conf: their names, and their texts, a window line before a session's.
@@ -470,18 +407,6 @@ typedef struct Prog_State {
     // The layout Load On Startup names, which takes the place of `startup` while there is one.
     u8 startupLayout[256];
     u32 startupLayoutLength;
-    b32 inspectorHex;         // every file shows as hex
-    // The inspector's image view: the checkered grid behind a picture and the minimap of where the view is while it does not fit.
-    b32 imageHideGrid;
-    b32 imageHideMinimap;
-    // The inspector's text view: wrapped at its width, with line numbers unless hidden, its spaces and tabs as marks,
-    // in inspectorFontSize points (0 for Prog_InspectorFontSize).
-    b32 inspectorWrap;
-    b32 documentUnwrapped;
-    b32 inspectorHideNumbers;
-    b32 inspectorWhitespace;
-    u32 inspectorFontSize;
-    enum8(Prog_InspectorLayout) inspectorLayout;
     b32 inspectorBelow;       // where the last frame put it, which Toggle Inspector Layout turns around
     b32 swallowText;          // the next character comes from a key that ran a command
     Key hotkeyLead;           // the last key, when it starts a sequence such as "G G"
@@ -535,9 +460,6 @@ typedef struct Prog_State {
     // The sidebar's folder tree, sidebar.tree: the drives and shares unfold to their folders, by path in treeMap, each listed in a job as it unfolds, treeListings of them under way, and down to the folder shown, treeFollowed, as it changes, which then scrolls into sight once its row is laid out, while treeReveal.
     // Past twice the folders and the bytes it kept the last time it was copied down to what it shows, treeKept and treeKeptBytes, it is copied again.
     b32 sidebarTree;
-    // A name edited in its sidebar row, which the Save Layout box's state carries: nameFor is 1 for the group of the user's nameGroup, and
-    // 2 for the folder namePath, row nameIndex of sidebar group nameGroup; the press before it began, and whether its box was built.
-    f32 inspectorShare;       // the inspector's share of its panel, 0 for half
     b32 longPaths;            // the system lets programs use paths longer than 260 characters, as last read
     b32 longPathsSetting;     // and a job is asking it to change that
     // A slow click on the name of the list's one selected item renames it the same way: the row pressed while it was so, and the rename
@@ -589,21 +511,6 @@ typedef struct Prog_State {
     Prog_Notice notices[Prog_MaxNotices];  // oldest first
     u32 noticeCount;
     u64 noticeIds;
-    // The inspector's disk usage view, while inspectorUsage, of usage.path: its tree's open folders, the folder and the type chosen (UINT32_MAX for none) and the one pointed at, and its treemap's cells as last laid out for usageCellsFor.
-    b32 inspectorUsage;
-    Prog_Usage usage;
-    P_Job *usageJob;
-    b8 *usageOpen;
-    u32 usageSelected, usageType, usageHover;
-    b32 usageReveal;  // the chosen folder's row scrolls into sight
-    // The file chosen in the treemap, in usage.files, UINT32_MAX while the folder is; and the press that chose it, which while it is the last press the keys that trash and delete files act on the chosen item rather than the list's.
-    u32 usageFile;
-    u64 usagePress;
-    b32 usageMenu;  // its menu's Trash or Delete runs, which acts on the item chosen whatever was pressed last
-    Arena usageCellsArena;
-    Prog_UsageCell *usageCells;
-    u32 usageCellCount;
-    R_Rect usageCellsFor;
     P_Job *recentsCheckJob;        // looking for recents that are gone, at most one at a time; a request meanwhile checks again after it
     b32 recentsCheckAgain;
     u64 recentsCheckTime;

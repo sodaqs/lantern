@@ -96,9 +96,9 @@ function void Prog_OnDeselectAll(Prog_State *state, const Prog_Command *command)
 function void Prog_OnSelectAll(Prog_State *state, const Prog_Command *command)
 {
     // All of the inspector's text, after a press on it.
-    if (command->kind == Prog_CommandKind_SelectAll && state->previewTextFocus && state->previewShown && !state->previewHex && state->previewText.length) {
-        state->previewAnchor = 0;
-        state->previewCaret = state->previewText.length;
+    if (command->kind == Prog_CommandKind_SelectAll && state->preview.textFocus && state->preview.shown && !state->preview.hex && state->preview.text.length) {
+        state->preview.anchor = 0;
+        state->preview.caret = state->preview.text.length;
         return;
     }
     if (!state->loading) {

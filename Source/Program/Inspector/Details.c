@@ -13,7 +13,7 @@ function void Prog__PermissionChips(Prog_State *state, const Prog_Entry *entry, 
     Arena *frame = &state->frameArena;
     f32 s = m->scale;
     u16 mode = entry->file.mode;
-    state->permissionsPath = Prog_JoinPath(frame, state->directory.path, entry->file.name);
+    state->inspector.permissionsPath = Prog_JoinPath(frame, state->directory.path, entry->file.name);
     local_persist const char letters[3] = { 'r', 'w', 'x' };
     f32 cell = floorf(14.4f * s + 0.5f), apart = floorf(6.4f * s + 0.5f), gap = MaxF32(1, floorf(1.6f * s + 0.5f));
     UI_SetNextPrefWidth(UI_Pixels(9 * cell + 2 * apart + 6 * gap));
@@ -57,7 +57,7 @@ function void Prog__TagField(Prog_State *state, u32 field, String value, b32 dim
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale;
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "InspectorTag/%u", field));
-    b32 typing = state->tagField == field, hot = UI->hotKey == key && !locked;
+    b32 typing = state->inspector.tagField == field, hot = UI->hotKey == key && !locked;
     // The folder's name has no label beside it saying what it is, as a tag has, so it is always in a box, which shows it can be typed in.
     b32 boxed = field == Prog_TagFieldFolder;
     f32 inset = floorf(4.0f * s + 0.5f);
@@ -75,10 +75,10 @@ function void Prog__TagField(Prog_State *state, u32 field, String value, b32 dim
                                                 (typing ? 0 : UI_Flag_DrawText));
     // The text cursor over it says it can be typed in, as the fill under the pointer does.
     if (hot || (typing && UI_Contains(box->rect, UI->mouse))) state->cursor = PlatformCursor_Text;
-    if (typing) state->tagFieldRect = box->rect;
+    if (typing) state->inspector.tagFieldRect = box->rect;
     UI_Interaction press = UI_InteractionFromBlock(box);
     if (press.pressed && !typing && !locked) Prog_QueueCommand(state, Prog_CommandKind_InspectorTagEdit, field - 1u, 0, press.pressOrder);
-    if (typing) UI_Parent(box) Prog_EditContents(&state->tagEdit, inset, floorf((row - m->line) * 0.5f), true, m);
+    if (typing) UI_Parent(box) Prog_EditContents(&state->inspector.tagEdit, inset, floorf((row - m->line) * 0.5f), true, m);
 }
 
 // The format Convert Audio converts to, `format`, as a button that drops the list of them under it, and its width; with no `row` it is only measured.
@@ -121,7 +121,7 @@ function void Prog__ConvertLine(Prog_State *state, f32 room, f32 height, const P
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 s = m->scale, row = floorf(20.8f * s + 0.5f);
-    b32 all = state->bulk.count && state->currentPanel == state->activePanel;
+    b32 all = state->inspector.bulk.count && state->currentPanel == state->activePanel;
     String toLabel = Tr("Convert to"), nameLabel = Tr("Folder name"), convert = all ? Tr("Convert All") : Tr("Convert");
     // Never the format the file is in already.
     u32 format = Prog_InspectorConvertFormat(state);
@@ -156,7 +156,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     // It opens under the toolbar, whose name and button stay in sight over it, as a menu does: fading in while its rows spread from a little closer together.
-    if (!state->inspectorDetails) return;
+    if (!state->preview.details) return;
     UI_Key reveal = UI_KeyFromStr(0, S("InspectorDetailsReveal"));
     Prog_PopupLook look = Prog_PopupOpening(reveal);
     f32 s = m->scale, row = floorf(20.8f * s * look.scale + 0.5f), margin = floorf(9.6f * s + 0.5f);
@@ -181,16 +181,16 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     labels[count] = Tr("Created"), values[count++] = created;
     labels[count] = Tr("Modified"), values[count++] = Prog_EntryModified(frame, entry);
     // A file with more than one name, each a hard link to the same data, once its preview has counted them.
-    if (!folder && state->previewLinks > 1 && !Prog_PreviewComing(state)) labels[count] = Tr("Hard links"), values[count++] = StrFormat(frame, "%u", state->previewLinks);
+    if (!folder && state->preview.links > 1 && !Prog_PreviewComing(state)) labels[count] = Tr("Hard links"), values[count++] = StrFormat(frame, "%u", state->preview.links);
     // A picture's size in pixels, once it is read; a video's is among its details.
     // Not the picture kept up from the item before while this one's is read.
     // A PDF's page has a size in points, not pixels, so it has none.
-    b32 pictured = state->previewImage && !Prog_PreviewComing(state) && !state->previewWaveform && !state->pdf.pageCount && !Prog_IsVideo(entry->file.name) && state->previewImageWidth > 0;
-    if (pictured) labels[count] = Tr("Dimensions"), values[count++] = StrFormat(frame, "%d \u00D7 %d", state->previewImageWidth, state->previewImageHeight);
+    b32 pictured = state->preview.image && !Prog_PreviewComing(state) && !state->preview.waveform && !state->preview.pdf.pageCount && !Prog_IsVideo(entry->file.name) && state->preview.imageWidth > 0;
+    if (pictured) labels[count] = Tr("Dimensions"), values[count++] = StrFormat(frame, "%d \u00D7 %d", state->preview.imageWidth, state->preview.imageHeight);
     // An audio or video file's details, once its preview has read them.
-    for (u64 at = 0; state->previewMedia.length && at < state->previewMedia.length && count < CArrayCount(labels);) {
-        Index end = StrIndexChar(StrFrom(state->previewMedia, at), '\n', SSF_CountOnFail);
-        String line = StrFromTo(state->previewMedia, at, (i64)(at + end.value));
+    for (u64 at = 0; state->preview.media.length && at < state->preview.media.length && count < CArrayCount(labels);) {
+        Index end = StrIndexChar(StrFrom(state->preview.media, at), '\n', SSF_CountOnFail);
+        String line = StrFromTo(state->preview.media, at, (i64)(at + end.value));
         at += end.value + 1;
         Index tab = StrIndexChar(line, '\t', SSF_None);
         if (tab.exists) labels[count] = Prog_Tr(StrFromTo(line, 0, (i64)tab.value)), values[count++] = StrFrom(line, tab.value + 1);
@@ -198,19 +198,19 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
     // An audio file's tags, which a click types in where FFmpeg can write them; or those several share, those selected or the folder's, in
     // place of the one file's, with "Mixed" for a tag they differ in, but for the title and the track, which are each file's own.
     b32 tools = Prog__HasFfmpeg(state) && !Prog_Distant(state);
-    b32 bulk = tools && state->bulk.count && state->currentPanel == state->activePanel;
-    b32 editable = tools && !bulk && state->previewTags.read;
+    b32 bulk = tools && state->inspector.bulk.count && state->currentPanel == state->activePanel;
+    b32 editable = tools && !bulk && state->preview.tags.read;
     for (u32 t = 0; editable && t < Prog_AudioTagCount && count < CArrayCount(labels); ++t) {
         tags[count] = (u8)(t + 1);
-        labels[count] = Prog_Tr(Prog_AudioTagLabels[t]), values[count++] = state->previewTags.values[t].length ? state->previewTags.values[t] : none;
+        labels[count] = Prog_Tr(Prog_AudioTagLabels[t]), values[count++] = state->preview.tags.values[t].length ? state->preview.tags.values[t] : none;
     }
     String mixed = Tr("Mixed");
-    if (bulk && count < CArrayCount(labels)) labels[count] = Tr("Audio files"), values[count++] = StrFormat(frame, "%" PRIu64, state->bulk.count);
+    if (bulk && count < CArrayCount(labels)) labels[count] = Tr("Audio files"), values[count++] = StrFormat(frame, "%" PRIu64, state->inspector.bulk.count);
     for (u32 t = 0; bulk && t < Prog_AudioTagCount && count < CArrayCount(labels); ++t) {
         if (StrIsEqual(Prog_AudioTagKeys[t], S("title")) || StrIsEqual(Prog_AudioTagKeys[t], S("track"))) continue;
         tags[count] = (u8)(Prog_TagFieldBulk + t);
         labels[count] = Prog_Tr(Prog_AudioTagLabels[t]);
-        values[count++] = (state->bulk.mixed & (1u << t)) ? mixed : state->bulk.values[t].length ? state->bulk.values[t] : none;
+        values[count++] = (state->inspector.bulk.mixed & (1u << t)) ? mixed : state->inspector.bulk.values[t].length ? state->inspector.bulk.values[t] : none;
     }
     // Under them, their shared cover; converting them is under the inspector's list, or in its footer.
     f32 coverSide = 3 * row, extra = bulk ? coverSide + top : 0;
@@ -233,7 +233,7 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                     f32 room = width - left - right - m->gap - R_TextWidth(m->detail, labels[i]);
                     if (tags[i]) {
                         u32 tag = tags[i] >= Prog_TagFieldBulk ? tags[i] - (u32)Prog_TagFieldBulk : tags[i] - 1u;
-                        u32 cut = tags[i] >= Prog_TagFieldBulk ? state->bulk.cut & ~state->bulk.mixed : state->previewTags.cut;
+                        u32 cut = tags[i] >= Prog_TagFieldBulk ? state->inspector.bulk.cut & ~state->inspector.bulk.mixed : state->preview.tags.cut;
                         Prog__TagField(state, tags[i], values[i], values[i].value == none.value || values[i].value == mixed.value, (cut >> tag) & 1, room, row, 1, m);
                     } else {
                         // A click copies the whole value, the path's too, though it shows cut; it lights under the pointer to say so.
@@ -254,8 +254,8 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                         UI_Interaction copy = UI_InteractionFromBlock(UI_AddBlockFromKey(valueKey, UI_Flag_DrawText | UI_Flag_DrawBackground | (copies ? UI_Flag_LeftMouseClickable : 0)));
                         if (copy.clicked && copies) {
                             // One too long for it is cut where a character starts, not inside one.
-                            state->detailCopyLength = (u32)Prog_CutUtf8(values[i], sizeof(state->detailCopy)).length;
-                            MemCopy(state->detailCopy, values[i].value, state->detailCopyLength);
+                            state->inspector.detailCopyLength = (u32)Prog_CutUtf8(values[i], sizeof(state->inspector.detailCopy)).length;
+                            MemCopy(state->inspector.detailCopy, values[i].value, state->inspector.detailCopyLength);
                             Prog_QueueCommand(state, Prog_CommandKind_InspectorCopyDetail, 0, 0, copy.clickOrder);
                         }
                         if (lit) Prog_PopupTooltip(state, Tr("Click to copy."));
@@ -268,18 +268,18 @@ function void Prog__InspectorDetails(Prog_State *state, const Prog_Entry *entry,
                 UI_SetNextChildrenPadding((UI_Padding){ left, 0, right, 0 });
                 UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(coverSide), UI_Layout_Horizontal, (R_Color){0}, 0);
                 UI_Parent(line) {
-                    Prog__InspectorCover(state, state->bulkCover, true, coverSide, m);
+                    Prog__InspectorCover(state, state->inspector.bulkCover, true, coverSide, m);
                     UI_SetNextPrefWidth(UI_Flex());
                     UI_SetNextPrefHeight(UI_Pixels(coverSide));
                     UI_SetNextChildrenLayout(UI_Layout_Vertical);
                     UI_Parent(UI_AddBlock(UI_Flag_Clip)) {
                         UI_SetNextFont(m->detail);
-                        Prog_Label(StrFormat(frame, TrF("Covers: %u of %u"), (u32)state->bulk.covered, (u32)state->bulk.count), UI_Flex(), row, 0, theme->text, 0);
+                        Prog_Label(StrFormat(frame, TrF("Covers: %u of %u"), (u32)state->inspector.bulk.covered, (u32)state->inspector.bulk.count), UI_Flex(), row, 0, theme->text, 0);
                         UI_SetNextFont(m->detail);
-                        Prog_Label(state->bulk.coverable ? Tr("Click or drop a picture for all") : Tr("Their format takes no cover"), UI_Flex(), row, 0, theme->textDim, 0);
+                        Prog_Label(state->inspector.bulk.coverable ? Tr("Click or drop a picture for all") : Tr("Their format takes no cover"), UI_Flex(), row, 0, theme->textDim, 0);
                     }
                     // Their covers saved as pictures beside them, one for each that differs.
-                    if (state->bulk.covered) {
+                    if (state->inspector.bulk.covered) {
                         line->props.childrenAlignment = (UI_Vec2){ 0, 0.5f };
                         UI_Interaction save = Prog_ActionButton(S("InspectorSaveCovers"), Tr("Save Covers"), true, m);
                         if (save.clicked) Prog_QueueCommand(state, Prog_CommandKind_InspectorSaveCover, 1, 0, save.clickOrder);

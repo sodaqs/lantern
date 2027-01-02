@@ -74,7 +74,7 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
             if (groupBy) StrBuildStr(arena, &text, StrFormat(arena, "group %u %u\n", numbers[p], groupBy));
             // Its inspector, open in this tab alone.
             // The last tab closed comes back without its inspector, which was of its folder.
-            if (!state->closedLastTab && (shown ? state->previewShown : state->tabs[t].previewShown)) StrBuildStr(arena, &text, StrFormat(arena, "inspect %u\n", numbers[p]));
+            if (!state->closedLastTab && (shown ? state->preview.shown : state->tabs[t].preview.shown)) StrBuildStr(arena, &text, StrFormat(arena, "inspect %u\n", numbers[p]));
         }
     }
     Prog_UsePanel(state, active);
@@ -226,7 +226,7 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
                 ArrayStr folders = tree->folders.length ? StrSplit(scratch.arena, tree->folders, '\t') : (ArrayStr){0};
                 Prog_SetList(t ? &tab->treeArena : &state->treeArena, t ? &tab->treeOpen : &state->treeOpen, folders.v, folders.header.count);
                 *(t ? &tab->groupBy : &state->groupBy) = panels[p].groupBy[t];
-                *(t ? &tab->previewShown : &state->previewShown) = panels[p].inspect[t];
+                *(t ? &tab->preview.shown : &state->preview.shown) = panels[p].inspect[t];
             }
             Prog_RequestDirectory(state, panels[p].tabs[0], false, 0);
             if (panels[p].activeTab < state->tabCount) Prog_SelectTab(state, panels[p].activeTab);

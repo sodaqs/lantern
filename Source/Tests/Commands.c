@@ -34,9 +34,9 @@ function void TestCommandsTabs(TestStage *t)
 // A press on the text shown, and some of it selected.
 function void TestCommandsText(TestStage *t)
 {
-    t->state->previewTextFocus = true;
-    t->state->previewAnchor = 2;
-    t->state->previewCaret = 6;
+    t->state->preview.textFocus = true;
+    t->state->preview.anchor = 2;
+    t->state->preview.caret = 6;
 }
 
 // A film whose frames are being read.
@@ -50,18 +50,18 @@ function void TestCommandsFilm(TestStage *t)
 function void TestCommandsSong(TestStage *t)
 {
     Prog_State *state = t->state;
-    state->previewTags.read = true;
-    state->previewTags.cover = S("\x89PNG");
-    MemCopy(state->detailCopy, "48 kHz", 6);
-    state->detailCopyLength = 6;
+    state->preview.tags.read = true;
+    state->preview.tags.cover = S("\x89PNG");
+    MemCopy(state->inspector.detailCopy, "48 kHz", 6);
+    state->inspector.detailCopyLength = 6;
 }
 
 // A file of the folder's largest pressed in the picture of its disk usage.
 function void TestCommandsUsage(TestStage *t)
 {
-    t->state->usagePress = 1;
-    t->state->usageSelected = 0;
-    t->state->usageFile = 0;
+    t->state->usage.press = 1;
+    t->state->usage.selected = 0;
+    t->state->usage.file = 0;
 }
 
 // A torrent that waits for its turn.
@@ -149,10 +149,10 @@ function void TestCommandsOpened(TestStage *t)
                              .unsent = true, .asks = true };
     ArrayPush(&state->opened.arena, state->opened.files, file);
     state->opened.quitAsked = 1;
-    state->previewOffered = true;
+    state->preview.offered = true;
 }
 
-function void TestCommandsPermissions(TestStage *t) { t->state->permissionsPath = S(TestWorldHome "/Documents/Notes.txt"); }
+function void TestCommandsPermissions(TestStage *t) { t->state->inspector.permissionsPath = S(TestWorldHome "/Documents/Notes.txt"); }
 
 #define TestStep_Pick { .kind = Prog_CommandKind_Count }
 #define TestStep_Do(name, ...) { .kind = Prog_CommandKind_##name __VA_OPT__(, ) __VA_ARGS__ }

@@ -38,10 +38,10 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         if (event->kind == PlatformEventKind_KeyDown) state->swallowText = false;
         // A press anywhere but on the inspector's text drops what is selected in it, and gives Select All back to the files.
         // A press on the find box keeps the match it is on, which its buttons step from.
-        b32 onFind = state->inspectorFind && UI_Contains(state->inspectorFilterRect, (UI_Vec2){ event->x, event->y });
-        if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->inspectorTextRect, (UI_Vec2){ event->x, event->y }) && !onFind) {
-            state->previewAnchor = state->previewCaret;
-            state->previewTextFocus = false;
+        b32 onFind = state->preview.finding && UI_Contains(state->preview.filterRect, (UI_Vec2){ event->x, event->y });
+        if (event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->preview.textRect, (UI_Vec2){ event->x, event->y }) && !onFind) {
+            state->preview.anchor = state->preview.caret;
+            state->preview.textFocus = false;
         }
         // A press in another panel's inspector gives that panel the keyboard, as one in its list does.
         u32 inspected = Prog_InspectorAt(state, event->x, event->y);
@@ -121,18 +121,18 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // A tag of the inspector's audio file being typed in takes the keyboard; Enter or a press anywhere saves it, Escape leaves it, and Tab
         // saves it and goes on to the next tag, Shift+Tab to the one before. It ends as another item shows.
         // An item read again after a save has no path for a moment, which keeps it typing.
-        if (state->tagField && state->previewPath.length && !StrIsEqual(state->previewPath, StrMake((const char *)state->tagPath, state->tagPathLength))) state->tagField = 0;
-        if (state->tagField && event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->tagFieldRect, (UI_Vec2){ event->x, event->y })) Prog_EndTagEdit(state, true);
-        if (state->tagField && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+        if (state->inspector.tagField && state->preview.path.length && !StrIsEqual(state->preview.path, StrMake((const char *)state->inspector.tagPath, state->inspector.tagPathLength))) state->inspector.tagField = 0;
+        if (state->inspector.tagField && event->kind == PlatformEventKind_MouseDown && !UI_Contains(state->inspector.tagFieldRect, (UI_Vec2){ event->x, event->y })) Prog_EndTagEdit(state, true);
+        if (state->inspector.tagField && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             if (event->kind == PlatformEventKind_Text) {
-                if (event->codepoint >= ' ' && event->codepoint != 0x7F) Prog_EditInsert(&state->tagEdit, event->codepoint);
+                if (event->codepoint >= ' ' && event->codepoint != 0x7F) Prog_EditInsert(&state->inspector.tagEdit, event->codepoint);
             } else if (event->key == Key_Escape || event->key == Key_Enter) {
                 Prog_EndTagEdit(state, event->key == Key_Enter);
                 state->swallowText = true;
             } else if (event->key == Key_Tab) {
                 // Within the file's tags or the shared ones; the folder's field has no next.
                 // The shared ones leave out the title and the track, which are not shown.
-                u32 field = state->tagField, first = field >= Prog_TagFieldBulk ? Prog_TagFieldBulk : 1, next = field;
+                u32 field = state->inspector.tagField, first = field >= Prog_TagFieldBulk ? Prog_TagFieldBulk : 1, next = field;
                 // Nor those too long to edit, all of which leave nothing to go on to.
                 u32 tries = 0;
                 do next = first + (next - first + ((event->mods & KeyMod_Shift) ? Prog_AudioTagCount - 1 : 1)) % Prog_AudioTagCount;
@@ -143,7 +143,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 if (field != Prog_TagFieldFolder && next != field) Prog_QueueCommand(state, Prog_CommandKind_InspectorTagEdit, next - 1, 0, order);
                 state->swallowText = true;
             } else {
-                Prog_EditKey(state, &state->tagEdit, event);
+                Prog_EditKey(state, &state->inspector.tagEdit, event);
             }
             continue;
         }
@@ -446,7 +446,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // The keyboard in the sidebar: the arrows go through its rows, Left and Right fold and unfold, Enter opens, Alt with Up or Down moves what it is on among the others, and typing filters it.
         // Escape, Tab, Focus Sidebar again or a press outside it hand the keyboard back to the list.
         // A box or popup that takes the keyboard after the sidebar's turn takes it from the sidebar.
-        if (state->sidebar.keys && (state->filtering || state->inspectorFiltering || state->files.renaming || state->filesOpen || state->files.confirmingDelete)) state->sidebar.keys = false;
+        if (state->sidebar.keys && (state->filtering || state->preview.filtering || state->files.renaming || state->filesOpen || state->files.confirmingDelete)) state->sidebar.keys = false;
         if (state->sidebar.keys && !state->menu.open) {
             if (state->sidebar.hidden || state->sidebar.uiHidden) {
                 state->sidebar.keys = false;
@@ -549,18 +549,18 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The inspector's filter box takes the keyboard while it is in it: Enter keeps what it holds, Escape clears it.
-        if (state->inspectorFiltering && !state->menu.open) {
+        if (state->preview.filtering && !state->menu.open) {
             if (event->kind == PlatformEventKind_Text) {
-                Prog_EditInsert(&state->inspectorFilter, event->codepoint);
+                Prog_EditInsert(&state->preview.filter, event->codepoint);
                 continue;
             }
             if (event->kind == PlatformEventKind_KeyDown) {
                 // Keys the box does not use, such as Up and Down, still reach the list; what types a character is typed.
                 b32 used = true;
-                if (event->key == Key_Enter && state->inspectorFind && !state->previewHex && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_InspectorFindPrev, 0, 0, order);
+                if (event->key == Key_Enter && state->preview.finding && !state->preview.hex && (event->mods & KeyMod_Shift)) Prog_QueueCommand(state, Prog_CommandKind_InspectorFindPrev, 0, 0, order);
                 else if (event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_InspectorApplyFilter, 0, 0, order);
                 else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_InspectorRemoveFilter, 0, 0, order);
-                else used = Prog_EditKey(state, &state->inspectorFilter, event) || Prog_TypesInBox(event->key, event->mods) ||
+                else used = Prog_EditKey(state, &state->preview.filter, event) || Prog_TypesInBox(event->key, event->mods) ||
                             (event->key == Key_Space && !(event->mods & (KeyMod_Control | KeyMod_Alt | KeyMod_Super)));
                 if (used) continue;
             }

@@ -307,8 +307,8 @@ function void Prog__WindowFrame(Prog_Loop *loop, PlatformEventList events, b32 c
             ProfileScope("LoadFonts") Prog__LoadFonts(loop, scale);
             state->ui.doubleClickDistance = PlatformDoubleClickSettings().distance;
         }
-        if (state->previewShown) {
-            f32 points = (f32)(state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize);
+        if (state->preview.shown) {
+            f32 points = (f32)(state->inspector.fontSize ? state->inspector.fontSize : Prog_InspectorFontSize);
             f32 pixels = points * (96.0f / 72.0f) * scale;
             const Prog_FontName *name = &state->inspectorFont;
             b32 monoChanged = !StrIsEqual(StrMake(loop->monoName.text, loop->monoName.length), StrMake(name->text, name->length));
@@ -693,7 +693,7 @@ int main(void)
     loop.state.ui.doubleClickMicroseconds = doubleClick.intervalMicroseconds;
     loop.state.ui.doubleClickDistance = doubleClick.distance;
     loop.state.menu.warm = true;
-    loop.state.warmPdf = true;
+    loop.state.inspector.warmPdf = true;
     loop.state.opening = true;
     // The sidebar's places are listed with the folder rather than once it has been built, so that their icons are asked for with the rest.
     loop.state.sidebar.placesWanted = !loop.state.sidebar.hidden;

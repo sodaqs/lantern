@@ -442,7 +442,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         }
     }
     // The inspector's text size and layout change with the file, and keep what its controls set otherwise.
-    if (inspectorFontSize != state->settingInspectorFontSize) state->inspectorFontSize = state->settingInspectorFontSize = inspectorFontSize;
+    if (inspectorFontSize != state->settingInspectorFontSize) state->inspector.fontSize = state->settingInspectorFontSize = inspectorFontSize;
     // Hidden items too, which the shown tab takes when the file changes them, listing its folder again; that includes a listing still on
     // its way, as the first one is when the settings load.
     if ((showHidden ? 2u : 1u) != state->settingHidden) {
@@ -452,7 +452,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         if (changed) Prog_Reload(state);
     }
     if (inspectorLayout + 1u != state->settingInspectorLayout) {
-        state->inspectorLayout = inspectorLayout;
+        state->inspector.layout = inspectorLayout;
         state->settingInspectorLayout = (u8)(inspectorLayout + 1);
     }
     Prog_ApplyTheme(&state->ui, state->transparent);

@@ -20,11 +20,11 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
     b32 top = rect.y0 <= area.y0, active = index == state->activePanel || state->panels[state->activePanel].inspectorOf == state->panels[index].id;
     // A panel whose shown tab has its inspector open gives half of itself under the tab strip to it:
     // the right half, or the lower half when the panel is taller than wide or when asked.
-    b32 inspecting = state->previewShown;
+    b32 inspecting = state->preview.shown;
     f32 mainHeight = height - (top ? m->separator : 0) - (top ? Prog_TitleStripHeight(m) : Prog_StripHeight(m));
-    b32 below = state->inspectorLayout == Prog_InspectorLayout_Below || (state->inspectorLayout == Prog_InspectorLayout_Auto && mainHeight > width);
+    b32 below = state->inspector.layout == Prog_InspectorLayout_Below || (state->inspector.layout == Prog_InspectorLayout_Auto && mainHeight > width);
     if (inspecting) state->inspectorBelow = below;
-    f32 share = state->inspectorShare > 0 ? state->inspectorShare : 0.5f;
+    f32 share = state->inspector.share > 0 ? state->inspector.share : 0.5f;
     // The inspector springs open as Apple's panels do: quickly, a little past its width and back, settling in about a third of a second;
     // it shuts on a stiffer spring that stops at the edge without swinging past. The list gives it room as it comes.
     // Each tab springs its own, so that switching to one shows its inspector as it was.

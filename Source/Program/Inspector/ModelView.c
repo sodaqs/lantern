@@ -9,7 +9,7 @@ function void Prog__ModelAxes(Prog_State *state, f32 width, f32 height, const f3
     f32 s = m->scale, length = floorf(16.0f * s + 0.5f), dot = MaxF32(2, floorf(4.0f * s + 0.5f)), stroke = MaxF32(1, 1.5f * s), gap = floorf(3.0f * s + 0.5f);
     // Each axis in the view's Y-up space: a Z-up file's Y is the view's -Z and its Z the view's Y.
     f32 axes[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
-    if (state->model.zUp) axes[1][1] = 0, axes[1][2] = -1, axes[2][1] = 1, axes[2][2] = 0;
+    if (state->preview.model.zUp) axes[1][1] = 0, axes[1][2] = -1, axes[2][1] = 1, axes[2][2] = 0;
     f32 tips[3][3];
     for (u32 a = 0; a < 3; ++a) for (u32 r = 0; r < 3; ++r) tips[a][r] = rows[r][0] * axes[a][0] + rows[r][1] * axes[a][1] + rows[r][2] * axes[a][2];
     // Room for the letters whichever way the axes point, as far as one pointing straight left or down reaches, so that the axes line up with
@@ -54,7 +54,7 @@ function void Prog__ModelAxes(Prog_State *state, f32 width, f32 height, const f3
 // each one's triangles written in that order over its indices, and the parts themselves in the order of their triangles' average depth.
 function const R_MeshPart *Prog__ModelOrder(Prog_State *state, const f32 toward[4])
 {
-    Prog_ModelView *model = &state->model;
+    Prog_ModelView *model = &state->preview.model;
     if (!model->seeTriangles) return model->parts;
     Arena *frame = &state->frameArena;
     R_MeshPart *parts = ArenaPushArrayNoZero(frame, model->partCount, R_MeshPart);
@@ -101,24 +101,24 @@ function void Prog__InspectorModel(Prog_State *state, f32 height, const Prog_Met
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_Block *view = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorModel")), UI_Flag_Clip | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
     UI_Interaction drag = UI_InteractionFromBlock(view);
-    if (drag.pressed) state->model.dragFrom = UI->mouse;
-    if (drag.pressed && drag.pressCount == 2) state->model.yaw = 0.5235988f, state->model.pitch = 0.3490659f, state->model.zoom = 1;
+    if (drag.pressed) state->preview.model.dragFrom = UI->mouse;
+    if (drag.pressed && drag.pressCount == 2) state->preview.model.yaw = 0.5235988f, state->preview.model.pitch = 0.3490659f, state->preview.model.zoom = 1;
     if (drag.active && drag.isDragging) {
         // A view's width of dragging turns it about once around.
         f32 turn = 6.2831853f / MaxF32(view->rect.x1 - view->rect.x0, 1);
-        state->model.yaw -= (UI->mouse.x - state->model.dragFrom.x) * turn;
-        state->model.pitch = MinF32(MaxF32(state->model.pitch + (UI->mouse.y - state->model.dragFrom.y) * turn, -1.5533f), 1.5533f);
-        state->model.dragFrom = UI->mouse;
+        state->preview.model.yaw -= (UI->mouse.x - state->preview.model.dragFrom.x) * turn;
+        state->preview.model.pitch = MinF32(MaxF32(state->preview.model.pitch + (UI->mouse.y - state->preview.model.dragFrom.y) * turn, -1.5533f), 1.5533f);
+        state->preview.model.dragFrom = UI->mouse;
     }
     i32 notches = Prog_WheelNotches(view);
-    if (notches) state->model.zoom = MinF32(MaxF32(state->model.zoom * powf(1.15f, (f32)notches), 0.2f), 20.0f);
+    if (notches) state->preview.model.zoom = MinF32(MaxF32(state->preview.model.zoom * powf(1.15f, (f32)notches), 0.2f), 20.0f);
     // What is shown eases to the turn and zoom asked for, as the RAD Debugger's views do, the zoom by its ratio; a new model starts there.
-    if (state->model.shownZoom <= 0) {
-        state->model.shownYaw = state->model.yaw, state->model.shownPitch = state->model.pitch, state->model.shownZoom = state->model.zoom;
+    if (state->preview.model.shownZoom <= 0) {
+        state->preview.model.shownYaw = state->preview.model.yaw, state->preview.model.shownPitch = state->preview.model.pitch, state->preview.model.shownZoom = state->preview.model.zoom;
     } else {
-        state->model.shownYaw = UI_Approach(state->model.shownYaw, state->model.yaw, 0.0005f);
-        state->model.shownPitch = UI_Approach(state->model.shownPitch, state->model.pitch, 0.0005f);
-        state->model.shownZoom = expf(UI_Approach(logf(state->model.shownZoom), logf(state->model.zoom), 0.0005f));
+        state->preview.model.shownYaw = UI_Approach(state->preview.model.shownYaw, state->preview.model.yaw, 0.0005f);
+        state->preview.model.shownPitch = UI_Approach(state->preview.model.shownPitch, state->preview.model.pitch, 0.0005f);
+        state->preview.model.shownZoom = expf(UI_Approach(logf(state->preview.model.shownZoom), logf(state->preview.model.zoom), 0.0005f));
     }
     i32 width = (i32)(view->rect.x1 - view->rect.x0), tall = (i32)(view->rect.y1 - view->rect.y0);
     // A view new this frame has no size yet.
@@ -126,38 +126,38 @@ function void Prog__InspectorModel(Prog_State *state, f32 height, const Prog_Met
         UI_KeepAnimating();
         return;
     }
-    if (width != state->model.textureWidth || tall != state->model.textureHeight) {
-        R_TextureRelease(state->model.texture);
-        state->model.texture = R_TexturePremultiplied(R_TextureCreateRGBA(width, tall, NULL));
-        state->model.textureWidth = width, state->model.textureHeight = tall;
-        state->model.stale = true;
+    if (width != state->preview.model.textureWidth || tall != state->preview.model.textureHeight) {
+        R_TextureRelease(state->preview.model.texture);
+        state->preview.model.texture = R_TexturePremultiplied(R_TextureCreateRGBA(width, tall, NULL));
+        state->preview.model.textureWidth = width, state->preview.model.textureHeight = tall;
+        state->preview.model.stale = true;
     }
-    f32 now[3] = { state->model.shownYaw, state->model.shownPitch, state->model.shownZoom };
-    if (state->model.stale || MemCompare(now, state->model.drawn, sizeof(now))) {
+    f32 now[3] = { state->preview.model.shownYaw, state->preview.model.shownPitch, state->preview.model.shownZoom };
+    if (state->preview.model.stale || MemCompare(now, state->preview.model.drawn, sizeof(now))) {
         // Centered, turned about Y, tipped about X, and scaled so that its bounds fill 88% of the shorter side; depth is not zoomed, so that
         // it stays within the view space's -1 to 1.
         f32 cy = cosf(now[0]), sy = sinf(now[0]), cp = cosf(now[1]), sp = sinf(now[1]);
-        f32 fit = 0.88f / state->model.radius, s = fit * now[2];
+        f32 fit = 0.88f / state->preview.model.radius, s = fit * now[2];
         f32 r[3][3] = { { cy, 0, -sy }, { -sp * sy, cp, -sp * cy }, { cp * sy, sp, cp * cy } };
         f32 rows[3][4];
         for (u32 i = 0; i < 3; ++i) {
             f32 scale = i == 2 ? fit : s;
             for (u32 k = 0; k < 3; ++k) rows[i][k] = r[i][k] * scale;
-            rows[i][3] = -(rows[i][0] * state->model.center[0] + rows[i][1] * state->model.center[1] + rows[i][2] * state->model.center[2]);
+            rows[i][3] = -(rows[i][0] * state->preview.model.center[0] + rows[i][1] * state->preview.model.center[1] + rows[i][2] * state->preview.model.center[2]);
         }
         f32 matrix[16] = { rows[0][0], rows[1][0], rows[2][0], 0, rows[0][1], rows[1][1], rows[2][1], 0, rows[0][2], rows[1][2], rows[2][2], 0, rows[0][3], rows[1][3], rows[2][3], 1 };
-        MemCopy(state->model.turn, r, sizeof(r));
-        R_MeshDraw(state->model.mesh, state->model.texture, width, tall, matrix, Prog__ModelOrder(state, rows[2]), state->model.partCount);
-        MemCopy(state->model.drawn, now, sizeof(now));
-        state->model.stale = false;
+        MemCopy(state->preview.model.turn, r, sizeof(r));
+        R_MeshDraw(state->preview.model.mesh, state->preview.model.texture, width, tall, matrix, Prog__ModelOrder(state, rows[2]), state->preview.model.partCount);
+        MemCopy(state->preview.model.drawn, now, sizeof(now));
+        state->preview.model.stale = false;
     }
     UI_Parent(view) {
         UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
         UI_SetNextPrefWidth(UI_Pixels((f32)width));
         UI_SetNextPrefHeight(UI_Pixels((f32)tall));
-        UI_SetNextImage(state->model.texture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ (f32)width, (f32)tall }, (R_Color){ 1, 1, 1, 1 });
+        UI_SetNextImage(state->preview.model.texture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ (f32)width, (f32)tall }, (R_Color){ 1, 1, 1, 1 });
         UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawImage);
-        Prog__ModelAxes(state, (f32)width, (f32)tall, state->model.turn, m);
+        Prog__ModelAxes(state, (f32)width, (f32)tall, state->preview.model.turn, m);
     }
     (void)m;
 }

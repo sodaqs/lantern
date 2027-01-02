@@ -310,73 +310,233 @@ typedef struct Prog_PdfView {
     P_Job *job;
 } Prog_PdfView;
 
-// The inspector each tab has of its own, beside its list while shown, previewing its focused item, so that tabs of one panel and other panels
-// each keep theirs:
-//   previewShown: open; previewPath: the item shown or on its way, loaded by previewJob into previewArena; previewText, previewTexture: what it is
-//   previewPicture: the texture holds previewPath's picture, previewTextureWidth by previewTextureHeight; previewImage: it is an
-//     image file's own, previewImageWidth by previewImageHeight; previewDraft: only a rough copy of it so far, with previewJob reading it whole;
-//     previewFolder: a folder, which the inspector's panel lists
-//   previewHeld: the bytes its picture and model take, which go once it has been out of sight a while, since previewUnseen, and previewDropped
-//     has them read again as it shows (Prog_DropUnseen)
-//   previewHex: the file shows as hex from hexPages, its pages kept, NULL for the rest, hexPageCount of them out of hexSize bytes, each in
-//     one of the hexSlots, which hold the pages hexSlotPage says, in previewArena; hexPageJob the page on its way, one at a time; hexBase the
-//     byte the view's rows start from; previewAnchor to previewCaret the bytes selected, from the one pressed, hexPress; hexFindJob a find
-//     on its way, and hexJumpTo the place it found, which the view goes to
-//   previewArchive: previewText lists an archive's contents; previewArchiveTotals, once previewArchiveCounted, what the inspector's panel lists of
-//     one; previewStamp: its size and modified time as counted, or a file's as read, so that a change counts or reads it again
-//   previewDocument: previewText is a Word document's, which wraps unless documentUnwrapped; previewSubmitted: when the job started, so that a quick
-//     one shows no progress; previewTook: how long it then took, which a file that keeps changing is read again by
-//   imageScaleMode, imageScale (for Custom), imageFit (the scale Fit last showed, where the zoom commands start from and stop going down),
-//     imagePan (of the image's center from the view's, in pixels) and imageDragFrom: the image view
-//   previewLines: where each line of previewText starts, and one past its end; previewSyntax, previewLineStates: its code coloring, what each line
-//     starts inside of; previewRows: the first wrapped row of each line, and the total, at previewRowColumns characters across
-//   previewAnchor to previewCaret: the text selected, as offsets into previewText, previewClicks those of the press that made it, previewTextFocus
-//     pressed on last, so that Select All selects it; inspectorTextRect: the text view's last layout, a press outside which drops the selection
-//   previewOffered: a server's file too large to bring down unasked, which a button does; previewCopy: where one brought down is
-//   inspectorResetScroll: a new file starts at its top
-//   torrent, torrentSkip: a .torrent's files, in previewArena, and those unticked, which its download leaves out; torrentDone: each file's bytes
-//     downloaded, NULL until known, torrentRead: asked for once already
-//   inspectorFilter, inspectorFiltering: the text view's filter, with the keyboard in its box, which keeps previewKept, previewKeptCount lines,
-//     picked for its version previewKeptVersion
-//   inspectorFind: the box finds instead, keeping every line; findMatches, findCount: where its matches start, found with the lines kept; findPick: the first match from the selection on is selected once they are found; findSteps: the matches Enter and Shift+Enter went on and back since, taken once they are; findJump: the view scrolls to it
-//   previewWindowed: previewText is the window of a text file too big to hold, previewSize bytes, read from textReadPath: its bytes from
-//     previewOffset, the lines from previewFirstLine, in textWindowArena; textWindowJob reads the next window, from textWindowFrom, the line textWindowLine, which starts inside textWindowOpen, asked for again with textWindowAgain as the tab shows after a switch stopped it, and
-//     with textKeepTop, once it is in place, the same line stays at the top, or with textJump it starts at its top, gone to from the scroll
-//     bar; textIndex, from textIndexJob, in textIndexArena, counts the whole file's lines; textTopLine and
-//     textTopPart: the line at the view's top and how far into it, which a new window keeps there, its rows wrapped or not
-//   textFind: the lines the filter keeps out of the whole of a big file, from textFindJob, asked for the filter's version textFindAsked, in
-//     textFindArena; textFound: they show in place of the window, kept meanwhile in textSaved and textSavedScroll, and previewNumbers is
-//     their lines' numbers
-#define Prog_PreviewFields(X) \
-    X(b32, inspectorDetails) X(b32, previewShown) X(Arena, previewArena) X(String, previewPath) X(P_Job *, previewJob) X(String, previewText) X(String, previewMedia) X(f64, previewSeconds) X(f64, previewStart) X(f64, previewFps) X(R_TextureHandle, previewTexture) \
-    X(Prog_AudioTags, previewTags) X(R_TextureHandle, previewCover) \
-    X(Prog_ModelView, model) X(Prog_PdfView, pdf) \
-    X(b32, previewPicture) X(i32, previewTextureWidth) X(i32, previewTextureHeight) X(b32, previewImage) X(b32, previewDraft) X(b32, previewWaveform) X(b32, previewVector) X(i32, previewImageWidth) X(i32, previewImageHeight) X(u32, previewLinks) \
-    X(b32, previewOffered) X(String, previewCopy) \
-    X(u64, previewHeld) X(u64, previewUnseen) X(b32, previewDropped) \
-    X(b32, previewFolder) X(b32, previewHex) X(u64, hexSize) X(u8 **, hexPages) X(u64, hexPageCount) X(P_Job *, hexPageJob) \
-    X(u8 **, hexSlots) X(u64 *, hexSlotPage) X(u64, hexBase) X(u64, hexPress) X(P_Job *, hexFindJob) X(b32, hexFindAgain) X(u64, hexJumpTo) \
-    X(b32, previewArchive) X(b32, previewDocument) X(P_DirectoryTotals, previewArchiveTotals) X(b32, previewArchiveCounted) X(u64, previewStamp) \
-    X(u64, previewSubmitted) X(u64, previewTook) \
-    X(enum8(Prog_ImageScale), imageScaleMode) X(f32, imageScale) X(f32, imageFit) X(UI_Vec2, imagePan) X(UI_Vec2, imageDragFrom) \
-    X(u32 *, previewLines) X(enum8(Prog_Syntax), previewSyntax) X(u8 *, previewLineStates) X(u32, previewLineCount) X(u32 *, previewRows) \
-    X(u32, previewRowColumns) X(u64, previewAnchor) X(u64, previewCaret) X(u32, previewClicks) X(b32, previewTextFocus) X(R_Rect, inspectorTextRect) X(R_Rect, inspectorFilterRect) \
-    X(b32, inspectorResetScroll) X(Prog_TextEdit, inspectorFilter) X(b32, inspectorFiltering) X(u32 *, previewKept) X(u32, previewKeptCount) \
-    X(u32, previewKeptVersion) X(b32, inspectorFind) X(u64 *, findMatches) X(u32, findCount) X(b32, findPick) X(b32, findJump) X(i32, findSteps) \
-    X(b32, previewWindowed) X(u64, previewSize) X(u64, previewOffset) X(u64, previewFirstLine) X(String, textReadPath) X(Arena, textWindowArena) \
-    X(P_Job *, textWindowJob) X(u64, textWindowFrom) X(u64, textWindowLine) X(u8, textWindowOpen) X(b32, textWindowAgain) X(b32, textKeepTop) X(b32, textJump) X(Prog_TextIndex, textIndex) X(P_Job *, textIndexJob) X(Arena, textIndexArena) \
-    X(u64, textTopLine) X(f32, textTopPart) X(Prog_FoundLines, textFind) X(P_Job *, textFindJob) X(u32, textFindAsked) X(Arena, textFindArena) X(b32, textFound) \
-    X(Prog_FoundLines, textSaved) X(f32, textSavedScroll) X(u64 *, previewNumbers)
-
 // The most an emptied arena keeps for the next contents, past which its memory goes back (ArenaReset).
 #define Prog_IdleArenaBytes (UINT64_C(1) << 20)
+
+// The inspector each tab has of its own, beside its list while shown, previewing its focused item, so that tabs of one panel and other panels
+// each keep theirs.
+typedef struct Prog_InspectorTab {
+    b32 details;
+    b32 shown;                // the inspector is open
+    Arena arena;
+    String path;              // the item shown or on its way, loaded by job into arena
+    P_Job *job;
+    String text;              // what it is, as its texture is
+    String media;
+    f64 seconds, start, fps;
+    R_TextureHandle texture;
+    Prog_AudioTags tags;
+    R_TextureHandle cover;
+    Prog_ModelView model;
+    Prog_PdfView pdf;
+    b32 picture;              // the texture holds path's picture, textureWidth by textureHeight
+    i32 textureWidth, textureHeight;
+    b32 image;                // it is an image file's own, imageWidth by imageHeight
+    b32 draft;                // only a rough copy of it so far, with job reading it whole
+    b32 waveform;
+    b32 vector;
+    i32 imageWidth, imageHeight;
+    u32 links;
+    b32 offered;              // a server's file too large to bring down unasked, which a button does
+    String copy;              // where one brought down is
+    // The bytes its picture and model take, which go once it has been out of sight a while, since unseen, and dropped has them read again as it
+    // shows (Prog_DropUnseen).
+    u64 held, unseen;
+    b32 dropped;
+    b32 folder;               // a folder, which the inspector's panel lists
+    // The file shows as hex from hexPages, its pages kept, NULL for the rest, hexPageCount of them out of hexSize bytes, each in one of the
+    // hexSlots, which hold the pages hexSlotPage says, in arena; hexPageJob the page on its way, one at a time; hexBase the byte the view's rows
+    // start from; anchor to caret the bytes selected, from the one pressed, hexPress; hexFindJob a find on its way, and hexJumpTo the place it
+    // found, which the view goes to.
+    b32 hex;
+    u64 hexSize;
+    u8 **hexPages;
+    u64 hexPageCount;
+    P_Job *hexPageJob;
+    u8 **hexSlots;
+    u64 *hexSlotPage;
+    u64 hexBase;
+    u64 hexPress;
+    P_Job *hexFindJob;
+    b32 hexFindAgain;
+    u64 hexJumpTo;
+    b32 archive;              // text lists an archive's contents
+    b32 document;             // text is a Word document's, which wraps unless documentUnwrapped
+    P_DirectoryTotals archiveTotals;  // once archiveCounted, what the inspector's panel lists of an archive
+    b32 archiveCounted;
+    u64 stamp;                // its size and modified time as counted, or a file's as read, so that a change counts or reads it again
+    u64 submitted;            // when the job started, so that a quick one shows no progress
+    u64 took;                 // how long it then took, which a file that keeps changing is read again by
+    // The image view: the scale for Custom, the one Fit last showed, where the zoom commands start from and stop going down, and how far the
+    // image's center is from the view's, in pixels.
+    enum8(Prog_ImageScale) imageScaleMode;
+    f32 imageScale, imageFit;
+    UI_Vec2 imagePan, imageDragFrom;
+    u32 *lines;               // where each line of text starts, and one past its end
+    enum8(Prog_Syntax) syntax;  // its code coloring, and what each line starts inside of
+    u8 *lineStates;
+    u32 lineCount;
+    u32 *rows;                // the first wrapped row of each line, and the total, at rowColumns characters across
+    u32 rowColumns;
+    u64 anchor, caret;        // the text selected, as offsets into text
+    u32 clicks;               // those of the press that made it
+    b32 textFocus;            // pressed on last, so that Select All selects it
+    R_Rect textRect;          // the text view's last layout, a press outside which drops the selection
+    R_Rect filterRect;
+    b32 resetScroll;          // a new file starts at its top
+    // The text view's filter, with the keyboard in its box, which keeps the keptCount lines of kept, picked for its version keptVersion.
+    Prog_TextEdit filter;
+    b32 filtering;
+    u32 *kept;
+    u32 keptCount, keptVersion;
+    // The box finds instead, keeping every line: where its matches start, found with the lines kept; findPick: the first match from the
+    // selection on is selected once they are found; findSteps: the matches Enter and Shift+Enter went on and back since, taken once they are;
+    // findJump: the view scrolls to it.
+    b32 finding;
+    u64 *findMatches;
+    u32 findCount;
+    b32 findPick, findJump;
+    i32 findSteps;
+    // text is the window of a text file too big to hold, size bytes, read from textReadPath: its bytes from offset, the lines from firstLine, in
+    // textWindowArena. textWindowJob reads the next window, from textWindowFrom, the line textWindowLine, which starts inside textWindowOpen,
+    // asked for again with textWindowAgain as the tab shows after a switch stopped it, and with textKeepTop, once it is in place, the same line
+    // stays at the top, or with textJump it starts at its top, gone to from the scroll bar.
+    b32 windowed;
+    u64 size, offset, firstLine;
+    String textReadPath;
+    Arena textWindowArena;
+    P_Job *textWindowJob;
+    u64 textWindowFrom, textWindowLine;
+    u8 textWindowOpen;
+    b32 textWindowAgain, textKeepTop, textJump;
+    Prog_TextIndex textIndex; // from textIndexJob, counts the whole file's lines
+    P_Job *textIndexJob;
+    Arena textIndexArena;
+    u64 textTopLine;          // the line at the view's top and how far into it, which a new window keeps there, its rows wrapped or not
+    f32 textTopPart;
+    // The lines the filter keeps out of the whole of a big file, from textFindJob, asked for the filter's version textFindAsked; textFound: they
+    // show in place of the window, kept meanwhile in textSaved and textSavedScroll, and numbers is their lines' numbers.
+    Prog_FoundLines textFind;
+    P_Job *textFindJob;
+    u32 textFindAsked;
+    Arena textFindArena;
+    b32 textFound;
+    Prog_FoundLines textSaved;
+    f32 textSavedScroll;
+    u64 *numbers;
+} Prog_InspectorTab;
+
+// What the inspectors of all the tabs share: how they show things, the tags and covers being edited, and the sidebar's tips.
+typedef struct Prog_InspectorState {
+    // The long lines of text last drawn. Every text taken by an inspector counts textVersion up, as its memory may be where another's was.
+    Prog_LongLine longLines[Prog_LongLines];
+    u32 textVersion;
+    // The picture's pixel last read out under the pointer: of which texture, as which preview filled it, where and what.
+    struct { u64 texture, filled; i32 x, y; u32 color; } pixelRead;
+    // A sidebar item's tip: its folder, inspected by tipJob into tipArena.
+    String tipPath;
+    Arena tipArena;
+    P_Job *tipJob;
+    b32 tipKnown;
+    Prog_Inspected tip;
+    String permissionsPath;   // the item whose permissions the inspector shows this frame, which its letters change
+    // The tag of the inspector's audio file being typed in, plus one, or 0, the file's path, and the value it had.
+    u8 tagField;
+    R_Rect tagFieldRect;  // where it was in the last build, which a press inside leaves it typing
+    u8 tagPath[1024];
+    u32 tagPathLength;
+    Prog_TextEdit tagEdit, tagBefore;
+    u8 detailCopy[8192];  // the value clicked in the inspector's details, for InspectorCopyDetail to put on the clipboard, a long path's too
+    u32 detailCopyLength;
+    // The audio file whose cover a drag is over in the last build, which a drop there replaces, and the one the drop goes to as this frame
+    // takes it.
+    u8 coverDropShown[1024], coverDrop[1024];
+    u32 coverDropShownLength, coverDropLength;
+    b8 coverDropBulkShown, coverDropBulk;  // it is over the cover several files share, as coverDrop is over a file's
+    b8 pickingCover;  // the system's dialog for a cover is open, which a job waits on, so that another click opens no second one
+    // The tags the audio files the active panel's inspector is on share: those selected, or those of the folder it shows, from bulkJob, for
+    // the set whose hash is bulkKey, in bulkArena, with their cover.
+    P_Job *bulkJob;
+    u64 bulkKey;
+    b8 bulkStale;     // a write changed them, so they are read again
+    Arena bulkArena;
+    Prog_BulkTags bulk;
+    R_TextureHandle bulkCover;
+    b8 warmPdf;       // the app's, not the tests': the system's PDF renderer is to be started ahead, as the first folder with a PDF in it shows
+    b32 hex;  // every file shows as hex
+    // The inspector's image view: the checkered grid behind a picture and the minimap of where the view is while it does not fit.
+    b32 imageHideGrid;
+    b32 imageHideMinimap;
+    // The inspector's text view: wrapped at its width, with line numbers unless hidden, its spaces and tabs as marks,
+    // in fontSize points (0 for Prog_InspectorFontSize).
+    b32 wrap;
+    b32 documentUnwrapped;
+    b32 hideNumbers;
+    b32 whitespace;
+    u32 fontSize;
+    enum8(Prog_InspectorLayout) layout;
+    f32 share;  // the inspector's share of its panel, 0 for half
+} Prog_InspectorState;
+
+// The audio file or the video the inspector plays.
+typedef struct Prog_PlayerState {
+    // The audio file the inspector plays, by the hash of its path: its job, and the progress that counts the milliseconds played and pauses
+    // it, two in turn, so that a job stopped for a seek does not write over the next one's.
+    P_Job *job;
+    P_Progress progress[2];
+    u32 slot;
+    u64 hash;
+    atomic_uint volume;  // what it plays at, which the inspector's volume bar sets as it moves
+    atomic_bool held;    // a video's sound waiting for its first frame, decoded ahead meanwhile
+    // A video playing in the inspector, the player's file, its sound played by the player: the job decoding its frames into video, a ring
+    // in the job's arena; the texture the frame shown is in, of the file videoHash; and its clock, the sound's as it plays, smoothed from
+    // what it last said (videoHeard at videoHeardAt), or without sound, from videoClockBase milliseconds at videoClockAt.
+    P_Job *videoJob;
+    Prog_VideoFrames *video;
+    R_TextureHandle videoTexture;
+    i32 videoTextureWidth, videoTextureHeight;
+    u64 videoHash;
+    b32 videoPaused, videoWall, videoHeardMoved;
+    // Waiting for the first frame where it starts or was sought to, with the sound and the clock held for it.
+    b32 videoWaiting;
+    Prog_VideoStrip strip;
+    u64 videoHeard, videoHeardAt, videoClockBase, videoClockAt, videoClock;
+    b32 muted;         // the speaker button's, for the session
+    b32 videoUnmuted;  // and the video's playing, which starts as video.muted says
+    u64 autoplayedHash;  // the video the inspector shows that has started playing by itself, which it does once each time it is shown
+    u64 videoPointerAt;  // when the pointer last moved over the video, whose controls show for a while after over it
+    UI_Vec2 videoPointer;  // and where it was
+    b32 volumeDragging;  // the volume follows the pointer along its bar until the press ends
+    u8 volumeDragged;
+    b32 scrubbing;  // the playhead follows the pointer over the waveform until the press ends
+    u64 playheadHeard, playheadAt;  // the milliseconds last heard and when that came, which the playhead goes on from smoothly
+} Prog_PlayerState;
+
+// The inspector's disk usage view, while shown, of scan.path.
+typedef struct Prog_UsageState {
+    b32 shown;
+    Prog_Usage scan;
+    P_Job *job;
+    b8 *open;     // its tree's folders that are
+    u32 selected, type, hover;  // the folder and the type chosen, UINT32_MAX for none, and the one pointed at
+    b32 reveal;   // the chosen folder's row scrolls into sight
+    // The file chosen in the treemap, in scan.files, UINT32_MAX while the folder is; and the press that chose it, which while it is the last
+    // press the keys that trash and delete files act on the chosen item rather than the list's.
+    u32 file;
+    u64 press;
+    b32 menu;     // its menu's Trash or Delete runs, which acts on the item chosen whatever was pressed last
+    // The treemap's cells as last laid out, for cellsFor.
+    Arena cellsArena;
+    Prog_UsageCell *cells;
+    u32 cellCount;
+    R_Rect cellsFor;
+} Prog_UsageState;
 
 // Preview.c
 function void Prog_InspectorSettle(Prog_State *state);
 function void Prog_InspectFolder(Prog_State *state, String path);
 function void Prog_DropModel(Prog_ModelView *model);
-function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob);
-function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob);
+function void Prog_ReleasePreview(Prog_InspectorTab *preview);
 function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image);
 function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview);
 function b32 Prog_PreviewComing(const Prog_State *state);

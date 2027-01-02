@@ -74,10 +74,10 @@ function b32 Prog__TorrentProgressDone(Prog_State *state, P_Job *job)
     // an earlier choice may have left pieces of the others; unknown while none of them is.
     const Prog__TorrentProgress *result = job->result;
     u32 count = state->torrent.info.fileCount;
-    if (result && StrIsEqual(input->torrent, state->previewPath) && count == input->count && state->torrent.skip) {
+    if (result && StrIsEqual(input->torrent, state->preview.path) && count == input->count && state->torrent.skip) {
         b32 any = result->under;
         for (u32 i = 0; !any && i < count; ++i) any = result->exists[i] && !state->torrent.info.files[i].pad;
-        if (any && !state->torrent.done) state->torrent.done = ArenaPushArray(&state->previewArena, count, u64);
+        if (any && !state->torrent.done) state->torrent.done = ArenaPushArray(&state->preview.arena, count, u64);
         for (u32 i = 0; any && i < count; ++i) {
             state->torrent.done[i] = result->under ? result->done[i] : result->exists[i] && !state->torrent.skip[i] ? state->torrent.info.files[i].size : 0;
         }
@@ -92,9 +92,9 @@ global const Prog_JobType Prog_TorrentProgressJob = { .name = "TorrentProgress",
 // once more after.
 function void Prog_TorrentsTick(Prog_State *state)
 {
-    if (!state->previewShown || !state->torrent.info.fileCount || !state->torrent.skip || state->torrents.progressJob) return;
+    if (!state->preview.shown || !state->torrent.info.fileCount || !state->torrent.skip || state->torrents.progressJob) return;
     u64 now = PlatformNowMicroseconds(), next = state->torrents.progressAt + 2000000;
-    b32 running = Prog_TorrentSlot(state, state->previewPath) != UINT32_MAX;
+    b32 running = Prog_TorrentSlot(state, state->preview.path) != UINT32_MAX;
     if (state->torrent.read && (!running || now < next)) {
         if (running) Prog_WakeAt(state, next);
         return;
@@ -102,10 +102,10 @@ function void Prog_TorrentsTick(Prog_State *state)
     const Prog_TorrentInfo *torrent = &state->torrent.info;
     P_Job *job = Prog_JobCreate(state, &Prog_TorrentProgressJob, Prog_JobOwner_Window);
     Prog__TorrentProgressInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TorrentProgressInput);
-    input->torrent = StrCopy(&job->arena, state->previewPath);
+    input->torrent = StrCopy(&job->arena, state->preview.path);
     // What it downloads to is beside it: a folder of its name, or the one file of a single file's torrent.
-    String folder = Prog_ParentPath(state->previewPath);
-    input->resume = Prog_TorrentResume(&job->arena, state->cacheDirectory, state->previewPath);
+    String folder = Prog_ParentPath(state->preview.path);
+    input->resume = Prog_TorrentResume(&job->arena, state->cacheDirectory, state->preview.path);
     input->files = ArenaPushArray(&job->arena, torrent->fileCount, String);
     input->sizes = ArenaPushArray(&job->arena, torrent->fileCount, u64);
     input->count = torrent->fileCount;
@@ -180,7 +180,7 @@ function void Prog__StartTorrent(Prog_State *state, String path, String selectio
 function void Prog_DownloadTorrentFile(Prog_State *state, String path)
 {
     String selection = Prog_SavedSelection(state, path);
-    if (state->torrent.info.fileCount && state->torrent.skip && StrIsEqual(path, state->previewPath)) {
+    if (state->torrent.info.fileCount && state->torrent.skip && StrIsEqual(path, state->preview.path)) {
         b32 any = false;
         for (u32 i = 0; i < state->torrent.info.fileCount; ++i) any |= !state->torrent.skip[i] && !state->torrent.info.files[i].pad;
         if (!any) return;
@@ -201,7 +201,7 @@ function void Prog_TorrentOver(Prog_State *state, String path)
 function void Prog_TorrentDone(Prog_State *state, String path, String selection, b32 finished)
 {
     // Its files are read once more, to show what it left.
-    if (StrIsEqual(state->previewPath, path)) state->torrent.read = false;
+    if (StrIsEqual(state->preview.path, path)) state->torrent.read = false;
     // One downloaded whole goes to the bin when the settings say so, as nothing more comes from it; the bin gives it back.
     if (finished && state->deleteFinishedTorrents && Prog_TorrentWhole(path, selection)) Prog_TrashPaths(state, &path, 1, Prog_ParentPath(path));
 }

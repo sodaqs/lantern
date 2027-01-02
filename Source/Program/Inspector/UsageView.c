@@ -21,16 +21,16 @@ function u64 Prog_GroupedLineStep(const Prog_State *state, u64 position, u64 ste
 // The item the inspector's disk usage chose, a file or a folder below the one scanned, while the last press was on it or with `any`; empty otherwise, and for the folder scanned itself, which the list has.
 function b32 Prog_UsageHasChoice(const Prog_State *state)
 {
-    const Prog_Usage *usage = &state->usage;
-    return state->inspectorUsage && usage->folderCount && state->usagePress && state->usageSelected < usage->folderCount && (state->usageSelected || state->usageFile != UINT32_MAX);
+    const Prog_Usage *usage = &state->usage.scan;
+    return state->usage.shown && usage->folderCount && state->usage.press && state->usage.selected < usage->folderCount && (state->usage.selected || state->usage.file != UINT32_MAX);
 }
 
 function String Prog_UsageChosen(Prog_State *state, Arena *arena, b32 any)
 {
-    Prog_Usage *usage = &state->usage;
-    if (!Prog_UsageHasChoice(state) || (!any && state->usagePress != UI->lastPressTime)) return (String){0};
-    String path = Prog_UsageFolderPath(arena, usage, state->usageSelected);
-    if (state->usageFile < usage->fileCount) path = Prog_JoinPath(arena, path, usage->files[state->usageFile].name);
+    Prog_Usage *usage = &state->usage.scan;
+    if (!Prog_UsageHasChoice(state) || (!any && state->usage.press != UI->lastPressTime)) return (String){0};
+    String path = Prog_UsageFolderPath(arena, usage, state->usage.selected);
+    if (state->usage.file < usage->fileCount) path = Prog_JoinPath(arena, path, usage->files[state->usage.file].name);
     return path;
 }
 
@@ -45,7 +45,7 @@ function R_Color Prog__UsageColor(u32 type)
 function String Prog__UsageShownPath(Prog_State *state, String path, const R_Font *font, f32 width)
 {
     Arena *frame = &state->frameArena;
-    String root = state->usage.path, text = Prog_PathName(state, root);
+    String root = state->usage.scan.path, text = Prog_PathName(state, root);
     if (path.length > root.length) text = StrFormat(frame, "%S/%S", text, StrFrom(path, root.length + (root.value[root.length - 1] == '/' ? 0 : 1)));
     text = P_NativePath(frame, text);
     if (R_TextWidth(font, text) <= width) return text;
@@ -100,9 +100,9 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
     f32 s = m->scale, row = m->row, line = m->separator;
-    Prog_Usage *usage = &state->usage;
-    b32 shown = usage->folderCount && StrIsEqual(usage->path, state->previewPath);
-    Prog_UsageInput *scanning = state->usageJob ? state->usageJob->input : NULL;
+    Prog_Usage *usage = &state->usage.scan;
+    b32 shown = usage->folderCount && StrIsEqual(usage->path, state->preview.path);
+    Prog_UsageInput *scanning = state->usage.job ? state->usage.job->input : NULL;
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Flex());
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
@@ -137,34 +137,34 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
         // The treemap, laid out again only when its size or the usage changes.
         f32 mapHeight = floorf(MaxF32(MinF32(height * 0.45f, width), floorf(96.0f * s + 0.5f)));
         R_Rect wanted = { 0, 0, floorf(width), mapHeight };
-        if (wanted.x1 != state->usageCellsFor.x1 || wanted.y1 != state->usageCellsFor.y1) {
-            ArenaClear(&state->usageCellsArena);
-            state->usageCellCount = Prog_UsageLayout(&state->usageCellsArena, usage, 0, wanted, &state->usageCells);
-            state->usageCellsFor = wanted;
-            state->usageHover = UINT32_MAX;
+        if (wanted.x1 != state->usage.cellsFor.x1 || wanted.y1 != state->usage.cellsFor.y1) {
+            ArenaClear(&state->usage.cellsArena);
+            state->usage.cellCount = Prog_UsageLayout(&state->usage.cellsArena, usage, 0, wanted, &state->usage.cells);
+            state->usage.cellsFor = wanted;
+            state->usage.hover = UINT32_MAX;
         }
         UI_Key mapKey = UI_KeyFromStr(0, S("UsageMap"));
         // The cell the pointer was over in the last frame, which this one brings up to date.
-        u32 hover = state->usageHover < state->usageCellCount ? state->usageHover : UINT32_MAX;
+        u32 hover = state->usage.hover < state->usage.cellCount ? state->usage.hover : UINT32_MAX;
         // A cell each, dimmed but for the type chosen, then the chosen folder's outline and the pointed cell's.
-        u32 count = state->usageCellCount;
+        u32 count = state->usage.cellCount;
         UI_Quad *quads = ArenaPushArray(frame, count + 8, UI_Quad);
         u32 quadCount = 0;
         R_Rect chosen = {0};
         for (u32 i = 0; i < count; ++i) {
-            const Prog_UsageCell *cell = &state->usageCells[i];
+            const Prog_UsageCell *cell = &state->usage.cells[i];
             if (cell->frame) {
                 R_Color edge = theme->background;
                 quads[quadCount++] = (UI_Quad){ cell->rect, { edge, edge, edge, edge } };
-                if (cell->folder == state->usageSelected && cell->folder && state->usageFile == UINT32_MAX) chosen = cell->rect;
+                if (cell->folder == state->usage.selected && cell->folder && state->usage.file == UINT32_MAX) chosen = cell->rect;
                 continue;
             }
-            if (cell->folder == state->usageSelected && !cell->rest && cell->file == state->usageFile) chosen = cell->rect;
+            if (cell->folder == state->usage.selected && !cell->rest && cell->file == state->usage.file) chosen = cell->rect;
             R_Color color = Prog__UsageColor(cell->type);
-            if (state->usageType != UINT32_MAX && cell->type != state->usageType) color = (R_Color){ color.r * 0.3f, color.g * 0.3f, color.b * 0.3f, 1 };
+            if (state->usage.type != UINT32_MAX && cell->type != state->usage.type) color = (R_Color){ color.r * 0.3f, color.g * 0.3f, color.b * 0.3f, 1 };
             quads[quadCount++] = Prog__UsageQuad(cell->rect, color);
         }
-        R_Rect outlines[2] = { chosen, hover != UINT32_MAX ? state->usageCells[hover].rect : (R_Rect){0} };
+        R_Rect outlines[2] = { chosen, hover != UINT32_MAX ? state->usage.cells[hover].rect : (R_Rect){0} };
         R_Color outlineColors[2] = { theme->accent, theme->text };
         for (u32 o = 0; o < 2; ++o) {
             R_Rect r = outlines[o];
@@ -182,31 +182,31 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
         u32 over = UINT32_MAX;
         if ((pick.hot || pick.active) && UI_Contains(map->rect, UI->mouse)) {
             f32 x = UI->mouse.x - map->rect.x0, y = UI->mouse.y - map->rect.y0;
-            for (u32 i = state->usageCellCount; i-- > 0 && over == UINT32_MAX;) {
-                R_Rect r = state->usageCells[i].rect;
-                if (!state->usageCells[i].frame && x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) over = i;
+            for (u32 i = state->usage.cellCount; i-- > 0 && over == UINT32_MAX;) {
+                R_Rect r = state->usage.cells[i].rect;
+                if (!state->usage.cells[i].frame && x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) over = i;
             }
         }
-        if (over != state->usageHover) {
-            state->usageHover = over;
+        if (over != state->usage.hover) {
+            state->usage.hover = over;
             UI_KeepAnimating();
         }
         hover = over;
         // A press chooses what it is on, a file or its folder, whose rows in the tree open to it, and the keys that trash and delete act on it; a double one shows it in its folder, and the right button opens its menu.
         if (pick.pressed && hover != UINT32_MAX) {
-            const Prog_UsageCell *cell = &state->usageCells[hover];
-            state->usageSelected = cell->folder;
-            state->usageFile = cell->file;
-            state->usagePress = UI->lastPressTime;
-            state->usageReveal = true;
-            for (u32 at = usage->folders[cell->folder].parent; at != UINT32_MAX; at = usage->folders[at].parent) state->usageOpen[at] = true;
+            const Prog_UsageCell *cell = &state->usage.cells[hover];
+            state->usage.selected = cell->folder;
+            state->usage.file = cell->file;
+            state->usage.press = UI->lastPressTime;
+            state->usage.reveal = true;
+            for (u32 at = usage->folders[cell->folder].parent; at != UINT32_MAX; at = usage->folders[at].parent) state->usage.open[at] = true;
             if (pick.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_InspectorUsageMenu, 0, 0, pick.pressOrder)->at = UI->mouse;
             else if (pick.pressCount == 2) Prog_QueueCommand(state, Prog_CommandKind_InspectorUsageShowInFolder, 0, 0, pick.pressOrder);
         }
         // What the pointer is over, or the folder chosen, with its size after its path.
         String about, size;
         if (hover != UINT32_MAX) {
-            const Prog_UsageCell *cell = &state->usageCells[hover];
+            const Prog_UsageCell *cell = &state->usage.cells[hover];
             const Prog_UsageFolder *at = &usage->folders[cell->folder];
             about = Prog_UsageFolderPath(frame, usage, cell->folder);
             if (cell->file != UINT32_MAX) {
@@ -218,8 +218,8 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                 size = Prog_FormatSize(frame, at->bytes);
             }
         } else {
-            about = Prog_UsageFolderPath(frame, usage, state->usageSelected);
-            size = Prog_FormatSize(frame, usage->folders[state->usageSelected].bytes);
+            about = Prog_UsageFolderPath(frame, usage, state->usage.selected);
+            size = Prog_FormatSize(frame, usage->folders[state->usage.selected].bytes);
         }
         UI_Block *status = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(status) {
@@ -265,7 +265,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
             u32 most = list ? usage->typeCount : Min(usage->folderCount * 2 + 1, 20000u);
             u32 *rows = list ? NULL : ArenaPushArray(frame, most + 1, u32), rowCount = list ? usage->typeCount : 0;
             u8 *depths = list ? NULL : ArenaPushArray(frame, most + 1, u8);
-            if (!list) Prog__UsageRows(usage, state->usageOpen, 0, 0, rows, depths, &rowCount, most);
+            if (!list) Prog__UsageRows(usage, state->usage.open, 0, 0, rows, depths, &rowCount, most);
             f32 listHeight = MaxF32(0, (list ? typesHeight : treeHeight));
             UI_SetNextPrefWidth(UI_Flex());
             UI_SetNextPrefHeight(UI_Pixels(listHeight));
@@ -273,14 +273,14 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
             b32 scrolls = (f32)rowCount * row > listHeight;
             UI_Block *view = UI_AddBlockFromKey(UI_KeyFromStr(0, list ? S("UsageTypes") : S("UsageTree")), UI_Flag_Clip | (scrolls ? UI_Flag_Scrollable : 0));
             // The folder the treemap chose scrolls into sight.
-            if (!list && state->usageReveal) {
+            if (!list && state->usage.reveal) {
                 for (u32 i = 0; i < rowCount; ++i) {
-                    if (rows[i] != state->usageSelected) continue;
+                    if (rows[i] != state->usage.selected) continue;
                     f32 top = (f32)i * row;
                     if (top < view->scrollOffset.y) view->scrollOffset.y = top;
                     if (top + row > view->scrollOffset.y + listHeight) view->scrollOffset.y = top + row - listHeight;
                 }
-                state->usageReveal = false;
+                state->usage.reveal = false;
             }
             f32 rowWidth = width - (scrolls ? Prog_ScrollGutter(m) : 0), scrolled = view->scrollShown.y;
             u32 first = (u32)MinF32((f32)rowCount, MaxF32(0, floorf(scrolled / row))), last = Min(rowCount, first + (u32)(listHeight / row) + 2);
@@ -289,7 +289,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                     u32 index = list ? i : rows[i] & 0x7FFFFFFFu;
                     b32 filesRow = !list && (rows[i] & 0x80000000u);
                     UI_Key key = UI_KeyFromStr(0, StrFormat(frame, list ? "UsageType/%u" : filesRow ? "UsageFiles/%u" : "UsageFolder/%u", index));
-                    b32 picked = list ? state->usageType == index : !filesRow && state->usageSelected == index;
+                    b32 picked = list ? state->usage.type == index : !filesRow && state->usage.selected == index;
                     UI_SetNextFloatingOffset((UI_Vec2){ 0, (f32)i * row - scrolled });
                     UI_SetNextPrefWidth(UI_Pixels(rowWidth));
                     UI_SetNextPrefHeight(UI_Pixels(row));
@@ -307,7 +307,7 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                     UI_Parent(entry) {
                         if (list) {
                             const Prog_UsageType *type = &usage->types[index];
-                            if (act.clicked) state->usageType = picked ? UINT32_MAX : index;
+                            if (act.clicked) state->usage.type = picked ? UINT32_MAX : index;
                             f32 swatch = floorf(10.4f * s + 0.5f), top = floorf((row - swatch) * 0.5f);
                             UI_Quad *mark = ArenaPushStruct(frame, UI_Quad);
                             *mark = Prog__UsageQuad((R_Rect){ 0, top, swatch, top + swatch }, Prog__UsageColor(index));
@@ -338,17 +338,17 @@ function void Prog__InspectorUsage(Prog_State *state, const Prog_Metrics *m)
                             name = StrFormat(frame, TrN(files, "[%S file]", "[%S files]"), Prog_FormatCount(frame, files));
                         } else if (act.pressed && act.button == MouseButton_Right) {
                             // The right button chooses it and opens its menu.
-                            state->usageSelected = index, state->usageFile = UINT32_MAX, state->usagePress = UI->lastPressTime;
+                            state->usage.selected = index, state->usage.file = UINT32_MAX, state->usage.press = UI->lastPressTime;
                             Prog_QueueCommand(state, Prog_CommandKind_InspectorUsageMenu, 0, 0, act.pressOrder)->at = UI->mouse;
                         } else if (act.clicked && act.button == MouseButton_Left) {
                             // A press chooses the folder; one on the chosen folder, a double one, or one on its arrow opens or closes it.
                             f32 arrowEnd = entry->rect.x0 + (f32)depths[i] * indent + chevron;
-                            if ((picked && state->usageFile == UINT32_MAX) || act.pressCount == 2 || UI->mouse.x < arrowEnd) state->usageOpen[index] = !state->usageOpen[index];
-                            state->usageSelected = index, state->usageFile = UINT32_MAX, state->usagePress = UI->lastPressTime;
+                            if ((picked && state->usage.file == UINT32_MAX) || act.pressCount == 2 || UI->mouse.x < arrowEnd) state->usage.open[index] = !state->usage.open[index];
+                            state->usage.selected = index, state->usage.file = UINT32_MAX, state->usage.press = UI->lastPressTime;
                         }
                         Prog_Spacer(UI_Pixels((f32)depths[i] * indent), UI_Pixels(row));
                         b32 opens = !filesRow && (folder->firstChild != UINT32_MAX || folder->fileCount || folder->restFiles);
-                        if (opens) Prog_SmallIcon(Prog_FoldGlyph(key, state->usageOpen[index]), chevron, row, dim, 0.5f, m);
+                        if (opens) Prog_SmallIcon(Prog_FoldGlyph(key, state->usage.open[index]), chevron, row, dim, 0.5f, m);
                         else Prog_Spacer(UI_Pixels(chevron), UI_Pixels(row));
                         R_Color nameColor = filesRow || folder->hidden || folder->system || folder->unreadable ? dim : ink;
                         f32 fixed = (f32)depths[i] * indent + chevron + percentWidth + sizeWidth + (counts ? 2 * countWidth : 0) + (dates ? dateWidth : 0);

@@ -165,8 +165,8 @@ function void Prog_OnSizeAllColumnsToFit(Prog_State *state, const Prog_Command *
 function void Prog_OnStartFilter(Prog_State *state, const Prog_Command *command)
 {
     // After a press on the inspector's text, its own box finds in it, as Select All selects it; in hex it finds bytes.
-    if (state->previewTextFocus && state->previewShown && state->previewText.length && !state->files.renaming) {
-        Prog_QueueCommand(state, state->previewHex ? Prog_CommandKind_InspectorStartFilter : Prog_CommandKind_InspectorStartFind, 0, 0, command->inputOrder);
+    if (state->preview.textFocus && state->preview.shown && state->preview.text.length && !state->files.renaming) {
+        Prog_QueueCommand(state, state->preview.hex ? Prog_CommandKind_InspectorStartFilter : Prog_CommandKind_InspectorStartFind, 0, 0, command->inputOrder);
         return;
     }
     if (!state->files.renaming) {

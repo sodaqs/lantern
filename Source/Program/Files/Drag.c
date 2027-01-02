@@ -73,13 +73,13 @@ function void Prog_DragSelection(Prog_State *state)
 function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, String *text)
 {
     // The hex view's bytes as hex, sixteen to a line, while they are all kept.
-    if (state->previewShown && state->previewHex) {
-        u64 from = Min(state->previewAnchor, state->previewCaret), to = Min(Max(state->previewAnchor, state->previewCaret), state->hexSize);
-        if (from >= to || to - from > Prog_HexCopyBytes || !state->hexPages) return false;
+    if (state->preview.shown && state->preview.hex) {
+        u64 from = Min(state->preview.anchor, state->preview.caret), to = Min(Max(state->preview.anchor, state->preview.caret), state->preview.hexSize);
+        if (from >= to || to - from > Prog_HexCopyBytes || !state->preview.hexPages) return false;
         local_persist const char digits[] = "0123456789ABCDEF";
         char *out = ArenaPushArrayNoZero(arena, (to - from) * 3, char);
         for (u64 at = from; at < to; ++at) {
-            const u8 *page = at / Prog_HexPageBytes < state->hexPageCount ? state->hexPages[at / Prog_HexPageBytes] : NULL;
+            const u8 *page = at / Prog_HexPageBytes < state->preview.hexPageCount ? state->preview.hexPages[at / Prog_HexPageBytes] : NULL;
             if (!page) return false;
             u8 byte = page[at % Prog_HexPageBytes];
             char *put = out + (at - from) * 3;
@@ -88,17 +88,17 @@ function b32 Prog_InspectorSelection(const Prog_State *state, Arena *arena, Stri
         *text = StrMake(out, (to - from) * 3 - 1);
         return true;
     }
-    u64 from = Min(state->previewAnchor, state->previewCaret), to = Min(Max(state->previewAnchor, state->previewCaret), state->previewText.length);
-    if (!state->previewShown || state->previewHex || from >= to) return false;
-    if (!Prog_EditText(&state->inspectorFilter).length || !state->previewKept) {
-        *text = StrFromTo(state->previewText, from, (i64)to);
+    u64 from = Min(state->preview.anchor, state->preview.caret), to = Min(Max(state->preview.anchor, state->preview.caret), state->preview.text.length);
+    if (!state->preview.shown || state->preview.hex || from >= to) return false;
+    if (!Prog_EditText(&state->preview.filter).length || !state->preview.kept) {
+        *text = StrFromTo(state->preview.text, from, (i64)to);
         return true;
     }
     StrBuilder kept = {0};
-    for (u32 i = 0; i < state->previewKeptCount; ++i) {
-        u32 line = state->previewKept[i];
-        u64 a = Max(from, (u64)state->previewLines[line]), b = Min(to, (u64)state->previewLines[line + 1]);
-        if (a < b) StrBuildStr(arena, &kept, StrFromTo(state->previewText, a, (i64)b));
+    for (u32 i = 0; i < state->preview.keptCount; ++i) {
+        u32 line = state->preview.kept[i];
+        u64 a = Max(from, (u64)state->preview.lines[line]), b = Min(to, (u64)state->preview.lines[line + 1]);
+        if (a < b) StrBuildStr(arena, &kept, StrFromTo(state->preview.text, a, (i64)b));
     }
     *text = kept.buffer;
     return text->length > 0;

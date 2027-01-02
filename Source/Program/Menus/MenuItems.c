@@ -124,18 +124,18 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             b32 archive = entry && Prog_PreviewsArchive(state, entry);
             b32 measurable = entry && !archive && (entry->file.kind == P_FileKind_Directory || entry->file.kind == P_FileKind_Drive);
             b32 folder = entry && (entry->file.kind == P_FileKind_Directory || archive);
-            if (entry) Prog__Item(.kind = Prog_CommandKind_InspectorToggleDetails, .icon = Icon_Info, .toggle = true, .checked = state->inspectorDetails);
-            if (measurable) Prog__Item(.kind = Prog_CommandKind_InspectorToggleUsage, .icon = Icon_LayoutDashboard, .toggle = true, .checked = state->inspectorUsage);
+            if (entry) Prog__Item(.kind = Prog_CommandKind_InspectorToggleDetails, .icon = Icon_Info, .toggle = true, .checked = state->preview.details);
+            if (measurable) Prog__Item(.kind = Prog_CommandKind_InspectorToggleUsage, .icon = Icon_LayoutDashboard, .toggle = true, .checked = state->usage.shown);
             if (entry) Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_InspectorMenu, .label = Tr("Inspector Layout"), .disabled = true);
             const String layouts[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
             const String layoutIcons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
             for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
                 Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = layouts[i], .icon = layoutIcons[i], .toggle = true, .radio = true,
-                           .checked = i == (u32)state->inspectorLayout);
+                           .checked = i == (u32)state->inspector.layout);
             }
             // A folder's list shows in the inspector's own panel, whose folder its bookmark and kept view are; not while its disk usage shows.
-            u32 owner = state->currentPanel, inner = folder && !(state->inspectorUsage && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
+            u32 owner = state->currentPanel, inner = folder && !(state->usage.shown && !archive) ? Prog_InspectorPanel(state, state->panels[owner].id, false) : UINT32_MAX;
             if (inner != UINT32_MAX) {
                 u64 id = state->panels[inner].id;
                 Prog_UsePanel(state, inner);
@@ -158,7 +158,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         // The panel's views, its splits, its tabs, the app, then what the listing shows.
         case Prog_CommandKind_PanelMenu: {
             Prog__Item(.kind = Prog_CommandKind_ToggleExpandFolder, .icon = Icon_FolderTree, .toggle = true, .checked = state->directory.expanded);
-            Prog__Item(.kind = Prog_CommandKind_TogglePreview, .icon = Icon_ScanEye, .toggle = true, .checked = state->previewShown);
+            Prog__Item(.kind = Prog_CommandKind_TogglePreview, .icon = Icon_ScanEye, .toggle = true, .checked = state->preview.shown);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_SplitRight, .icon = Icon_UnfoldHorizontal);
             Prog__Item(.kind = Prog_CommandKind_SplitBottom, .icon = Icon_UnfoldVertical);
@@ -266,13 +266,13 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             const String labels[Prog_InspectorLayout_Count] = { Tr("Automatic, by the room there is"), Tr("On the right"), Tr("Below") };
             const String icons[Prog_InspectorLayout_Count] = { Icon_PanelsTopLeft, Icon_PanelLeft, Icon_PanelTop };
             for (u32 i = 0; i < Prog_InspectorLayout_Count; ++i) {
-                Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = labels[i], .icon = icons[i], .toggle = true, .radio = true, .checked = i == (u32)state->inspectorLayout);
+                Prog__Item(.kind = Prog_CommandKind_InspectorSetLayout, .row = i, .label = labels[i], .icon = icons[i], .toggle = true, .radio = true, .checked = i == (u32)state->inspector.layout);
             }
         } break;
         // Convert Audio's formats, the one chosen checked; the one the files are all in already cannot be chosen.
         case Prog_CommandKind_InspectorAudioFormatMenu: {
-            const String *paths = state->bulk.count ? state->bulk.paths : &state->previewPath;
-            u64 files = state->bulk.count ? state->bulk.count : 1;
+            const String *paths = state->inspector.bulk.count ? state->inspector.bulk.paths : &state->preview.path;
+            u64 files = state->inspector.bulk.count ? state->inspector.bulk.count : 1;
             u32 chosen = Prog_ConvertFormat(state->audioFormat, paths, files);
             for (u32 i = 0; i < CArrayCount(Prog_AudioFormats); ++i) {
                 Prog__Item(.kind = Prog_CommandKind_InspectorAudioFormat, .row = i, .label = Prog_AudioFormatLabels[i], .toggle = true, .radio = true, .checked = i == chosen,

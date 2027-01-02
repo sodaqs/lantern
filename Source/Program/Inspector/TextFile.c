@@ -17,19 +17,19 @@ function b32 Prog_LooksLikeText(String start)
 // Puts a big file's window back in place of the lines its filter found, which stay to be shown again for the same filter.
 function void Prog_ShowTextWindow(Prog_State *state)
 {
-    if (!state->textFound) return;
-    ++state->textVersion;
-    state->previewText = state->textSaved.text;
-    state->previewLines = state->textSaved.lines;
-    state->previewLineStates = state->textSaved.states;
-    state->previewLineCount = state->textSaved.count;
-    state->previewNumbers = NULL;
-    state->previewKept = state->previewRows = NULL;
-    state->findMatches = NULL;
-    state->findCount = 0;
-    state->previewRowColumns = 0;
-    state->previewAnchor = state->previewCaret = 0;
-    state->textFound = false;
+    if (!state->preview.textFound) return;
+    ++state->inspector.textVersion;
+    state->preview.text = state->preview.textSaved.text;
+    state->preview.lines = state->preview.textSaved.lines;
+    state->preview.lineStates = state->preview.textSaved.states;
+    state->preview.lineCount = state->preview.textSaved.count;
+    state->preview.numbers = NULL;
+    state->preview.kept = state->preview.rows = NULL;
+    state->preview.findMatches = NULL;
+    state->preview.findCount = 0;
+    state->preview.rowColumns = 0;
+    state->preview.anchor = state->preview.caret = 0;
+    state->preview.textFound = false;
 }
 
 // What is read of the big text file the inspector shows a window of: its next window, its lines counted, or those its filter keeps.
@@ -198,29 +198,29 @@ function void Prog__TextFindRun(P_Job *job)
 function b32 Prog__TextWindowDone(Prog_State *state, P_Job *job)
 {
     const Prog__TextInput *input = job->input;
-    if (state->textWindowJob == job) state->textWindowJob = NULL;
+    if (state->preview.textWindowJob == job) state->preview.textWindowJob = NULL;
     const Prog_Preview *window = job->result;
-    if (window && window->text.length && state->previewWindowed && StrIsEqual(input->path, state->textReadPath) && !P_IsCancelled(&job->cancelToken)) {
+    if (window && window->text.length && state->preview.windowed && StrIsEqual(input->path, state->preview.textReadPath) && !P_IsCancelled(&job->cancelToken)) {
         // The lines the filter found are worked out again over the window when shown.
         Prog_ShowTextWindow(state);
-        ArenaRelease(&state->textWindowArena);
-        state->textWindowArena = job->arena;
+        ArenaRelease(&state->preview.textWindowArena);
+        state->preview.textWindowArena = job->arena;
         job->arena = (Arena){0};
-        if (state->textJump) state->inspectorResetScroll = true;
-        else state->textKeepTop = true;
-        state->textJump = false;
-        ++state->textVersion;
-        state->previewText = window->text;
-        state->previewLines = window->lines;
-        state->previewLineStates = window->lineStates;
-        state->previewLineCount = window->lineCount;
-        state->previewOffset = input->offset;
-        state->previewFirstLine = input->line;
-        state->previewKept = state->previewRows = NULL;
-        state->findMatches = NULL;
-        state->findCount = 0;
-        state->previewRowColumns = 0;
-        state->previewAnchor = state->previewCaret = 0;
+        if (state->preview.textJump) state->preview.resetScroll = true;
+        else state->preview.textKeepTop = true;
+        state->preview.textJump = false;
+        ++state->inspector.textVersion;
+        state->preview.text = window->text;
+        state->preview.lines = window->lines;
+        state->preview.lineStates = window->lineStates;
+        state->preview.lineCount = window->lineCount;
+        state->preview.offset = input->offset;
+        state->preview.firstLine = input->line;
+        state->preview.kept = state->preview.rows = NULL;
+        state->preview.findMatches = NULL;
+        state->preview.findCount = 0;
+        state->preview.rowColumns = 0;
+        state->preview.anchor = state->preview.caret = 0;
         return true;
     }
     return false;
@@ -232,23 +232,23 @@ function b32 Prog__TextIndexDone(Prog_State *state, P_Job *job)
     b32 result = false;
     // The count goes on while its tab is hidden, which then keeps it.
     Prog_Tab *hidden = NULL;
-    if (state->textIndexJob == job) state->textIndexJob = NULL;
+    if (state->preview.textIndexJob == job) state->preview.textIndexJob = NULL;
     for (u32 t = 0; t < state->tabCount && state->tabs && !hidden; ++t) {
-        if (t != state->activeTab && state->tabs[t].textIndexJob == job) hidden = &state->tabs[t], hidden->textIndexJob = NULL;
+        if (t != state->activeTab && state->tabs[t].preview.textIndexJob == job) hidden = &state->tabs[t], hidden->preview.textIndexJob = NULL;
     }
     const Prog_TextIndex *index = job->result;
-    if (hidden && index && index->done && hidden->previewWindowed && StrIsEqual(input->path, hidden->textReadPath)) {
-        ArenaRelease(&hidden->textIndexArena);
-        hidden->textIndexArena = job->arena;
+    if (hidden && index && index->done && hidden->preview.windowed && StrIsEqual(input->path, hidden->preview.textReadPath)) {
+        ArenaRelease(&hidden->preview.textIndexArena);
+        hidden->preview.textIndexArena = job->arena;
         job->arena = (Arena){0};
-        hidden->textIndex = *index;
-    } else if (!hidden && index && index->done && state->previewWindowed && StrIsEqual(input->path, state->textReadPath)) {
-        ArenaRelease(&state->textIndexArena);
-        state->textIndexArena = job->arena;
+        hidden->preview.textIndex = *index;
+    } else if (!hidden && index && index->done && state->preview.windowed && StrIsEqual(input->path, state->preview.textReadPath)) {
+        ArenaRelease(&state->preview.textIndexArena);
+        state->preview.textIndexArena = job->arena;
         job->arena = (Arena){0};
-        state->textIndex = *index;
+        state->preview.textIndex = *index;
         u64 now = PlatformNowMicroseconds();
-        state->previewTook = now - Min(state->previewSubmitted, now);
+        state->preview.took = now - Min(state->preview.submitted, now);
         result = true;
     }
     return result;
@@ -260,15 +260,15 @@ function b32 Prog__TextFindDone(Prog_State *state, P_Job *job)
     const Prog__TextInput *input = job->input;
     b32 result = false;
     const Prog_FoundLines *found = job->result;
-    if (state->textFindJob == job && found && found->done && state->previewWindowed && StrIsEqual(input->path, state->textReadPath)) {
+    if (state->preview.textFindJob == job && found && found->done && state->preview.windowed && StrIsEqual(input->path, state->preview.textReadPath)) {
         Prog_ShowTextWindow(state);
-        ArenaRelease(&state->textFindArena);
-        state->textFindArena = job->arena;
+        ArenaRelease(&state->preview.textFindArena);
+        state->preview.textFindArena = job->arena;
         job->arena = (Arena){0};
-        state->textFind = *found;
+        state->preview.textFind = *found;
         result = true;
     }
-    if (state->textFindJob == job) state->textFindJob = NULL;
+    if (state->preview.textFindJob == job) state->preview.textFindJob = NULL;
     return result;
 }
 
@@ -281,30 +281,30 @@ function P_Job *Prog__TextJob(Prog_State *state, const Prog_JobType *type)
 {
     P_Job *result = Prog_JobCreate(state, type, Prog_PanelId(state));
     Prog__TextInput *input = result->input = ArenaPushStruct(&result->arena, Prog__TextInput);
-    input->path = StrCopy(&result->arena, state->textReadPath);
-    input->name = StrCopy(&result->arena, state->previewPath);
-    input->size = state->previewSize;
+    input->path = StrCopy(&result->arena, state->preview.textReadPath);
+    input->name = StrCopy(&result->arena, state->preview.path);
+    input->size = state->preview.size;
     return result;
 }
 
 // Counts the lines of the big text file the inspector shows a window of, in a job, for the numbers and the scroll bar of the whole file.
 function void Prog_RequestTextIndex(Prog_State *state)
 {
-    if (state->textIndexJob) P_RequestCancel(&state->textIndexJob->cancelToken);
-    state->textIndexJob = Prog__TextJob(state, &Prog_TextIndexJob);
-    P_JobSubmit(state->textIndexJob);
+    if (state->preview.textIndexJob) P_RequestCancel(&state->preview.textIndexJob->cancelToken);
+    state->preview.textIndexJob = Prog__TextJob(state, &Prog_TextIndexJob);
+    P_JobSubmit(state->preview.textIndexJob);
 }
 
 // Looks through the whole of the big text file the inspector shows a window of, in a job, for the lines its filter keeps.
 function void Prog_RequestTextFind(Prog_State *state)
 {
-    if (state->textFindJob) P_RequestCancel(&state->textFindJob->cancelToken);
+    if (state->preview.textFindJob) P_RequestCancel(&state->preview.textFindJob->cancelToken);
     P_Job *job = Prog__TextJob(state, &Prog_TextFindJob);
     Prog__TextInput *input = job->input;
-    input->filter = StrCopy(&job->arena, Prog_EditText(&state->inspectorFilter));
-    input->version = state->inspectorFilter.version;
-    state->textFindJob = job;
-    state->textFindAsked = state->inspectorFilter.version;
+    input->filter = StrCopy(&job->arena, Prog_EditText(&state->preview.filter));
+    input->version = state->preview.filter.version;
+    state->preview.textFindJob = job;
+    state->preview.textFindAsked = state->preview.filter.version;
     P_JobSubmit(job);
 }
 
@@ -316,17 +316,17 @@ function void Prog__ReadTextWindow(Prog_State *state, u64 offset, u64 line, u8 o
     input->offset = offset;
     input->line = line;
     input->open = open;
-    state->textWindowJob = job;
-    state->textWindowFrom = offset;
-    state->textWindowLine = line;
-    state->textWindowOpen = open;
-    state->textJump = jump;
+    state->preview.textWindowJob = job;
+    state->preview.textWindowFrom = offset;
+    state->preview.textWindowLine = line;
+    state->preview.textWindowOpen = open;
+    state->preview.textJump = jump;
     P_JobSubmit(job);
 }
 
 // The same, unless one is on its way already or it is the window shown.
 function void Prog_RequestTextWindow(Prog_State *state, u64 offset, u64 line, u8 open, b32 jump)
 {
-    if (state->textWindowJob || !state->previewWindowed || offset == state->previewOffset || offset >= state->previewSize) return;
+    if (state->preview.textWindowJob || !state->preview.windowed || offset == state->preview.offset || offset >= state->preview.size) return;
     Prog__ReadTextWindow(state, offset, line, open, jump);
 }

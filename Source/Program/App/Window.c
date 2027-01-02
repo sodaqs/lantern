@@ -185,7 +185,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
 {
     state->iconsPending = 0;
     state->hotToolbarCommand = Prog_CommandKind_None;
-    state->permissionsPath = (String){0};
+    state->inspector.permissionsPath = (String){0};
     state->tabGhost = NULL;
     state->foreignOver = false;
     state->hasHoverRow = false;
@@ -196,10 +196,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->tooltipPath = (String){0};
     state->cursor = PlatformCursor_Arrow;
     for (u32 i = 0; i < state->panelCount; ++i) state->panels[i].inspectorRect = state->panels[i].listRect = (R_Rect){0}, state->panels[i].listHeader = 0;
-    state->inspectorTextRect = (R_Rect){0};
+    state->preview.textRect = (R_Rect){0};
     state->sidebar.bookmarkDropShown = 0;
-    state->coverDropShownLength = 0;
-    state->coverDropBulkShown = false;
+    state->inspector.coverDropShownLength = 0;
+    state->inspector.coverDropBulkShown = false;
     state->sidebar.userGroupDropShown = state->sidebar.userGroupDropShownIn = 0;
     ArenaClear(&state->dropPlaceArena);
     state->dropPlace = (String){0};
@@ -333,7 +333,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     b32 moved = UI->mouse.x != state->focusMouse.x || UI->mouse.y != state->focusMouse.y;
     state->focusMouse = UI->mouse;
     if (!state->clickToFocus && moved && UI->mouseKnown && state->pointerPanel && !UI->activeKey && !state->tabDrag && !state->files.dragging && !state->files.renaming && !state->filtering &&
-        !state->inspectorFiltering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->files.confirmingDelete && !state->hotkeyKind) {
+        !state->preview.filtering && !state->menu.open && !state->palette.open && !state->typesOpen && !state->zoomShown && !state->files.confirmingDelete && !state->hotkeyKind) {
         u64 under = Prog__FocusOwner(state, state->pointerPanel);
         if (under != Prog__FocusOwner(state, state->panels[state->activePanel].id)) Prog_QueueCommand(state, Prog_CommandKind_PanelHover, 0, 0, 0)->panel = under;
     }

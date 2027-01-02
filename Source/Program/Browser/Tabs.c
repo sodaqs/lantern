@@ -9,8 +9,7 @@ function void Prog__SwapTab(Prog_State *state, Prog_Tab *tab)
 
 function void Prog__ReleaseTab(Prog_Tab *tab)
 {
-    Prog_ReleasePreview(&tab->previewArena, tab->previewTexture, tab->previewCover, &tab->model, &tab->pdf, tab->previewJob, tab->hexPageJob);
-    Prog_ReleaseTextWindow(&tab->textWindowArena, &tab->textIndexArena, &tab->textFindArena, tab->textWindowJob, tab->textIndexJob, tab->textFindJob);
+    Prog_ReleasePreview(&tab->preview);
     ArenaRelease(&tab->directoryArena);
     ArenaRelease(&tab->historyArena);
     ArenaRelease(&tab->treeArena);
@@ -170,12 +169,12 @@ function void Prog_OpenPaths(Prog_State *state, String text)
             // The next folders in tabs of their own after the one replaced, which stays shown, as showing another would stop its listing.
             kept |= replace;
             replace = false;
-            if (file && inspect) state->previewShown = true;
+            if (file && inspect) state->preview.shown = true;
             continue;
         }
         // A file, as Show in Lantern passes one, opens its folder with it selected.
         if (file) {
-            if (Prog_ShowInFolder(state, path, true) && inspect) state->previewShown = true;
+            if (Prog_ShowInFolder(state, path, true) && inspect) state->preview.shown = true;
             continue;
         }
         Prog_OpenTab(state, path, into != UINT32_MAX ? Min(state->foreignSlot, state->tabCount) : state->activeTab + 1, !kept);
@@ -226,40 +225,40 @@ function void Prog_SelectTab(Prog_State *state, u32 index)
     state->error = (String){0};
 
     // A preview on its way is dropped with the tab hidden, and asked for again once it shows; what it already shows stays.
-    if (state->previewJob) {
-        P_RequestCancel(&state->previewJob->cancelToken);
-        state->previewJob = NULL;
-        state->previewPath = (String){0};
+    if (state->preview.job) {
+        P_RequestCancel(&state->preview.job->cancelToken);
+        state->preview.job = NULL;
+        state->preview.path = (String){0};
     }
-    if (state->hexPageJob) P_RequestCancel(&state->hexPageJob->cancelToken);
-    if (state->pdf.job) P_RequestCancel(&state->pdf.job->cancelToken);
-    state->hexPageJob = state->pdf.job = NULL;
+    if (state->preview.hexPageJob) P_RequestCancel(&state->preview.hexPageJob->cancelToken);
+    if (state->preview.pdf.job) P_RequestCancel(&state->preview.pdf.job->cancelToken);
+    state->preview.hexPageJob = state->preview.pdf.job = NULL;
     // The text's jobs too, which would otherwise end while the tab is hidden and leave it holding jobs given out again.
     // The count of a big file's lines goes on, as starting it over would throw away what a long count has done; its completion finds it in the tab.
-    P_Job *textJobs[] = { state->textWindowJob, state->textFindJob, state->hexFindJob };
+    P_Job *textJobs[] = { state->preview.textWindowJob, state->preview.textFindJob, state->preview.hexFindJob };
     for (u32 i = 0; i < CArrayCount(textJobs); ++i) if (textJobs[i]) P_RequestCancel(&textJobs[i]->cancelToken);
     // The filter's look through the whole file, the window on its way and the hex view's find are asked for again once the tab shows.
-    if (state->textFindJob) state->textFindAsked = UINT32_MAX;
-    state->textWindowAgain = state->textWindowJob != NULL;
-    state->hexFindAgain = state->hexFindJob != NULL;
-    state->textWindowJob = state->textFindJob = state->hexFindJob = NULL;
+    if (state->preview.textFindJob) state->preview.textFindAsked = UINT32_MAX;
+    state->preview.textWindowAgain = state->preview.textWindowJob != NULL;
+    state->preview.hexFindAgain = state->preview.hexFindJob != NULL;
+    state->preview.textWindowJob = state->preview.textFindJob = state->preview.hexFindJob = NULL;
     Prog__SwapTab(state, &state->tabs[state->activeTab]);
     state->activeTab = index;
     Prog__SwapTab(state, &state->tabs[index]);
     // The count of a big file's lines, when none is under way, as after the window changed.
-    if (state->previewWindowed && !state->textIndex.done && !state->textIndexJob && state->textReadPath.length) Prog_RequestTextIndex(state);
-    if (state->textWindowAgain) {
-        state->textWindowAgain = false;
-        Prog_RequestTextWindow(state, state->textWindowFrom, state->textWindowLine, state->textWindowOpen, state->textJump);
+    if (state->preview.windowed && !state->preview.textIndex.done && !state->preview.textIndexJob && state->preview.textReadPath.length) Prog_RequestTextIndex(state);
+    if (state->preview.textWindowAgain) {
+        state->preview.textWindowAgain = false;
+        Prog_RequestTextWindow(state, state->preview.textWindowFrom, state->preview.textWindowLine, state->preview.textWindowOpen, state->preview.textJump);
     }
-    if (state->hexFindAgain) {
-        state->hexFindAgain = false;
+    if (state->preview.hexFindAgain) {
+        state->preview.hexFindAgain = false;
         Prog_FindHex(state);
     }
     // The inspector's views share their blocks across a panel's tabs, so the tab's starts at its top; its folder list lists the tab's folder.
-    state->inspectorResetScroll = true;
+    state->preview.resetScroll = true;
     if (!state->panels[state->currentPanel].inspectorOf) {
-        if (state->previewShown && state->previewFolder && state->previewPath.length) Prog_ListInInspector(state, state->previewPath);
+        if (state->preview.shown && state->preview.folder && state->preview.path.length) Prog_ListInInspector(state, state->preview.path);
         else Prog_DropInspectorPanel(state, state->panels[state->currentPanel].id);
     }
 

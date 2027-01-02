@@ -16,7 +16,7 @@ function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command
     }
     Prog_CloseMenu(state);
     // The list's and the inspector's boxes give up the keyboard, keeping what they hold, as does the inspector's text.
-    state->filtering = state->inspectorFiltering = state->previewTextFocus = false;
+    state->filtering = state->preview.filtering = state->preview.textFocus = false;
     state->sidebar.hidden = state->sidebar.uiHidden = state->sidebar.filtering = false;
     state->sidebar.keys = true;
     state->sidebar.keysTime = PlatformNowMicroseconds();

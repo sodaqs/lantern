@@ -5,7 +5,7 @@ function void Prog_OnToggleHideUI(Prog_State *state, const Prog_Command *command
 // A text command run from the palette works on the box that has the keyboard; Autocomplete is Go To's own.
 function void Prog_OnTextEdit(Prog_State *state, const Prog_Command *command)
 {
-    Prog_TextEdit *box = state->files.renaming ? &state->files.rename : state->filtering ? &state->filter : state->inspectorFiltering ? &state->inspectorFilter : NULL;
+    Prog_TextEdit *box = state->files.renaming ? &state->files.rename : state->filtering ? &state->filter : state->preview.filtering ? &state->preview.filter : NULL;
     u32 version = box ? box->version : 0;
     if (box && Prog_EditCommand(box, (Prog_CommandKind)command->kind) && box == &state->filter && box->version != version) Prog_ApplyFilter(state, true);
 }
@@ -25,4 +25,4 @@ function void Prog_OnWindowMinimize(Prog_State *state, const Prog_Command *comma
 function void Prog_OnWindowToggleMaximize(Prog_State *state, const Prog_Command *command) { PlatformWindowToggleMaximize(); }
 function void Prog_OnWindowClose(Prog_State *state, const Prog_Command *command) { PlatformWindowClose(); }
 
-function b32 Prog_CanEditText(const Prog_State *state, Prog_CommandKind kind) { return state->files.renaming || state->filtering || state->inspectorFiltering; }
+function b32 Prog_CanEditText(const Prog_State *state, Prog_CommandKind kind) { return state->files.renaming || state->filtering || state->preview.filtering; }

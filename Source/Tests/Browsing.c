@@ -2398,12 +2398,12 @@ function void TestTextIndex(TestFileFixture *fixture)
     Check(text.buffer.length == 100000 * 40 && !P_WriteFile(&arena, path, text.buffer).code);
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state));
-    state.previewWindowed = true;
-    state.previewPath = state.textReadPath = path;
-    state.previewSize = text.buffer.length;
+    state.preview.windowed = true;
+    state.preview.path = state.preview.textReadPath = path;
+    state.preview.size = text.buffer.length;
     Prog_RequestTextIndex(&state);
-    for (u64 start = PlatformNowMicroseconds(); state.textIndexJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
-    const Prog_TextIndex *index = &state.textIndex;
+    for (u64 start = PlatformNowMicroseconds(); state.preview.textIndexJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
+    const Prog_TextIndex *index = &state.preview.textIndex;
     Check(index->done && index->lines == 100000 && index->count == 4);
     // Each step's first line starts at or after the step's start, on the 40 bytes of each line.
     for (u64 step = 0; index->done && step < index->count; ++step) {
@@ -2416,13 +2416,13 @@ function void TestTextIndex(TestFileFixture *fixture)
     String needles[] = { S("comment"), S("ends") };
     u64 numbers[] = { 70000, 90000 };
     for (u32 n = 0; n < CArrayCount(needles); ++n) {
-        MemCopy(state.inspectorFilter.text, needles[n].value, needles[n].length);
-        state.inspectorFilter.length = (u32)needles[n].length;
-        ++state.inspectorFilter.version;
+        MemCopy(state.preview.filter.text, needles[n].value, needles[n].length);
+        state.preview.filter.length = (u32)needles[n].length;
+        ++state.preview.filter.version;
         Prog_RequestTextFind(&state);
-        for (u64 start = PlatformNowMicroseconds(); state.textFindJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
-        const Prog_FoundLines *found = &state.textFind;
-        Check(found->done && found->version == state.inspectorFilter.version && found->count == 1 && !found->cut && found->numbers[0] == numbers[n]);
+        for (u64 start = PlatformNowMicroseconds(); state.preview.textFindJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) Prog_Tick(&state);
+        const Prog_FoundLines *found = &state.preview.textFind;
+        Check(found->done && found->version == state.preview.filter.version && found->count == 1 && !found->cut && found->numbers[0] == numbers[n]);
         Check(found->count == 1 && found->lines[1] == 40 && found->text.length == 40 && (found->states[0] != 0) == (n == 1));
     }
     Prog_Release(&state);
@@ -4216,7 +4216,7 @@ function void TestOpenFlags(TestFileFixture *fixture)
         Check(TestWaitDirectory(&state) && state.tabCount == 2 && state.activeTab == 0 && TestEndsWith(Prog_TabPath(&state, 0), S("/Empty")) && TestEndsWith(Prog_TabPath(&state, 1), S("/Folder2")));
         u32 panels = state.panelCount;
         Prog_OpenPaths(&state, StrFormat(&state.frameArena, "--split\n--inspect\n%S/plain.txt", fixture->path));
-        Check(TestWaitDirectory(&state) && state.panelCount == panels + 1 && StrIsEqual(state.directory.path, fixture->path) && state.previewShown);
+        Check(TestWaitDirectory(&state) && state.panelCount == panels + 1 && StrIsEqual(state.directory.path, fixture->path) && state.preview.shown);
         Check(state.hasFocus && state.focusedRow < state.directory.count && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("plain.txt")));
     }
     Prog_Release(&state);
@@ -4861,7 +4861,7 @@ function void TestTabs(TestFileFixture *fixture)
         Prog_ReloadSettingsFile(&state);
         Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16);
         Check(Prog_OptionValue(&state, Prog_Option_FontSize) == 16 && state.uiScale > 1.1f && state.animationsOff);
-        Check(state.inspectorLayout == Prog_InspectorLayout_Below && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 100);
+        Check(state.inspector.layout == Prog_InspectorLayout_Below && Prog_OptionValue(&state, Prog_Option_PopupBlur) == 100);
         String settings = {0};
         Check(P_ReadFile(&driveArena, Prog_JoinPath(&driveArena, cache, S("Settings.conf")), &settings));
         ArrayStr lines = StrSplit(&driveArena, settings, '\n');
@@ -4872,9 +4872,9 @@ function void TestTabs(TestFileFixture *fixture)
         }
         Check(animations == 1 && layouts == 1);
         // The inspector's own layout buttons hold until the file changes the layout again.
-        state.inspectorLayout = Prog_InspectorLayout_Right;
+        state.inspector.layout = Prog_InspectorLayout_Right;
         Prog_SetOption(&state, Prog_Option_Animations, 1);
-        Check(state.inspectorLayout == Prog_InspectorLayout_Right && !state.animationsOff && state.uiScale > 1.1f);
+        Check(state.inspector.layout == Prog_InspectorLayout_Right && !state.animationsOff && state.uiScale > 1.1f);
         // Without a config folder they hold for the run, each keeping the others too.
         {
             String folder = state.configDirectory;
@@ -5127,19 +5127,19 @@ function void TestInspectorSelection(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
-        state.previewShown = true;
-        state.inspectorHideNumbers = true;
+        state.preview.shown = true;
+        state.inspector.hideNumbers = true;
         u64 start = PlatformNowMicroseconds(), now = 1;
         do {
             TestWindowFrame(&state, NULL, 0, now++);
             Prog_Tick(&state);
             P__TestPause();
-        } while (!state.previewLines && PlatformNowMicroseconds() - start < Millions(5));
+        } while (!state.preview.lines && PlatformNowMicroseconds() - start < Millions(5));
         // The text view is laid out in the first frame that has it, and its place is known from the next.
         TestWindowFrame(&state, NULL, 0, now++);
         TestWindowFrame(&state, NULL, 0, now++);
-        R_Rect rect = state.inspectorTextRect;
-        Check(state.previewLines && rect.x1 > rect.x0);
+        R_Rect rect = state.preview.textRect;
+        Check(state.preview.lines && rect.x1 > rect.x0);
         f32 pitch = floorf((f32)Prog_InspectorFontSize + 6.8f + 0.5f), cell = R_TextWidth(&TestUIFont, S("M"));
         f32 x = rect.x0 + floorf(9.6f + 0.5f), y = rect.y0 + floorf(13.6f + 0.5f) + pitch * 0.5f;
         PlatformEvent press[] = { { .kind = PlatformEventKind_MouseMove, .x = x + 0.1f * cell, .y = y }, { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = x + 0.1f * cell, .y = y } };
@@ -5164,7 +5164,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
         PlatformEvent all[] = { { .kind = PlatformEventKind_KeyDown, .key = Key_A, .mods = KeyMod_Control } };
         TestWindowFrame(&state, all, 1, now++);
         Check(Prog_InspectorSelection(&state, &arena, &selected) && StrIsEqual(selected, note.buffer));
-        Prog_EditReplace(&state.inspectorFilter, (const u8 *)"second", 6);
+        Prog_EditReplace(&state.preview.filter, (const u8 *)"second", 6);
         TestWindowFrame(&state, NULL, 0, now++);
         TestWindowFrame(&state, copy, 1, now++);
         Check(StrIsEqual(TestClipboard, S("second line\n")));
@@ -5176,7 +5176,7 @@ function void TestInspectorSelection(TestFileFixture *fixture)
         TestWindowFrame(&state, below, 1, now++);
         for (u32 i = 0; i < 20; ++i) TestWindowFrame(&state, NULL, 0, now++);
         u32 inView = (u32)((rect.y1 - rect.y0) / pitch);
-        Check(inView + 2 < state.previewLineCount && state.previewCaret > state.previewLines[inView + 2]);
+        Check(inView + 2 < state.preview.lineCount && state.preview.caret > state.preview.lines[inView + 2]);
         TestWindowFrame(&state, release, 1, now++);
         // A press outside the text drops it.
         PlatformEvent away[] = { { .kind = PlatformEventKind_MouseDown, .button = MouseButton_Left, .x = rect.x0 - 40, .y = y }, { .kind = PlatformEventKind_MouseUp, .button = MouseButton_Left, .x = rect.x0 - 40, .y = y } };
@@ -5200,14 +5200,14 @@ function void TestInspectorAgain(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
-        state.previewShown = true;
+        state.preview.shown = true;
         String contents[] = { S("first line\n"), S("first line\nsecond line\n"), S("another\nthird line\nand more\n") };
         u64 now = 1;
         for (u32 pass = 0; pass < CArrayCount(contents); ++pass) {
             if (pass) {
                 Check(!P_WriteFile(&arena, path, contents[pass]).code);
-                state.previewAnchor = 0, state.previewCaret = 5;
-                state.previewSubmitted = state.previewTook = 0;
+                state.preview.anchor = 0, state.preview.caret = 5;
+                state.preview.submitted = state.preview.took = 0;
                 Prog_Reload(&state);
             }
             u64 start = PlatformNowMicroseconds();
@@ -5215,9 +5215,9 @@ function void TestInspectorAgain(TestFileFixture *fixture)
                 TestWindowFrame(&state, NULL, 0, now++);
                 Prog_Tick(&state);
                 P__TestPause();
-            } while (!StrIsEqual(state.previewText, contents[pass]) && PlatformNowMicroseconds() - start < Millions(5));
-            Check(StrIsEqual(state.previewText, contents[pass]) && StrIsEqual(state.previewPath, path));
-            Check(state.previewCaret == (pass == 1 ? 5u : 0u) && !state.inspectorResetScroll == (pass != 0));
+            } while (!StrIsEqual(state.preview.text, contents[pass]) && PlatformNowMicroseconds() - start < Millions(5));
+            Check(StrIsEqual(state.preview.text, contents[pass]) && StrIsEqual(state.preview.path, path));
+            Check(state.preview.caret == (pass == 1 ? 5u : 0u) && !state.preview.resetScroll == (pass != 0));
         }
     }
     Prog_Release(&state);
@@ -5240,31 +5240,31 @@ function void TestLongLine(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
-        state.previewShown = true;
+        state.preview.shown = true;
         u64 now = 1;
-        for (u64 start = PlatformNowMicroseconds(); !state.previewText.length && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+        for (u64 start = PlatformNowMicroseconds(); !state.preview.text.length && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now++);
             Prog_Tick(&state);
         }
-        Check(StrIsEqual(state.previewText, script.buffer) && state.previewLineCount == 1);
+        Check(StrIsEqual(state.preview.text, script.buffer) && state.preview.lineCount == 1);
         u8 *tokens = ArenaPushArray(&arena, script.buffer.length + 1, u8);
-        Prog_SyntaxLine(state.previewSyntax, script.buffer, state.previewLineStates[0], tokens);
+        Prog_SyntaxLine(state.preview.syntax, script.buffer, state.preview.lineStates[0], tokens);
         const u8 *kept = NULL;
         for (u32 pass = 0; pass < 4; ++pass) {
             // Shown as it is, wrapped, filtered, and as it is again.
-            state.inspectorWrap = pass == 1;
-            if (pass == 2) Prog_EditReplace(&state.inspectorFilter, (const u8 *)"ret", 3);
+            state.inspector.wrap = pass == 1;
+            if (pass == 2) Prog_EditReplace(&state.preview.filter, (const u8 *)"ret", 3);
             if (pass == 3) {
-                state.inspectorFilter.anchor = 0;
-                Prog_EditReplace(&state.inspectorFilter, NULL, 0);
+                state.preview.filter.anchor = 0;
+                Prog_EditReplace(&state.preview.filter, NULL, 0);
             }
             for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
             const Prog_LongLine *line = NULL;
-            for (u32 i = 0; i < Prog_LongLines; ++i) if (state.longLines[i].text == state.previewText.value && state.longLines[i].drawn == state.ui.frameIndex) line = &state.longLines[i];
+            for (u32 i = 0; i < Prog_LongLines; ++i) if (state.inspector.longLines[i].text == state.preview.text.value && state.inspector.longLines[i].drawn == state.ui.frameIndex) line = &state.inspector.longLines[i];
             Check(line && line->length == script.buffer.length && line->look.tokens && !MemCompare(line->look.tokens, tokens, script.buffer.length));
             if (!line) break;
             Check((line->look.tokens != kept) == (pass != 1) && (line->look.matched != NULL) == (pass == 2));
-            Check(pass == 1 ? line->look.rows > 100 && line->look.rows == state.previewRows[1] && line->look.starts[1] > 0 : line->look.rows == 1);
+            Check(pass == 1 ? line->look.rows > 100 && line->look.rows == state.preview.rows[1] && line->look.starts[1] > 0 : line->look.rows == 1);
             if (pass == 2) Check(line->look.matched[StrIndexStr(script.buffer, S("ret"), SSF_None).value]);
             kept = line->look.tokens;
             TestWindowFrame(&state, NULL, 0, now++);
@@ -5273,11 +5273,11 @@ function void TestLongLine(TestFileFixture *fixture)
             Check(state.ui.frameArena && ArenaPos(&state.frameArena) < (UINT64_C(4) << 20));
         }
         // Out of sight, it is forgotten.
-        state.previewShown = false;
+        state.preview.shown = false;
         for (u32 i = 0; i < 3; ++i) TestWindowFrame(&state, NULL, 0, now++);
-        for (u32 i = 0; i < Prog_LongLines; ++i) if (state.longLines[i].unseen) state.longLines[i].unseen -= Prog_UnseenMicroseconds;
+        for (u32 i = 0; i < Prog_LongLines; ++i) if (state.inspector.longLines[i].unseen) state.inspector.longLines[i].unseen -= Prog_UnseenMicroseconds;
         Prog_DropUnseen(&state);
-        for (u32 i = 0; i < Prog_LongLines; ++i) Check(!state.longLines[i].text && !state.longLines[i].look.tokens);
+        for (u32 i = 0; i < Prog_LongLines; ++i) Check(!state.inspector.longLines[i].text && !state.inspector.longLines[i].look.tokens);
     }
     Prog_Release(&state);
     TestRemoveTree(&arena, fixture, S("Long"));
@@ -5350,17 +5350,17 @@ function void TestVideoStrip(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 2) {
         u64 now = 1000000;
-        state.previewShown = true;
+        state.preview.shown = true;
         Prog_SelectRow(&state, 0, 0);
         UI_Key seekKey = UI_KeyFromStr(Prog_PanelKeySeed(state.panels[0].id), S("VideoSeek"));
-        for (u64 start = PlatformNowMicroseconds(); (!state.previewImage || state.previewJob || !UI_Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
+        for (u64 start = PlatformNowMicroseconds(); (!state.preview.image || state.preview.job || !UI_Find(seekKey)) && PlatformNowMicroseconds() - start < Millions(10); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now += 20000);
             Prog_Tick(&state);
         }
         TestWindowFrame(&state, NULL, 0, now += 20000);
         UI_Block *bar = UI_Find(seekKey);
         Check(bar && bar->rect.x1 - bar->rect.x0 > 50);
-        Check(!state.strip.hash);
+        Check(!state.player.strip.hash);
         if (bar) {
             // Nothing is read until the pointer comes; then all of it is, and the one it rests at from its very time.
             f32 x = bar->rect.x0 + (bar->rect.x1 - bar->rect.x0) * 0.755f, y = (bar->rect.y0 + bar->rect.y1) * 0.5f;
@@ -5371,21 +5371,21 @@ function void TestVideoStrip(TestFileFixture *fixture)
             for (u64 start = PlatformNowMicroseconds(); !whole && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now += 20000);
                 Prog_Tick(&state);
-                whole = state.strip.states[75] == Prog_StripTile_Exact;
-                for (u32 i = 0; i < Prog_StripTiles; ++i) whole &= state.strip.states[i] == Prog_StripTile_Near || state.strip.states[i] == Prog_StripTile_Exact;
+                whole = state.player.strip.states[75] == Prog_StripTile_Exact;
+                for (u32 i = 0; i < Prog_StripTiles; ++i) whole &= state.player.strip.states[i] == Prog_StripTile_Near || state.player.strip.states[i] == Prog_StripTile_Exact;
             }
-            Check(whole && state.strip.texture.u64[0] && state.strip.width == 240 && !state.strip.coarse);
+            Check(whole && state.player.strip.texture.u64[0] && state.player.strip.width == 240 && !state.player.strip.coarse);
             // Pressing and dragging changes nothing in the picture; letting go seeks there.
             TestWindowFrame(&state, &press, 1, now += 20000);
             TestWindowFrame(&state, NULL, 0, now += 20000);
-            Check(state.scrubbing && !state.videoJob && !state.videoTexture.u64[0]);
+            Check(state.player.scrubbing && !state.player.videoJob && !state.player.videoTexture.u64[0]);
             TestWindowFrame(&state, &release, 1, now += 20000);
-            Check(!state.scrubbing && state.videoJob && state.videoWaiting && state.videoClock > 14500 && state.videoClock < 15700 && !state.videoTexture.u64[0]);
+            Check(!state.player.scrubbing && state.player.videoJob && state.player.videoWaiting && state.player.videoClock > 14500 && state.player.videoClock < 15700 && !state.player.videoTexture.u64[0]);
             Prog_StopPlayer(&state);
             // Another item's strip is another.
             Prog_SelectRow(&state, 1, 0);
             TestWindowFrame(&state, NULL, 0, now += 20000);
-            Check(!state.strip.texture.u64[0] && !state.strip.states[75]);
+            Check(!state.player.strip.texture.u64[0] && !state.player.strip.states[75]);
         }
     }
     Prog_Release(&state);
@@ -5475,51 +5475,51 @@ function void TestDraft(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 3) {
         u64 now = 1;
-        state.previewShown = true;
+        state.preview.shown = true;
         // The first, the second with the first gone through on the way, and that one again after it was let go of out of sight.
         for (u32 pass = 0; pass < 3; ++pass) {
             if (pass == 0) Prog_SelectRow(&state, 0, 0);
             if (pass == 2) {
-                state.previewShown = false;
+                state.preview.shown = false;
                 Prog_DropUnseen(&state);
-                Check(state.previewUnseen);
-                state.previewUnseen -= Prog_UnseenMicroseconds;
+                Check(state.preview.unseen);
+                state.preview.unseen -= Prog_UnseenMicroseconds;
                 Prog_DropUnseen(&state);
-                Check(state.previewDropped && !state.previewTexture.u64[0]);
-                state.previewShown = true;
+                Check(state.preview.dropped && !state.preview.texture.u64[0]);
+                state.preview.shown = true;
             }
-            for (u64 start = PlatformNowMicroseconds(); !state.previewDraft && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+            for (u64 start = PlatformNowMicroseconds(); !state.preview.draft && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
                 Prog_Tick(&state);
             }
-            Check(state.previewDraft && state.previewImage && state.previewTexture.u64[0] && state.previewTextureWidth < width && state.previewImageWidth == width && state.previewImageHeight == height);
-            Check(state.previewJob && !Prog_PreviewComing(&state));
+            Check(state.preview.draft && state.preview.image && state.preview.texture.u64[0] && state.preview.textureWidth < width && state.preview.imageWidth == width && state.preview.imageHeight == height);
+            Check(state.preview.job && !Prog_PreviewComing(&state));
             if (pass == 0) {
                 Prog_SelectRow(&state, 1, 0);
                 TestWindowFrame(&state, NULL, 0, now++);
-                Check(state.previewJob && !state.previewDraft && state.previewImage && Prog_PreviewComing(&state));
+                Check(state.preview.job && !state.preview.draft && state.preview.image && Prog_PreviewComing(&state));
                 continue;
             }
-            state.imageScaleMode = Prog_ImageScale_Custom;
-            state.imageScale = 2;
-            state.imagePan = (UI_Vec2){ 100, -50 };
+            state.preview.imageScaleMode = Prog_ImageScale_Custom;
+            state.preview.imageScale = 2;
+            state.preview.imagePan = (UI_Vec2){ 100, -50 };
             TestWindowFrame(&state, NULL, 0, now++);
-            for (u64 start = PlatformNowMicroseconds(); state.previewJob && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+            for (u64 start = PlatformNowMicroseconds(); state.preview.job && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
                 Prog_Tick(&state);
             }
             TestWindowFrame(&state, NULL, 0, now++);
-            Check(!state.previewJob && !state.previewDraft && !state.previewDropped && state.previewImage && state.previewTextureWidth == width && state.previewTextureHeight == height);
-            Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 2 && state.imagePan.x == 100 && state.imagePan.y == -50 && TestEndsWith(state.previewPath, S("b.jpg")));
+            Check(!state.preview.job && !state.preview.draft && !state.preview.dropped && state.preview.image && state.preview.textureWidth == width && state.preview.textureHeight == height);
+            Check(state.preview.imageScaleMode == Prog_ImageScale_Custom && state.preview.imageScale == 2 && state.preview.imagePan.x == 100 && state.preview.imagePan.y == -50 && TestEndsWith(state.preview.path, S("b.jpg")));
         }
         // One read nearly at once shows whole from the start.
         Prog_SelectRow(&state, 2, 0);
-        for (u64 start = PlatformNowMicroseconds(); (!TestEndsWith(state.previewPath, S("c.jpg")) || state.previewJob) && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
+        for (u64 start = PlatformNowMicroseconds(); (!TestEndsWith(state.preview.path, S("c.jpg")) || state.preview.job) && PlatformNowMicroseconds() - start < Millions(20); P__TestPause()) {
             TestWindowFrame(&state, NULL, 0, now++);
             Prog_Tick(&state);
-            Check(!state.previewDraft);
+            Check(!state.preview.draft);
         }
-        Check(state.previewImage && state.previewTextureWidth == 640);
+        Check(state.preview.image && state.preview.textureWidth == 640);
     }
     Prog_Release(&state);
 #if !defined(_WIN32)
@@ -5552,29 +5552,29 @@ function void TestUnseen(TestFileFixture *fixture)
     Check(Prog_Init(&state, folder, NULL, NULL));
     if (state.queues[Prog_Queue_Quick].initialized && TestWaitDirectory(&state) && state.directory.count == 1) {
         Prog_SelectRow(&state, 0, 0);
-        state.previewShown = true;
+        state.preview.shown = true;
         u64 now = 1;
         // Loaded, let go of with the inspector closed, and loaded again; then the same with another tab over it.
         for (u32 pass = 0; pass < 3; ++pass) {
-            for (u64 start = PlatformNowMicroseconds(); !state.previewTexture.u64[0] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
+            for (u64 start = PlatformNowMicroseconds(); !state.preview.texture.u64[0] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
                 TestWindowFrame(&state, NULL, 0, now++);
-                Check(!pass || (state.previewImage && state.previewImageWidth == width));
+                Check(!pass || (state.preview.image && state.preview.imageWidth == width));
                 Prog_Tick(&state);
             }
-            Check(state.previewTexture.u64[0] && !state.previewDropped && !state.previewJob && state.previewHeld == (u64)width * (u64)height * 4);
-            if (pass) Check(state.imageScaleMode == Prog_ImageScale_Custom && state.imageScale == 3 && state.imagePan.x == 5);
-            state.imageScaleMode = Prog_ImageScale_Custom, state.imageScale = 3, state.imagePan.x = 5;
+            Check(state.preview.texture.u64[0] && !state.preview.dropped && !state.preview.job && state.preview.held == (u64)width * (u64)height * 4);
+            if (pass) Check(state.preview.imageScaleMode == Prog_ImageScale_Custom && state.preview.imageScale == 3 && state.preview.imagePan.x == 5);
+            state.preview.imageScaleMode = Prog_ImageScale_Custom, state.preview.imageScale = 3, state.preview.imagePan.x = 5;
             Prog_DropUnseen(&state);
-            Check(!state.previewUnseen);
-            u64 *since = &state.previewUnseen;
-            const R_TextureHandle *texture = &state.previewTexture;
-            const b32 *dropped = &state.previewDropped;
+            Check(!state.preview.unseen);
+            u64 *since = &state.preview.unseen;
+            const R_TextureHandle *texture = &state.preview.texture;
+            const b32 *dropped = &state.preview.dropped;
             if (pass == 0) {
-                state.previewShown = false;
+                state.preview.shown = false;
             } else if (pass == 1) {
                 TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
                 Check(state.tabCount == 2 && state.activeTab == 1);
-                since = &state.tabs[0].previewUnseen, texture = &state.tabs[0].previewTexture, dropped = &state.tabs[0].previewDropped;
+                since = &state.tabs[0].preview.unseen, texture = &state.tabs[0].preview.texture, dropped = &state.tabs[0].preview.dropped;
             } else {
                 break;
             }
@@ -5583,13 +5583,13 @@ function void TestUnseen(TestFileFixture *fixture)
             *since -= Prog_UnseenMicroseconds;
             Prog_DropUnseen(&state);
             Check(!*since && !texture->u64[0] && *dropped);
-            if (pass == 0) state.previewShown = true;
+            if (pass == 0) state.preview.shown = true;
             else TestBrowsingCommand(&state, Prog_CommandKind_TabSelectPrev, 0);
         }
         // Small, it stays.
-        state.previewHeld = 4096, state.previewShown = false;
+        state.preview.held = 4096, state.preview.shown = false;
         Prog_DropUnseen(&state);
-        Check(!state.previewUnseen && state.previewTexture.u64[0]);
+        Check(!state.preview.unseen && state.preview.texture.u64[0]);
 
         Prog_ThumbnailSlot *slot = Prog__ThumbnailSlot(&state, 256);
         Prog_DropUnseen(&state);
@@ -5659,9 +5659,9 @@ function void TestPanels(TestFileFixture *fixture)
     // Each panel's tabs have inspectors of their own: the first panel's stays open as the keyboard goes to the second, which opens its own.
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectNext, 0);
-    Check(state.activePanel == 1 && !state.previewShown && state.panels[0].previewShown);
+    Check(state.activePanel == 1 && !state.preview.shown && state.panels[0].preview.shown);
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
-    Check(state.previewShown && state.panels[0].previewShown);
+    Check(state.preview.shown && state.panels[0].preview.shown);
     // A press in the first panel's inspector gives it the keyboard.
     {
         state.panels[0].inspectorRect = (R_Rect){ 500, 100, 900, 700 };
@@ -5676,24 +5676,24 @@ function void TestPanels(TestFileFixture *fixture)
     }
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_PanelSelectNext, 0);
-    Check(state.activePanel == 0 && state.previewShown);
+    Check(state.activePanel == 0 && state.preview.shown);
     // A new tab opens with its inspector closed, which leaves the other tab's open.
     TestBrowsingCommand(&state, Prog_CommandKind_TabNew, 0);
-    Check(state.activeTab == 1 && !state.previewShown);
+    Check(state.activeTab == 1 && !state.preview.shown);
     Prog_SelectTab(&state, 0);
-    Check(state.previewShown && !state.tabs[1].previewShown);
+    Check(state.preview.shown && !state.tabs[1].preview.shown);
     Prog_CloseTab(&state, 1);
     TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
-    Check(!state.previewShown && state.tabCount == 1);
+    Check(!state.preview.shown && state.tabCount == 1);
     // The inspector lists the folder in focus in a panel of its own, which no split holds and the session leaves out.
     // A click in it gives it the keyboard; hiding the inspector closes it and gives the keyboard back.
     {
-        state.previewShown = true;
+        state.preview.shown = true;
         Prog_SelectRow(&state, TestEntryIndex(&state, S("Folder2")), 0);
         Prog_ProcessCommands(&state);
         u64 owner = state.panels[state.activePanel].id;
         u32 inner = Prog_InspectorPanel(&state, owner, false);
-        Check(inner != UINT32_MAX && state.previewFolder);
+        Check(inner != UINT32_MAX && state.preview.folder);
         u64 start = PlatformNowMicroseconds();
         while (inner != UINT32_MAX && state.panels[inner].directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
             P__TestPause();
@@ -5711,7 +5711,7 @@ function void TestPanels(TestFileFixture *fixture)
             Prog_ProcessCommands(&state);
             // The inspector is still its owner's tab's.
             const Prog_Panel *owning = &state.panels[Prog_PanelIndex(&state, owner)];
-            Check(state.activePanel == inner && state.hasFocus && StrIsEqual(owning->previewPath, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2"))));
+            Check(state.activePanel == inner && state.hasFocus && StrIsEqual(owning->preview.path, Prog_JoinPath(&state.frameArena, fixture->path, S("Folder2"))));
             String session = Prog_SessionText(&state.frameArena, &state);
             u32 panels = 0;
             for (u64 i = 0; i + 6 <= session.length; ++i) panels += StrIsEqual(StrFromTo(session, i, (i64)i + 6), S("panel ")) ? 1 : 0;
@@ -5720,7 +5720,7 @@ function void TestPanels(TestFileFixture *fixture)
         // Hidden from inside its list, it is its owner's that closes.
         TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
         Prog_ProcessCommands(&state);
-        Check(Prog_InspectorPanel(&state, owner, false) == UINT32_MAX && state.panels[state.activePanel].id == owner && !state.previewShown);
+        Check(Prog_InspectorPanel(&state, owner, false) == UINT32_MAX && state.panels[state.activePanel].id == owner && !state.preview.shown);
         // Shown again on the same folder, it lists it again.
         TestBrowsingCommand(&state, Prog_CommandKind_TogglePreview, 0);
         Prog_ProcessCommands(&state);
@@ -5730,11 +5730,11 @@ function void TestPanels(TestFileFixture *fixture)
             P__TestPause();
             Prog_Tick(&state);
         }
-        Check(state.previewShown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
+        Check(state.preview.shown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].directory.path, S("/Folder2")));
     }
     // A name to select waits for its own panel's next listing, which an inspector's folder list listed first leaves alone.
     {
-        state.previewShown = true;
+        state.preview.shown = true;
         Prog_SelectRow(&state, TestEntryIndex(&state, S("plain.txt")), 0);
         Prog_ProcessCommands(&state);
         Prog_SelectRow(&state, TestEntryIndex(&state, S("Folder2")), 0);
@@ -5918,7 +5918,7 @@ function void TestPanels(TestFileFixture *fixture)
         String unfolded[] = { S("Folder2"), S("Folder2/a b") };
         Prog_SetList(&state.treeArena, &state.treeOpen, unfolded, CArrayCount(unfolded));
         // And the inspector, open in the shown tab and not in the other.
-        state.previewShown = true;
+        state.preview.shown = true;
         // A last tab closed above would have taken the window, which a test goes on past.
         state.closedLastTab = false;
         String text = Prog_SessionText(&sessionArena, &state);
@@ -5933,7 +5933,7 @@ function void TestPanels(TestFileFixture *fixture)
         Check(restored.columnSet.count == 6 && restored.folderSort == Prog_FolderSort_Last && restored.inspectorView.zoom == Prog_ZoomColumns && restored.inspectorView.columns.count == 2);
         Check(restored.miller && restored.tree && restored.treeOpen.header.count == 2 && StrIsEqual(restored.treeOpen.v[1], S("Folder2/a b")));
         Check(restored.groupBy == Prog_GroupBy_Size);
-        Check(restored.previewShown && !restored.tabs[restored.activeTab ? 0 : 1].previewShown);
+        Check(restored.preview.shown && !restored.tabs[restored.activeTab ? 0 : 1].preview.shown);
         // A layout keeps the same, and puts a window that has other tabs back the way it was; a deleted one no longer applies.
         Prog_SetLayout(&restored, S("Two"), Prog_LayoutText(&sessionArena, &state), false);
         Prog_OpenTab(&restored, fixture->path, restored.tabCount, true);

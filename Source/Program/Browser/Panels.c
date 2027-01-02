@@ -86,8 +86,7 @@ function void Prog_ReleaseCurrentPanel(Prog_State *state)
     ArenaRelease(&state->viewArena);
     ArenaRelease(&state->errorArena);
     ArenaRelease(&state->pickArena);
-    Prog_ReleasePreview(&state->previewArena, state->previewTexture, state->previewCover, &state->model, &state->pdf, state->previewJob, state->hexPageJob);
-    Prog_ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
+    Prog_ReleasePreview(&state->preview);
     for (u32 i = 0; i < state->tabCount; ++i) {
         if (i != state->activeTab) Prog__ReleaseTab(&state->tabs[i]);
     }

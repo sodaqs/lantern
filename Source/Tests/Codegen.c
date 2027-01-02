@@ -203,10 +203,10 @@ function void TestHotkeyDispatch(void)
         };
         Prog_HandleInput(&typing, TestUIEvents(keys, CArrayCount(keys)));
         Check(typing.commandFirst && typing.commandFirst->kind == Prog_CommandKind_TogglePreview && StrIsEqual(Prog_EditText(&typing.filter), S("a")));
-        typing.inspectorFiltering = true;
+        typing.preview.filtering = true;
         PlatformEvent more[] = { { .kind = PlatformEventKind_Text, .codepoint = 'x' }, { .kind = PlatformEventKind_KeyDown, .key = Key_Space }, { .kind = PlatformEventKind_Text, .codepoint = ' ' } };
         Prog_HandleInput(&typing, TestUIEvents(more, CArrayCount(more)));
-        Check(StrIsEqual(Prog_EditText(&typing.inspectorFilter), S("x ")) && StrIsEqual(Prog_EditText(&typing.filter), S("a")));
+        Check(StrIsEqual(Prog_EditText(&typing.preview.filter), S("x ")) && StrIsEqual(Prog_EditText(&typing.filter), S("a")));
         ArenaRelease(&typing.frameArena);
     }
 
@@ -335,7 +335,7 @@ function void TestHotkeyDispatch(void)
                 case 2: escape.palette.open = true, expected = Prog_CommandKind_PaletteClose; break;
                 case 3: escape.menu.open = true, expected = Prog_CommandKind_ContextMenuClose; break;
                 case 4: escape.files.renaming = true, expected = Prog_CommandKind_RenameCancel; break;
-                case 5: escape.inspectorFiltering = true, expected = Prog_CommandKind_InspectorRemoveFilter; break;
+                case 5: escape.preview.filtering = true, expected = Prog_CommandKind_InspectorRemoveFilter; break;
                 case 6: escape.typesOpen = true, expected = Prog_CommandKind_TypesPopupClose; break;
                 case 7: {
                     escape.files.transfers[0].job = &waiting;
@@ -370,13 +370,13 @@ function void TestHotkeyDispatch(void)
         Check(first && first->kind == Prog_CommandKind_InspectorIncreaseContentsSize);
         Check(first && first->next && first->next->kind == Prog_CommandKind_ZoomOut);
         // An image zooms by a steady ratio from fitting the view, keeping its middle, and no smaller than fitting.
-        wheel.imageFit = 0.5f;
-        wheel.imagePan = (UI_Vec2){ 10, -4 };
+        wheel.preview.imageFit = 0.5f;
+        wheel.preview.imagePan = (UI_Vec2){ 10, -4 };
         Prog_ScaleImage(&wheel, true);
-        Check(wheel.imageScaleMode == Prog_ImageScale_Custom && fabsf(wheel.imageScale - 0.6f) < 1e-5f && fabsf(wheel.imagePan.x - 12) < 1e-4f);
+        Check(wheel.preview.imageScaleMode == Prog_ImageScale_Custom && fabsf(wheel.preview.imageScale - 0.6f) < 1e-5f && fabsf(wheel.preview.imagePan.x - 12) < 1e-4f);
         Prog_ScaleImage(&wheel, false);
         Prog_ScaleImage(&wheel, false);
-        Check(fabsf(wheel.imageScale - 0.5f) < 1e-5f);
+        Check(fabsf(wheel.preview.imageScale - 0.5f) < 1e-5f);
         ArenaRelease(&wheel.frameArena);
     }
 

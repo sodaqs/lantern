@@ -165,27 +165,27 @@ function void TestJobsPreview(TestStage *t)
     TestJobsStall("picture ~/Pictures/Beach.jpg");
     TestScreenPick(t, S("Beach.jpg"));
     TestScreenDo(t, TogglePreview, 0);
-    Check(state->previewJob && state->previewDraft && state->previewPicture && state->previewTextureWidth == Prog_DraftSide && state->previewImageWidth == 1600);
+    Check(state->preview.job && state->preview.draft && state->preview.picture && state->preview.textureWidth == Prog_DraftSide && state->preview.imageWidth == 1600);
     TestJobsGoOn(t);
-    Check(!state->previewJob && !state->previewDraft && state->previewPicture && state->previewTextureWidth == 1600);
+    Check(!state->preview.job && !state->preview.draft && state->preview.picture && state->preview.textureWidth == 1600);
     // One that is no longer the one shown brings nothing.
     TestJobsStall("picture ~/Pictures/Forest.jpg");
     TestScreenPick(t, S("Forest.jpg"));
     TestScreenPick(t, S("Logo.svg"));
     TestJobsGoOn(t);
-    Check(!state->previewJob && StrIsEqual(state->previewPath, S(TestWorldHome "/Pictures/Logo.svg")) && state->previewVector);
+    Check(!state->preview.job && StrIsEqual(state->preview.path, S(TestWorldHome "/Pictures/Logo.svg")) && state->preview.vector);
     // Nor one whose panel is closed.
     TestScreenDo(t, SplitRight, 0);
     Prog_RequestDirectory(state, S(TestWorldHome "/Pictures"), true, 0);
     TestScreenSettle(t);
     TestScreenPick(t, S("Logo.svg"));
-    if (!state->previewShown) TestScreenDo(t, TogglePreview, 0);
+    if (!state->preview.shown) TestScreenDo(t, TogglePreview, 0);
     TestJobsStall("picture ~/Pictures/Forest.jpg");
     TestScreenPick(t, S("Forest.jpg"));
-    Check(state->panelCount == 2 && state->previewJob);
+    Check(state->panelCount == 2 && state->preview.job);
     TestScreenDo(t, TabClose, 0);
     TestJobsGoOn(t);
-    Check(state->panelCount == 1 && !state->previewJob && StrIsEqual(state->previewPath, S(TestWorldHome "/Pictures/Logo.svg")));
+    Check(state->panelCount == 1 && !state->preview.job && StrIsEqual(state->preview.path, S(TestWorldHome "/Pictures/Logo.svg")));
     TestScreenClose(t);
 
     // A PDF's pages as they are scrolled to.
@@ -193,14 +193,14 @@ function void TestJobsPreview(TestStage *t)
     state = t->state;
     TestScreenPick(t, S("Contract.pdf"));
     TestScreenDo(t, TogglePreview, 0);
-    Check(state->pdf.pageCount && state->pdf.drawn[0].texture.u64[0] && !state->pdf.job);
+    Check(state->preview.pdf.pageCount && state->preview.pdf.drawn[0].texture.u64[0] && !state->preview.pdf.job);
     // A panel's own picture, then a text read again as it changes.
     TestScreenPick(t, S("Notes.txt"));
-    Check(StrIndexStr(state->previewText, S("apples"), SSF_None).exists && state->previewLineCount > 3);
-    state->previewAnchor = 2, state->previewCaret = 5;
-    state->previewStamp = 1;
+    Check(StrIndexStr(state->preview.text, S("apples"), SSF_None).exists && state->preview.lineCount > 3);
+    state->preview.anchor = 2, state->preview.caret = 5;
+    state->preview.stamp = 1;
     TestScreenWait(t, 3000);
-    Check(state->previewStamp != 1 && state->previewAnchor == 2 && state->previewCaret == 5 && state->previewText.length);
+    Check(state->preview.stamp != 1 && state->preview.anchor == 2 && state->preview.caret == 5 && state->preview.text.length);
     TestScreenClose(t);
 
     // Twenty megabytes of lines, of which one has a word of its own, past the first window.
@@ -220,27 +220,27 @@ function void TestJobsPreview(TestStage *t)
     state = t->state;
     TestScreenPick(t, S("long.txt"));
     TestScreenDo(t, TogglePreview, 0);
-    Check(state->previewWindowed && state->previewOffset == 0 && state->previewText.length <= Prog_TextWindow && state->textIndex.done && state->textIndex.lines == lines);
+    Check(state->preview.windowed && state->preview.offset == 0 && state->preview.text.length <= Prog_TextWindow && state->preview.textIndex.done && state->preview.textIndex.lines == lines);
     Prog_RequestTextWindow(state, special * width, special, 0, true);
     TestScreenSettle(t);
     // The window that came has the lines before the one gone to too, which is at the top.
-    Check(!state->textWindowJob && state->previewOffset && state->previewOffset == state->previewFirstLine * width && StrIndexStr(state->previewText, S("needle"), SSF_None).exists &&
-          state->textTopLine == special);
+    Check(!state->preview.textWindowJob && state->preview.offset && state->preview.offset == state->preview.firstLine * width && StrIndexStr(state->preview.text, S("needle"), SSF_None).exists &&
+          state->preview.textTopLine == special);
     TestScreenDo(t, InspectorStartFilter, 0);
     TestScreenType(t, S("needle"));
     TestScreenWait(t, 1000);
-    Check(!state->textFindJob && state->textFind.done && state->textFind.count == 1 && state->textFind.numbers[0] == special);
+    Check(!state->preview.textFindJob && state->preview.textFind.done && state->preview.textFind.count == 1 && state->preview.textFind.numbers[0] == special);
     TestScreenKey(t, Key_Escape, 0);
     // Its bytes: the first page, others as they are gone to, and a word found in them.
     TestScreenDo(t, InspectorToggleHex, 0);
-    Check(state->previewHex && state->hexPageCount == (lines * width + Prog_HexPageBytes - 1) / Prog_HexPageBytes && state->hexPages[0]);
+    Check(state->preview.hex && state->preview.hexPageCount == (lines * width + Prog_HexPageBytes - 1) / Prog_HexPageBytes && state->preview.hexPages[0]);
     TestScreenDo(t, InspectorStartFind, 0);
     TestScreenType(t, S("needle"));
     Prog_FindHex(state);
     TestScreenSettle(t);
     TestScreenWait(t, 500);
     u64 found = special * width + 10;
-    Check(!state->hexFindJob && state->previewAnchor == found && state->previewCaret == found + 6 && !state->hexPageJob && state->hexPages[found / Prog_HexPageBytes]);
+    Check(!state->preview.hexFindJob && state->preview.anchor == found && state->preview.caret == found + 6 && !state->preview.hexPageJob && state->preview.hexPages[found / Prog_HexPageBytes]);
     TestNoticed(state, "");
     TestScreenType(t, S("s"));
     Prog_FindHex(state);
@@ -260,7 +260,7 @@ function void TestJobsPreview(TestStage *t)
     state = t->state;
     TestScreenPick(t, S("glass.obj"));
     TestScreenDo(t, TogglePreview, 0);
-    Check(state->model.partCount == 2 && state->model.seeTriangles == 1);
+    Check(state->preview.model.partCount == 2 && state->preview.model.seeTriangles == 1);
     TestScreenClose(t);
     TestWorldMore = NULL, TestWorldMoreCount = 0;
 }
@@ -615,7 +615,7 @@ function void TestJobsMedia(TestStage *t)
     TestScreenDo(t, TogglePreview, 0);
     TestScreenDo(t, InspectorPlay, 0);
     TestScreenWait(t, 500);
-    Check(!state->playerJob && !state->videoJob && !state->video);
+    Check(!state->player.job && !state->player.videoJob && !state->player.video);
     TestScreenClose(t);
     TestWorldMore = NULL, TestWorldMoreCount = 0;
 
@@ -626,7 +626,7 @@ function void TestJobsMedia(TestStage *t)
     TestScreenPick(t, S("Song.mp3"));
     TestScreenDo(t, TogglePreview, 0);
     TestScreenDo(t, InspectorPickCover, 0);
-    Check(!state->pickingCover);
+    Check(!state->inspector.pickingCover);
     TestAsked("ask for Choose the album cover", 1);
     TestNoticed(state, "");
     TestWorldObeys = false;
@@ -639,7 +639,7 @@ function void TestJobsMedia(TestStage *t)
     Prog_StartTransfer(state, Prog_TransferOp_AudioTags, &song, 1, S(TestWorldHome "/Music"), S("title\tNight train"));
     TestScreenSettle(t);
     TestNoticed(state, "");
-    Check(StrIsEqual(state->previewTags.values[0], S("Night train")));
+    Check(StrIsEqual(state->preview.tags.values[0], S("Night train")));
     TestScreenPick(t, S("Interview.flac"));
     TestScreenDo(t, ConvertAudio, 0);
     TestNoticed(state, "");
@@ -656,7 +656,7 @@ function void TestJobsMedia(TestStage *t)
     Check(state->torrent.info.fileCount == 2 && state->torrent.done && state->torrent.done[0] == 1048576 && state->torrent.done[1] == 0);
     TestJobsStall("run aria2-next");
     TestScreenDo(t, DownloadTorrent, 0);
-    Check(state->torrents.v.header.count == 1 && Prog_TorrentSlot(state, state->previewPath) != UINT32_MAX);
+    Check(state->torrents.v.header.count == 1 && Prog_TorrentSlot(state, state->preview.path) != UINT32_MAX);
     TestJobsGoOn(t);
     Check(!state->torrents.v.header.count && !TestJobsTransferring(state));
     TestAsked("trash ~/Downloads/two films.torrent", 1);
@@ -775,12 +775,12 @@ function void TestJobsWindow(TestStage *t)
     TestScreenPick(t, S("Downloads"));
     TestScreenDo(t, TogglePreview, 0);
     TestScreenDo(t, InspectorToggleUsage, 0);
-    Check(!state->usageJob && state->usage.folderCount);
+    Check(!state->usage.job && state->usage.scan.folderCount);
     String installer = S(TestWorldHome "/Downloads/installer.exe");
-    u64 bytes = state->usage.folders[0].bytes;
+    u64 bytes = state->usage.scan.folders[0].bytes;
     Prog_TrashPaths(state, &installer, 1, S(TestWorldHome "/Downloads"));
     TestScreenSettle(t);
-    Check(bytes - state->usage.folders[0].bytes == 73400320);
+    Check(bytes - state->usage.scan.folders[0].bytes == 73400320);
     TestScreenClose(t);
 
     String executable = {0};

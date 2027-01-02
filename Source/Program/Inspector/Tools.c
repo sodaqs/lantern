@@ -53,11 +53,11 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         outer = UI_PushParent(line);
     }
     if (!footer) {
-        P_Progress *progress = &state->playerProgress[state->playerSlot];
-        b32 mine = state->playerJob && state->playerHash == hash, playing = mine && !atomic_load(&progress->paused);
+        P_Progress *progress = &state->player.progress[state->player.slot];
+        b32 mine = state->player.job && state->player.hash == hash, playing = mine && !atomic_load(&progress->paused);
         Prog__ToolbarRowButton(state, S("InspectorPlay"), playing ? Icon_Pause : Icon_Play, Prog_CommandKind_InspectorPlay, 0, (String){0}, m);
         if (mine) {
-            u64 at = atomic_load(&progress->doneBytes), length = (u64)(state->previewSeconds * 1000);
+            u64 at = atomic_load(&progress->doneBytes), length = (u64)(state->preview.seconds * 1000);
             String clock = length ? StrFormat(frame, "%S / %S", Prog_Clock(frame, Min(at, length)), Prog_Clock(frame, length)) : Prog_Clock(frame, at);
             UI_SetNextFont(m->detail);
             Prog_LabelPadded(clock, UI_TextContent(), bar, apart, apart, theme->textDim, 0);
@@ -66,7 +66,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         // How loud: the speaker turns the sound off and on again, and the bar beside it sets it by a press, a drag or the wheel, which what
         // plays follows as it moves; the setting is kept once it is let go.
         Prog_Spacer(UI_Pixels(apart), UI_Pixels(bar));
-        u32 volume = state->volumeDragging ? state->volumeDragged : state->audioMuted ? 0 : state->audioVolume;
+        u32 volume = state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0 : state->audioVolume;
         String speaker = !volume ? Icon_VolumeX : volume < 34 ? Icon_Volume : volume < 67 ? Icon_Volume1 : Icon_Volume2;
         Prog__ToolbarRowButton(state, S("InspectorMute"), speaker, Prog_CommandKind_InspectorMute, 0, (String){0}, m);
         f32 track = floorf(64.0f * s + 0.5f), thick = MaxF32(2, floorf(3.2f * s + 0.5f)), knob = floorf(11.2f * s + 0.5f);
@@ -74,12 +74,12 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
         UI_SetNextPrefHeight(UI_Pixels(bar));
         UI_Block *slider = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorVolume")), UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
         UI_Interaction drag = UI_InteractionFromBlock(slider);
-        if (drag.pressed) state->volumeDragging = true;
-        if (state->volumeDragging) state->volumeDragged = (u8)(UI_Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / track, 0, 1) * 100 + 0.5f);
-        atomic_store(&state->playerVolume, state->volumeDragging ? state->volumeDragged : state->audioMuted ? 0u : state->audioVolume);
-        if (state->volumeDragging && !drag.active) {
-            state->volumeDragging = false;
-            Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->volumeDragged;
+        if (drag.pressed) state->player.volumeDragging = true;
+        if (state->player.volumeDragging) state->player.volumeDragged = (u8)(UI_Clamp((UI->mouse.x - slider->rect.x0 - knob * 0.5f) / track, 0, 1) * 100 + 0.5f);
+        atomic_store(&state->player.volume, state->player.volumeDragging ? state->player.volumeDragged : state->player.muted ? 0u : state->audioVolume);
+        if (state->player.volumeDragging && !drag.active) {
+            state->player.volumeDragging = false;
+            Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->player.volumeDragged;
         }
         i32 notches = Prog_WheelNotches(slider);
         if (notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)volume + notches * 5, 100));

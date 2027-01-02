@@ -18,9 +18,9 @@ function void Prog__PdfPageRun(P_Job *job)
 function b32 Prog__PdfPageDone(Prog_State *state, P_Job *job)
 {
     const Prog__PdfInput *input = job->input;
-    if (state->pdf.job == job) state->pdf.job = NULL;
+    if (state->preview.pdf.job == job) state->preview.pdf.job = NULL;
     const P_Image *image = job->result;
-    if (image && image->pixels && state->pdf.pageCount && StrIsEqual(input->path, state->previewPath)) Prog__KeepPdfPage(state, input->page, *image);
+    if (image && image->pixels && state->preview.pdf.pageCount && StrIsEqual(input->path, state->preview.path)) Prog__KeepPdfPage(state, input->page, *image);
     return true;
 }
 
@@ -30,8 +30,8 @@ function void Prog__RequestPdfPage(Prog_State *state, u32 page, i32 width)
 {
     P_Job *job = Prog_JobCreate(state, &Prog_PdfPageJob, Prog_PanelId(state));
     Prog__PdfInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PdfInput);
-    *input = (Prog__PdfInput){ .path = StrCopy(&job->arena, state->previewPath), .copy = StrCopy(&job->arena, state->previewCopy), .page = page, .width = width };
-    state->pdf.job = job;
+    *input = (Prog__PdfInput){ .path = StrCopy(&job->arena, state->preview.path), .copy = StrCopy(&job->arena, state->preview.copy), .page = page, .width = width };
+    state->preview.pdf.job = job;
     P_JobSubmit(job);
 }
 
@@ -50,10 +50,10 @@ global const Prog_JobType Prog_WarmPdfJob = { .name = "WarmPdf", .queue = Prog_Q
 function void Prog_WarmPdf(Prog_State *state)
 {
     if (state->opening || Prog_Distant(state)) return;
-    for (u64 i = 0; state->warmPdf && i < state->directory.count; ++i) {
+    for (u64 i = 0; state->inspector.warmPdf && i < state->directory.count; ++i) {
         String name = state->directory.entries[i].file.name;
         if (state->directory.entries[i].file.kind == P_FileKind_Directory || name.length < 4 || !Prog_EqualFolded(StrFrom(name, name.length - 4), S(".pdf"))) continue;
-        state->warmPdf = false;
+        state->inspector.warmPdf = false;
         P_Job *job = Prog_JobCreate(state, &Prog_WarmPdfJob, Prog_JobOwner_Window);
         String *path = job->input = ArenaPushStruct(&job->arena, String);
         *path = Prog_JoinPath(&job->arena, state->directory.path, name);
@@ -72,9 +72,9 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextChildrenLayout(UI_Layout_Vertical);
     UI_SetNextChildrenPadding((UI_Padding){ left, gap, right, 0 });
     UI_Block *view = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorPdf")), UI_Flag_Clip | UI_Flag_Scrollable);
-    if (state->inspectorResetScroll) {
+    if (state->preview.resetScroll) {
         view->scrollOffset = view->scrollShown = (UI_Vec2){0};
-        state->inspectorResetScroll = false;
+        state->preview.resetScroll = false;
     }
     if (!UI->animate) view->scrollShown = view->scrollOffset;
     UI_LimitScrollEase(view);
@@ -85,8 +85,8 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
     u32 wanted = UINT32_MAX;
     f32 at = 0, skipped = 0;
     UI_Parent(view) {
-        for (u32 i = 0; i < state->pdf.pageCount; ++i) {
-            f32 height = floorf(width * state->pdf.sizes[2 * i + 1] / MaxF32(1, state->pdf.sizes[2 * i]) + 0.5f);
+        for (u32 i = 0; i < state->preview.pdf.pageCount; ++i) {
+            f32 height = floorf(width * state->preview.pdf.sizes[2 * i + 1] / MaxF32(1, state->preview.pdf.sizes[2 * i]) + 0.5f);
             if (at + height < from || at > to) {
                 skipped += height + gap;
                 at += height + gap;
@@ -95,12 +95,12 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
             if (skipped > 0) Prog_Spacer(UI_Pixels(width), UI_Pixels(skipped));
             skipped = 0;
             Prog_PdfPage *drawn = NULL;
-            for (u32 d = 0; d < Prog_PdfDrawn && !drawn; ++d) if (state->pdf.drawn[d].texture.u64[0] && state->pdf.drawn[d].page == i) drawn = &state->pdf.drawn[d];
+            for (u32 d = 0; d < Prog_PdfDrawn && !drawn; ++d) if (state->preview.pdf.drawn[d].texture.u64[0] && state->preview.pdf.drawn[d].page == i) drawn = &state->preview.pdf.drawn[d];
             if (drawn) drawn->used = UI->frameIndex;
             // Drawn again once the view is a tenth wider or narrower than the page was drawn for.
             // Not while the inspector slides, whose widths on the way would each be drawn for nothing.
             if ((!drawn || fabsf((f32)drawn->width - width) > width * 0.1f) && wanted == UINT32_MAX && !state->inspectorSliding) wanted = i;
-            R_TextureHandle texture = drawn ? drawn->texture : i == 0 && state->previewPicture ? state->previewTexture : (R_TextureHandle){0};
+            R_TextureHandle texture = drawn ? drawn->texture : i == 0 && state->preview.picture ? state->preview.texture : (R_TextureHandle){0};
             UI_SetNextPrefWidth(UI_Pixels(width));
             UI_SetNextPrefHeight(UI_Pixels(height));
             if (texture.u64[0]) {
@@ -115,7 +115,7 @@ function void Prog__InspectorPdf(Prog_State *state, const Prog_Metrics *m)
         }
         if (skipped > 0) Prog_Spacer(UI_Pixels(width), UI_Pixels(skipped));
     }
-    if (wanted != UINT32_MAX && !state->pdf.job && view->rect.y1 > view->rect.y0) Prog__RequestPdfPage(state, wanted, (i32)width);
+    if (wanted != UINT32_MAX && !state->preview.pdf.job && view->rect.y1 > view->rect.y0) Prog__RequestPdfPage(state, wanted, (i32)width);
     (void)theme;
     Prog_ScrollBar(view, floorf(m->row * 3), S("InspectorPdf"), 1, m);
 }

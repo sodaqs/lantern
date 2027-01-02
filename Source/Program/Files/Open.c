@@ -148,5 +148,5 @@ function void Prog_Reveal(Prog_State *state, String folder, String item, b32 ins
     if (panel != UINT32_MAX) Prog_SelectTab(state, tab);
     if (item.length) Prog_ShowInFolder(state, Prog_JoinPath(&state->frameArena, folder, item), false);
     else if (!Prog_SamePath(Prog_TabPath(state, state->activeTab), folder)) Prog_RequestDirectory(state, folder, true, 0);
-    if (inspect) state->previewShown = true;
+    if (inspect) state->preview.shown = true;
 }

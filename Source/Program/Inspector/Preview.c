@@ -13,10 +13,10 @@ function void Prog__InspectRun(P_Job *job)
 function b32 Prog__InspectDone(Prog_State *state, P_Job *job)
 {
     const String *path = job->input;
-    if (state->tipJob == job) state->tipJob = NULL;
-    if (!job->result || !StrIsEqual(*path, state->tipPath) || P_IsCancelled(&job->cancelToken)) return false;
-    state->tip = *(Prog_Inspected *)job->result;
-    state->tipKnown = true;
+    if (state->inspector.tipJob == job) state->inspector.tipJob = NULL;
+    if (!job->result || !StrIsEqual(*path, state->inspector.tipPath) || P_IsCancelled(&job->cancelToken)) return false;
+    state->inspector.tip = *(Prog_Inspected *)job->result;
+    state->inspector.tipKnown = true;
     return true;
 }
 
@@ -25,15 +25,15 @@ global const Prog_JobType Prog_InspectJob = { .name = "Inspect", .queue = Prog_Q
 // Starts finding out what a sidebar tip shows of `path`, unless that is already under way or known.
 function void Prog_InspectFolder(Prog_State *state, String path)
 {
-    if (StrIsEqual(path, state->tipPath)) return;
-    if (state->tipJob) P_RequestCancel(&state->tipJob->cancelToken);
-    ArenaClear(&state->tipArena);
-    state->tipPath = StrCopy(&state->tipArena, path);
-    state->tipKnown = false;
+    if (StrIsEqual(path, state->inspector.tipPath)) return;
+    if (state->inspector.tipJob) P_RequestCancel(&state->inspector.tipJob->cancelToken);
+    ArenaClear(&state->inspector.tipArena);
+    state->inspector.tipPath = StrCopy(&state->inspector.tipArena, path);
+    state->inspector.tipKnown = false;
     P_Job *job = Prog_JobCreate(state, &Prog_InspectJob, Prog_JobOwner_Window);
     String *input = job->input = ArenaPushStruct(&job->arena, String);
     *input = StrCopy(&job->arena, path);
-    state->tipJob = job;
+    state->inspector.tipJob = job;
     P_JobSubmit(job);
 }
 
@@ -53,37 +53,38 @@ function void Prog_DropModel(Prog_ModelView *model)
 }
 
 // Lets go of a big text file's window, its line count and the lines found in it, and of their jobs.
-function void Prog_ReleaseTextWindow(Arena *window, Arena *index, Arena *find, P_Job *windowJob, P_Job *indexJob, P_Job *findJob)
+function void Prog__ReleaseTextWindow(Prog_InspectorTab *preview)
 {
-    if (windowJob) P_RequestCancel(&windowJob->cancelToken);
-    if (indexJob) P_RequestCancel(&indexJob->cancelToken);
-    if (findJob) P_RequestCancel(&findJob->cancelToken);
-    ArenaRelease(window);
-    ArenaRelease(index);
-    ArenaRelease(find);
+    if (preview->textWindowJob) P_RequestCancel(&preview->textWindowJob->cancelToken);
+    if (preview->textIndexJob) P_RequestCancel(&preview->textIndexJob->cancelToken);
+    if (preview->textFindJob) P_RequestCancel(&preview->textFindJob->cancelToken);
+    ArenaRelease(&preview->textWindowArena);
+    ArenaRelease(&preview->textIndexArena);
+    ArenaRelease(&preview->textFindArena);
 }
 
-// Lets go of an inspector's preview: its jobs, its textures, its model's mesh and its arena.
-function void Prog_ReleasePreview(Arena *arena, R_TextureHandle texture, R_TextureHandle cover, Prog_ModelView *model, Prog_PdfView *pdf, P_Job *job, P_Job *hexJob)
+// Lets go of a tab's inspector as the tab closes: its jobs, its textures, its model's mesh and its arenas.
+function void Prog_ReleasePreview(Prog_InspectorTab *preview)
 {
-    R_TextureRelease(cover);
-    if (job) P_RequestCancel(&job->cancelToken);
-    if (hexJob) P_RequestCancel(&hexJob->cancelToken);
-    if (pdf->job) P_RequestCancel(&pdf->job->cancelToken);
-    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(pdf->drawn[i].texture);
-    R_TextureRelease(texture);
-    R_TextureRelease(model->texture);
-    Prog_DropModel(model);
-    ArenaRelease(&model->arena);
-    ArenaRelease(arena);
+    R_TextureRelease(preview->cover);
+    if (preview->job) P_RequestCancel(&preview->job->cancelToken);
+    if (preview->hexPageJob) P_RequestCancel(&preview->hexPageJob->cancelToken);
+    if (preview->pdf.job) P_RequestCancel(&preview->pdf.job->cancelToken);
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(preview->pdf.drawn[i].texture);
+    R_TextureRelease(preview->texture);
+    R_TextureRelease(preview->model.texture);
+    Prog_DropModel(&preview->model);
+    ArenaRelease(&preview->model.arena);
+    ArenaRelease(&preview->arena);
+    Prog__ReleaseTextWindow(preview);
 }
 
 // Keeps the drawn `page` of the inspector's PDF in place of the same page at another width, else of the page in sight least recently.
 function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image)
 {
-    Prog_PdfPage *slot = &state->pdf.drawn[0];
+    Prog_PdfPage *slot = &state->preview.pdf.drawn[0];
     for (u32 i = 0; i < Prog_PdfDrawn; ++i) {
-        Prog_PdfPage *at = &state->pdf.drawn[i];
+        Prog_PdfPage *at = &state->preview.pdf.drawn[i];
         if (at->texture.u64[0] && at->page == page) { slot = at; break; }
         if (!at->texture.u64[0] ? slot->texture.u64[0] != 0 : slot->texture.u64[0] && at->used < slot->used) slot = at;
     }
@@ -95,42 +96,42 @@ function void Prog__KeepPdfPage(Prog_State *state, u32 page, P_Image image)
 // Lets go of the inspector's PDF, as another item shows.
 function void Prog__DropPdf(Prog_State *state)
 {
-    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(state->pdf.drawn[i].texture);
-    MemZero(state->pdf.drawn, sizeof(state->pdf.drawn));
-    if (state->pdf.job) P_RequestCancel(&state->pdf.job->cancelToken);
-    state->pdf.job = NULL;
-    state->pdf.pageCount = 0;
-    state->pdf.sizes = NULL;
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(state->preview.pdf.drawn[i].texture);
+    MemZero(state->preview.pdf.drawn, sizeof(state->preview.pdf.drawn));
+    if (state->preview.pdf.job) P_RequestCancel(&state->preview.pdf.job->cancelToken);
+    state->preview.pdf.job = NULL;
+    state->preview.pdf.pageCount = 0;
+    state->preview.pdf.sizes = NULL;
 }
 
 // Puts the picture `preview` brought in the inspector's texture.
 function void Prog__KeepPicture(Prog_State *state, const Prog_Preview *preview)
 {
     // The texture is made again for a picture of another size.
-    if (state->previewTexture.u64[0] && (state->previewTextureWidth != preview->width || state->previewTextureHeight != preview->height)) {
-        R_TextureRelease(state->previewTexture);
-        state->previewTexture = (R_TextureHandle){0};
+    if (state->preview.texture.u64[0] && (state->preview.textureWidth != preview->width || state->preview.textureHeight != preview->height)) {
+        R_TextureRelease(state->preview.texture);
+        state->preview.texture = (R_TextureHandle){0};
     }
-    if (!state->previewTexture.u64[0]) state->previewTexture = R_TextureCreateRGBA(preview->width, preview->height, preview->pixels);
-    else R_TextureUpdateRGBA(state->previewTexture, 0, 0, preview->width, preview->height, preview->pixels);
-    if (state->previewTexture.u64[0]) R_TextureSmooth(state->previewTexture);
-    state->previewTextureWidth = preview->width;
-    state->previewTextureHeight = preview->height;
-    state->previewPicture = state->previewTexture.u64[0] != 0;
-    state->previewImage = state->previewPicture && preview->image;
+    if (!state->preview.texture.u64[0]) state->preview.texture = R_TextureCreateRGBA(preview->width, preview->height, preview->pixels);
+    else R_TextureUpdateRGBA(state->preview.texture, 0, 0, preview->width, preview->height, preview->pixels);
+    if (state->preview.texture.u64[0]) R_TextureSmooth(state->preview.texture);
+    state->preview.textureWidth = preview->width;
+    state->preview.textureHeight = preview->height;
+    state->preview.picture = state->preview.texture.u64[0] != 0;
+    state->preview.image = state->preview.picture && preview->image;
     // What the picture is, kept with it while the next item's preview is read, which draws it as it was drawn.
-    state->previewWaveform = state->previewImage && state->previewSeconds > 0 && Prog_IsAudio(state->previewPath);
-    state->previewVector = state->previewImage && Prog_IsSvg(state->previewPath);
-    state->previewHeld += (u64)preview->width * (u64)preview->height * 4;
-    state->previewImageWidth = preview->sourceWidth;
-    state->previewImageHeight = preview->sourceHeight;
+    state->preview.waveform = state->preview.image && state->preview.seconds > 0 && Prog_IsAudio(state->preview.path);
+    state->preview.vector = state->preview.image && Prog_IsSvg(state->preview.path);
+    state->preview.held += (u64)preview->width * (u64)preview->height * 4;
+    state->preview.imageWidth = preview->sourceWidth;
+    state->preview.imageHeight = preview->sourceHeight;
 }
 
 // Whether the inspector's item is still being read for the first time, or again after its picture went: read again as it changed, what is known
 // of it stands until then.
 function b32 Prog_PreviewComing(const Prog_State *state)
 {
-    return state->previewJob && !state->previewDraft && (state->previewDropped || !((const Prog_PreviewInput *)state->previewJob->input)->again);
+    return state->preview.job && !state->preview.draft && (state->preview.dropped || !((const Prog_PreviewInput *)state->preview.job->input)->again);
 }
 
 // Empties what the inspector's text, bytes, pages and facts are kept in, for those of the item at `path` to take their place; the picture and
@@ -138,50 +139,50 @@ function b32 Prog_PreviewComing(const Prog_State *state)
 function void Prog_ClearPreview(Prog_State *state, String path)
 {
     path = StrCopy(&state->frameArena, path);
-    ArenaReset(&state->previewArena, Prog_IdleArenaBytes);
-    state->previewPath = StrCopy(&state->previewArena, path);
-    ++state->textVersion;
-    state->previewText = state->previewMedia = (String){0};
-    state->previewLinks = 0;
-    state->previewOffered = false;
-    state->previewCopy = (String){0};
-    state->previewSeconds = 0;
-    state->previewTags = (Prog_AudioTags){0};
-    R_TextureRelease(state->previewCover);
-    state->previewCover = (R_TextureHandle){0};
+    ArenaReset(&state->preview.arena, Prog_IdleArenaBytes);
+    state->preview.path = StrCopy(&state->preview.arena, path);
+    ++state->inspector.textVersion;
+    state->preview.text = state->preview.media = (String){0};
+    state->preview.links = 0;
+    state->preview.offered = false;
+    state->preview.copy = (String){0};
+    state->preview.seconds = 0;
+    state->preview.tags = (Prog_AudioTags){0};
+    R_TextureRelease(state->preview.cover);
+    state->preview.cover = (R_TextureHandle){0};
     state->torrent.info = (Prog_TorrentInfo){0};
     state->torrent.skip = NULL;
     state->torrent.done = NULL;
     state->torrent.read = false;
-    state->previewAnchor = state->previewCaret = 0;
-    state->previewTextFocus = false;
-    state->previewDropped = state->previewDraft = false;
-    state->previewHex = state->previewArchive = state->previewArchiveCounted = state->previewDocument = false;
-    state->hexPages = state->hexSlots = NULL;
-    state->hexSlotPage = NULL;
-    state->hexPageCount = state->hexBase = state->hexPress = 0;
-    state->hexJumpTo = UINT64_MAX;
-    if (state->hexFindJob) P_RequestCancel(&state->hexFindJob->cancelToken);
-    state->hexFindJob = NULL;
-    state->hexSize = 0;
-    if (state->hexPageJob) P_RequestCancel(&state->hexPageJob->cancelToken);
-    state->hexPageJob = NULL;
+    state->preview.anchor = state->preview.caret = 0;
+    state->preview.textFocus = false;
+    state->preview.dropped = state->preview.draft = false;
+    state->preview.hex = state->preview.archive = state->preview.archiveCounted = state->preview.document = false;
+    state->preview.hexPages = state->preview.hexSlots = NULL;
+    state->preview.hexSlotPage = NULL;
+    state->preview.hexPageCount = state->preview.hexBase = state->preview.hexPress = 0;
+    state->preview.hexJumpTo = UINT64_MAX;
+    if (state->preview.hexFindJob) P_RequestCancel(&state->preview.hexFindJob->cancelToken);
+    state->preview.hexFindJob = NULL;
+    state->preview.hexSize = 0;
+    if (state->preview.hexPageJob) P_RequestCancel(&state->preview.hexPageJob->cancelToken);
+    state->preview.hexPageJob = NULL;
     Prog__DropPdf(state);
-    state->previewLines = state->previewRows = state->previewKept = NULL;
-    state->findMatches = NULL;
-    state->findCount = 0;
-    state->previewLineStates = NULL;
-    state->previewSyntax = Prog_Syntax_None;
-    state->previewLineCount = state->previewRowColumns = 0;
-    Prog_ReleaseTextWindow(&state->textWindowArena, &state->textIndexArena, &state->textFindArena, state->textWindowJob, state->textIndexJob, state->textFindJob);
-    state->textWindowJob = state->textIndexJob = state->textFindJob = NULL;
-    state->textIndex = (Prog_TextIndex){0};
-    state->textFind = state->textSaved = (Prog_FoundLines){0};
-    state->textFindAsked = UINT32_MAX;
-    state->previewNumbers = NULL;
-    state->previewWindowed = state->textJump = state->textFound = state->textKeepTop = false;
-    state->previewSize = state->previewOffset = state->previewFirstLine = state->textTopLine = 0;
-    state->textTopPart = 0;
+    state->preview.lines = state->preview.rows = state->preview.kept = NULL;
+    state->preview.findMatches = NULL;
+    state->preview.findCount = 0;
+    state->preview.lineStates = NULL;
+    state->preview.syntax = Prog_Syntax_None;
+    state->preview.lineCount = state->preview.rowColumns = 0;
+    Prog__ReleaseTextWindow(&state->preview);
+    state->preview.textWindowJob = state->preview.textIndexJob = state->preview.textFindJob = NULL;
+    state->preview.textIndex = (Prog_TextIndex){0};
+    state->preview.textFind = state->preview.textSaved = (Prog_FoundLines){0};
+    state->preview.textFindAsked = UINT32_MAX;
+    state->preview.numbers = NULL;
+    state->preview.windowed = state->preview.textJump = state->preview.textFound = state->preview.textKeepTop = false;
+    state->preview.size = state->preview.offset = state->preview.firstLine = state->preview.textTopLine = 0;
+    state->preview.textTopPart = 0;
 }
 
 // Whether `path` is named as a picture is that can take a while to read.
@@ -201,7 +202,7 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
 {
     // Until all of a large picture is read, a rough copy of it shows; one that changed keeps showing as it was.
     String within = {0}, inside = {0};
-    b32 draft = !folder && !archive && !state->inspectorHex && size >= Prog_DraftBytes && (!again || state->previewDropped) && Prog__IsPhoto(path) &&
+    b32 draft = !folder && !archive && !state->inspector.hex && size >= Prog_DraftBytes && (!again || state->preview.dropped) && Prog__IsPhoto(path) &&
                 !P_IsServerPath(path) && !(Prog_ArchiveSplit(path, &within, &inside) && inside.length);
     Prog_SubmitPreviewJob(state, path, folder, archive, size, again, draft, false);
 }
@@ -211,22 +212,22 @@ function void Prog__SubmitPreview(Prog_State *state, String path, b32 folder, b3
 // the time at most; and it waits while the file plays, while it is being read, and while a filter shows lines picked from it.
 function void Prog__RefreshPreview(Prog_State *state, String path, u64 stamp, u64 size)
 {
-    b32 plays = (state->playerJob || state->videoJob) && state->playerHash == MapHashBytes(path.value, path.length);
-    if (plays || state->previewJob || state->textWindowJob || state->textIndexJob || state->textFindJob || state->textFound) return;
-    u64 now = PlatformNowMicroseconds(), next = state->previewSubmitted + state->previewTook + Max(state->previewTook * 4, (u64)1000000);
+    b32 plays = (state->player.job || state->player.videoJob) && state->player.hash == MapHashBytes(path.value, path.length);
+    if (plays || state->preview.job || state->preview.textWindowJob || state->preview.textIndexJob || state->preview.textFindJob || state->preview.textFound) return;
+    u64 now = PlatformNowMicroseconds(), next = state->preview.submitted + state->preview.took + Max(state->preview.took * 4, (u64)1000000);
     if (now < next) {
         Prog_WakeAt(state, next);
         return;
     }
-    state->previewStamp = stamp;
-    if (!state->previewWindowed || size <= Prog_TextWindow || size <= state->previewOffset) {
+    state->preview.stamp = stamp;
+    if (!state->preview.windowed || size <= Prog_TextWindow || size <= state->preview.offset) {
         Prog__SubmitPreview(state, path, false, false, size, true);
         return;
     }
     // A big text's window is read where it is, and the lines of all of it counted again.
-    state->previewSubmitted = now;
-    state->previewSize = size;
-    Prog__ReadTextWindow(state, state->previewOffset, state->previewFirstLine, state->textWindowFrom == state->previewOffset ? state->textWindowOpen : 0, false);
+    state->preview.submitted = now;
+    state->preview.size = size;
+    Prog__ReadTextWindow(state, state->preview.offset, state->preview.firstLine, state->preview.textWindowFrom == state->preview.offset ? state->preview.textWindowOpen : 0, false);
     Prog_RequestTextIndex(state);
 }
 
@@ -239,11 +240,11 @@ function void Prog_UpdatePreview(Prog_State *state)
         Prog_UsePanel(state, Prog_PanelIndex(state, state->panels[state->currentPanel].inspectorOf));
         Prog_UpdatePreview(state);
         u32 at = Prog_PanelIndex(state, inner);
-        if (at != UINT32_MAX && state->previewFolder) Prog_UsePanel(state, at);
+        if (at != UINT32_MAX && state->preview.folder) Prog_UsePanel(state, at);
         else if (at != UINT32_MAX) Prog_ActivatePanel(state, state->currentPanel);
         return;
     }
-    if (!state->previewShown) {
+    if (!state->preview.shown) {
         Prog_DropInspectorPanel(state, state->panels[state->currentPanel].id);
         return;
     }
@@ -262,54 +263,54 @@ function void Prog_UpdatePreview(Prog_State *state)
         stamp = archive || (!folder && !online && !state->directory.archive) ? entry->file.size ^ (u64)entry->file.modifiedTimeUnix : 0;
     }
     b32 drive = want.length && state->focusedRow < state->directory.count && state->directory.entries[state->focusedRow].file.kind == P_FileKind_Drive;
-    if (state->inspectorUsage && (drive || (folder && !archive))) Prog_RequestUsage(state, want, false);
-    if (StrIsEqual(want, state->previewPath)) {
+    if (state->usage.shown && (drive || (folder && !archive))) Prog_RequestUsage(state, want, false);
+    if (StrIsEqual(want, state->preview.path)) {
         // Its picture or model went while it was out of sight, and is read again to take its place as it was.
-        if (state->previewDropped && !state->previewJob) {
-            state->previewStamp = stamp;
+        if (state->preview.dropped && !state->preview.job) {
+            state->preview.stamp = stamp;
             Prog__SubmitPreview(state, want, false, false, size, true);
         }
         // A folder whose list went with the inspector closing is listed again as it opens.
-        if (state->previewFolder && want.length && Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) == UINT32_MAX) Prog_ListInInspector(state, want);
-        if (stamp == state->previewStamp) return;
+        if (state->preview.folder && want.length && Prog_InspectorPanel(state, state->panels[state->currentPanel].id, false) == UINT32_MAX) Prog_ListInInspector(state, want);
+        if (stamp == state->preview.stamp) return;
         if (!archive && stamp) {
             Prog__RefreshPreview(state, want, stamp, size);
             return;
         }
-        state->previewStamp = stamp;
+        state->preview.stamp = stamp;
         if (!archive) return;
         // An archive that changed, as when files are dropped into it, is counted again; its list stays where it is and its old totals show
         // until the new ones come.
-        if (state->previewJob) P_RequestCancel(&state->previewJob->cancelToken);
+        if (state->preview.job) P_RequestCancel(&state->preview.job->cancelToken);
         Prog__SubmitPreview(state, want, false, true, size, false);
         return;
     }
-    state->previewStamp = stamp;
-    if (state->previewJob) P_RequestCancel(&state->previewJob->cancelToken);
-    state->previewJob = NULL;
+    state->preview.stamp = stamp;
+    if (state->preview.job) P_RequestCancel(&state->preview.job->cancelToken);
+    state->preview.job = NULL;
     // A file after a picture or a model keeps that up until its own preview is read, rather than its details showing for a moment between them.
     b32 hold = want.length && !folder && !archive && !online;
-    if (!hold) Prog_DropModel(&state->model);
+    if (!hold) Prog_DropModel(&state->preview.model);
     Prog_ClearPreview(state, want);
     // What played stops once another item is shown, and a video's frame goes with it, for its still to show when it is back.
     u64 wanted = MapHashBytes(want.value, want.length);
-    if ((state->playerJob || state->videoJob) && state->playerHash != wanted) Prog_StopPlayer(state);
-    if (state->autoplayedHash != wanted) state->autoplayedHash = 0;
-    if (state->videoTexture.u64[0] && state->videoHash != wanted) {
-        R_TextureRelease(state->videoTexture);
-        state->videoTexture = (R_TextureHandle){0};
-        state->videoHash = 0;
+    if ((state->player.job || state->player.videoJob) && state->player.hash != wanted) Prog_StopPlayer(state);
+    if (state->player.autoplayedHash != wanted) state->player.autoplayedHash = 0;
+    if (state->player.videoTexture.u64[0] && state->player.videoHash != wanted) {
+        R_TextureRelease(state->player.videoTexture);
+        state->player.videoTexture = (R_TextureHandle){0};
+        state->player.videoHash = 0;
     }
-    if (state->strip.hash && state->strip.hash != wanted) Prog_DropStrip(state);
-    if (!hold || !state->previewImage) state->previewPicture = state->previewImage = state->previewWaveform = state->previewVector = false;
-    state->previewFolder = folder || archive;
-    state->imagePan = (UI_Vec2){0};
-    state->inspectorResetScroll = true;
+    if (state->player.strip.hash && state->player.strip.hash != wanted) Prog_DropStrip(state);
+    if (!hold || !state->preview.image) state->preview.picture = state->preview.image = state->preview.waveform = state->preview.vector = false;
+    state->preview.folder = folder || archive;
+    state->preview.imagePan = (UI_Vec2){0};
+    state->preview.resetScroll = true;
     if (!want.length) return;
     // A file only in the cloud is not read, which would download it; opening it does.
     if (online && !folder) {
-        ++state->textVersion;
-        state->previewText = StrCopy(&state->previewArena, Tr("This file is only in the cloud. Open it to download it, and preview it after."));
+        ++state->inspector.textVersion;
+        state->preview.text = StrCopy(&state->preview.arena, Tr("This file is only in the cloud. Open it to download it, and preview it after."));
         return;
     }
     if (folder || archive) Prog_ListInInspector(state, want);
@@ -321,44 +322,31 @@ function void Prog_UpdatePreview(Prog_State *state)
 #define Prog_UnseenMicroseconds Millions(15)
 #define Prog_UnseenBytes (UINT64_C(4) << 20)
 
-// A preview's fields, in the state, a panel's slot or a tab's.
-typedef struct Prog__Unseen {
-    R_TextureHandle *texture;
-    Prog_ModelView *model;
-    Prog_PdfView *pdf;
-    u64 *held, *since;
-    b32 *dropped;
-    b32 busy;
-} Prog__Unseen;
-#define Prog__UnseenIn(owner) \
-    ((Prog__Unseen){ &(owner)->previewTexture, &(owner)->model, &(owner)->pdf, &(owner)->previewHeld, &(owner)->previewUnseen, &(owner)->previewDropped, \
-                     (owner)->previewJob || (owner)->pdf.job })
-
-// Lets go of the picture, the PDF's pages and the model of a preview that has been out of sight long enough.
-function void Prog__DropUnseenPreview(Prog_State *state, Prog__Unseen preview, b32 seen, u64 now)
+// Lets go of the picture, the PDF's pages and the model of a preview, in the state, a panel's slot or a tab's, that has been out of sight long enough.
+function void Prog__DropUnseenPreview(Prog_State *state, Prog_InspectorTab *preview, b32 seen, u64 now)
 {
     b32 pages = false;
-    for (u32 i = 0; i < Prog_PdfDrawn; ++i) pages |= preview.pdf->drawn[i].texture.u64[0] != 0;
-    if (seen || preview.busy || (*preview.held <= Prog_UnseenBytes && !pages)) {
-        *preview.since = 0;
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) pages |= preview->pdf.drawn[i].texture.u64[0] != 0;
+    if (seen || preview->job || preview->pdf.job || (preview->held <= Prog_UnseenBytes && !pages)) {
+        preview->unseen = 0;
         return;
     }
-    if (!*preview.since) *preview.since = now;
-    if (now - *preview.since < Prog_UnseenMicroseconds) {
-        Prog_WakeAt(state, *preview.since + Prog_UnseenMicroseconds);
+    if (!preview->unseen) preview->unseen = now;
+    if (now - preview->unseen < Prog_UnseenMicroseconds) {
+        Prog_WakeAt(state, preview->unseen + Prog_UnseenMicroseconds);
         return;
     }
-    R_TextureRelease(*preview.texture);
-    *preview.texture = (R_TextureHandle){0};
-    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(preview.pdf->drawn[i].texture);
-    MemZero(preview.pdf->drawn, sizeof(preview.pdf->drawn));
-    R_TextureRelease(preview.model->texture);
-    preview.model->texture = (R_TextureHandle){0};
-    preview.model->textureWidth = preview.model->textureHeight = 0;
-    Prog_DropModel(preview.model);
-    *preview.held = *preview.since = 0;
+    R_TextureRelease(preview->texture);
+    preview->texture = (R_TextureHandle){0};
+    for (u32 i = 0; i < Prog_PdfDrawn; ++i) R_TextureRelease(preview->pdf.drawn[i].texture);
+    MemZero(preview->pdf.drawn, sizeof(preview->pdf.drawn));
+    R_TextureRelease(preview->model.texture);
+    preview->model.texture = (R_TextureHandle){0};
+    preview->model.textureWidth = preview->model.textureHeight = 0;
+    Prog_DropModel(&preview->model);
+    preview->held = preview->unseen = 0;
     // A PDF's pages are drawn again as they come in sight, and the rest is read again whole.
-    *preview.dropped = !preview.pdf->pageCount;
+    preview->dropped = !preview->pdf.pageCount;
 }
 
 // Lets go of the pictures and models of inspectors closed or in the tabs behind the shown ones, and of the thumbnails of sizes no longer shown,
@@ -370,10 +358,11 @@ function void Prog_DropUnseen(Prog_State *state)
         // The current panel's fields are in the state, and the shown tab's in its panel's.
         b32 current = i == state->currentPanel;
         Prog_Panel *panel = &state->panels[i];
-        Prog__DropUnseenPreview(state, current ? Prog__UnseenIn(state) : Prog__UnseenIn(panel), current ? state->previewShown : panel->previewShown, now);
+        Prog_InspectorTab *preview = current ? &state->preview : &panel->preview;
+        Prog__DropUnseenPreview(state, preview, preview->shown, now);
         Prog_Tab *tabs = current ? state->tabs : panel->tabs;
         u32 count = current ? state->tabCount : panel->tabCount, shown = current ? state->activeTab : panel->activeTab;
-        for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, Prog__UnseenIn(&tabs[t]), false, now);
+        for (u32 t = 0; t < count; ++t) if (t != shown) Prog__DropUnseenPreview(state, &tabs[t].preview, false, now);
     }
     // Go To's listing of the folder typed goes once it has been closed as long, and is made again as that is typed.
     if (!state->goTo.listed || Prog_GoToShows(state)) {
@@ -394,7 +383,7 @@ function void Prog_DropUnseen(Prog_State *state)
         }
     }
     for (u32 i = 0; i < Prog_LongLines; ++i) {
-        Prog_LongLine *line = &state->longLines[i];
+        Prog_LongLine *line = &state->inspector.longLines[i];
         if (!line->text || line->drawn + 1 >= state->ui.frameIndex) {
             line->unseen = 0;
             continue;
@@ -442,17 +431,17 @@ function void Prog_InspectorSettle(Prog_State *state)
 // The scale the inspector's image fits the view at: no larger than its own size, but for a drawing, which has no pixels of its own to keep 1:1.
 function f32 Prog__FittedScale(const Prog_State *state, f32 fit)
 {
-    return state->previewVector ? fit : MinF32(fit, 1);
+    return state->preview.vector ? fit : MinF32(fit, 1);
 }
 
 // Zooms the inspector's image by the ratio a wheel notch does, in or out from the scale it shows, down to no smaller than fitting the view.
 // The pan keeps the same middle in sight.
 function void Prog_ScaleImage(Prog_State *state, b32 up)
 {
-    f32 fit = state->imageFit > 0 ? state->imageFit : 1, least = MinF32(fit, 1);
-    f32 shown = state->imageScaleMode == Prog_ImageScale_Custom ? state->imageScale : state->imageScaleMode == Prog_ImageScale_Original ? 1 : Prog__FittedScale(state, fit);
+    f32 fit = state->preview.imageFit > 0 ? state->preview.imageFit : 1, least = MinF32(fit, 1);
+    f32 shown = state->preview.imageScaleMode == Prog_ImageScale_Custom ? state->preview.imageScale : state->preview.imageScaleMode == Prog_ImageScale_Original ? 1 : Prog__FittedScale(state, fit);
     f32 scale = MinF32(MaxF32(up ? shown * 1.2f : shown / 1.2f, least), 32.0f);
-    state->imagePan.x *= scale / shown, state->imagePan.y *= scale / shown;
-    state->imageScale = scale;
-    state->imageScaleMode = Prog_ImageScale_Custom;
+    state->preview.imagePan.x *= scale / shown, state->preview.imagePan.y *= scale / shown;
+    state->preview.imageScale = scale;
+    state->preview.imageScaleMode = Prog_ImageScale_Custom;
 }

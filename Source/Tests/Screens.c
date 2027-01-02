@@ -51,7 +51,7 @@ function void TestScreenFrame(TestStage *t, PlatformEvent *events, u32 count)
     if (!state->commandFirst) ArenaClear(&state->frameArena);
     state->wakeAt = 0;
     Prog_Tick(state);
-    state->monoFont = state->previewShown ? &t->mono : NULL;
+    state->monoFont = state->preview.shown ? &t->mono : NULL;
     for (u32 i = 0; i < CArrayCount(state->setupFonts); ++i) state->setupFonts[i] = state->setupOpen ? &t->setup[i] : NULL;
     state->ui.animate = !state->animationsOff && t->shown;
     u64 now = atomic_load(&TestWorldClock);

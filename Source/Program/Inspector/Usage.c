@@ -425,19 +425,19 @@ function void Prog__UsageRun(P_Job *job)
 function b32 Prog__UsageDone(Prog_State *state, P_Job *job)
 {
     const Prog_Usage *result = job->result;
-    if (state->usageJob != job) return true;
-    state->usageJob = NULL;
+    if (state->usage.job != job) return true;
+    state->usage.job = NULL;
     if (!result) return true;
-    ArenaRelease(&state->usage.arena);
-    state->usage = *result;
-    state->usage.arena = job->arena;
+    ArenaRelease(&state->usage.scan.arena);
+    state->usage.scan = *result;
+    state->usage.scan.arena = job->arena;
     job->arena = (Arena){0};
-    state->usageOpen = ArenaPushArray(&state->usage.arena, state->usage.folderCount + 1, b8);
-    state->usageOpen[0] = true;
-    state->usageSelected = 0;
-    state->usageType = state->usageHover = state->usageFile = UINT32_MAX;
-    state->usagePress = 0;
-    state->usageCellsFor = (R_Rect){0};
+    state->usage.open = ArenaPushArray(&state->usage.scan.arena, state->usage.scan.folderCount + 1, b8);
+    state->usage.open[0] = true;
+    state->usage.selected = 0;
+    state->usage.type = state->usage.hover = state->usage.file = UINT32_MAX;
+    state->usage.press = 0;
+    state->usage.cellsFor = (R_Rect){0};
     return true;
 }
 
@@ -448,16 +448,16 @@ global const Prog_JobType Prog_UsageJob = { .name = "Usage", .queue = Prog_Queue
 function void Prog_RequestUsage(Prog_State *state, String path, b32 again)
 {
     if (!path.length) return;
-    if (state->usageJob) {
-        if (!again && StrIsEqual(((const Prog_UsageInput *)state->usageJob->input)->path, path)) return;
-        P_RequestCancel(&state->usageJob->cancelToken);
-        state->usageJob = NULL;
-    } else if (!again && StrIsEqual(state->usage.path, path)) {
+    if (state->usage.job) {
+        if (!again && StrIsEqual(((const Prog_UsageInput *)state->usage.job->input)->path, path)) return;
+        P_RequestCancel(&state->usage.job->cancelToken);
+        state->usage.job = NULL;
+    } else if (!again && StrIsEqual(state->usage.scan.path, path)) {
         return;
     }
     P_Job *job = Prog_JobCreate(state, &Prog_UsageJob, Prog_JobOwner_Window);
     Prog_UsageInput *input = job->input = ArenaPushStruct(&job->arena, Prog_UsageInput);
     input->path = StrCopy(&job->arena, path);
-    state->usageJob = job;
+    state->usage.job = job;
     P_JobSubmit(job);
 }

@@ -261,7 +261,7 @@ function void Prog_Release(Prog_State *state)
     P_DirectoryWatchStop(&state->opened.watch);
     ArenaRelease(&state->opened.watch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
-    if (state->usageJob) P_RequestCancel(&state->usageJob->cancelToken);
+    if (state->usage.job) P_RequestCancel(&state->usage.job->cancelToken);
     for (u32 i = Prog_Queue_Count; i--;) P_JobsShutdown(&state->queues[i]);
     // Shutting down drops saves still waiting in the queue, and the workers are done, so the lists are written once more here.
     if (state->configDirectory.length) {
@@ -277,8 +277,8 @@ function void Prog_Release(Prog_State *state)
         ReleaseScratch(scratch);
     }
     UI_Release(&state->ui);
-    ArenaRelease(&state->usage.arena);
-    ArenaRelease(&state->usageCellsArena);
+    ArenaRelease(&state->usage.scan.arena);
+    ArenaRelease(&state->usage.cellsArena);
     ArenaRelease(&state->frameArena);
     ArenaRelease(&state->iconArena);
     for (u32 i = 0; i < Prog_ThumbnailSlots; ++i) ArenaRelease(&state->thumbnailSlots[i].arena);
@@ -286,8 +286,8 @@ function void Prog_Release(Prog_State *state)
     // The jobs of the connections still being made lie in the queues' arenas.
     Prog_ReleaseServers(state);
     for (u32 i = 0; i < Prog_Queue_Count; ++i) ArenaRelease(&state->queueArenas[i]);
-    ArenaRelease(&state->bulkArena);
-    R_TextureRelease(state->bulkCover);
+    ArenaRelease(&state->inspector.bulkArena);
+    R_TextureRelease(state->inspector.bulkCover);
     ArenaRelease(&state->thumbnailWaitArena);
     ArenaRelease(&state->warmArena);
     ArenaRelease(&state->closedArena);
@@ -310,7 +310,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->palette.quickArena);
     ArenaRelease(&state->sizeArena);
     ArenaRelease(&state->sidebar.treeArena);
-    ArenaRelease(&state->tipArena);
+    ArenaRelease(&state->inspector.tipArena);
     ArenaRelease(&state->goTo.arena);
     ArenaRelease(&state->goTo.historyArena);
     ArenaRelease(&state->filesArena);
@@ -321,8 +321,8 @@ function void Prog_Release(Prog_State *state)
     Prog_IndexRelease(&state->index.last);
     ArenaRelease(&state->goTo.foundArena);
     ArenaRelease(&state->goTo.rowsArena);
-    for (u32 i = 0; i < Prog_LongLines; ++i) ArenaRelease(&state->longLines[i].arena);
-    ArenaRelease(&state->previewArena);
+    for (u32 i = 0; i < Prog_LongLines; ++i) ArenaRelease(&state->inspector.longLines[i].arena);
+    ArenaRelease(&state->preview.arena);
     *state = (Prog_State){0};
 }
 

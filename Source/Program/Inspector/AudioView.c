@@ -19,7 +19,7 @@ function b32 Prog__PickCoverDone(Prog_State *state, P_Job *job)
 {
     const Prog__AudioInput *input = job->input;
     const String *picked = job->result;
-    state->pickingCover = false;
+    state->inspector.pickingCover = false;
     if (picked && picked->length) Prog_SetCover(state, input->paths, input->count, *picked);
     return false;
 }
@@ -37,15 +37,15 @@ function void Prog__BulkTagsRun(P_Job *job)
 function b32 Prog__BulkTagsDone(Prog_State *state, P_Job *job)
 {
     const Prog_BulkTags *bulk = job->result;
-    if (job != state->bulkJob || !bulk || P_IsCancelled(&job->cancelToken)) return false;
-    state->bulkJob = NULL;
-    ArenaRelease(&state->bulkArena);
-    state->bulkArena = job->arena;
+    if (job != state->inspector.bulkJob || !bulk || P_IsCancelled(&job->cancelToken)) return false;
+    state->inspector.bulkJob = NULL;
+    ArenaRelease(&state->inspector.bulkArena);
+    state->inspector.bulkArena = job->arena;
     job->arena = (Arena){0};
-    state->bulk = *bulk;
-    R_TextureRelease(state->bulkCover);
-    state->bulkCover = bulk->coverPixels ? R_TextureCreateRGBA(bulk->coverWidth, bulk->coverHeight, bulk->coverPixels) : (R_TextureHandle){0};
-    if (state->bulkCover.u64[0]) R_TextureSmooth(state->bulkCover);
+    state->inspector.bulk = *bulk;
+    R_TextureRelease(state->inspector.bulkCover);
+    state->inspector.bulkCover = bulk->coverPixels ? R_TextureCreateRGBA(bulk->coverWidth, bulk->coverHeight, bulk->coverPixels) : (R_TextureHandle){0};
+    if (state->inspector.bulkCover.u64[0]) R_TextureSmooth(state->inspector.bulkCover);
     return true;
 }
 
@@ -71,22 +71,22 @@ function void Prog_PickCover(Prog_State *state, const String *paths, u64 count)
     Prog__AudioInput *input = job->input;
     input->title = StrCopy(&job->arena, Tr("Choose the album cover"));
     input->pictures = StrCopy(&job->arena, Tr("Pictures"));
-    state->pickingCover = true;
+    state->inspector.pickingCover = true;
     P_JobSubmit(job);
 }
 
 // The format the inspector's convert row offers for the files it is on, the several sharing their tags or the one shown.
 function u32 Prog_InspectorConvertFormat(const Prog_State *state)
 {
-    if (state->bulk.count) return Prog_ConvertFormat(state->audioFormat, state->bulk.paths, state->bulk.count);
-    return Prog_ConvertFormat(state->audioFormat, &state->previewPath, 1);
+    if (state->inspector.bulk.count) return Prog_ConvertFormat(state->audioFormat, state->inspector.bulk.paths, state->inspector.bulk.count);
+    return Prog_ConvertFormat(state->audioFormat, &state->preview.path, 1);
 }
 
 // Whether the audio field `field` holds a value too long to edit, which is shown but left as it is.
 function b32 Prog_TagFieldLocked(const Prog_State *state, u32 field)
 {
-    if (field >= Prog_TagFieldBulk) return ((state->bulk.cut & ~state->bulk.mixed) >> (field - Prog_TagFieldBulk)) & 1;
-    return field && field <= Prog_AudioTagCount && ((state->previewTags.cut >> (field - 1)) & 1);
+    if (field >= Prog_TagFieldBulk) return ((state->inspector.bulk.cut & ~state->inspector.bulk.mixed) >> (field - Prog_TagFieldBulk)) & 1;
+    return field && field <= Prog_AudioTagCount && ((state->preview.tags.cut >> (field - 1)) & 1);
 }
 
 // Finds the shown folder's audio files whose tags can be written, once for a listing, as the selection is looked at every frame and may be all of a
@@ -117,7 +117,7 @@ function void Prog_UpdateBulk(Prog_State *state)
     Scratch scratch = GetScratch();
     ArrayStr paths = {0};
     String folder = {0};
-    b32 shown = state->previewShown && state->hasFfmpeg && !state->loading && !Prog_Distant(state);
+    b32 shown = state->preview.shown && state->hasFfmpeg && !state->loading && !Prog_Distant(state);
     if (shown && state->selectedCount >= 2) {
         Prog__AudioRows(state);
         for (u64 i = 0; i < state->directory.audioCount && paths.header.count <= Prog_MaxBulkFiles; ++i) {
@@ -134,23 +134,23 @@ function void Prog_UpdateBulk(Prog_State *state)
     u64 key = folder.length ? MapHashBytes(folder.value, folder.length) ^ 1 : 0;
     for (u64 i = 0; i < paths.header.count; ++i) key = key * 31 + MapHashBytes(paths.v[i].value, paths.v[i].length);
     if (key == UINT64_MAX) key = 1;
-    if (key != state->bulkKey || state->bulkStale) {
+    if (key != state->inspector.bulkKey || state->inspector.bulkStale) {
         // Read again after a write, the tags shown stay until the new ones come, so that a tag typed meanwhile still has its files.
-        b32 again = key == state->bulkKey;
-        state->bulkKey = key;
-        state->bulkStale = false;
-        if (state->bulkJob) P_RequestCancel(&state->bulkJob->cancelToken);
-        state->bulkJob = NULL;
+        b32 again = key == state->inspector.bulkKey;
+        state->inspector.bulkKey = key;
+        state->inspector.bulkStale = false;
+        if (state->inspector.bulkJob) P_RequestCancel(&state->inspector.bulkJob->cancelToken);
+        state->inspector.bulkJob = NULL;
         if (!again) {
-            ArenaClear(&state->bulkArena);
-            state->bulk = (Prog_BulkTags){0};
-            R_TextureRelease(state->bulkCover);
-            state->bulkCover = (R_TextureHandle){0};
+            ArenaClear(&state->inspector.bulkArena);
+            state->inspector.bulk = (Prog_BulkTags){0};
+            R_TextureRelease(state->inspector.bulkCover);
+            state->inspector.bulkCover = (R_TextureHandle){0};
         }
         if (key) {
             P_Job *job = Prog__AudioJob(state, &Prog_BulkTagsJob, paths.v, paths.header.count);
             ((Prog__AudioInput *)job->input)->folder = StrCopy(&job->arena, folder);
-            state->bulkJob = job;
+            state->inspector.bulkJob = job;
             P_JobSubmit(job);
         }
     }
@@ -161,9 +161,9 @@ function void Prog_UpdateBulk(Prog_State *state)
 // the file is written anew; a tag emptied is taken away.
 function void Prog_EndTagEdit(Prog_State *state, b32 keep)
 {
-    u32 field = state->tagField;
-    state->tagField = 0;
-    String text = Prog_EditText(&state->tagEdit), before = Prog_EditText(&state->tagBefore);
+    u32 field = state->inspector.tagField;
+    state->inspector.tagField = 0;
+    String text = Prog_EditText(&state->inspector.tagEdit), before = Prog_EditText(&state->inspector.tagBefore);
     if (!keep || !field || StrIsEqual(text, before)) return;
     // The folder's name is a setting; one emptied, or the format's own, goes back to following the format.
     if (field == Prog_TagFieldFolder) {
@@ -183,14 +183,14 @@ function void Prog_EndTagEdit(Prog_State *state, b32 keep)
     u32 tag = field >= Prog_TagFieldBulk ? field - Prog_TagFieldBulk : field - 1;
     if (tag >= Prog_AudioTagCount) return;
     Scratch scratch = GetScratch();
-    String path = StrCopy(scratch.arena, StrMake((const char *)state->tagPath, state->tagPathLength));
+    String path = StrCopy(scratch.arena, StrMake((const char *)state->inspector.tagPath, state->inspector.tagPathLength));
     // A shared tag goes into every one of the files.
-    const String *paths = field >= Prog_TagFieldBulk ? state->bulk.paths : &path;
-    u64 count = field >= Prog_TagFieldBulk ? state->bulk.count : 1;
+    const String *paths = field >= Prog_TagFieldBulk ? state->inspector.bulk.paths : &path;
+    u64 count = field >= Prog_TagFieldBulk ? state->inspector.bulk.count : 1;
     // A tab would end the line's value early, as the tags go to the job a "key\tvalue" line each.
     StrBuilder value = {0};
     for (u64 i = 0; i < text.length; ++i) StrBuildChar(scratch.arena, &value, text.value[i] == '\t' ? ' ' : text.value[i]);
-    for (u64 i = 0; i < count; ++i) if (state->playerJob && state->playerHash == MapHashBytes(paths[i].value, paths[i].length)) Prog_StopPlayer(state);
+    for (u64 i = 0; i < count; ++i) if (state->player.job && state->player.hash == MapHashBytes(paths[i].value, paths[i].length)) Prog_StopPlayer(state);
     // An emptied value is written as nothing, which a tag can be, as it takes the tag away.
     String changes = StrFormat(scratch.arena, "%S\t%S", Prog_AudioTagKeys[tag], value.buffer);
     if (count) Prog_StartTransfer(state, Prog_TransferOp_AudioTags, paths, count, Prog_ParentPath(paths[0]), changes);
@@ -212,7 +212,7 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
     String *given = ArenaPushArray(scratch.arena, count + 1, String);
     for (u64 i = 0; i < count; ++i) {
         given[i] = StrCopy(scratch.arena, paths[i]);
-        if (state->playerJob && state->playerHash == MapHashBytes(given[i].value, given[i].length)) Prog_StopPlayer(state);
+        if (state->player.job && state->player.hash == MapHashBytes(given[i].value, given[i].length)) Prog_StopPlayer(state);
     }
     given[count] = StrCopy(scratch.arena, picture);
     Prog_StartTransfer(state, Prog_TransferOp_AudioTags, given, count + 1, Prog_ParentPath(given[0]), (String){0});
@@ -223,7 +223,7 @@ function void Prog_SetCover(Prog_State *state, const String *paths, u64 count, S
 // changed shows them where it shows, as its listing's own changes leave the inspector be; one whose cover changed, or that failed, is read again.
 function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, String changes, b32 failed)
 {
-    state->bulkStale = true;
+    state->inspector.bulkStale = true;
     ArrayStr lines = StrSplit(&state->frameArena, changes, '\n');
     u32 current = state->currentPanel;
     for (u32 panel = 0; panel < state->panelCount; ++panel) {
@@ -231,23 +231,23 @@ function void Prog_TagsSaved(Prog_State *state, const String *paths, u64 count, 
         for (u64 i = 0; i < count; ++i) {
             // A tab not shown that shows the file reads it again once shown.
             for (u32 t = 0; t < state->tabCount && state->tabs; ++t) {
-                if (t != state->activeTab && StrIsEqual(state->tabs[t].previewPath, paths[i])) state->tabs[t].previewPath = (String){0};
+                if (t != state->activeTab && StrIsEqual(state->tabs[t].preview.path, paths[i])) state->tabs[t].preview.path = (String){0};
             }
-            if (!StrIsEqual(state->previewPath, paths[i])) continue;
+            if (!StrIsEqual(state->preview.path, paths[i])) continue;
             // One being read meanwhile may have read it before it changed, so it is read again too.
-            if (state->previewJob && ((const Prog_PreviewInput *)state->previewJob->input)->again) {
-                P_RequestCancel(&state->previewJob->cancelToken);
-                state->previewJob = NULL;
-                state->previewStamp = 0;
+            if (state->preview.job && ((const Prog_PreviewInput *)state->preview.job->input)->again) {
+                P_RequestCancel(&state->preview.job->cancelToken);
+                state->preview.job = NULL;
+                state->preview.stamp = 0;
             }
-            if (failed || !changes.length || state->previewJob) {
-                state->previewPath = (String){0};
+            if (failed || !changes.length || state->preview.job) {
+                state->preview.path = (String){0};
                 continue;
             }
             for (u64 c = 0; c < lines.header.count; ++c) {
                 Index tab = StrIndexChar(lines.v[c], '\t', SSF_None);
                 for (u32 t = 0; tab.exists && t < Prog_AudioTagCount; ++t) {
-                    if (StrIsEqual(StrFromTo(lines.v[c], 0, (i64)tab.value), Prog_AudioTagKeys[t])) state->previewTags.values[t] = StrCopy(&state->previewArena, StrFrom(lines.v[c], tab.value + 1));
+                    if (StrIsEqual(StrFromTo(lines.v[c], 0, (i64)tab.value), Prog_AudioTagKeys[t])) state->preview.tags.values[t] = StrCopy(&state->preview.arena, StrFrom(lines.v[c], tab.value + 1));
                 }
             }
         }
@@ -267,11 +267,11 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     UI_SetNextBorderThickness(MaxF32(m->stroke, floorf(1.6f * s + 0.5f)));
     UI_Block *cover = UI_AddBlockFromKey(UI_KeyFromStr(0, shared ? S("InspectorCover/Shared") : S("InspectorCover")), 0);
     b32 dragged = P_DropPending() && UI_Contains(cover->rect, UI->mouse) && !Prog_Distant(state);
-    b32 over = dragged && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
-    if (over && shared) state->coverDropBulkShown = true;
+    b32 over = dragged && (shared ? state->inspector.bulk.coverable != 0 : Prog_AudioHoldsCover(state->preview.path));
+    if (over && shared) state->inspector.coverDropBulkShown = true;
     else if (over) {
-        state->coverDropShownLength = (u32)Min(state->previewPath.length, sizeof(state->coverDropShown));
-        MemCopy(state->coverDropShown, state->previewPath.value, state->coverDropShownLength);
+        state->inspector.coverDropShownLength = (u32)Min(state->preview.path.length, sizeof(state->inspector.coverDropShown));
+        MemCopy(state->inspector.coverDropShown, state->preview.path.value, state->inspector.coverDropShownLength);
     }
     b32 has = texture.u64[0] != 0;
     UI_Key saveKey = 0;
@@ -284,7 +284,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
             UI_SetNextImage(texture, (R_Rect){ 0, 0, 1, 1 }, (UI_Vec2){ side, side }, (R_Color){ 1, 1, 1, 1 });
             UI_AddBlock(UI_Flag_DrawImage);
             // A file's own cover is saved as a picture beside it from the button in its corner, dark under a light arrow whatever the cover's colors.
-            if (!shared && state->previewTags.cover.length && !Prog_Distant(state)) {
+            if (!shared && state->preview.tags.cover.length && !Prog_Distant(state)) {
                 f32 size = floorf(20.8f * s + 0.5f), edge = floorf(3.2f * s + 0.5f);
                 saveKey = UI_KeyFromStr(0, S("InspectorSaveCover"));
                 b32 hot = UI->hotKey == saveKey;
@@ -306,7 +306,7 @@ function void Prog__InspectorCover(Prog_State *state, R_TextureHandle texture, b
     }
     // It takes the pointer, which a tooltip needs, though a press does nothing.
     // A click asks for the picture, where the files take one.
-    b32 takes = !Prog_Distant(state) && (shared ? state->bulk.coverable != 0 : Prog_AudioHoldsCover(state->previewPath));
+    b32 takes = !Prog_Distant(state) && (shared ? state->inspector.bulk.coverable != 0 : Prog_AudioHoldsCover(state->preview.path));
     cover->flags |= UI_Flag_LeftMouseClickable;
     UI_Interaction press = UI_InteractionFromBlock(cover);
     if (press.clicked && takes) Prog_QueueCommand(state, Prog_CommandKind_InspectorPickCover, shared ? 1 : 0, 0, press.clickOrder);

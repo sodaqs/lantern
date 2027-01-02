@@ -690,7 +690,7 @@ function void TestModels(void)
         R_MeshPart parts[3] = { { .first = 0, .count = 3, .blend = true }, { .first = 3, .count = 3 }, { .first = 6, .count = 3, .blend = true } };
         u32 indices[6] = { 0, 1, 2, 6, 7, 8 };
         f32 middles[6] = { 0, 0, 5, 0, 0, -5 };
-        state->model = (Prog_ModelView){ .parts = parts, .partCount = 3, .seeIndices = indices, .seeMiddles = middles, .seeTriangles = 2 };
+        state->preview.model = (Prog_ModelView){ .parts = parts, .partCount = 3, .seeIndices = indices, .seeMiddles = middles, .seeTriangles = 2 };
         f32 toward[4] = { 0, 0, 1, 0 };
         const R_MeshPart *drawn = Prog__ModelOrder(state, toward);
         Check(drawn[0].first == 6 && drawn[1].first == 3 && !drawn[1].blend && drawn[2].first == 0);

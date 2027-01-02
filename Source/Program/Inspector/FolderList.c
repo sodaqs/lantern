@@ -75,7 +75,7 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     f32 radius = floorf(10.4f * m->scale + 0.5f), inset = floorf(2.4f * m->scale + 0.5f);
-    b32 active = state->inspectorFiltering || state->inspectorFilter.length;
+    b32 active = state->preview.filtering || state->preview.filter.length;
     UI_SetNextPrefWidth(UI_Pixels(floorf(m->line * 15.3f) + floorf(6.4f * m->scale + 0.5f) + radius));
     UI_SetNextPrefHeight(UI_Pixels(m->pill + radius));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
@@ -86,7 +86,7 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
     UI_SetNextColors((UI_Colors){ .background = theme->panel, .border = theme->tabBorder });
     UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("InspectorFilterBox")), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
     UI_Interaction interaction = UI_InteractionFromBlock(box);
-    state->inspectorFilterRect = box->rect;
+    state->preview.filterRect = box->rect;
     if (interaction.pressed) Prog_QueueCommand(state, Prog_CommandKind_InspectorStartFilter, 1, 0, interaction.pressOrder);
     UI_Parent(box) {
         if (active) {
@@ -100,20 +100,20 @@ function void Prog__InspectorFilterBox(Prog_State *state, String prompt, const P
             UI_SetNextColors((UI_Colors){ .background = theme->inner });
             UI_Block *well = UI_AddBlock(UI_Flag_DrawBackground);
             UI_Parent(well) {
-                Prog_SearchIcon(m->iconSlot - m->gap, tall, state->inspectorFilter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
+                Prog_SearchIcon(m->iconSlot - m->gap, tall, state->preview.filter.length ? theme->text : theme->textDim, 0.5f, floorf(0.8f * m->scale + 0.5f), m);
                 UI_SetNextPrefWidth(UI_Flex());
                 UI_SetNextPrefHeight(UI_Pixels(tall));
                 UI_Block *field = UI_AddBlock(UI_Flag_Clip);
-                UI_Parent(field) Prog_EditContents(&state->inspectorFilter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->inspectorFiltering, m);
+                UI_Parent(field) Prog_EditContents(&state->preview.filter, floorf(m->gap * 0.5f), floorf((tall - m->line) * 0.5f), state->preview.filtering, m);
             }
             UI_Block *buttons = Prog_Box(UI_Fill(), UI_Pixels(tall), UI_Layout_Horizontal, (R_Color){0}, 0);
             UI_Parent(buttons) {
                 // Text finds or filters, lit while it filters; finding goes back and on, and filtering is kept while it is typed.
-                if (!state->previewHex) Prog_PillButton(state, S("InspectorFilterMode"), Icon_Funnel, Prog_CommandKind_InspectorToggleFind, !state->inspectorFind, m);
-                if (state->inspectorFind && !state->previewHex) {
+                if (!state->preview.hex) Prog_PillButton(state, S("InspectorFilterMode"), Icon_Funnel, Prog_CommandKind_InspectorToggleFind, !state->preview.finding, m);
+                if (state->preview.finding && !state->preview.hex) {
                     Prog_PillButton(state, S("InspectorFindPrev"), Icon_ChevronUp, Prog_CommandKind_InspectorFindPrev, false, m);
                     Prog_PillButton(state, S("InspectorFindNext"), Icon_ChevronDown, Prog_CommandKind_InspectorApplyFilter, false, m);
-                } else if (state->inspectorFiltering) {
+                } else if (state->preview.filtering) {
                     Prog_PillButton(state, S("InspectorFilterApply"), Icon_Check, Prog_CommandKind_InspectorApplyFilter, false, m);
                 }
                 Prog_PillButton(state, S("InspectorFilterRemove"), Icon_X, Prog_CommandKind_InspectorRemoveFilter, false, m);

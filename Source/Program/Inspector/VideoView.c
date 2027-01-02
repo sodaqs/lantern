@@ -2,13 +2,13 @@
 
 function void Prog_StopPlayer(Prog_State *state)
 {
-    if (state->playerJob) P_RequestCancel(&state->playerJob->cancelToken);
-    state->playerJob = NULL;
+    if (state->player.job) P_RequestCancel(&state->player.job->cancelToken);
+    state->player.job = NULL;
     // A video's frames stop with its sound; the frame shown stays until another takes its place.
-    if (state->videoJob) P_RequestCancel(&state->videoJob->cancelToken);
-    state->videoJob = NULL;
-    state->video = NULL;
-    state->videoWaiting = false;
+    if (state->player.videoJob) P_RequestCancel(&state->player.videoJob->cancelToken);
+    state->player.videoJob = NULL;
+    state->player.video = NULL;
+    state->player.videoWaiting = false;
 }
 
 // An audio file, or a video's sound, as it plays.
@@ -29,18 +29,18 @@ function void Prog__PlayRun(P_Job *job)
 // The video goes on by the clock from where it is, as once its sound is over, or when it has none.
 function void Prog__VideoWallClock(Prog_State *state)
 {
-    state->videoWall = true;
-    state->videoClockBase = state->videoClock;
-    state->videoClockAt = PlatformNowMicroseconds();
+    state->player.videoWall = true;
+    state->player.videoClockBase = state->player.videoClock;
+    state->player.videoClockAt = PlatformNowMicroseconds();
 }
 
 // A video whose sound is over, or that has none, goes on by the clock from where the sound left it; not for the sound of a seek's, which another
 // took the place of.
 function b32 Prog__PlayDone(Prog_State *state, P_Job *job)
 {
-    if (job != state->playerJob) return false;
-    state->playerJob = NULL;
-    if (state->videoJob && !state->videoWall) Prog__VideoWallClock(state);
+    if (job != state->player.job) return false;
+    state->player.job = NULL;
+    if (state->player.videoJob && !state->player.videoWall) Prog__VideoWallClock(state);
     return false;
 }
 
@@ -57,10 +57,10 @@ function void Prog__VideoRun(P_Job *job)
 
 function b32 Prog__VideoDone(Prog_State *state, P_Job *job)
 {
-    if (job != state->videoJob) return true;
-    state->videoJob = NULL, state->video = NULL;
+    if (job != state->player.videoJob) return true;
+    state->player.videoJob = NULL, state->player.video = NULL;
     // One that gave no frame lets the sound go on alone.
-    if (state->videoWaiting) state->videoWaiting = false, atomic_store(&state->playerHeld, false);
+    if (state->player.videoWaiting) state->player.videoWaiting = false, atomic_store(&state->player.held, false);
     return true;
 }
 
@@ -80,7 +80,7 @@ function void Prog__VideoTilesRun(P_Job *job)
 // Puts the small pictures `job` read in their places.
 function b32 Prog__VideoTilesDone(Prog_State *state, P_Job *job)
 {
-    Prog_VideoStrip *strip = &state->strip;
+    Prog_VideoStrip *strip = &state->player.strip;
     const Prog_VideoTiles *asked = ((const Prog__TilesInput *)job->input)->tiles, *read = job->result;
     // One stopped in favor of another, or of a video no longer shown.
     if (job != strip->coarse && job != strip->exact) return true;
@@ -116,7 +116,7 @@ global const Prog_JobType Prog_VideoTilesJob = { .name = "VideoTiles", .queue = 
 // picture is read.
 function b32 Prog__VideoSize(const Prog_State *state, i32 *width, i32 *height)
 {
-    i32 sourceWidth = state->previewImageWidth, sourceHeight = state->previewImageHeight;
+    i32 sourceWidth = state->preview.imageWidth, sourceHeight = state->preview.imageHeight;
     if (sourceWidth <= 0 || sourceHeight <= 0) return false;
     *width = Max(Min(sourceWidth, 960) & ~1, 2);
     *height = Max((i32)((f64)*width * (f64)sourceHeight / (f64)sourceWidth + 0.5) & ~1, 2);
@@ -126,22 +126,22 @@ function b32 Prog__VideoSize(const Prog_State *state, i32 *width, i32 *height)
 // Puts `pixels`, a frame of `video`'s size, into the texture the inspector shows a video's frame from, for the file `hash`.
 function void Prog_ShowVideoFrame(Prog_State *state, const Prog_VideoFrames *video, const u8 *pixels, u64 hash)
 {
-    if (state->videoTexture.u64[0] && state->videoTextureWidth == video->width && state->videoTextureHeight == video->height) {
-        R_TextureUpdateRGBA(state->videoTexture, 0, 0, video->width, video->height, (const u32 *)pixels);
+    if (state->player.videoTexture.u64[0] && state->player.videoTextureWidth == video->width && state->player.videoTextureHeight == video->height) {
+        R_TextureUpdateRGBA(state->player.videoTexture, 0, 0, video->width, video->height, (const u32 *)pixels);
     } else {
-        R_TextureRelease(state->videoTexture);
-        state->videoTexture = R_TextureCreateRGBA(video->width, video->height, (const u32 *)pixels);
-        R_TextureLinear(state->videoTexture);
-        state->videoTextureWidth = video->width;
-        state->videoTextureHeight = video->height;
+        R_TextureRelease(state->player.videoTexture);
+        state->player.videoTexture = R_TextureCreateRGBA(video->width, video->height, (const u32 *)pixels);
+        R_TextureLinear(state->player.videoTexture);
+        state->player.videoTextureWidth = video->width;
+        state->player.videoTextureHeight = video->height;
     }
-    state->videoHash = hash;
+    state->player.videoHash = hash;
 }
 
 // Lets go of the small pictures along a video's bar.
 function void Prog_DropStrip(Prog_State *state)
 {
-    Prog_VideoStrip *strip = &state->strip;
+    Prog_VideoStrip *strip = &state->player.strip;
     if (strip->coarse) P_RequestCancel(&strip->coarse->cancelToken);
     if (strip->exact) P_RequestCancel(&strip->exact->cancelToken);
     R_TextureRelease(strip->texture);
@@ -153,9 +153,9 @@ function P_Job *Prog__ReadStrip(Prog_State *state, const u8 *tiles, u32 count, b
     P_Job *job = Prog_JobCreate(state, &Prog_VideoTilesJob, Prog_JobOwner_Window);
     Prog__TilesInput *input = job->input = ArenaPushStruct(&job->arena, Prog__TilesInput);
     Prog_VideoTiles *asked = ArenaPushStruct(&job->arena, Prog_VideoTiles);
-    *asked = (Prog_VideoTiles){ .width = state->strip.width, .height = state->strip.height, .start = state->previewStart, .seconds = state->previewSeconds, .exact = exact, .count = count };
+    *asked = (Prog_VideoTiles){ .width = state->player.strip.width, .height = state->player.strip.height, .start = state->preview.start, .seconds = state->preview.seconds, .exact = exact, .count = count };
     MemCopy(asked->tiles, tiles, count);
-    input->path = StrCopy(&job->arena, state->previewPath);
+    input->path = StrCopy(&job->arena, state->preview.path);
     input->tiles = asked;
     P_JobSubmit(job);
     return job;
@@ -165,16 +165,16 @@ function P_Job *Prog__ReadStrip(Prog_State *state, const u8 *tiles, u32 count, b
 // apart, those around the pointer from their very times, once it rests at `at` along the bar; UINT32_MAX while it is not on it.
 function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 {
-    Prog_VideoStrip *strip = &state->strip;
+    Prog_VideoStrip *strip = &state->player.strip;
     if (strip->hash != hash) {
         Prog_DropStrip(state);
-        f64 fit = (f64)Prog_StripSide / Max(Max(state->previewImageWidth, state->previewImageHeight), 1);
+        f64 fit = (f64)Prog_StripSide / Max(Max(state->preview.imageWidth, state->preview.imageHeight), 1);
         strip->hash = hash;
-        strip->width = Max((i32)(state->previewImageWidth * fit + 0.5) & ~1, 2);
-        strip->height = Max((i32)(state->previewImageHeight * fit + 0.5) & ~1, 2);
+        strip->width = Max((i32)(state->preview.imageWidth * fit + 0.5) & ~1, 2);
+        strip->height = Max((i32)(state->preview.imageHeight * fit + 0.5) & ~1, 2);
     }
     // While the video waits for its first frame there, sought to or started, nothing else takes the processor from it.
-    if (state->videoWaiting) {
+    if (state->player.videoWaiting) {
         if (strip->exact) P_RequestCancel(&strip->exact->cancelToken);
         strip->exact = NULL, strip->atSince = 0;
         return;
@@ -182,7 +182,7 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
     u8 tiles[Prog_StripBatch];
     u32 count = strip->coarse ? 0 : Prog_StripNear(strip->states, tiles);
     if (count) strip->coarse = Prog__ReadStrip(state, tiles, count, false);
-    f64 share = state->previewSeconds / Prog_StripTiles;
+    f64 share = state->preview.seconds / Prog_StripTiles;
     if (at >= Prog_StripTiles || (share >= Prog_StripKeyframeSeconds && strip->states[at] != Prog_StripTile_Unkeyed)) {
         strip->atSince = 0;
         return;
@@ -209,12 +209,12 @@ function void Prog__AskForStrip(Prog_State *state, u64 hash, u32 at, u64 now)
 // keyboard is in.
 function void Prog_InspectorTick(Prog_State *state)
 {
-    if (!state->videoAutoplay || !state->previewShown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
-    String path = state->previewPath;
-    if (!path.length || !Prog_IsVideo(path) || state->previewJob || state->previewImageWidth <= 0 || state->previewImageHeight <= 0) return;
+    if (!state->videoAutoplay || !state->preview.shown || state->currentPanel != state->activePanel || Prog_Distant(state) || !state->hasFfmpeg) return;
+    String path = state->preview.path;
+    if (!path.length || !Prog_IsVideo(path) || state->preview.job || state->preview.imageWidth <= 0 || state->preview.imageHeight <= 0) return;
     u64 hash = MapHashBytes(path.value, path.length);
-    if (state->autoplayedHash == hash || ((state->playerJob || state->videoJob) && state->playerHash == hash)) return;
-    state->autoplayedHash = hash;
+    if (state->player.autoplayedHash == hash || ((state->player.job || state->player.videoJob) && state->player.hash == hash)) return;
+    state->player.autoplayedHash = hash;
     Prog_StartPlayer(state, path, 0);
 }
 
@@ -224,16 +224,16 @@ function void Prog_InspectorTick(Prog_State *state)
 function u64 Prog_VideoClock(Prog_State *state, u64 now)
 {
     // Paused, it holds where it was paused, whatever the sound says meanwhile; and where it starts until its first frame is there.
-    if (state->videoPaused || state->videoWaiting) return state->videoClock;
-    if (!state->videoWall) {
-        u64 heard = atomic_load(&state->playerProgress[state->playerSlot].doneBytes);
-        if (heard != state->videoHeard) state->videoHeard = heard, state->videoHeardAt = now, state->videoHeardMoved = true;
-        u64 since = state->videoHeardMoved && !state->videoPaused ? Min((now - Min(state->videoHeardAt, now)) / 1000, (u64)250) : 0;
-        state->videoClock = heard + since;
+    if (state->player.videoPaused || state->player.videoWaiting) return state->player.videoClock;
+    if (!state->player.videoWall) {
+        u64 heard = atomic_load(&state->player.progress[state->player.slot].doneBytes);
+        if (heard != state->player.videoHeard) state->player.videoHeard = heard, state->player.videoHeardAt = now, state->player.videoHeardMoved = true;
+        u64 since = state->player.videoHeardMoved && !state->player.videoPaused ? Min((now - Min(state->player.videoHeardAt, now)) / 1000, (u64)250) : 0;
+        state->player.videoClock = heard + since;
     } else {
-        state->videoClock = state->videoClockBase + (state->videoPaused ? 0 : (now - Min(state->videoClockAt, now)) / 1000);
+        state->player.videoClock = state->player.videoClockBase + (state->player.videoPaused ? 0 : (now - Min(state->player.videoClockAt, now)) / 1000);
     }
-    return state->videoClock;
+    return state->player.videoClock;
 }
 
 // Of the frames in the ring, from `taken` to `written`, the last whose time has come by `clock` milliseconds in, which is the one to show,
@@ -270,51 +270,51 @@ function b32 Prog__StartVideo(Prog_State *state, String path, u64 start)
     Prog_VideoFrames *video = ArenaPushStruct(&job->arena, Prog_VideoFrames);
     video->width = width;
     video->height = height;
-    video->fps = state->previewFps > 0 ? MinF64(state->previewFps, 60) : 30;
+    video->fps = state->preview.fps > 0 ? MinF64(state->preview.fps, 60) : 30;
     video->start = start;
     video->pixels = ArenaPushArrayNoZero(&job->arena, (u64)width * (u64)height * 4 * Prog_VideoRing, u8);
     input->frames = video;
     P_JobSubmit(job);
     u64 now = PlatformNowMicroseconds();
-    state->videoJob = job;
-    state->video = video;
-    state->videoPaused = state->videoWall = state->videoHeardMoved = false;
-    state->videoWaiting = true;
-    state->videoHeard = state->videoClock = state->videoClockBase = start;
-    state->videoHeardAt = state->videoClockAt = now;
+    state->player.videoJob = job;
+    state->player.video = video;
+    state->player.videoPaused = state->player.videoWall = state->player.videoHeardMoved = false;
+    state->player.videoWaiting = true;
+    state->player.videoHeard = state->player.videoClock = state->player.videoClockBase = start;
+    state->player.videoHeardAt = state->player.videoClockAt = now;
     return true;
 }
 
 // Whether the sound of the file at `path` is off: a video's until its speaker turns it on, an audio file's while its speaker turned it off.
-function b32 Prog__SoundOff(const Prog_State *state, String path) { return Prog_IsVideo(path) ? !state->videoUnmuted : state->audioMuted; }
+function b32 Prog__SoundOff(const Prog_State *state, String path) { return Prog_IsVideo(path) ? !state->player.videoUnmuted : state->player.muted; }
 
 // Plays the audio file at `path` from `start` milliseconds in, in place of what played.
 function void Prog_StartPlayer(Prog_State *state, String path, u64 start)
 {
     // Another video starts with its sound as the settings say; seeking in the same one keeps what its speaker set.
     u64 hash = MapHashBytes(path.value, path.length);
-    if (Prog_IsVideo(path) && hash != state->playerHash) state->videoUnmuted = state->videoSound;
+    if (Prog_IsVideo(path) && hash != state->player.hash) state->player.videoUnmuted = state->videoSound;
     Prog_StopPlayer(state);
-    state->playerSlot ^= 1;
-    P_Progress *progress = &state->playerProgress[state->playerSlot];
+    state->player.slot ^= 1;
+    P_Progress *progress = &state->player.progress[state->player.slot];
     *progress = (P_Progress){0};
     atomic_store(&progress->doneBytes, start);
     P_Job *job = Prog_JobCreate(state, &Prog_PlayJob, Prog_JobOwner_Window);
     Prog__PlayInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PlayInput);
     input->path = StrCopy(&job->arena, path);
     input->start = start;
-    atomic_store(&state->playerVolume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
-    input->volume = &state->playerVolume;
+    atomic_store(&state->player.volume, Prog__SoundOff(state, path) ? 0u : state->audioVolume);
+    input->volume = &state->player.volume;
     input->progress = progress;
     // A video's sound waits for its first frame, decoded ahead meanwhile.
     b32 video = Prog_IsVideo(path);
-    atomic_store(&state->playerHeld, video);
-    input->held = &state->playerHeld;
+    atomic_store(&state->player.held, video);
+    input->held = &state->player.held;
     P_JobSubmit(job);
-    state->playerJob = job;
-    state->playerHash = MapHashBytes(path.value, path.length);
+    state->player.job = job;
+    state->player.hash = MapHashBytes(path.value, path.length);
     // A video's frames beside its sound; without its picture read yet, the sound alone.
-    if (video && !Prog__StartVideo(state, path, start)) atomic_store(&state->playerHeld, false);
+    if (video && !Prog__StartVideo(state, path, start)) atomic_store(&state->player.held, false);
 }
 
 // A video's controls, as a phone's player has them, in a frosted bar: Play or Pause, the time it is at, how far it has played, which a press
@@ -334,43 +334,43 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     f32 left = UI_Clamp(floorf(x + (shownWidth - width) * 0.5f), 0, MaxF32(0, roomWidth - width));
     b32 below = roomHeight - (y + shownHeight) >= height + gap;
     f32 top = below ? y + shownHeight + gap : y + shownHeight - height - gap;
-    u64 hash = MapHashBytes(state->previewPath.value, state->previewPath.length), now = UI->nowMicroseconds;
-    b32 mine = (state->playerJob || state->videoJob) && state->playerHash == hash, playing = mine && state->videoJob && !state->videoPaused;
-    b32 framed = state->videoTexture.u64[0] && state->videoHash == hash;
+    u64 hash = MapHashBytes(state->preview.path.value, state->preview.path.length), now = UI->nowMicroseconds;
+    b32 mine = (state->player.job || state->player.videoJob) && state->player.hash == hash, playing = mine && state->player.videoJob && !state->player.videoPaused;
+    b32 framed = state->player.videoTexture.u64[0] && state->player.videoHash == hash;
     // How loud, and whether the slider is open: while the pointer is over the speaker, the slider or the way between them, or drags it.
     UI_Key speakerKey = UI_KeyFromStr(0, S("VideoMute")), zoneKey = UI_KeyFromStr(0, S("VideoVolumeZone")), sliderKey = UI_KeyFromStr(0, S("VideoVolume"));
     b32 volumeOpen = UI->hotKey == speakerKey || UI->hotKey == zoneKey || UI->hotKey == sliderKey || UI->activeKey == sliderKey;
-    u32 level = state->volumeDragging ? state->volumeDragged : state->videoUnmuted ? state->audioVolume : 0;
-    atomic_store(&state->playerVolume, level);
+    u32 level = state->player.volumeDragging ? state->player.volumeDragged : state->player.videoUnmuted ? state->audioVolume : 0;
+    atomic_store(&state->player.volume, level);
     // Over the picture, they show while the pointer moves over it and a little after.
     b32 over = UI->mouseKnown && UI_Contains(view->rect, UI->mouse);
-    b32 moved = over && (UI->mouse.x != state->videoPointer.x || UI->mouse.y != state->videoPointer.y);
-    if (moved) state->videoPointerAt = now;
-    state->videoPointer = UI->mouse;
+    b32 moved = over && (UI->mouse.x != state->player.videoPointer.x || UI->mouse.y != state->player.videoPointer.y);
+    if (moved) state->player.videoPointerAt = now;
+    state->player.videoPointer = UI->mouse;
     // The small pictures over the bar are read as the pointer moves over the video, so that they are there once it comes to the bar.
-    f64 length = MaxF64(state->previewSeconds * 1000, 1);
+    f64 length = MaxF64(state->preview.seconds * 1000, 1);
     UI_Key seekKey = UI_KeyFromStr(0, S("VideoSeek"));
     UI_Block *seekBlock = UI_Find(seekKey);
     b32 pointing = seekBlock && (UI->hotKey == seekKey || UI->activeKey == seekKey);
     f32 seekWidth = seekBlock ? MaxF32(1, seekBlock->rect.x1 - seekBlock->rect.x0) : 1, seekAt = seekBlock ? UI_Clamp((UI->mouse.x - seekBlock->rect.x0) / seekWidth, 0, 1) : 0;
-    Prog_VideoStrip *strip = &state->strip;
-    f64 share = state->previewSeconds / Prog_StripTiles;
+    Prog_VideoStrip *strip = &state->player.strip;
+    f64 share = state->preview.seconds / Prog_StripTiles;
     u32 tile = Min((u32)(seekAt * (f32)Prog_StripTiles), (u32)Prog_StripTiles - 1);
-    if ((moved || strip->hash == hash) && state->previewSeconds > 0 && !Prog_Distant(state)) Prog__AskForStrip(state, hash, pointing ? tile : UINT32_MAX, now);
+    if ((moved || strip->hash == hash) && state->preview.seconds > 0 && !Prog_Distant(state)) Prog__AskForStrip(state, hash, pointing ? tile : UINT32_MAX, now);
     if (strip->hash == hash) strip->frame = UI->frameIndex;
     UI_Key key = UI_KeyFromStr(0, S("VideoControls"));
-    b32 wanted = below || !playing || state->scrubbing || volumeOpen || (over && now - Min(state->videoPointerAt, now) < 2000000);
+    b32 wanted = below || !playing || state->player.scrubbing || volumeOpen || (over && now - Min(state->player.videoPointerAt, now) < 2000000);
     f32 opacity = UI_Steady(key, wanted ? 1.0f : 0.0f, 0.18f);
     if (opacity <= 0) return;
     // The box over the bar where the pointer is on it, with what is there in the video and the time; the time alone, as a tip, where there is no
     // room for it over the bar or nothing to show.
-    f32 fit = floorf(176.0f * s + 0.5f) / (f32)Max(Max(state->previewImageWidth, state->previewImageHeight), 1), rimmed = floorf(4.0f * s + 0.5f);
-    f32 peekWidth = floorf((f32)state->previewImageWidth * fit + 0.5f), peekHeight = floorf((f32)state->previewImageHeight * fit + 0.5f);
+    f32 fit = floorf(176.0f * s + 0.5f) / (f32)Max(Max(state->preview.imageWidth, state->preview.imageHeight), 1), rimmed = floorf(4.0f * s + 0.5f);
+    f32 peekWidth = floorf((f32)state->preview.imageWidth * fit + 0.5f), peekHeight = floorf((f32)state->preview.imageHeight * fit + 0.5f);
     f32 peekLabel = m->detail->lineHeight + floorf(4.0f * s + 0.5f), peekBoxHeight = rimmed + peekHeight + peekLabel, peekTop = top - floorf(8.0f * s + 0.5f) - peekBoxHeight;
     u32 shownTile = strip->hash == hash ? Prog_StripShown(strip->states, tile, share) : (u32)Prog_StripTiles;
     b32 peeking = pointing && peekTop >= 0 && strip->hash == hash && (shownTile < Prog_StripTiles || strip->coarse || strip->exact);
     f32 seekX = 0;
-    u64 at = mine || framed ? state->videoClock : 0;
+    u64 at = mine || framed ? state->player.videoClock : 0;
     UI_SetNextFloatingOffset((UI_Vec2){ left, top });
     UI_SetNextPrefWidth(UI_Pixels(width));
     UI_SetNextPrefHeight(UI_Pixels(height));
@@ -394,7 +394,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         String total = Prog_Clock(frame, (u64)length);
         f32 clock = ceilf(R_TextWidth(m->detail, total)) + 2 * floorf(8.0f * s + 0.5f);
         // While the bar is dragged, where it is dragged to.
-        u64 shownAt = state->scrubbing && seekBlock ? (u64)((f64)seekAt * length) : Min(at, (u64)length);
+        u64 shownAt = state->player.scrubbing && seekBlock ? (u64)((f64)seekAt * length) : Min(at, (u64)length);
         UI_SetNextFont(m->detail);
         UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
         Prog_Label(Prog_Clock(frame, shownAt), UI_Pixels(clock), side, 0, theme->text, 0.5f);
@@ -407,11 +407,11 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
         f32 trackWidth = MaxF32(1, track->rect.x1 - track->rect.x0), pointed = UI_Clamp((UI->mouse.x - track->rect.x0) / trackWidth, 0, 1);
         // How wide it is, is known only from the frame after its first.
         if (trackWidth <= 1) UI->animating = true;
-        if (seek.pressed) state->scrubbing = true;
-        b32 dropped = state->scrubbing && seek.released;
+        if (seek.pressed) state->player.scrubbing = true;
+        b32 dropped = state->player.scrubbing && seek.released;
         if (dropped) Prog_QueueCommand(state, Prog_CommandKind_InspectorSeek, 0, 0, UINT64_MAX)->target = (u64)((f64)pointed * length);
-        if (!seek.active) state->scrubbing = false;
-        f32 along = state->scrubbing || dropped ? pointed : (f32)MinF64((f64)at / length, 1);
+        if (!seek.active) state->player.scrubbing = false;
+        f32 along = state->player.scrubbing || dropped ? pointed : (f32)MinF64((f64)at / length, 1);
         UI_Parent(track) {
             f32 thick = MaxF32(3, floorf(4.0f * s + 0.5f)), knob = floorf(12.0f * s + 0.5f), filled = floorf(along * trackWidth + 0.5f);
             for (u32 layer = 0; layer < 2; ++layer) {
@@ -478,7 +478,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     }
     // The slider over the speaker, in a frosted box of its own, the way down to the speaker counting as over it; its fill rises from the
     // bottom as far as how loud, with its knob there and the percent over it.
-    if (volumeOpen || state->volumeDragging) {
+    if (volumeOpen || state->player.volumeDragging) {
         f32 rise = floorf(132.0f * s + 0.5f), inset = floorf(8.0f * s + 0.5f), label = m->detail->lineHeight + floorf(4.0f * s + 0.5f);
         f32 boxWidth = side + 2 * floorf(4.0f * s + 0.5f), boxHeight = label + rise + 2 * inset, rim = floorf(6.0f * s + 0.5f);
         f32 boxX = UI_Clamp(speakerX + floorf((side - boxWidth) * 0.5f), 0, MaxF32(0, roomWidth - boxWidth));
@@ -513,11 +513,11 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
                 UI_Block *slider = UI_AddBlockFromKey(sliderKey, UI_Flag_Floating | UI_Flag_LeftMouseClickable | UI_Flag_TakesWheel);
                 UI_Interaction drag = UI_InteractionFromBlock(slider);
                 notches += Prog_WheelNotches(slider);
-                if (drag.pressed) state->volumeDragging = true;
-                if (state->volumeDragging && drag.active) state->volumeDragged = (u8)(UI_Clamp((slider->rect.y1 - UI->mouse.y) / MaxF32(1, rise), 0, 1) * 100 + 0.5f);
-                if (state->volumeDragging && !drag.active) {
-                    state->volumeDragging = false;
-                    Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->volumeDragged;
+                if (drag.pressed) state->player.volumeDragging = true;
+                if (state->player.volumeDragging && drag.active) state->player.volumeDragged = (u8)(UI_Clamp((slider->rect.y1 - UI->mouse.y) / MaxF32(1, rise), 0, 1) * 100 + 0.5f);
+                if (state->player.volumeDragging && !drag.active) {
+                    state->player.volumeDragging = false;
+                    Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, UINT64_MAX)->target = state->player.volumeDragged;
                 }
                 UI_Parent(slider) {
                     f32 thick = MaxF32(3, floorf(4.0f * s + 0.5f)), knob = floorf(12.0f * s + 0.5f), filled = floorf(rise * (f32)level / 100.0f + 0.5f);
@@ -544,7 +544,7 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
     if (notches) Prog_QueueCommand(state, Prog_CommandKind_InspectorVolume, 0, 0, 0)->target = (u64)Max(0, Min((i32)(level ? level : 0) + notches * 5, 100));
     if (opacity < 1) UI_KeepAnimating();
     // Hidden once the pointer has rested a while, which needs a frame then though nothing else moves.
-    if (!below && playing && over) Prog_WakeAt(state, state->videoPointerAt + 2000000);
+    if (!below && playing && over) Prog_WakeAt(state, state->player.videoPointerAt + 2000000);
 }
 
 // The video playing in the inspector shows the frame whose time has come, from the ring its decoding fills, put into its texture, the late
@@ -552,23 +552,23 @@ function void Prog__VideoControls(Prog_State *state, UI_Block *view, f32 x, f32 
 function void Prog_VideoAdvance(Prog_State *state)
 {
     // The small pictures along its bar go once the bar is no longer drawn.
-    if (state->strip.hash && state->strip.frame + 1 < UI->frameIndex) Prog_DropStrip(state);
-    Prog_VideoFrames *video = state->video;
+    if (state->player.strip.hash && state->player.strip.frame + 1 < UI->frameIndex) Prog_DropStrip(state);
+    Prog_VideoFrames *video = state->player.video;
     if (!video) return;
     u64 now = PlatformNowMicroseconds(), taken = atomic_load(&video->taken), written = atomic_load(&video->written);
     // Its first frame lets its sound and its clock go, held until it came, so that they start with it.
-    if (state->videoWaiting && written > taken) {
-        state->videoWaiting = false;
-        state->videoHeardAt = state->videoClockAt = now;
-        state->videoClockBase = state->videoClock;
-        atomic_store(&state->playerHeld, false);
+    if (state->player.videoWaiting && written > taken) {
+        state->player.videoWaiting = false;
+        state->player.videoHeardAt = state->player.videoClockAt = now;
+        state->player.videoClockBase = state->player.videoClock;
+        atomic_store(&state->player.held, false);
     }
     u64 clock = Prog_VideoClock(state, now);
     u64 due = Prog_VideoDue(video, taken, written, clock);
     if (due != UINT64_MAX) {
-        Prog_ShowVideoFrame(state, video, video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4, state->playerHash);
+        Prog_ShowVideoFrame(state, video, video->pixels + (due % Prog_VideoRing) * (u64)video->width * (u64)video->height * 4, state->player.hash);
         taken = due + 1;
         atomic_store(&video->taken, taken);
     }
-    if (!state->videoPaused) UI_WakeAt(Prog_VideoNext(video, taken, written, clock, now));
+    if (!state->player.videoPaused) UI_WakeAt(Prog_VideoNext(video, taken, written, clock, now));
 }

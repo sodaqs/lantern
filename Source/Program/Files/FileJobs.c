@@ -59,11 +59,11 @@ function P_FileError Prog__WorkError(const P_Job *job)
 function void Prog__UsageLeft(Prog_State *state, const String *paths, u64 count)
 {
     for (u64 i = 0; i < count; ++i) {
-        u32 left = Prog_UsageRemove(&state->usage, paths[i]);
+        u32 left = Prog_UsageRemove(&state->usage.scan, paths[i]);
         if (left == UINT32_MAX) continue;
-        state->usageSelected = left;
-        state->usageFile = state->usageHover = UINT32_MAX;
-        state->usageCellsFor = (R_Rect){0};
+        state->usage.selected = left;
+        state->usage.file = state->usage.hover = UINT32_MAX;
+        state->usage.cellsFor = (R_Rect){0};
     }
 }
 

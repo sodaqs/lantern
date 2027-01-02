@@ -13,15 +13,15 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     if (!drive && !server) Prog_InspectFolder(state, path);
     f32 s = m->scale, pad = floorf(12.0f * s + 0.5f), side = floorf(8.8f * s + 0.5f), row = floorf(21.6f * s + 0.5f), margin = floorf(6.4f * s + 0.5f);
     Arena *frame = &state->frameArena;
-    b32 known = state->tipKnown;
+    b32 known = state->inspector.tipKnown;
     String waiting = S("...");
     String labels[] = { Prog_PathName(state, path), Tr("Created:"), Tr("Subfolders:"), Tr("Subfiles:"), Tr("Size:"), Tr("Cmd:") };
     String values[] = {
         Prog__CrumbPath(state, path),
-        known && state->tip.created ? P_FormatFileTime(frame, state->tip.created) : known ? S("--") : waiting,
-        known ? Prog_FormatCount(frame, state->tip.totals.folders) : waiting,
-        known ? Prog_FormatCount(frame, state->tip.totals.files) : waiting,
-        known ? Prog_FormatSize(frame, state->tip.totals.bytes) : waiting,
+        known && state->inspector.tip.created ? P_FormatFileTime(frame, state->inspector.tip.created) : known ? S("--") : waiting,
+        known ? Prog_FormatCount(frame, state->inspector.tip.totals.folders) : waiting,
+        known ? Prog_FormatCount(frame, state->inspector.tip.totals.files) : waiting,
+        known ? Prog_FormatSize(frame, state->inspector.tip.totals.bytes) : waiting,
         Tr("Open In New Tab"),
     };
     if (drive) {
@@ -84,11 +84,11 @@ function void Prog_Tooltip(Prog_State *state, const Prog_Metrics *m)
 {
     // A folder's tip gone, or another's shown, as a drive's, what it was counting stops, as a big folder's walk would go on to its end for nothing.
     // A press hides the tip only while it is held, which keeps the count.
-    if (state->tipJob && !StrIsEqual(state->tooltipPath, state->tipPath) && (state->tooltipPath.length || !UI->activeKey)) {
-        P_RequestCancel(&state->tipJob->cancelToken);
-        state->tipJob = NULL;
-        state->tipPath = (String){0};
-        state->tipKnown = false;
+    if (state->inspector.tipJob && !StrIsEqual(state->tooltipPath, state->inspector.tipPath) && (state->tooltipPath.length || !UI->activeKey)) {
+        P_RequestCancel(&state->inspector.tipJob->cancelToken);
+        state->inspector.tipJob = NULL;
+        state->inspector.tipPath = (String){0};
+        state->inspector.tipKnown = false;
     }
     if (state->noTooltips || !state->tooltipKey || ((state->menu.open || state->palette.open) && !state->tooltipAbove)) return;
     // None while something is dragged.

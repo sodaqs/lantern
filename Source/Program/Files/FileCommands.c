@@ -62,7 +62,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
     u64 count = Prog_SelectedPaths(state, frame, &paths);
     // The keys that trash and delete act on what the disk usage chose, while it was pressed last.
     String folder = state->directory.path;
-    String chosen = kind == Prog_CommandKind_Trash || kind == Prog_CommandKind_SelectionDelete ? Prog_UsageChosen(state, frame, state->usageMenu) : (String){0};
+    String chosen = kind == Prog_CommandKind_Trash || kind == Prog_CommandKind_SelectionDelete ? Prog_UsageChosen(state, frame, state->usage.menu) : (String){0};
     if (chosen.length) {
         paths[0] = chosen;
         count = 1;
@@ -169,7 +169,7 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             // The card shows the folder the inspector's row shows for them.
             if (!count || Prog_Distant(state) || P_IsTrashFolder(state->directory.path)) break;
             String named = StrMake((const char *)state->audioFolder, state->audioFolderLength);
-            u32 format = state->bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
+            u32 format = state->inspector.bulk.count ? Prog_InspectorConvertFormat(state) : Prog_ConvertFormat(state->audioFormat, paths, count);
             String folder = Prog_AudioFolder(format, named);
             Prog_Transfer *transfer = Prog_StartTransfer(state, Prog_TransferOp_ConvertAudio, paths, count, Prog_ParentPath(paths[0]), named);
             if (transfer) {

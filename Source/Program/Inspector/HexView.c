@@ -78,16 +78,16 @@ function String Prog_HexRowText(Arena *arena, const u8 *bytes, u64 count, u64 of
 // Takes in page `page` of the hex view's file: into a free slot, else the one whose page is farthest from it, whose page goes.
 function void Prog__KeepHexPage(Prog_State *state, u64 page, String bytes)
 {
-    if (page >= state->hexPageCount || state->hexPages[page]) return;
-    if (!state->hexSlots) {
-        state->hexSlots = ArenaPushArray(&state->previewArena, Prog_HexSlots, u8 *);
-        state->hexSlotPage = ArenaPushArrayNoZero(&state->previewArena, Prog_HexSlots, u64);
-        for (u32 i = 0; i < Prog_HexSlots; ++i) state->hexSlotPage[i] = UINT64_MAX;
+    if (page >= state->preview.hexPageCount || state->preview.hexPages[page]) return;
+    if (!state->preview.hexSlots) {
+        state->preview.hexSlots = ArenaPushArray(&state->preview.arena, Prog_HexSlots, u8 *);
+        state->preview.hexSlotPage = ArenaPushArrayNoZero(&state->preview.arena, Prog_HexSlots, u64);
+        for (u32 i = 0; i < Prog_HexSlots; ++i) state->preview.hexSlotPage[i] = UINT64_MAX;
     }
     u32 slot = 0;
     u64 farthest = 0;
     for (u32 i = 0; i < Prog_HexSlots; ++i) {
-        u64 at = state->hexSlotPage[i];
+        u64 at = state->preview.hexSlotPage[i];
         if (at == UINT64_MAX) {
             slot = i;
             break;
@@ -95,11 +95,11 @@ function void Prog__KeepHexPage(Prog_State *state, u64 page, String bytes)
         u64 distance = at > page ? at - page : page - at;
         if (distance > farthest) farthest = distance, slot = i;
     }
-    if (state->hexSlotPage[slot] != UINT64_MAX) state->hexPages[state->hexSlotPage[slot]] = NULL;
-    if (!state->hexSlots[slot]) state->hexSlots[slot] = ArenaPushArrayNoZero(&state->previewArena, Prog_HexPageBytes, u8);
-    MemCopy(state->hexSlots[slot], bytes.value, Min(bytes.length, (u64)Prog_HexPageBytes));
-    state->hexSlotPage[slot] = page;
-    state->hexPages[page] = state->hexSlots[slot];
+    if (state->preview.hexSlotPage[slot] != UINT64_MAX) state->preview.hexPages[state->preview.hexSlotPage[slot]] = NULL;
+    if (!state->preview.hexSlots[slot]) state->preview.hexSlots[slot] = ArenaPushArrayNoZero(&state->preview.arena, Prog_HexPageBytes, u8);
+    MemCopy(state->preview.hexSlots[slot], bytes.value, Min(bytes.length, (u64)Prog_HexPageBytes));
+    state->preview.hexSlotPage[slot] = page;
+    state->preview.hexPages[page] = state->preview.hexSlots[slot];
 }
 
 // A page of a file's bytes, or a find in them.
@@ -146,10 +146,10 @@ function void Prog__HexFindRun(P_Job *job)
 function b32 Prog__HexPageDone(Prog_State *state, P_Job *job)
 {
     const Prog__HexInput *input = job->input;
-    if (state->hexPageJob == job) state->hexPageJob = NULL;
+    if (state->preview.hexPageJob == job) state->preview.hexPageJob = NULL;
     const String *bytes = job->result;
     u64 page = input->offset / Prog_HexPageBytes;
-    if (bytes && state->previewHex && StrIsEqual(input->path, state->previewPath)) Prog__KeepHexPage(state, page, *bytes);
+    if (bytes && state->preview.hex && StrIsEqual(input->path, state->preview.path)) Prog__KeepHexPage(state, page, *bytes);
     return true;
 }
 
@@ -157,15 +157,15 @@ function b32 Prog__HexPageDone(Prog_State *state, P_Job *job)
 function b32 Prog__HexFindDone(Prog_State *state, P_Job *job)
 {
     const Prog__HexInput *input = job->input;
-    b32 latest = state->hexFindJob == job;
-    if (latest) state->hexFindJob = NULL;
+    b32 latest = state->preview.hexFindJob == job;
+    if (latest) state->preview.hexFindJob = NULL;
     const u64 *found = job->result;
-    if (!latest || !found || !state->previewHex || !StrIsEqual(input->path, state->previewPath)) return false;
+    if (!latest || !found || !state->preview.hex || !StrIsEqual(input->path, state->preview.path)) return false;
     if (*found != UINT64_MAX) {
-        state->previewAnchor = *found;
-        state->previewCaret = *found + input->bytes.length;
-        state->hexJumpTo = *found;
-        state->previewTextFocus = true;
+        state->preview.anchor = *found;
+        state->preview.caret = *found + input->bytes.length;
+        state->preview.hexJumpTo = *found;
+        state->preview.textFocus = true;
     } else {
         Prog_Notify(state, Prog_NoticeKind_Info, S("hex.notfound"), Tr("Not found"), StrFormat(&state->frameArena, TrF("Nothing in it matches \"%S\"."), input->typed));
     }
@@ -178,17 +178,17 @@ global const Prog_JobType Prog_HexFindJob = { .name = "HexFind", .queue = Prog_Q
 // Finds what the hex view's find box holds, as hex bytes or as text, from the byte after the selection's start, round to it again.
 function void Prog_FindHex(Prog_State *state)
 {
-    String query = Prog_EditText(&state->inspectorFilter);
-    if (!state->previewHex || !query.length || state->hexFindJob) return;
+    String query = Prog_EditText(&state->preview.filter);
+    if (!state->preview.hex || !query.length || state->preview.hexFindJob) return;
     P_Job *job = Prog_JobCreate(state, &Prog_HexFindJob, Prog_PanelId(state));
     Prog__HexInput *input = job->input = ArenaPushStruct(&job->arena, Prog__HexInput);
-    input->path = StrCopy(&job->arena, state->previewPath);
-    input->copy = StrCopy(&job->arena, state->previewCopy);
+    input->path = StrCopy(&job->arena, state->preview.path);
+    input->copy = StrCopy(&job->arena, state->preview.copy);
     input->typed = StrCopy(&job->arena, query);
     input->bytes = StrCopy(&job->arena, Prog_HexQuery(&job->arena, query));
-    input->size = state->hexSize;
-    input->offset = state->previewAnchor < state->previewCaret ? Min(state->previewAnchor + 1, state->hexSize) : 0;
-    state->hexFindJob = job;
+    input->size = state->preview.hexSize;
+    input->offset = state->preview.anchor < state->preview.caret ? Min(state->preview.anchor + 1, state->preview.hexSize) : 0;
+    state->preview.hexFindJob = job;
     P_JobSubmit(job);
 }
 
@@ -196,10 +196,10 @@ function void Prog__RequestHexPage(Prog_State *state, u64 offset)
 {
     P_Job *job = Prog_JobCreate(state, &Prog_HexPageJob, Prog_PanelId(state));
     Prog__HexInput *input = job->input = ArenaPushStruct(&job->arena, Prog__HexInput);
-    input->path = StrCopy(&job->arena, state->previewPath);
-    input->copy = StrCopy(&job->arena, state->previewCopy);
+    input->path = StrCopy(&job->arena, state->preview.path);
+    input->copy = StrCopy(&job->arena, state->preview.copy);
     input->offset = offset;
-    state->hexPageJob = job;
+    state->preview.hexPageJob = job;
     P_JobSubmit(job);
 }
 
@@ -256,7 +256,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     const R_Font *font = state->monoFont ? state->monoFont : m->font;
-    f32 s = m->scale, size = (f32)(state->inspectorFontSize ? state->inspectorFontSize : Prog_InspectorFontSize);
+    f32 s = m->scale, size = (f32)(state->inspector.fontSize ? state->inspector.fontSize : Prog_InspectorFontSize);
     f32 pitch = floorf((size + 6.8f) * s + 0.5f), cell = R_TextWidth(font, S("M"));
     UI_SetNextPrefWidth(UI_Flex());
     UI_SetNextPrefHeight(UI_Flex());
@@ -267,28 +267,28 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
     UI_Interaction press = UI_InteractionFromBlock(view);
     b32 dragging = UI->activeKey == view->key;
     if (UI->hotKey == view->key || dragging) state->cursor = PlatformCursor_Text;
-    if (state->inspectorResetScroll) {
+    if (state->preview.resetScroll) {
         view->scrollOffset = view->scrollShown = (UI_Vec2){0};
-        state->hexBase = 0;
-        state->inspectorResetScroll = false;
+        state->preview.hexBase = 0;
+        state->preview.resetScroll = false;
     }
     if (!UI->animate) view->scrollShown = view->scrollOffset;
     UI_LimitScrollEase(view);
     // A view new this frame has no size yet, so its rows in sight come in the next.
     if (view->rect.y1 <= view->rect.y0) UI_KeepAnimating();
-    u64 total = state->hexSize;
+    u64 total = state->preview.hexSize;
     u32 places = Prog_HexPlaces(total);
     u32 perLine = Prog_HexPerLine(places, (view->rect.x1 - view->rect.x0 - left - margin) / cell);
     u64 totalRows = (total + perLine - 1) / perLine, span = Prog_HexRows, lastBase = totalRows > span ? totalRows - span : 0;
-    u64 baseRow = Min(state->hexBase / perLine, lastBase);
+    u64 baseRow = Min(state->preview.hexBase / perLine, lastBase);
     f32 height = MaxF32(0, view->rect.y1 - view->rect.y0);
     u64 seen = (u64)(height / pitch) + 1;
     // A find's match, or a place the scroll bar was let go at, comes to the view's middle.
-    if (state->hexJumpTo != UINT64_MAX) {
-        u64 row = Min(state->hexJumpTo / perLine, totalRows), top = row > seen / 2 ? row - seen / 2 : 0;
+    if (state->preview.hexJumpTo != UINT64_MAX) {
+        u64 row = Min(state->preview.hexJumpTo / perLine, totalRows), top = row > seen / 2 ? row - seen / 2 : 0;
         baseRow = Min(top > span / 2 ? top - span / 2 : 0, lastBase);
         view->scrollOffset.y = view->scrollShown.y = (f32)(top - baseRow) * pitch;
-        state->hexJumpTo = UINT64_MAX;
+        state->preview.hexJumpTo = UINT64_MAX;
     }
     // Near either end of the rows it holds, the window moves to have the top row in its middle, and the scroll back by as many rows.
     u64 topRow = baseRow + (u64)MaxF32(0, floorf(view->scrollShown.y / pitch)), reach = span / 8, windowRows = Min(totalRows - baseRow, span);
@@ -300,7 +300,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
         baseRow = rebased;
         windowRows = Min(totalRows - baseRow, span);
     }
-    state->hexBase = baseRow * perLine;
+    state->preview.hexBase = baseRow * perLine;
     f32 from = MinF32(view->scrollOffset.y, view->scrollShown.y), to = MaxF32(view->scrollOffset.y, view->scrollShown.y) + height;
     u64 first = Min((u64)MaxF32(0, floorf(from / pitch)), windowRows), last = Min((u64)MaxF32(0, ceilf(to / pitch)) + 1, windowRows);
     // The byte under the pointer, of the rows in sight, and the one it was pressed on: a press selects that, and a drag from there the bytes
@@ -315,20 +315,20 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
         else hit = byte;
     }
     if (pressedOn != UINT64_MAX && press.pressed) {
-        state->hexPress = hit = pressedOn;
-        state->previewAnchor = hit;
-        state->previewCaret = hit + 1;
-        state->previewTextFocus = true;
+        state->preview.hexPress = hit = pressedOn;
+        state->preview.anchor = hit;
+        state->preview.caret = hit + 1;
+        state->preview.textFocus = true;
     } else if (hit != UINT64_MAX && dragging) {
-        state->previewAnchor = Min(state->hexPress, hit);
-        state->previewCaret = Max(state->hexPress, hit) + 1;
+        state->preview.anchor = Min(state->preview.hexPress, hit);
+        state->preview.caret = Max(state->preview.hexPress, hit) + 1;
         f32 over = UI->mouse.y < view->rect.y0 ? UI->mouse.y - view->rect.y0 : UI->mouse.y > view->rect.y1 ? UI->mouse.y - view->rect.y1 : 0;
         if (over != 0) {
             view->scrollOffset.y = MaxF32(0, view->scrollOffset.y + over * 0.25f);
             UI_KeepAnimating();
         }
     }
-    u64 selectFrom = Min(state->previewAnchor, state->previewCaret), selectTo = Min(Max(state->previewAnchor, state->previewCaret), total);
+    u64 selectFrom = Min(state->preview.anchor, state->preview.caret), selectTo = Min(Max(state->preview.anchor, state->preview.caret), total);
     Arena *frame = &state->frameArena;
     UI_Parent(view) {
         Prog_Spacer(UI_Flex(), UI_Pixels((f32)first * pitch));
@@ -340,10 +340,10 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
             UI_Parent(rowBlock) {
                 Prog_Spacer(UI_Pixels(left), UI_Pixels(pitch));
                 u64 offset = (baseRow + row) * perLine, count = Min((u64)perLine, total - offset);
-                const u8 *page = state->hexPages[offset / Prog_HexPageBytes];
+                const u8 *page = state->preview.hexPages[offset / Prog_HexPageBytes];
                 // A page not read yet is asked for, one at a time, and its rows stay empty until it comes.
                 if (!page) {
-                    if (!state->hexPageJob) Prog__RequestHexPage(state, offset / Prog_HexPageBytes * Prog_HexPageBytes);
+                    if (!state->preview.hexPageJob) Prog__RequestHexPage(state, offset / Prog_HexPageBytes * Prog_HexPageBytes);
                     continue;
                 }
                 const u8 *bytes = page + offset % Prog_HexPageBytes;
@@ -385,7 +385,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
     if (totalRows > span) {
         f32 target = 0, share = (f32)((f64)(baseRow + (u64)(view->scrollShown.y / pitch)) / (f64)Max(totalRows > seen ? totalRows - seen : 0, (u64)1));
         if (Prog__WholeScrollBar(view, share, (f32)((f64)seen / (f64)totalRows), S("InspectorText"), &target, m)) {
-            state->hexJumpTo = ((u64)((f64)target * (f64)(totalRows > seen ? totalRows - seen : 0)) + seen / 2) * perLine;
+            state->preview.hexJumpTo = ((u64)((f64)target * (f64)(totalRows > seen ? totalRows - seen : 0)) + seen / 2) * perLine;
         }
     } else {
         Prog_ScrollBar(view, pitch, S("InspectorText"), 1, m);
@@ -395,7 +395,7 @@ function void Prog__InspectorHex(Prog_State *state, const Prog_Metrics *m)
     u8 held[8] = {0};
     u32 have = 0;
     for (; selectFrom < selectTo && have < 8 && selectFrom + have < total; ++have) {
-        const u8 *page = state->hexPages[(selectFrom + have) / Prog_HexPageBytes];
+        const u8 *page = state->preview.hexPages[(selectFrom + have) / Prog_HexPageBytes];
         if (!page) break;
         held[have] = page[(selectFrom + have) % Prog_HexPageBytes];
     }
