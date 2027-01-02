@@ -133,21 +133,21 @@ function void Prog__ServerSaveRun(P_Job *job)
 // The file opened from the server's `path`; NULL for none.
 function Prog_OpenedFile *Prog_OpenedOf(Prog_State *state, String path)
 {
-    for (u64 i = 0; i < state->opened.header.count; ++i) if (StrIsEqual(state->opened.v[i].path, path)) return &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) if (StrIsEqual(state->opened.files.v[i].path, path)) return &state->opened.files.v[i];
     return NULL;
 }
 
 // The file whose job `job` is; NULL for none.
 function Prog_OpenedFile *Prog__OpenedJob(Prog_State *state, const P_Job *job)
 {
-    for (u64 i = 0; i < state->opened.header.count; ++i) if (state->opened.v[i].job == job) return &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) if (state->opened.files.v[i].job == job) return &state->opened.files.v[i];
     return NULL;
 }
 
 // The first file the user is asked about, as the server's changed since it was opened; NULL for none.
 function Prog_OpenedFile *Prog_OpenedAsked(Prog_State *state)
 {
-    for (u64 i = 0; i < state->opened.header.count; ++i) if (state->opened.v[i].asks) return &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) if (state->opened.files.v[i].asks) return &state->opened.files.v[i];
     return NULL;
 }
 
@@ -155,9 +155,9 @@ function Prog_OpenedFile *Prog_OpenedAsked(Prog_State *state)
 function u32 Prog_OpenedUnsent(const Prog_State *state, const Prog_OpenedFile **first)
 {
     u32 result = 0;
-    for (u64 i = 0; i < state->opened.header.count; ++i) {
-        if (!state->opened.v[i].unsent) continue;
-        if (!result++ && first) *first = &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) {
+        if (!state->opened.files.v[i].unsent) continue;
+        if (!result++ && first) *first = &state->opened.files.v[i];
     }
     return result;
 }
@@ -165,8 +165,8 @@ function u32 Prog_OpenedUnsent(const Prog_State *state, const Prog_OpenedFile **
 // Whether something saved in a file of the server `root` waits for its connection.
 function b32 Prog__OpenedWaits(const Prog_State *state, String root)
 {
-    for (u64 i = 0; i < state->opened.header.count; ++i) {
-        const Prog_OpenedFile *file = &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) {
+        const Prog_OpenedFile *file = &state->opened.files.v[i];
         if (file->unsent && file->waits && StrIsEqual(Prog_ServerRoot(file->path), root)) return true;
     }
     return false;
@@ -176,7 +176,7 @@ function b32 Prog__OpenedWaits(const Prog_State *state, String root)
 // not sent back yet.
 function u32 Prog_OpenedMark(Prog_State *state, const Prog_Entry *entry)
 {
-    if (!state->opened.header.count || entry->file.kind == P_FileKind_Directory || !P_IsServerPath(state->directory.path)) return 0;
+    if (!state->opened.files.header.count || entry->file.kind == P_FileKind_Directory || !P_IsServerPath(state->directory.path)) return 0;
     Scratch scratch = GetScratch();
     const Prog_OpenedFile *file = Prog_OpenedOf(state, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
     ReleaseScratch(scratch);
@@ -192,10 +192,10 @@ function b32 Prog__ServerOpenDone(Prog_State *state, P_Job *job)
     const Prog_ServerFile *result = job->result;
     file->job = NULL;
     // What changed in the copy meanwhile is looked at now.
-    state->openedLook = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
+    state->opened.look = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
     String name = Prog_FolderName(file->path);
     if (result && result->fetched) {
-        file->copy = StrCopy(&state->openedArena, result->copy);
+        file->copy = StrCopy(&state->opened.arena, result->copy);
         file->base = result->base;
         file->local = file->seen = result->local;
         file->unsent = file->declined = file->begun = false;
@@ -207,7 +207,7 @@ function b32 Prog__ServerOpenDone(Prog_State *state, P_Job *job)
     if (result && result->error.code && !P_IsCancelled(&job->cancelToken)) {
         Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(frame, TrF("Couldn't open \"%S\""), name), Prog_Tr(result->error.message));
     }
-    if (!file->copy.length) *file = state->opened.v[--state->opened.header.count];
+    if (!file->copy.length) *file = state->opened.files.v[--state->opened.files.header.count];
     return true;
 }
 
@@ -219,17 +219,17 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     Prog_OpenedFile *file = Prog_OpenedOf(state, path);
     if (file && file->job) return;
     String folder = Prog__RunSubfolder(&state->frameArena, NoTr("Opened"));
-    if (folder.length && !state->openedWatch.native) P_DirectoryWatchStartTree(&state->openedWatch, folder, state->wake, state->wakeUser);
+    if (folder.length && !state->opened.watch.native) P_DirectoryWatchStartTree(&state->opened.watch, folder, state->wake, state->wakeUser);
     if (!file) {
         // A folder of its own for each, so that two of the same name, or one saved beside another since, keep apart.
-        String own = StrFormat(&state->frameArena, "%u", ++state->openedOrdinal), made = {0};
+        String own = StrFormat(&state->frameArena, "%u", ++state->opened.ordinal), made = {0};
         if (!folder.length || P_CreateItem(&state->frameArena, folder, own, true, &made).code) {
             Prog_Notify(state, Prog_NoticeKind_Error, S("open.failed"), StrFormat(&state->frameArena, TrF("Couldn't open \"%S\""), Prog_FolderName(path)), Tr("There is no place for a copy of it."));
             return;
         }
-        ArrayPush(&state->openedArena, state->opened,
-                  ((Prog_OpenedFile){ .path = StrCopy(&state->openedArena, path), .folder = StrFormat(&state->openedArena, "%S/%S", folder, made) }));
-        file = &state->opened.v[state->opened.header.count - 1];
+        ArrayPush(&state->opened.arena, state->opened.files,
+                  ((Prog_OpenedFile){ .path = StrCopy(&state->opened.arena, path), .folder = StrFormat(&state->opened.arena, "%S/%S", folder, made) }));
+        file = &state->opened.files.v[state->opened.files.header.count - 1];
     }
     P_Job *job = Prog_JobCreate(state, &Prog_ServerOpenJob, Prog_JobOwner_Window);
     Prog__ServerOpenInput *input = job->input = ArenaPushStruct(&job->arena, Prog__ServerOpenInput);
@@ -260,7 +260,7 @@ function b32 Prog__ServerSaveDone(Prog_State *state, P_Job *job)
     const Prog__ServerSaveInput *input = job->input;
     const Prog_ServerFile *result = job->result;
     file->job = NULL;
-    state->openedLook = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
+    state->opened.look = PlatformNowMicroseconds() + Prog_SaveSettleMicroseconds;
     if (!result) return true;
     String name = Prog_FolderName(file->path), server = Prog_ServerName(state, file->path);
     if (result->changed) {
@@ -272,7 +272,7 @@ function b32 Prog__ServerSaveDone(Prog_State *state, P_Job *job)
     }
     if (!result->error.code) {
         if (input->saving == Prog_ServerSave_Beside) {
-            file->path = StrCopy(&state->openedArena, result->path);
+            file->path = StrCopy(&state->opened.arena, result->path);
             name = Prog_FolderName(file->path);
         }
         file->base = result->base;
@@ -335,8 +335,8 @@ function b32 Prog__LookAtOpened(Prog_State *state)
 {
     b32 result = false;
     Scratch scratch = GetScratch();
-    for (u64 i = 0; i < state->opened.header.count; ++i) {
-        Prog_OpenedFile *file = &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) {
+        Prog_OpenedFile *file = &state->opened.files.v[i];
         // One gone for a moment is being put in place by the program that saves it.
         P_FileStamp seen = {0};
         if (!file->copy.length || (file->job && !file->unsent) || P_FileStampOf(scratch.arena, file->copy, &seen).code) continue;
@@ -352,17 +352,17 @@ function b32 Prog__LookAtOpened(Prog_State *state)
 // Each frame: sends back what was saved, a moment after the last change, and lets the window close once there is nothing left to send.
 function b32 Prog__OpenedTick(Prog_State *state, u64 now)
 {
-    if (!state->opened.header.count) return false;
+    if (!state->opened.files.header.count) return false;
     b32 changed = false;
-    if (P_DirectoryWatchTakeChanged(&state->openedWatch)) state->openedLook = now + Prog_SaveSettleMicroseconds;
-    if (state->openedLook && now >= state->openedLook) {
-        state->openedLook = 0;
+    if (P_DirectoryWatchTakeChanged(&state->opened.watch)) state->opened.look = now + Prog_SaveSettleMicroseconds;
+    if (state->opened.look && now >= state->opened.look) {
+        state->opened.look = 0;
         changed = Prog__LookAtOpened(state);
-    } else if (state->openedLook) {
-        Prog_WakeAt(state, state->openedLook);
+    } else if (state->opened.look) {
+        Prog_WakeAt(state, state->opened.look);
     }
-    for (u64 i = 0; !state->openedLook && i < state->opened.header.count; ++i) {
-        Prog_OpenedFile *file = &state->opened.v[i];
+    for (u64 i = 0; !state->opened.look && i < state->opened.files.header.count; ++i) {
+        Prog_OpenedFile *file = &state->opened.files.v[i];
         if (!file->unsent || file->job || file->asks || (file->declined && Prog__SameCopy(file->seen, file->tried))) continue;
         if (file->waits && P_ServerStateOf(file->path) != P_ServerState_On) {
             Prog_ServerWanted(state, file->path);
@@ -371,11 +371,11 @@ function b32 Prog__OpenedTick(Prog_State *state, u64 now)
         Prog__SendOpened(state, file, Prog_ServerSave_Check);
         changed = true;
     }
-    if (state->quitAsked && !Prog_OpenedUnsent(state, NULL) && !state->openedLook) {
-        state->quitAsked = 0;
+    if (state->opened.quitAsked && !Prog_OpenedUnsent(state, NULL) && !state->opened.look) {
+        state->opened.quitAsked = 0;
         PlatformWindowClose();
-    } else if (state->quitAsked && now < state->quitAsked + Prog_QuitAskMicroseconds) {
-        Prog_WakeAt(state, state->quitAsked + Prog_QuitAskMicroseconds);
+    } else if (state->opened.quitAsked && now < state->opened.quitAsked + Prog_QuitAskMicroseconds) {
+        Prog_WakeAt(state, state->opened.quitAsked + Prog_QuitAskMicroseconds);
     }
     return changed;
 }
@@ -391,11 +391,11 @@ function b32 Prog_ServersTick(Prog_State *state, u64 now)
 // answers the question that shows meanwhile.
 function b32 Prog_MayClose(Prog_State *state)
 {
-    if (state->quitAnyway || !state->opened.header.count) return true;
+    if (state->opened.quitAnyway || !state->opened.files.header.count) return true;
     Prog__LookAtOpened(state);
     if (!Prog_OpenedUnsent(state, NULL)) return true;
-    state->openedLook = 0;
-    if (!state->quitAsked) state->quitAsked = PlatformNowMicroseconds();
+    state->opened.look = 0;
+    if (!state->opened.quitAsked) state->opened.quitAsked = PlatformNowMicroseconds();
     PlatformWindowFlash();
     return false;
 }
@@ -403,15 +403,15 @@ function b32 Prog_MayClose(Prog_State *state)
 // Whether that question shows: a moment after the window was asked to close, as what was saved is mostly sent by then.
 function b32 Prog_QuitShows(const Prog_State *state)
 {
-    return state->quitAsked && PlatformNowMicroseconds() >= state->quitAsked + Prog_QuitAskMicroseconds;
+    return state->opened.quitAsked && PlatformNowMicroseconds() >= state->opened.quitAsked + Prog_QuitAskMicroseconds;
 }
 
 // The answer to that question: to quit all the same, or not to.
 function void Prog_AnswerQuit(Prog_State *state, b32 quits)
 {
-    if (!state->quitAsked) return;
-    state->quitAsked = 0;
-    state->quitAnyway = (b8)quits;
+    if (!state->opened.quitAsked) return;
+    state->opened.quitAsked = 0;
+    state->opened.quitAnyway = (b8)quits;
     if (quits) PlatformWindowClose();
     else state->closedLastTab = false;
 }
@@ -419,9 +419,9 @@ function void Prog_AnswerQuit(Prog_State *state, b32 quits)
 // Follows the files opened from servers that were moved or renamed there.
 function void Prog_OpenedMoved(Prog_State *state, const String *from, const String *to, u64 count)
 {
-    for (u64 i = 0; i < state->opened.header.count; ++i) {
-        Prog_OpenedFile *file = &state->opened.v[i];
+    for (u64 i = 0; i < state->opened.files.header.count; ++i) {
+        Prog_OpenedFile *file = &state->opened.files.v[i];
         String moved = Prog_MovedPath(&state->frameArena, file->path, from, to, count);
-        if (moved.value != file->path.value) file->path = StrCopy(&state->openedArena, moved);
+        if (moved.value != file->path.value) file->path = StrCopy(&state->opened.arena, moved);
     }
 }

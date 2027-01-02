@@ -258,8 +258,8 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->menuArena);
     P_DirectoryWatchStop(&state->configWatch);
     ArenaRelease(&state->configWatch.arena);
-    P_DirectoryWatchStop(&state->openedWatch);
-    ArenaRelease(&state->openedWatch.arena);
+    P_DirectoryWatchStop(&state->opened.watch);
+    ArenaRelease(&state->opened.watch.arena);
     // A disk usage scan stops rather than walking a drive to its end first.
     if (state->usageJob) P_RequestCancel(&state->usageJob->cancelToken);
     for (u32 i = Prog_Queue_Count; i--;) P_JobsShutdown(&state->queues[i]);
@@ -297,7 +297,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->sharesArena);
     ArenaRelease(&state->placesHiddenArena);
     ArenaRelease(&state->placesOrderArena);
-    ArenaRelease(&state->openedArena);
+    ArenaRelease(&state->opened.arena);
     ArenaRelease(&state->userGroupsArena);
     ArenaRelease(&state->settingsArena);
     ArenaRelease(&state->runSettingsArena);

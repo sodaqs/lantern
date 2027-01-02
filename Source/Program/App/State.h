@@ -107,6 +107,8 @@ typedef struct Prog_State {
     Prog_UpdatesState updates;
     Prog_MutedState muted;
     Prog_TorrentsState torrents;
+    Prog_ServersState servers;
+    Prog_OpenedState opened;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -796,32 +798,6 @@ typedef struct Prog_State {
     Prog_TextEdit password, passwordShown;
     b8 passwordWrong, passwordTrying;
     u64 passwordDismissed;
-    // The servers Lantern knows, those of the list in its order; the dialog about one, by its root, the texts typed in it and which one the
-    // keyboard is in, whether it keeps the password, the box what was typed in is wrong, 0 for none, as a name never is, why the server could
-    // not be reached, and which of the hosts it offers Up and Down chose, counted from 1; and the hosts of ~/.ssh/config, read from
-    // `sshFolder` when it is set, as in tests.
-    Prog_Server servers[Prog_MaxServers];
-    u32 serverCount;
-    enum8(Prog_ServerAsk) serverAsk;
-    b8 serverRemember;
-    enum8(Prog_ServerField) serverWrong;
-    u32 serverField, serverPick;
-    Arena serverAskArena;
-    String serverAsked, serverError;
-    Prog_TextEdit serverFields[Prog_ServerField_Count];
-    P_Job *serverKeyJob;      // the system's dialog for a key's file
-    String sshFolder;
-    Arena sshArena;
-    Prog_SshHosts sshHosts;
-    P_Job *sshJob;
-    // The files of servers opened in other programs, from copies in this run's folder, whose changes are looked at at openedLook, 0 for none
-    // seen; and when the window was asked to close while something saved in them was not on its server, which it waits for.
-    Arena openedArena;
-    Prog_OpenedFiles opened;
-    P_DirectoryWatch openedWatch;
-    u64 openedLook, quitAsked;
-    u32 openedOrdinal;
-    b8 quitAnyway;
     // The places hidden from the sidebar and the order they were put in, by path, saved as PlacesHidden.conf and PlacesOrder.conf;
     // placesShowHidden shows the hidden ones too, faded, to show them again. sidebarDrag is one more than the row a drag moves among the places
     // or a group of the user's, sidebarDragGroup one more than that group, and sidebarGap one more than the row it would go before, one past

@@ -83,7 +83,7 @@ function void TestCommandsBranch(TestStage *t) { t->state->gitPanel.status.pulla
 function void TestCommandsHosts(TestStage *t)
 {
     local_persist Prog_SshHost hosts[] = { { .name = SInit("web"), .host = SInit("web.example.org"), .user = SInit("ann") } };
-    t->state->sshHosts = (Prog_SshHosts){ hosts, 1 };
+    t->state->servers.sshHosts = (Prog_SshHosts){ hosts, 1 };
 }
 
 // A folder of a server whose connection was lost, and not made again.
@@ -147,8 +147,8 @@ function void TestCommandsOpened(TestStage *t)
     Prog_State *state = t->state;
     Prog_OpenedFile file = { .path = S("sftp://ann@example.com:2222/var/www/a.txt"), .folder = S("sftp://ann@example.com:2222/var/www"), .copy = S(TestWorldHome "/Documents/Notes.txt"),
                              .unsent = true, .asks = true };
-    ArrayPush(&state->openedArena, state->opened, file);
-    state->quitAsked = 1;
+    ArrayPush(&state->opened.arena, state->opened.files, file);
+    state->opened.quitAsked = 1;
     state->previewOffered = true;
 }
 

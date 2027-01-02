@@ -153,7 +153,7 @@ function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Bloc
 function void Prog__ServerDot(Prog_State *state, const Prog_Server *server, P_ServerState connection, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 asking = state->serverAsk && state->serverAsk != Prog_ServerAsk_Edit && StrIsEqual(state->serverAsked, server->root);
+    b32 asking = state->servers.ask && state->servers.ask != Prog_ServerAsk_Edit && StrIsEqual(state->servers.asked, server->root);
     const Prog_Icon *spinner = connection == P_ServerState_Connecting || asking ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
     f32 slot = floorf(m->line * 1.3f), dot = floorf(5.6f * m->scale + 0.5f), size = spinner ? floorf(11.2f * m->scale + 0.5f) : dot;
     UI_SetNextPrefWidth(UI_Pixels(slot));

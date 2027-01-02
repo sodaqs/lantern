@@ -32,7 +32,7 @@ function void Prog__GoTo(Prog_State *state, const Prog_Metrics *m)
     u32 rowCount = 0, highlightRow = 0;
     // A section with nothing in it, folded or not, has no title either.
     u64 shownRecents[Prog_ShownRecentCount];
-    u64 sizes[Prog_GoToSection_Folder] = { Prog_ShownRecents(state, shownRecents), state->bookmarks.header.count, state->drives.header.count + state->serverCount, state->places.header.count };
+    u64 sizes[Prog_GoToSection_Folder] = { Prog_ShownRecents(state, shownRecents), state->bookmarks.header.count, state->drives.header.count + state->servers.count, state->places.header.count };
     for (u32 n = 0; n < (sections ? Prog_SidebarGroupCount(state) : 1u); ++n) {
         u32 section = sections ? Prog_GoToSectionAt(state, n) : 0;
         u64 size = section < Prog_GoToSection_Folder ? sizes[section] : state->userGroups[section - Prog_GoToSection_Count].folders.header.count;

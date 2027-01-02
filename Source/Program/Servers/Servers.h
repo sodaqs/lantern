@@ -110,6 +110,40 @@ typedef struct Prog_OpenedFile {
 
 typedef struct Prog_OpenedFiles { ArrayHeader header; Prog_OpenedFile *v; } Prog_OpenedFiles;
 
+// The servers Lantern knows, and the dialog that connects to one.
+typedef struct Prog_ServersState {
+    Prog_Server v[Prog_MaxServers];  // those of the list in its order
+    u32 count;
+    // The dialog about one: by its root (asked), the texts typed in it and which one the keyboard is in, whether it keeps the password, the box
+    // what was typed in is wrong, 0 for none, as a name never is, why the server could not be reached, and which of the hosts it offers Up and
+    // Down chose, counted from 1.
+    enum8(Prog_ServerAsk) ask;
+    b8 remember;
+    enum8(Prog_ServerField) wrong;
+    u32 field, pick;
+    Arena askArena;
+    String asked, error;
+    Prog_TextEdit fields[Prog_ServerField_Count];
+    P_Job *keyJob;  // the system's dialog for a key's file
+    // The hosts of ~/.ssh/config, read from sshFolder when it is set, as in tests.
+    String sshFolder;
+    Arena sshArena;
+    Prog_SshHosts sshHosts;
+    P_Job *sshJob;
+} Prog_ServersState;
+
+// The files of servers opened in other programs, from copies in this run's folder.
+typedef struct Prog_OpenedState {
+    Arena arena;
+    Prog_OpenedFiles files;
+    P_DirectoryWatch watch;
+    u64 look;       // when their changes are looked at, 0 for none seen
+    u32 ordinal;
+    // When the window was asked to close while something saved in them was not on its server, which it waits for.
+    u64 quitAsked;
+    b8 quitAnyway;
+} Prog_OpenedState;
+
 // Servers.c
 function b32 Prog_IsServerAddress(String path);
 function String Prog_ServerShown(String root);

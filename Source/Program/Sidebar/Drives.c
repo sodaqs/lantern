@@ -93,7 +93,7 @@ function const P_Place *Prog_PathDrive(const Prog_State *state, String path)
 function String Prog_ServerName(const Prog_State *state, String path)
 {
     String root = Prog_ServerRoot(path);
-    for (u32 i = 0; i < state->serverCount; ++i) if (StrIsEqual(state->servers[i].root, root)) return state->servers[i].name;
+    for (u32 i = 0; i < state->servers.count; ++i) if (StrIsEqual(state->servers.v[i].root, root)) return state->servers.v[i].name;
     return Prog_ServerShown(root);
 }
 

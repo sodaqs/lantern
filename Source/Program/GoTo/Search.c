@@ -254,7 +254,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     if (cut < 0 && text.length) {
         u64 recents = state->recents.header.count, bookmarks = state->bookmarks.header.count, places = state->places.header.count;
         u64 searched = state->searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->drives.header.count;
-        u64 servers = state->serverCount, known = drives + servers + state->sshHosts.count;
+        u64 servers = state->servers.count, known = drives + servers + state->servers.sshHosts.count;
         Arena *arena = &state->gotoFoundArena;
         // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
         const Prog_Index *index = !state->gotoDrives ? NULL : state->indexDone || !state->savedIndex.count ? &state->index : &state->savedIndex;
@@ -285,9 +285,9 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 Prog__GoToPool(state, frame, (Prog_GoToItem){ .path = path, .section = Prog_GoToSection_Found, .name = StrCopy(arena, drive->name) }, Prog__GoToRank(score));
             }
             // The servers of the list, by the names they have there and their addresses, then those ~/.ssh/config names.
-            for (u64 i = 0; i < servers + state->sshHosts.count; ++i) {
-                const Prog_Server *server = i < servers ? &state->servers[i] : NULL;
-                const Prog_SshHost *host = server ? NULL : &state->sshHosts.v[i - servers];
+            for (u64 i = 0; i < servers + state->servers.sshHosts.count; ++i) {
+                const Prog_Server *server = i < servers ? &state->servers.v[i] : NULL;
+                const Prog_SshHost *host = server ? NULL : &state->servers.sshHosts.v[i - servers];
                 if (server && !server->saved) continue;
                 String root = server ? server->root : StrFormat(frame, "sftp://%S", host->name), name = server ? server->name : host->name;
                 String path = StrFormat(arena, "%S%S", root, server ? server->folder : (String){0}), shown = server ? Prog_ServerShown(path) : host->host.length ? host->host : name;
@@ -393,7 +393,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         // The recents the sidebar shows.
         u64 shownRecents[Prog_ShownRecentCount];
         u64 recents = Prog_ShownRecents(state, shownRecents);
-        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->bookmarks.header.count + state->drives.header.count + state->places.header.count + grouped + state->serverCount + 1, Prog_GoToItem);
+        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->bookmarks.header.count + state->drives.header.count + state->places.header.count + grouped + state->servers.count + 1, Prog_GoToItem);
         for (u32 n = 0; n < Prog_SidebarGroupCount(state); ++n) {
             u32 section = Prog_GoToSectionAt(state, n);
             if (Prog_GoToFolded(state, section)) continue;
@@ -410,8 +410,8 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                     }
                     if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ .path = place->path, .section = (u8)section, .name = place->name, .drive = section == Prog_GoToSection_Storage ? place : NULL };
                 }
-                for (u32 i = 0; section == Prog_GoToSection_Storage && i < state->serverCount; ++i) {
-                    const Prog_Server *server = &state->servers[i];
+                for (u32 i = 0; section == Prog_GoToSection_Storage && i < state->servers.count; ++i) {
+                    const Prog_Server *server = &state->servers.v[i];
                     if (server->saved) result[(*count)++] = (Prog_GoToItem){ .path = Prog_ServerPath(state, server), .section = (u8)section, .server = true, .name = server->name };
                 }
                 continue;

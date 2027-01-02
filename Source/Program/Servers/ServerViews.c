@@ -70,10 +70,10 @@ function void Prog_ServerBanner(Prog_State *state, const Prog_Metrics *m)
 function void Prog__ServerField(Prog_State *state, u32 index, String placeholder, UI_Size width, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    b32 secret = index == Prog_ServerField_Password, wrong = state->serverWrong && state->serverWrong == index;
-    const Prog_TextEdit *typed = &state->serverFields[index], *shown = secret ? Prog_SecretEdit(state, typed) : typed;
+    b32 secret = index == Prog_ServerField_Password, wrong = state->servers.wrong && state->servers.wrong == index;
+    const Prog_TextEdit *typed = &state->servers.fields[index], *shown = secret ? Prog_SecretEdit(state, typed) : typed;
     f32 height = floorf(m->bar * 0.9f), inset = floorf(m->gap + 0.5f), textTop = floorf((height - m->line) * 0.5f + 0.5f);
-    b32 here = state->serverField == index;
+    b32 here = state->servers.field == index;
     UI_SetNextPrefWidth(width);
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextCornerRadius(m->radius * 2);
@@ -134,7 +134,7 @@ function void Prog__SshHostRow(Prog_State *state, u32 index, b32 picked, f32 wid
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
-    const Prog_SshHost *host = &state->sshHosts.v[index];
+    const Prog_SshHost *host = &state->servers.sshHosts.v[index];
     UI_Key key = UI_KeyFromStr(0, StrFormat(frame, "SshHost/%S", host->name));
     b32 hot = UI->hotKey == key && !picked;
     f32 pad = m->gap, icon = (f32)state->iconSize + m->gap;
@@ -165,9 +165,9 @@ function void Prog__SshHostRow(Prog_State *state, u32 index, b32 picked, f32 wid
 // takes only a key, and what the list keeps of it.
 function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
 {
-    u32 ask = state->serverAsk;
+    u32 ask = state->servers.ask;
     b32 connect = ask == Prog_ServerAsk_Connect, edit = ask == Prog_ServerAsk_Edit;
-    const Prog_Server *server = ask && !connect ? Prog_ServerOf(state, state->serverAsked) : NULL;
+    const Prog_Server *server = ask && !connect ? Prog_ServerOf(state, state->servers.asked) : NULL;
     if (!server && !connect) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     Arena *frame = &state->frameArena;
@@ -230,11 +230,11 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
     if (keys) least += R_TextWidth(m->font, key) + gap + m->inset;
     f32 width = floorf(MinF32(MaxF32(m->line * (label > 0 ? 29.0f : 24.0f), least), view.x1 - view.x0 - 2 * m->inset)), inner = width - 2 * m->inset;
     // What is wrong with what was typed, or why the server could not be reached.
-    String wrong = state->serverError.length ? Prog_Tr(state->serverError) : (String){0}, said[2];
-    if (state->serverWrong == Prog_ServerField_Address) wrong = edit ? Tr("This is not a server's address, or it is in the list already.") : Tr("This is not a server's address.");
-    if (state->serverWrong == Prog_ServerField_Port) wrong = Tr("A port is a number from 1 to 65535.");
-    if (state->serverWrong == Prog_ServerField_User) wrong = Tr("This is not a user's name.");
-    if (state->serverWrong == Prog_ServerField_Password) wrong = Tr("The server did not accept that password.");
+    String wrong = state->servers.error.length ? Prog_Tr(state->servers.error) : (String){0}, said[2];
+    if (state->servers.wrong == Prog_ServerField_Address) wrong = edit ? Tr("This is not a server's address, or it is in the list already.") : Tr("This is not a server's address.");
+    if (state->servers.wrong == Prog_ServerField_Port) wrong = Tr("A port is a number from 1 to 65535.");
+    if (state->servers.wrong == Prog_ServerField_User) wrong = Tr("This is not a user's name.");
+    if (state->servers.wrong == Prog_ServerField_Password) wrong = Tr("The server did not accept that password.");
     u32 saidCount = wrong.length ? Prog_WrapLines(frame, m->font, wrong, inner, inner, said, CArrayCount(said)) : 0;
     f32 noted = saidCount ? floorf((f32)saidCount * m->line + gap) : 0;
     // The hosts of ~/.ssh/config that what is typed as the address could be, under the buttons, which stay where they are as those change.
@@ -281,7 +281,7 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
             UI_Interaction toggle = UI_InteractionFromBlock(line);
             if (toggle.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerRemember, 0, 0, toggle.clickOrder);
             UI_Parent(line) {
-                b32 on = state->serverRemember;
+                b32 on = state->servers.remember;
                 UI_SetNextPrefWidth(UI_Pixels(box));
                 UI_SetNextPrefHeight(UI_Pixels(box));
                 UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
@@ -307,7 +307,7 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
             Prog_Spacer(UI_Flex(), UI_Pixels(m->bar));
             UI_Interaction cancel = Prog_DialogButton(UI_KeyFromStr(panelKey, S("Cancel")), cancels, theme->text, Prog_Fade(theme->text, 0.08f), m);
             Prog_Spacer(UI_Pixels(gap), UI_Pixels(m->bar));
-            b32 ready = edit || (!trying && state->serverFields[connect ? Prog_ServerField_Address : Prog_ServerField_Password].length);
+            b32 ready = edit || (!trying && state->servers.fields[connect ? Prog_ServerField_Address : Prog_ServerField_Password].length);
             R_Color tint = ready ? theme->accent : theme->textDim;
             UI_Interaction confirm = Prog_DialogButton(UI_KeyFromStr(panelKey, S("Confirm")), confirms, tint, Prog_Fade(tint, 0.16f), m);
             if (cancel.clicked) Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, cancel.clickOrder);
@@ -324,7 +324,7 @@ function void Prog_ServerDialog(Prog_State *state, const Prog_Metrics *m)
                 UI_SetNextFont(m->detail);
                 if (offered > shown) Prog_Label(StrFormat(frame, TrF("and %u more"), offered - shown), UI_TextContent(), m->row, 0, theme->textDim, 1);
             }
-            for (u32 i = 0; i < shown; ++i) Prog__SshHostRow(state, hosts[i], state->serverPick == i + 1, inner, m);
+            for (u32 i = 0; i < shown; ++i) Prog__SshHostRow(state, hosts[i], state->servers.pick == i + 1, inner, m);
         }
     }
 }

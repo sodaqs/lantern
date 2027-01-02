@@ -237,35 +237,35 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         }
         // The dialog about a server takes the keyboard: typing goes into its box, Tab to the next one, Up and Down choose one of the hosts it
         // offers, Enter goes ahead and Escape does not. A server whose key changed is only trusted with its button.
-        if (state->serverAsk && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+        if (state->servers.ask && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             u32 fields[Prog_ServerField_Count], hosts[Prog_ShownSshHosts], offered = 0;
-            b32 typed = Prog_ServerFields(state, fields) != 0, secret = state->serverField == Prog_ServerField_Password;
+            b32 typed = Prog_ServerFields(state, fields) != 0, secret = state->servers.field == Prog_ServerField_Password;
             b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
-            if (state->serverAsk == Prog_ServerAsk_Connect) offered = Min(Prog_SshMatches(state, hosts, Prog_ShownSshHosts), (u32)Prog_ShownSshHosts);
-            state->serverPick = Min(state->serverPick, offered);
-            Prog_TextEdit *field = &state->serverFields[Min(state->serverField, (u32)Prog_ServerField_Count - 1)];
+            if (state->servers.ask == Prog_ServerAsk_Connect) offered = Min(Prog_SshMatches(state, hosts, Prog_ShownSshHosts), (u32)Prog_ShownSshHosts);
+            state->servers.pick = Min(state->servers.pick, offered);
+            Prog_TextEdit *field = &state->servers.fields[Min(state->servers.field, (u32)Prog_ServerField_Count - 1)];
             u32 version = field->version;
             if (event->kind == PlatformEventKind_Text) {
                 // A port has digits only.
-                b32 fits = event->codepoint != '\t' && (state->serverField != Prog_ServerField_Port || (event->codepoint >= '0' && event->codepoint <= '9'));
+                b32 fits = event->codepoint != '\t' && (state->servers.field != Prog_ServerField_Port || (event->codepoint >= '0' && event->codepoint <= '9'));
                 if (typed && fits) Prog_EditInsert(field, event->codepoint);
             } else if (event->key == Key_Escape) {
                 Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, 0, 0, order);
             } else if (event->key == Key_Enter) {
                 if (event->isRepeat) continue;
-                if (state->serverPick) Prog_QueueCommand(state, Prog_CommandKind_ServerHost, hosts[state->serverPick - 1], 0, order);
-                else Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, state->serverAsk != Prog_ServerAsk_NewKey, 0, order);
+                if (state->servers.pick) Prog_QueueCommand(state, Prog_CommandKind_ServerHost, hosts[state->servers.pick - 1], 0, order);
+                else Prog_QueueCommand(state, Prog_CommandKind_ServerAnswer, state->servers.ask != Prog_ServerAsk_NewKey, 0, order);
             } else if (event->key == Key_Tab) {
                 Prog_ServerFieldStep(state, (event->mods & KeyMod_Shift) ? -1 : 1);
             } else if (offered && (event->key == Key_Down || event->key == Key_Up)) {
-                state->serverPick = (state->serverPick + (event->key == Key_Down ? 1 : offered)) % (offered + 1);
+                state->servers.pick = (state->servers.pick + (event->key == Key_Down ? 1 : offered)) % (offered + 1);
             } else if (typed && !(secret && copies)) {
                 Prog_EditKey(state, field, event);
                 // An address pasted whole goes into the boxes it has the parts for.
                 const Prog_Hotkey *hotkey = Prog_FindHotkey(state, Prog_HotkeyScope_Text, Key_None, event->key, event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super));
-                if (hotkey && hotkey->command == Prog_CommandKind_TextPaste && state->serverField == Prog_ServerField_Address) Prog_ServerSpread(state);
+                if (hotkey && hotkey->command == Prog_CommandKind_TextPaste && state->servers.field == Prog_ServerField_Address) Prog_ServerSpread(state);
             }
-            if (typed && field->version != version) state->serverWrong = 0, state->serverPick = 0;
+            if (typed && field->version != version) state->servers.wrong = 0, state->servers.pick = 0;
             continue;
         }
         // The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.

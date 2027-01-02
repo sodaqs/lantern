@@ -30,11 +30,11 @@ function void Prog_OnServerAnswer(Prog_State *state, const Prog_Command *command
 
 function void Prog_OnServerField(Prog_State *state, const Prog_Command *command)
 {
-    if (!command->target || command->target > CArrayCount(state->serverFields)) return;
-    if (state->serverField == Prog_ServerField_Address && command->target - 1 != Prog_ServerField_Address) Prog_ServerSpread(state);
-    state->serverField = (u32)command->target - 1;
-    Prog_TextEdit *field = &state->serverFields[state->serverField];
-    b32 secret = state->serverField == Prog_ServerField_Password;
+    if (!command->target || command->target > CArrayCount(state->servers.fields)) return;
+    if (state->servers.field == Prog_ServerField_Address && command->target - 1 != Prog_ServerField_Address) Prog_ServerSpread(state);
+    state->servers.field = (u32)command->target - 1;
+    Prog_TextEdit *field = &state->servers.fields[state->servers.field];
+    b32 secret = state->servers.field == Prog_ServerField_Password;
     u32 at = (u32)command->row;
     // The dots of a password stand three bytes each for a character of it.
     if (secret) {
@@ -44,7 +44,7 @@ function void Prog_OnServerField(Prog_State *state, const Prog_Command *command)
     Prog_EditClick(field, at, command->mods, secret && command->pressCount == 2 ? 3 : command->pressCount);
 }
 
-function void Prog_OnServerRemember(Prog_State *state, const Prog_Command *command) { state->serverRemember = !state->serverRemember; }
+function void Prog_OnServerRemember(Prog_State *state, const Prog_Command *command) { state->servers.remember = !state->servers.remember; }
 function void Prog_OnServerPickKey(Prog_State *state, const Prog_Command *command) { Prog_PickServerKey(state); }
 function void Prog_OnOpenedAnswer(Prog_State *state, const Prog_Command *command) { Prog_AnswerOpened(state, (u32)command->row); }
 function void Prog_OnQuitAnswer(Prog_State *state, const Prog_Command *command) { Prog_AnswerQuit(state, command->row != 0); }

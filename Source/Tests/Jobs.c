@@ -759,7 +759,7 @@ function void TestJobsWindow(TestStage *t)
     TestWorldPicked = S(TestWorldHome "/Documents/Notes.txt");
     TestScreenDo(t, ConnectToServer, 0);
     TestScreenDo(t, ServerPickKey, 0);
-    Check(!state->serverKeyJob);
+    Check(!state->servers.keyJob);
     TestWorldPicked = (String){0};
 #if defined(_WIN32)
     // The drives in the dropdown of This PC's crumb, which comes before a drive's letter.

@@ -271,12 +271,12 @@ function void Prog__SshHostsRun(P_Job *job)
 
 function b32 Prog__SshHostsDone(Prog_State *state, P_Job *job)
 {
-    if (state->sshJob == job) state->sshJob = NULL;
+    if (state->servers.sshJob == job) state->servers.sshJob = NULL;
     if (!job->result) return false;
-    ArenaRelease(&state->sshArena);
-    state->sshArena = job->arena;
+    ArenaRelease(&state->servers.sshArena);
+    state->servers.sshArena = job->arena;
     job->arena = (Arena){0};
-    state->sshHosts = *(Prog_SshHosts *)job->result;
+    state->servers.sshHosts = *(Prog_SshHosts *)job->result;
     return true;
 }
 
@@ -285,11 +285,11 @@ global const Prog_JobType Prog_SshHostsJob = { .name = "SshHosts", .queue = Prog
 // Reads the hosts of ~/.ssh/config in a job, for the dialog that connects to a server and Go To to offer.
 function void Prog_RefreshSshHosts(Prog_State *state)
 {
-    if (state->sshJob) return;
+    if (state->servers.sshJob) return;
     P_Job *job = Prog_JobCreate(state, &Prog_SshHostsJob, Prog_JobOwner_Window);
     String *folder = job->input = ArenaPushStruct(&job->arena, String);
-    *folder = StrCopy(&job->arena, state->sshFolder);
-    state->sshJob = job;
+    *folder = StrCopy(&job->arena, state->servers.sshFolder);
+    state->servers.sshJob = job;
     P_JobSubmit(job);
 }
 
@@ -299,7 +299,7 @@ function void Prog_RefreshSshHosts(Prog_State *state)
 function Prog_Server *Prog_ServerOf(Prog_State *state, String address)
 {
     String root = Prog_ServerRoot(address);
-    for (u32 i = 0; i < state->serverCount; ++i) if (StrIsEqual(state->servers[i].root, root)) return &state->servers[i];
+    for (u32 i = 0; i < state->servers.count; ++i) if (StrIsEqual(state->servers.v[i].root, root)) return &state->servers.v[i];
     return NULL;
 }
 
@@ -317,7 +317,7 @@ function b32 Prog_DriveIsServer(const Prog_State *state, u64 index)
 {
     String remote = index < state->drives.header.count ? state->drives.v[index].remote : (String){0};
     if (!Prog_StartsFolded(remote, S("sftp://"))) return false;
-    for (u32 i = 0; i < state->serverCount; ++i) if (state->servers[i].saved && StrIsEqual(state->servers[i].root, remote)) return true;
+    for (u32 i = 0; i < state->servers.count; ++i) if (state->servers.v[i].saved && StrIsEqual(state->servers.v[i].root, remote)) return true;
     return false;
 }
 
@@ -342,7 +342,7 @@ function String Prog_ServerPath(Prog_State *state, const Prog_Server *server)
 // The server `index` of those the sidebar shows, the saved ones and one being connected to, or NULL past the last.
 function Prog_Server *Prog_SavedServer(Prog_State *state, u64 index)
 {
-    for (u32 i = 0; i < state->serverCount; ++i) if ((state->servers[i].saved || Prog__ServerArriving(&state->servers[i])) && !index--) return &state->servers[i];
+    for (u32 i = 0; i < state->servers.count; ++i) if ((state->servers.v[i].saved || Prog__ServerArriving(&state->servers.v[i])) && !index--) return &state->servers.v[i];
     return NULL;
 }
 
@@ -381,14 +381,14 @@ function void Prog__ServerSettle(Prog_Server *server)
 
 function void Prog__ServerDrop(Prog_State *state, u32 index)
 {
-    Prog_Server *server = &state->servers[index];
+    Prog_Server *server = &state->servers.v[index];
     if (server->job) P_RequestCancel(&server->job->cancelToken);
     Prog__ServerSettle(server);
     ArenaRelease(&server->arena);
     ArenaRelease(&server->openArena);
-    --state->serverCount;
-    MemMove(server, server + 1, (state->serverCount - index) * sizeof(*server));
-    state->servers[state->serverCount] = (Prog_Server){0};
+    --state->servers.count;
+    MemMove(server, server + 1, (state->servers.count - index) * sizeof(*server));
+    state->servers.v[state->servers.count] = (Prog_Server){0};
 }
 
 // The server of `address`, made known when it is not: one neither saved nor in use makes room. NULL when all are in use.
@@ -396,18 +396,18 @@ function Prog_Server *Prog__ServerMake(Prog_State *state, String address)
 {
     Prog_Server *server = Prog_ServerOf(state, address);
     if (server) return server;
-    for (u32 i = 0; i < state->serverCount && state->serverCount >= Prog_MaxServers; ++i) {
-        if (!state->servers[i].saved && Prog_ServerStateOf(state, &state->servers[i]) == P_ServerState_Off) Prog__ServerDrop(state, i--);
+    for (u32 i = 0; i < state->servers.count && state->servers.count >= Prog_MaxServers; ++i) {
+        if (!state->servers.v[i].saved && Prog_ServerStateOf(state, &state->servers.v[i]) == P_ServerState_Off) Prog__ServerDrop(state, i--);
     }
-    if (state->serverCount >= Prog_MaxServers) return NULL;
-    server = &state->servers[state->serverCount++];
+    if (state->servers.count >= Prog_MaxServers) return NULL;
+    server = &state->servers.v[state->servers.count++];
     *server = (Prog_Server){0};
     String root = Prog_ServerRoot(address), name = Prog_ServerShown(root);
     // By its host's name, which is the one ~/.ssh/config gives it, or with its user when another server goes by that.
     Prog_ServerAddress parts = {0};
     if (Prog_ParseServer(&state->frameArena, root, &parts)) {
         name = parts.host;
-        for (u32 i = 0; i + 1 < state->serverCount; ++i) if (StrIsEqual(state->servers[i].name, parts.host)) name = Prog_ServerShown(root);
+        for (u32 i = 0; i + 1 < state->servers.count; ++i) if (StrIsEqual(state->servers.v[i].name, parts.host)) name = Prog_ServerShown(root);
     }
     Prog__ServerSet(server, root, (String){0}, name, (String){0});
     return server;
@@ -417,8 +417,8 @@ function Prog_Server *Prog__ServerMake(Prog_State *state, String address)
 function void Prog_SaveServers(Prog_State *state)
 {
     ArrayStr lines = {0};
-    for (u32 i = 0; i < state->serverCount; ++i) {
-        const Prog_Server *server = &state->servers[i];
+    for (u32 i = 0; i < state->servers.count; ++i) {
+        const Prog_Server *server = &state->servers.v[i];
         if (server->saved) ArrayPush(&state->frameArena, lines, StrFormat(&state->frameArena, "%S\t%S%S\t%S", server->name, server->root, server->folder, server->keyFile));
     }
     Prog_SaveList(state, Prog_ServersFile, lines);
@@ -430,7 +430,7 @@ function void Prog_LoadServers(Prog_State *state)
     ArrayStr lines = {0};
     b32 found = false;
     Prog_LoadList(state, Prog_ServersFile, &arena, &lines, &found);
-    for (u64 l = 0; l < lines.header.count && state->serverCount < Prog_MaxServers; ++l) {
+    for (u64 l = 0; l < lines.header.count && state->servers.count < Prog_MaxServers; ++l) {
         ArrayStr fields = StrSplit(&arena, lines.v[l], '\t');
         String address = fields.header.count > 1 ? fields.v[1] : fields.v[0];
         // Written by hand, a line can be the address alone.
@@ -448,10 +448,10 @@ function void Prog_LoadServers(Prog_State *state)
 
 function void Prog_ReleaseServers(Prog_State *state)
 {
-    while (state->serverCount) Prog__ServerDrop(state, state->serverCount - 1);
-    for (u32 i = 0; i < CArrayCount(state->serverFields); ++i) MemZero(&state->serverFields[i], sizeof(state->serverFields[i]));
-    ArenaRelease(&state->serverAskArena);
-    ArenaRelease(&state->sshArena);
+    while (state->servers.count) Prog__ServerDrop(state, state->servers.count - 1);
+    for (u32 i = 0; i < CArrayCount(state->servers.fields); ++i) MemZero(&state->servers.fields[i], sizeof(state->servers.fields[i]));
+    ArenaRelease(&state->servers.askArena);
+    ArenaRelease(&state->servers.sshArena);
 }
 
 // Connecting.

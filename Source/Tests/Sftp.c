@@ -78,8 +78,8 @@ function void TestSshHosts(String folder)
 // Whether the dialog about a server has these in its boxes.
 function b32 TestServerFields(const Prog_State *state, String address, String port, String user)
 {
-    return StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Address]), address) && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Port]), port) &&
-           StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_User]), user);
+    return StrIsEqual(Prog_EditText(&state->servers.fields[Prog_ServerField_Address]), address) && StrIsEqual(Prog_EditText(&state->servers.fields[Prog_ServerField_Port]), port) &&
+           StrIsEqual(Prog_EditText(&state->servers.fields[Prog_ServerField_User]), user);
 }
 
 // The dialog that connects to a server: an address put into its boxes however it is written, what is no address, and the hosts offered.
@@ -104,16 +104,16 @@ function void TestServerForm(Prog_State *state)
         { SInit("smb://nas/share/a"), SInit("22"), SInit("me"), SInit("smb://nas/share/a"), SInit("22"), SInit("me"), SInit("smb://me@nas"), SInit("/share/a") },
     };
     Prog__ServerForm(state, (String){0}, (String){0});
-    Check(state->serverAsk == Prog_ServerAsk_Connect && state->serverField == Prog_ServerField_Address && TestServerFields(state, S(""), S("22"), S("")));
-    Prog_TextEdit *address = &state->serverFields[Prog_ServerField_Address], *port = &state->serverFields[Prog_ServerField_Port], *user = &state->serverFields[Prog_ServerField_User];
+    Check(state->servers.ask == Prog_ServerAsk_Connect && state->servers.field == Prog_ServerField_Address && TestServerFields(state, S(""), S("22"), S("")));
+    Prog_TextEdit *address = &state->servers.fields[Prog_ServerField_Address], *port = &state->servers.fields[Prog_ServerField_Port], *user = &state->servers.fields[Prog_ServerField_User];
     for (u32 i = 0; i < CArrayCount(forms); ++i) {
         Prog__SetEdit(address, forms[i].typed);
         Prog__SetEdit(port, forms[i].port);
         Prog__SetEdit(user, forms[i].user);
         // Leaving the box spreads it.
-        state->serverField = Prog_ServerField_Address;
+        state->servers.field = Prog_ServerField_Address;
         Prog_ServerFieldStep(state, 1);
-        Check(state->serverField == Prog_ServerField_Port && TestServerFields(state, forms[i].address, forms[i].shownPort, forms[i].shownUser));
+        Check(state->servers.field == Prog_ServerField_Port && TestServerFields(state, forms[i].address, forms[i].shownPort, forms[i].shownUser));
         Prog_ServerAddress parts = {0};
         Check(Prog__ServerTyped(state, &parts) && StrIsEqual(parts.root, forms[i].root) && StrIsEqual(parts.folder, forms[i].folder));
         // The same from the start, with Enter.
@@ -131,7 +131,7 @@ function void TestServerForm(Prog_State *state)
     Prog_EditServer(state, full);
     Prog_ServerAddress same = {0};
     Check(TestServerFields(state, S("web-prod"), S("2222"), S("deploy")) && Prog__ServerTyped(state, &same) && StrIsEqual(same.root, full->root));
-    Prog__ServerDrop(state, state->serverCount - 1);
+    Prog__ServerDrop(state, state->servers.count - 1);
     Prog__ServerForm(state, (String){0}, (String){0});
     // What is wrong is marked and the dialog stays.
     local_persist const struct { String typed, port, user; u32 wrong; } wrongs[] = {
@@ -145,16 +145,16 @@ function void TestServerForm(Prog_State *state)
         Prog__SetEdit(port, wrongs[i].port);
         Prog__SetEdit(user, wrongs[i].user);
         Prog_ServerAnswer(state, 1);
-        Check(state->serverAsk == Prog_ServerAsk_Connect && state->serverWrong == wrongs[i].wrong && state->serverField == wrongs[i].wrong);
+        Check(state->servers.ask == Prog_ServerAsk_Connect && state->servers.wrong == wrongs[i].wrong && state->servers.field == wrongs[i].wrong);
     }
     // Tab goes round the boxes, the key's among them only once it holds one.
     u32 fields[Prog_ServerField_Count], without = Prog_ServerFields(state, fields);
     Check(without == 4 && fields[0] == Prog_ServerField_Address && fields[3] == Prog_ServerField_Password);
-    state->serverField = Prog_ServerField_Password;
+    state->servers.field = Prog_ServerField_Password;
     Prog_ServerFieldStep(state, 1);
-    Check(state->serverField == Prog_ServerField_Address);
+    Check(state->servers.field == Prog_ServerField_Address);
     Prog_ServerFieldStep(state, -1);
-    Check(state->serverField == Prog_ServerField_Password);
+    Check(state->servers.field == Prog_ServerField_Password);
     Prog__KeyPicked(state, S("C:/keys/web"));
     Check(Prog_ServerFields(state, fields) == without + (P_ServerTakesKeys() ? 1u : 0u));
     // The hosts offered: all but those in the list, narrowed by the address.
@@ -169,24 +169,24 @@ function void TestServerForm(Prog_State *state)
     Prog__ServerForm(state, (String){0}, (String){0});
     PlatformClipboardSetText(S("sftp://a.b@web.example.org:7477"));
     TestRenameKey(state, Key_V, KeyMod_Control);
-    Check(TestServerFields(state, S("web.example.org"), S("7477"), S("a.b")) && state->serverField == Prog_ServerField_Address);
+    Check(TestServerFields(state, S("web.example.org"), S("7477"), S("a.b")) && state->servers.field == Prog_ServerField_Address);
     TestRenameKey(state, Key_Tab, 0);
     PlatformEvent digits[] = { { .kind = PlatformEventKind_Text, .codepoint = '2' }, { .kind = PlatformEventKind_Text, .codepoint = 'x' }, { .kind = PlatformEventKind_Text, .codepoint = '3' } };
     TestRenameInput(state, digits, CArrayCount(digits));
-    Check(state->serverField == Prog_ServerField_Port && StrIsEqual(Prog_EditText(port), S("23")));
+    Check(state->servers.field == Prog_ServerField_Port && StrIsEqual(Prog_EditText(port), S("23")));
     Prog__ServerForm(state, (String){0}, (String){0});
     TestRenameKey(state, Key_Down, 0);
     TestRenameKey(state, Key_Down, 0);
-    Check(state->serverPick == 2);
+    Check(state->servers.pick == 2);
     PlatformEvent letter[] = { { .kind = PlatformEventKind_Text, .codepoint = 'p' } };
     TestRenameInput(state, letter, 1);
-    Check(!state->serverPick && Prog_EditText(address).length == 1);
+    Check(!state->servers.pick && Prog_EditText(address).length == 1);
     TestRenameKey(state, Key_Escape, 0);
     Prog_ProcessCommands(state);
-    Check(!state->serverAsk);
+    Check(!state->servers.ask);
     Prog__ServerForm(state, (String){0}, (String){0});
     Prog_ServerAnswer(state, 0);
-    Check(!state->serverAsk && !address->length && !state->serverWrong);
+    Check(!state->servers.ask && !address->length && !state->servers.wrong);
 }
 
 // The list of servers: read as written, saved, renamed, moved to another address and emptied.
@@ -200,25 +200,25 @@ function void TestServerList(String folder)
     if (!state.queues[Prog_Queue_Quick].initialized) return;
     state.configDirectory = folder;
     Prog_LoadServers(&state);
-    Check(state.serverCount == 3);
-    if (state.serverCount == 3) {
-        Check(StrIsEqual(state.servers[0].name, S("Shop")) && StrIsEqual(state.servers[0].root, S("sftp://deploy@web:2222")) && StrIsEqual(state.servers[0].folder, S("/srv")) &&
-              StrIsEqual(state.servers[0].keyFile, S("C:/keys/web")));
-        Check(StrIsEqual(state.servers[1].name, S("nas")) && StrIsEqual(state.servers[1].root, S("sftp://nas")) && StrIsEqual(state.servers[2].name, S("Pi")));
-        Check(StrIsEqual(Prog_ServerPath(&state, &state.servers[0]), S("sftp://deploy@web:2222/srv")) && Prog_SavedServer(&state, 2) == &state.servers[2] && !Prog_SavedServer(&state, 3));
-        Check(Prog_ServerOf(&state, S("sftp://nas/any/folder")) == &state.servers[1] && !Prog_ServerOf(&state, S("sftp://nas:23/")));
+    Check(state.servers.count == 3);
+    if (state.servers.count == 3) {
+        Check(StrIsEqual(state.servers.v[0].name, S("Shop")) && StrIsEqual(state.servers.v[0].root, S("sftp://deploy@web:2222")) && StrIsEqual(state.servers.v[0].folder, S("/srv")) &&
+              StrIsEqual(state.servers.v[0].keyFile, S("C:/keys/web")));
+        Check(StrIsEqual(state.servers.v[1].name, S("nas")) && StrIsEqual(state.servers.v[1].root, S("sftp://nas")) && StrIsEqual(state.servers.v[2].name, S("Pi")));
+        Check(StrIsEqual(Prog_ServerPath(&state, &state.servers.v[0]), S("sftp://deploy@web:2222/srv")) && Prog_SavedServer(&state, 2) == &state.servers.v[2] && !Prog_SavedServer(&state, 3));
+        Check(Prog_ServerOf(&state, S("sftp://nas/any/folder")) == &state.servers.v[1] && !Prog_ServerOf(&state, S("sftp://nas:23/")));
         // Given a new name and address, which one of the list already has it does not take.
-        Prog_EditServer(&state, &state.servers[1]);
-        Check(state.serverAsk == Prog_ServerAsk_Edit && TestServerFields(&state, S("nas"), S("22"), S("")));
-        Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("pi@10.0.0.7"));
+        Prog_EditServer(&state, &state.servers.v[1]);
+        Check(state.servers.ask == Prog_ServerAsk_Edit && TestServerFields(&state, S("nas"), S("22"), S("")));
+        Prog__SetEdit(&state.servers.fields[Prog_ServerField_Address], S("pi@10.0.0.7"));
         Prog_ServerAnswer(&state, 1);
-        Check(state.serverAsk == Prog_ServerAsk_Edit && state.serverWrong == Prog_ServerField_Address);
-        Prog__SetEdit(&state.serverFields[Prog_ServerField_Name], S("Box"));
-        Prog__SetEdit(&state.serverFields[Prog_ServerField_Address], S("nas/data"));
-        Prog__SetEdit(&state.serverFields[Prog_ServerField_Port], S("2022"));
-        Prog__SetEdit(&state.serverFields[Prog_ServerField_User], S("me"));
+        Check(state.servers.ask == Prog_ServerAsk_Edit && state.servers.wrong == Prog_ServerField_Address);
+        Prog__SetEdit(&state.servers.fields[Prog_ServerField_Name], S("Box"));
+        Prog__SetEdit(&state.servers.fields[Prog_ServerField_Address], S("nas/data"));
+        Prog__SetEdit(&state.servers.fields[Prog_ServerField_Port], S("2022"));
+        Prog__SetEdit(&state.servers.fields[Prog_ServerField_User], S("me"));
         Prog_ServerAnswer(&state, 1);
-        Check(!state.serverAsk && state.serverCount == 3);
+        Check(!state.servers.ask && state.servers.count == 3);
         Prog_RemoveServer(&state, Prog_ServerOf(&state, S("sftp://pi@10.0.0.7")));
         u32 slot = Prog__SaveSlot(Prog_ServersFile);
         for (u64 start = PlatformNowMicroseconds(); state.saving[slot] && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
@@ -226,9 +226,9 @@ function void TestServerList(String folder)
               !StrIndexStr(text, S("10.0.0.7"), SSF_None).exists && !StrIndexStr(text, S("nonsense"), SSF_None).exists);
         // The dialog that connects offers the hosts of ~/.ssh/config that are not in the list, by what is typed.
         Prog_SshHost known[] = { { .name = S("web-prod"), .host = S("web.example.org"), .user = S("deploy"), .port = 2222 }, { .name = S("pi") }, { .name = S("nas") } };
-        state.sshHosts = (Prog_SshHosts){ known, 3 };
+        state.servers.sshHosts = (Prog_SshHosts){ known, 3 };
         TestServerForm(&state);
-        state.sshHosts = (Prog_SshHosts){0};
+        state.servers.sshHosts = (Prog_SshHosts){0};
     }
     state.configDirectory = (String){0};
     Prog_Release(&state);
@@ -563,35 +563,35 @@ function void TestSftpForm(Prog_State *state, String remote, String known)
         P_DeleteItems(&arena, &known, 1, false, NULL);
         TestSftpScript(StrFormat(&arena, "trust=%S;password=open sesame", known));
         Prog__ServerForm(state, (String){0}, (String){0});
-        Prog__SetEdit(&state->serverFields[Prog_ServerField_Address], shown);
-        Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], wrong ? S("wrong") : S("open sesame"));
+        Prog__SetEdit(&state->servers.fields[Prog_ServerField_Address], shown);
+        Prog__SetEdit(&state->servers.fields[Prog_ServerField_Password], wrong ? S("wrong") : S("open sesame"));
         Prog_ServerAnswer(state, 1);
         Prog_Server *server = Prog_ServerOf(state, remote);
-        Check(!state->serverAsk && server && server->opens && server->password.length && !state->serverFields[Prog_ServerField_Password].length);
+        Check(!state->servers.ask && server && server->opens && server->password.length && !state->servers.fields[Prog_ServerField_Password].length);
         if (!server) break;
         // Nothing is sent before the server is trusted.
-        TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Trust);
+        TestSftpUntil(state, state->servers.ask == Prog_ServerAsk_Trust);
         Check(!server->answerCount && server->password.length);
         Prog_ServerAnswer(state, 1);
         if (wrong) {
-            TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password);
-            Check(state->serverWrong == Prog_ServerField_Password && !server->password.length);
-            Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("open sesame"));
+            TestSftpUntil(state, state->servers.ask == Prog_ServerAsk_Password);
+            Check(state->servers.wrong == Prog_ServerField_Password && !server->password.length);
+            Prog__SetEdit(&state->servers.fields[Prog_ServerField_Password], S("open sesame"));
             Prog_ServerAnswer(state, 1);
         }
-        TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Password || P_ServerStateOf(remote) == P_ServerState_On);
+        TestSftpUntil(state, state->servers.ask == Prog_ServerAsk_Password || P_ServerStateOf(remote) == P_ServerState_On);
         TestSftpUntil(state, !server->job && !state->directoryJob);
-        Check(!state->serverAsk && server->saved && !server->answerCount && !server->password.length && StrIsEqual(state->directory.path, remote));
+        Check(!state->servers.ask && server->saved && !server->answerCount && !server->password.length && StrIsEqual(state->directory.path, remote));
     }
     Prog_RemoveServer(state, Prog_ServerOf(state, remote));
     TestSftpScript(S("refused"));
     Prog__ServerForm(state, remote, (String){0});
-    Prog__SetEdit(&state->serverFields[Prog_ServerField_Password], S("typed"));
+    Prog__SetEdit(&state->servers.fields[Prog_ServerField_Password], S("typed"));
     Prog_ServerAnswer(state, 1);
-    TestSftpUntil(state, state->serverAsk == Prog_ServerAsk_Connect);
-    Check(state->serverError.length && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_Password]), S("typed")) && StrIsEqual(Prog_EditText(&state->serverFields[Prog_ServerField_User]), S("me")));
+    TestSftpUntil(state, state->servers.ask == Prog_ServerAsk_Connect);
+    Check(state->servers.error.length && StrIsEqual(Prog_EditText(&state->servers.fields[Prog_ServerField_Password]), S("typed")) && StrIsEqual(Prog_EditText(&state->servers.fields[Prog_ServerField_User]), S("me")));
     Prog_ServerAnswer(state, 0);
-    Check(!state->serverAsk && !Prog_SavedServer(state, 0));
+    Check(!state->servers.ask && !Prog_SavedServer(state, 0));
     ArenaRelease(&arena);
 }
 
@@ -609,23 +609,23 @@ function void TestSftpProgram(String local, String remote, String known)
     TestSftpScript(StrFormat(&arena, "trust=%S;password=open sesame", known));
     // Given up at the first question, it is neither kept nor asked about again.
     Prog_OpenServer(&state, remote, (String){0}, false);
-    Check(state.serverCount == 1 && Prog_SavedServer(&state, 0));
-    TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Trust);
+    Check(state.servers.count == 1 && Prog_SavedServer(&state, 0));
+    TestSftpUntil(&state, state.servers.ask == Prog_ServerAsk_Trust);
     Prog_ServerAnswer(&state, 0);
-    Check(!state.serverAsk && !Prog_SavedServer(&state, 0) && StrIsEqual(state.directory.path, local));
+    Check(!state.servers.ask && !Prog_SavedServer(&state, 0) && StrIsEqual(state.directory.path, local));
     Prog_OpenServer(&state, remote, (String){0}, false);
-    TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Trust);
+    TestSftpUntil(&state, state.servers.ask == Prog_ServerAsk_Trust);
     Prog_ServerAnswer(&state, 1);
-    TestSftpUntil(&state, state.serverAsk == Prog_ServerAsk_Password);
-    Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("wrong"));
+    TestSftpUntil(&state, state.servers.ask == Prog_ServerAsk_Password);
+    Prog__SetEdit(&state.servers.fields[Prog_ServerField_Password], S("wrong"));
     Prog_ServerAnswer(&state, 1);
-    TestSftpUntil(&state, state.serverWrong);
-    Check(state.serverAsk == Prog_ServerAsk_Password);
-    Prog__SetEdit(&state.serverFields[Prog_ServerField_Password], S("open sesame"));
+    TestSftpUntil(&state, state.servers.wrong);
+    Check(state.servers.ask == Prog_ServerAsk_Password);
+    Prog__SetEdit(&state.servers.fields[Prog_ServerField_Password], S("open sesame"));
     Prog_ServerAnswer(&state, 1);
-    TestSftpUntil(&state, !state.serverAsk && StrIsEqual(state.directory.path, remote) && !state.directoryJob);
+    TestSftpUntil(&state, !state.servers.ask && StrIsEqual(state.directory.path, remote) && !state.directoryJob);
     Prog_Server *server = Prog_ServerOf(&state, remote);
-    Check(server && server->saved && !server->answerCount && !state.error.length && !state.serverFields[Prog_ServerField_Password].length);
+    Check(server && server->saved && !server->answerCount && !state.error.length && !state.servers.fields[Prog_ServerField_Password].length);
     if (server && server->saved) {
         String text = {0};
         TestSftpUntil(&state, P_ReadFile(&arena, StrFormat(&arena, "%S/Servers.conf", local), &text) && text.length);
@@ -679,13 +679,13 @@ function void TestSftpEditing(String local, String remote, String folder)
     P_WriteFile(&arena, there, S("one"));
     // One that is not there is told of, and forgotten.
     Prog_OpenFile(&state, StrFormat(&arena, "%S/none.conf", remote));
-    Check(state.opened.header.count == 1 && state.opened.v[0].job);
-    TestSftpUntil(&state, !state.opened.header.count && state.noticeCount);
+    Check(state.opened.files.header.count == 1 && state.opened.files.v[0].job);
+    TestSftpUntil(&state, !state.opened.files.header.count && state.noticeCount);
     Prog_OpenFile(&state, path);
     Prog_OpenFile(&state, path);
-    Check(state.opened.header.count == 1);
-    TestSftpUntil(&state, state.opened.header.count && !state.opened.v[0].job);
-    Prog_OpenedFile *file = &state.opened.v[0];
+    Check(state.opened.files.header.count == 1);
+    TestSftpUntil(&state, state.opened.files.header.count && !state.opened.files.v[0].job);
+    Prog_OpenedFile *file = &state.opened.files.v[0];
     Check(StrIsEqual(TestSftpText(&arena, file->copy), S("one")) && StrIsEqual(Prog_FolderName(file->copy), S("site.conf")) && !file->unsent);
     // Brought down to preview, it is one file until the server's changes, and not brought down unasked.
     String shown = Prog_ServerCopy(&arena, path, false, NULL, NULL);
@@ -701,7 +701,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     Check(StrIsEqual(TestSftpText(&arena, there), S("one and two")) && !file->asks);
     // The window asked to close meanwhile does, now that it is there.
     TestSftpUntil(&state, TestWindowCalls[2] == closed + 1);
-    Check(Prog_MayClose(&state) && !state.quitAsked);
+    Check(Prog_MayClose(&state) && !state.opened.quitAsked);
     Check(!Prog_ServerCopy(&arena, path, false, NULL, NULL).length);
     // Changed on the server too, it asks; neither, then its own version beside, which later saves go to.
     P_WriteFile(&arena, there, S("another's"));
@@ -712,7 +712,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     for (u32 i = 0; i < 60; ++i, P__TestPause()) Prog_Tick(&state);
     Check(!file->asks && !file->job && file->unsent && StrIsEqual(TestSftpText(&arena, there), S("another's")) && !Prog_MayClose(&state));
     Prog_AnswerQuit(&state, false);
-    Check(!state.quitAsked && !state.quitAnyway);
+    Check(!state.opened.quitAsked && !state.opened.quitAnyway);
     P_WriteFile(&arena, file->copy, S("mine again"));
     TestSftpUntil(&state, file->asks);
     Prog_AnswerOpened(&state, 2);
@@ -724,10 +724,10 @@ function void TestSftpEditing(String local, String remote, String folder)
     Check(StrIsEqual(TestSftpText(&arena, there), S("another's")) && StrIsEqual(TestSftpText(&arena, beside), S("mine once more")));
     // The first one opened anew is a copy of its own, whose version goes over the server's when so asked.
     Prog_OpenFile(&state, path);
-    Check(state.opened.header.count == 2);
-    file = &state.opened.v[1];
+    Check(state.opened.files.header.count == 2);
+    file = &state.opened.files.v[1];
     TestSftpUntil(&state, !file->job);
-    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("another's")) && StrIsEqual(TestSftpText(&arena, state.opened.v[0].copy), S("mine once more")));
+    Check(StrIsEqual(TestSftpText(&arena, file->copy), S("another's")) && StrIsEqual(TestSftpText(&arena, state.opened.files.v[0].copy), S("mine once more")));
     P_WriteFile(&arena, there, S("changed there"));
     P_WriteFile(&arena, file->copy, S("changed here"));
     TestSftpUntil(&state, file->asks);
@@ -738,7 +738,7 @@ function void TestSftpEditing(String local, String remote, String folder)
     String before = file->copy;
     Prog_OpenFile(&state, path);
     TestSftpUntil(&state, !file->job);
-    Check(StrIsEqual(file->copy, before) && state.opened.header.count == 2);
+    Check(StrIsEqual(file->copy, before) && state.opened.files.header.count == 2);
     P_WriteFile(&arena, there, S("newer there"));
     Prog_OpenFile(&state, path);
     TestSftpUntil(&state, !file->job);
