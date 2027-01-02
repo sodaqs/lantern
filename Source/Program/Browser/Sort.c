@@ -186,7 +186,7 @@ function void Prog_RegroupByTotals(Prog_State *state)
 {
     Prog_GroupBy by = (Prog_GroupBy)state->groupBy;
     if (by != Prog_GroupBy_Items && by != Prog_GroupBy_FolderUsage && by != Prog_GroupBy_VolumeUsage) return;
-    if (state->menu.open || state->dragging) {
+    if (state->menu.open || state->files.dragging) {
         state->sortPending = true;
         return;
     }
@@ -205,7 +205,7 @@ function b32 Prog_SortByTotals(Prog_State *state)
         return false;
     }
     // An open menu or a drag refers to rows by index.
-    if (state->menu.open || state->dragging) {
+    if (state->menu.open || state->files.dragging) {
         state->sortPending = true;
         return false;
     }

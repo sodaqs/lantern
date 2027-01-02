@@ -165,19 +165,19 @@ function String Prog_ArchiveListing(Arena *arena, const P_FileArray *items, b32 
 // Asks for the password of the encrypted archive `archive`, unless it has one, the box was dismissed for it last, or it asks already.
 function void Prog_AskArchivePassword(Prog_State *state, String archive)
 {
-    if (!archive.length || state->passwordArchive.length || P_ArchiveHasPassword(archive) || MapHashBytes(archive.value, archive.length) == state->passwordDismissed) return;
-    ArenaClear(&state->passwordArena);
-    state->passwordArchive = StrCopy(&state->passwordArena, archive);
-    state->password = (Prog_TextEdit){0};
-    state->passwordWrong = state->passwordTrying = false;
+    if (!archive.length || state->files.passwordArchive.length || P_ArchiveHasPassword(archive) || MapHashBytes(archive.value, archive.length) == state->files.passwordDismissed) return;
+    ArenaClear(&state->files.passwordArena);
+    state->files.passwordArchive = StrCopy(&state->files.passwordArena, archive);
+    state->files.password = (Prog_TextEdit){0};
+    state->files.passwordWrong = state->files.passwordTrying = false;
 }
 
 function void Prog_ClosePassword(Prog_State *state)
 {
-    ArenaClear(&state->passwordArena);
-    state->passwordArchive = (String){0};
-    state->password = state->passwordShown = (Prog_TextEdit){0};
-    state->passwordWrong = state->passwordTrying = false;
+    ArenaClear(&state->files.passwordArena);
+    state->files.passwordArchive = (String){0};
+    state->files.password = state->files.passwordShown = (Prog_TextEdit){0};
+    state->files.passwordWrong = state->files.passwordTrying = false;
 }
 
 typedef struct Prog__PasswordInput {
@@ -197,8 +197,8 @@ function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
 {
     const Prog__PasswordInput *input = job->input;
     const b32 *opens = job->result;
-    if (!state->passwordArchive.length || !StrIsEqual(input->archive, state->passwordArchive)) return false;
-    state->passwordTrying = false;
+    if (!state->files.passwordArchive.length || !StrIsEqual(input->archive, state->files.passwordArchive)) return false;
+    state->files.passwordTrying = false;
     if (opens && *opens) {
         P_ArchiveSetPassword(input->archive, input->password);
         Prog_ClosePassword(state);
@@ -218,9 +218,9 @@ function b32 Prog__PasswordDone(Prog_State *state, P_Job *job)
         }
         Prog_UsePanel(state, back);
     } else {
-        state->passwordWrong = true;
-        state->password.anchor = 0;
-        state->password.cursor = state->password.length;
+        state->files.passwordWrong = true;
+        state->files.password.anchor = 0;
+        state->files.password.cursor = state->files.password.length;
     }
     return true;
 }
@@ -230,12 +230,12 @@ global const Prog_JobType Prog_ArchivePasswordJob = { .name = "ArchivePassword",
 // Tries the password typed on the archive that asks for it.
 function void Prog_TryArchivePassword(Prog_State *state)
 {
-    if (state->passwordTrying || !state->password.length) return;
+    if (state->files.passwordTrying || !state->files.password.length) return;
     P_Job *job = Prog_JobCreate(state, &Prog_ArchivePasswordJob, Prog_JobOwner_Window);
     Prog__PasswordInput *input = job->input = ArenaPushStruct(&job->arena, Prog__PasswordInput);
-    input->archive = StrCopy(&job->arena, state->passwordArchive);
-    input->password = StrCopy(&job->arena, Prog_EditText(&state->password));
+    input->archive = StrCopy(&job->arena, state->files.passwordArchive);
+    input->password = StrCopy(&job->arena, Prog_EditText(&state->files.password));
     P_JobSubmit(job);
-    state->passwordTrying = true;
-    state->passwordWrong = false;
+    state->files.passwordTrying = true;
+    state->files.passwordWrong = false;
 }

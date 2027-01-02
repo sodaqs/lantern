@@ -269,12 +269,12 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The archive password box takes typing, Enter trying the password and Escape dismissing the box; what is typed is not copied out.
-        if (state->passwordArchive.length && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
+        if (state->files.passwordArchive.length && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
             b32 copies = event->kind == PlatformEventKind_KeyDown && (event->mods & KeyMod_Control) && (event->key == Key_C || event->key == Key_X);
-            if (event->kind == PlatformEventKind_Text) Prog_EditInsert(&state->password, event->codepoint);
+            if (event->kind == PlatformEventKind_Text) Prog_EditInsert(&state->files.password, event->codepoint);
             else if (event->key == Key_Enter && !event->isRepeat) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 0, 0, order);
             else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_ArchivePasswordButton, 1, 0, order);
-            else if (!copies) Prog_EditKey(state, &state->password, event);
+            else if (!copies) Prog_EditKey(state, &state->files.password, event);
             continue;
         }
         if (state->layoutSaving && (event->kind == PlatformEventKind_Text || event->kind == PlatformEventKind_KeyDown)) {
@@ -446,7 +446,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // The keyboard in the sidebar: the arrows go through its rows, Left and Right fold and unfold, Enter opens, Alt with Up or Down moves what it is on among the others, and typing filters it.
         // Escape, Tab, Focus Sidebar again or a press outside it hand the keyboard back to the list.
         // A box or popup that takes the keyboard after the sidebar's turn takes it from the sidebar.
-        if (state->sidebar.keys && (state->filtering || state->inspectorFiltering || state->renaming || state->filesOpen || state->confirmingDelete)) state->sidebar.keys = false;
+        if (state->sidebar.keys && (state->filtering || state->inspectorFiltering || state->files.renaming || state->filesOpen || state->files.confirmingDelete)) state->sidebar.keys = false;
         if (state->sidebar.keys && !state->menu.open) {
             if (state->sidebar.hidden || state->sidebar.uiHidden) {
                 state->sidebar.keys = false;
@@ -498,22 +498,22 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
             continue;
         }
         // The delete confirmation takes the keyboard: Enter deletes, Escape cancels, and nothing else gets through.
-        if (state->confirmingDelete) {
+        if (state->files.confirmingDelete) {
             if (event->kind == PlatformEventKind_KeyDown && !event->isRepeat && event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_DeleteConfirm, 0, 0, order);
             if (event->kind == PlatformEventKind_KeyDown && event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_DeleteCancel, 0, 0, order);
             continue;
         }
         // The rename box takes the keyboard; a click anywhere else commits it, but going back or forward, by the toolbar, the keys or the
         // mouse's side buttons, cancels it and goes.
-        if (state->renaming) {
+        if (state->files.renaming) {
             b32 historyButton = state->hotToolbarCommand == Prog_CommandKind_Back || state->hotToolbarCommand == Prog_CommandKind_Forward;
             if (event->kind == PlatformEventKind_MouseDown) {
-                R_Rect box = state->renameRect;
+                R_Rect box = state->files.renameRect;
                 if (!(event->x >= box.x0 && event->x < box.x1 && event->y >= box.y0 && event->y < box.y1)) {
                     Prog_QueueCommand(state, historyButton ? Prog_CommandKind_RenameCancel : Prog_CommandKind_RenameCommit, 0, 0, order);
                 }
             } else if (event->kind == PlatformEventKind_Text) {
-                Prog_EditInsert(&state->rename, event->codepoint);
+                Prog_EditInsert(&state->files.rename, event->codepoint);
             } else if (event->kind == PlatformEventKind_KeyDown) {
                 // Of the hotkeys only the rename box's own reach it.
                 KeyMods held = event->mods & (KeyMod_Shift | KeyMod_Control | KeyMod_Alt | KeyMod_Super);
@@ -529,7 +529,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
                 }
                 else if (event->key == Key_Enter) Prog_QueueCommand(state, Prog_CommandKind_RenameCommit, 0, 0, order);
                 else if (event->key == Key_Escape) Prog_QueueCommand(state, Prog_CommandKind_RenameCancel, 0, 0, order);
-                else Prog_EditKey(state, &state->rename, event);
+                else Prog_EditKey(state, &state->files.rename, event);
             }
             continue;
         }
@@ -606,7 +606,7 @@ function void Prog_HandleInput(Prog_State *state, PlatformEventList events)
         // Escape cancels a copy or move that waits on a question about a taken name, unless a menu or the filter box has the keyboard.
         if (event->key == Key_Escape && !state->menu.open && !state->filtering) {
             u32 asking = UINT32_MAX;
-            for (u32 i = 0; i < Prog_TransferSlots && asking == UINT32_MAX; ++i) if (state->transfers[i].job && atomic_load(&state->transfers[i].progress.asking)) asking = i;
+            for (u32 i = 0; i < Prog_TransferSlots && asking == UINT32_MAX; ++i) if (state->files.transfers[i].job && atomic_load(&state->files.transfers[i].progress.asking)) asking = i;
             if (asking != UINT32_MAX) {
                 Prog_QueueCommand(state, Prog_CommandKind_TransferCancel, asking, 0, order);
                 continue;

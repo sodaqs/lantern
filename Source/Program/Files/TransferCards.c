@@ -75,7 +75,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
     b32 inSidebar = state->noticesInSidebar && sidebar > m->separator;
     u64 torrentTarget = 0;
     for (u32 i = 0; i < Prog_TransferSlots; ++i) {
-        Prog_Transfer *transfer = &state->transfers[i];
+        Prog_Transfer *transfer = &state->files.transfers[i];
         P_Progress *progress = &transfer->progress;
         b32 asking = transfer->job && atomic_load(&progress->asking), paused = atomic_load(&progress->paused);
         u64 items = atomic_load(&progress->totalItems), doneItems = atomic_load(&progress->doneItems);

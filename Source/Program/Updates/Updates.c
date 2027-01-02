@@ -298,7 +298,7 @@ function void Prog_UpdatesTick(Prog_State *state)
     // A new version in place starts, as this one quits, once the copies and downloads under way are done.
     if (state->updates.ready) {
         b32 busy = false;
-        for (u32 i = 0; i < Prog_TransferSlots; ++i) busy |= state->transfers[i].job != NULL;
+        for (u32 i = 0; i < Prog_TransferSlots; ++i) busy |= state->files.transfers[i].job != NULL;
         busy |= Prog_OpenedUnsent(state, NULL) != 0;
         if (!busy) {
             state->updates.ready = false;

@@ -291,7 +291,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->thumbnailWaitArena);
     ArenaRelease(&state->warmArena);
     ArenaRelease(&state->closedArena);
-    ArenaRelease(&state->confirmArena);
+    ArenaRelease(&state->files.confirmArena);
     ArenaRelease(&state->sidebar.placesArena);
     ArenaRelease(&state->sidebar.drivesSeenArena);
     ArenaRelease(&state->sidebar.sharesArena);
@@ -303,8 +303,8 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->runSettingsArena);
     ArenaRelease(&state->sidebar.bookmarkArena);
     ArenaRelease(&state->recentArena);
-    ArenaRelease(&state->undoArena);
-    ArenaRelease(&state->redoArena);
+    ArenaRelease(&state->files.undoArena);
+    ArenaRelease(&state->files.redoArena);
     ArenaRelease(&state->menu.pinArena);
     ArenaRelease(&state->muted.arena);
     ArenaRelease(&state->palette.quickArena);

@@ -83,7 +83,7 @@ function b32 TestJobsShows(const Prog_State *state, String name)
 
 function b32 TestJobsTransferring(const Prog_State *state)
 {
-    for (u32 i = 0; i < Prog_TransferSlots; ++i) if (state->transfers[i].job) return true;
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) if (state->files.transfers[i].job) return true;
     return false;
 }
 
@@ -277,27 +277,27 @@ function void TestJobsTransfers(TestStage *t)
     PlatformClipboardSetFiles(&film, 1, false);
     TestScreenDo(t, Paste, 0);
     TestAsked("copy to ~/Documents, ~/Videos/Sea.mkv", 1);
-    Check(state->undo.header.count == 1 && state->undo.v[0].kind == Prog_UndoKind_Copy && !TestJobsTransferring(state) && state->pickNames.header.count == 1);
+    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Copy && !TestJobsTransferring(state) && state->pickNames.header.count == 1);
     TestScreenDo(t, Undo, 0);
     TestAsked("trash ~/Documents/Sea.mkv", 1);
-    Check(!state->undo.header.count && state->redo.header.count == 1 && !state->undoJob);
+    Check(!state->files.undo.header.count && state->files.redo.header.count == 1 && !state->files.undoJob);
     // Done again it comes out of the bin, the one deleted last; with nothing there it cannot.
     TestWorldBin = bin;
     TestScreenDo(t, Redo, 0);
     TestAsked("restore bin-7.mkv", 1);
-    Check(state->undo.header.count == 1 && !state->redo.header.count);
+    Check(state->files.undo.header.count == 1 && !state->files.redo.header.count);
     TestScreenDo(t, Undo, 0);
     TestWorldBin = (P_ArrayTrashed){0};
     TestScreenDo(t, Redo, 0);
     TestNoticed(state, "redo.failed");
-    Check(!state->undo.header.count && !state->redo.header.count);
+    Check(!state->files.undo.header.count && !state->files.redo.header.count);
 
     // A move goes back to where it was.
     TestJobsForget();
     PlatformClipboardSetFiles(&film, 1, true);
     TestScreenDo(t, Paste, 0);
     TestAsked("move to ~/Documents, ~/Videos/Sea.mkv", 1);
-    Check(state->undo.header.count == 1 && state->undo.v[0].kind == Prog_UndoKind_Move);
+    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Move);
     TestScreenDo(t, Undo, 0);
     TestAsked("move to ~/Videos, ~/Documents/Sea.mkv", 1);
     TestScreenDo(t, Redo, 0);
@@ -307,28 +307,28 @@ function void TestJobsTransfers(TestStage *t)
     TestScreenPick(t, S("Notes.txt"));
     TestScreenDo(t, Trash, 0);
     TestAsked("trash ~/Documents/Notes.txt", 1);
-    Check(state->undo.header.count == 2 && state->undo.v[1].kind == Prog_UndoKind_Trash);
+    Check(state->files.undo.header.count == 2 && state->files.undo.v[1].kind == Prog_UndoKind_Trash);
     TestScreenDo(t, CreateFolder, 0);
     TestAsked("make folder ~/Documents, New folder", 1);
-    Check(state->undo.header.count == 3 && state->undo.v[2].kind == Prog_UndoKind_Create);
+    Check(state->files.undo.header.count == 3 && state->files.undo.v[2].kind == Prog_UndoKind_Create);
     P_Trashed notes[] = { { .file = { .name = S("bin-9.txt"), .kind = P_FileKind_File }, .name = S("Notes.txt"), .original = here, .deletedTimeUnix = TestWorldNow } };
     TestWorldBin = (P_ArrayTrashed){ .header = { .count = 1 }, .v = notes };
     TestJobsForget();
     TestJobsStall("trash ~/Documents/New folder");
     TestScreenDo(t, Undo, 0);
     TestScreenDo(t, Undo, 0);
-    Check(state->undoJob && state->undoMore == 1);
+    Check(state->files.undoJob && state->files.undoMore == 1);
     TestJobsGoOn(t);
     TestAsked("trash ~/Documents/New folder", 1);
     TestAsked("restore bin-9.txt", 1);
-    Check(!state->undoJob && !state->undoMore && state->undo.header.count == 1 && state->redo.header.count == 2);
+    Check(!state->files.undoJob && !state->files.undoMore && state->files.undo.header.count == 1 && state->files.redo.header.count == 2);
     // A new step made while one is undone drops what Redo would have made of it.
     TestJobsStall("move to");
     TestScreenDo(t, Undo, 0);
     TestScreenDo(t, CreateFile, 0);
     TestAsked("make file ~/Documents, New file", 1);
     TestJobsGoOn(t);
-    Check(state->undo.header.count == 1 && state->undo.v[0].kind == Prog_UndoKind_Create && !state->redo.header.count);
+    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Create && !state->files.redo.header.count);
     TestWorldBin = (P_ArrayTrashed){0};
 
     // One stopped from its card ends without a word, and so does one whose panel is closed.
@@ -336,11 +336,11 @@ function void TestJobsTransfers(TestStage *t)
     PlatformClipboardSetFiles(&film, 1, false);
     TestJobsStall("copy to");
     TestScreenDo(t, Paste, 0);
-    Check(state->transfers[0].job && StrIsEqual(StrMake((const char *)state->transfers[0].target, state->transfers[0].targetLength), S("Documents")));
+    Check(state->files.transfers[0].job && StrIsEqual(StrMake((const char *)state->files.transfers[0].target, state->files.transfers[0].targetLength), S("Documents")));
     TestScreenDo(t, TransferCancel, 0);
     TestJobsGoOn(t);
     TestNoticed(state, "");
-    Check(!TestJobsTransferring(state) && state->undo.header.count == 1);
+    Check(!TestJobsTransferring(state) && state->files.undo.header.count == 1);
     TestScreenDo(t, SplitRight, 0);
     TestJobsStall("copy to");
     TestScreenDo(t, Paste, 0);
@@ -348,17 +348,17 @@ function void TestJobsTransfers(TestStage *t)
     Check(state->panelCount == 1 && TestJobsTransferring(state));
     TestJobsGoOn(t);
     TestNoticed(state, "");
-    Check(!TestJobsTransferring(state) && state->undo.header.count == 1);
+    Check(!TestJobsTransferring(state) && state->files.undo.header.count == 1);
     // An undo whose panel is closed leaves the next one its turn.
     TestScreenDo(t, CreateFile, 0);
     TestScreenDo(t, SplitRight, 0);
     TestJobsStall("trash");
     TestScreenDo(t, Undo, 0);
     TestScreenDo(t, Undo, 0);
-    Check(state->undoJob && state->undoMore == 1);
+    Check(state->files.undoJob && state->files.undoMore == 1);
     TestScreenDo(t, TabClose, 0);
     TestJobsGoOn(t);
-    Check(!state->undoJob && !state->undoMore);
+    Check(!state->files.undoJob && !state->files.undoMore);
 
     // Deleted for good after the question.
     TestJobsForget();
@@ -382,7 +382,7 @@ function void TestJobsTransfers(TestStage *t)
 
     // All of them refused, each in words of its own.
     TestWorldObeys = false;
-    u64 steps = state->undo.header.count;
+    u64 steps = state->files.undo.header.count;
     TestScreenDo(t, Paste, 0);
     TestNoticed(state, "copy.failed");
     PlatformClipboardSetFiles(&film, 1, true);
@@ -404,7 +404,7 @@ function void TestJobsTransfers(TestStage *t)
     TestScreenDo(t, Trash, 0);
     Check(state->noticeCount == 1 && state->notices[0].kind == Prog_NoticeKind_Warning);
     TestNoticed(state, "trash.failed");
-    Check(state->undo.header.count == steps);
+    Check(state->files.undo.header.count == steps);
     TestScreenDo(t, Undo, 0);
     TestNoticed(state, "undo.failed");
     TestWorldObeys = true;
@@ -443,7 +443,7 @@ function void TestJobsBin(TestStage *t)
     TestAsked("wait for bin-2.txt", 1);
     u64 before = state->listing;
     TestScreenDo(t, EmptyTrash, 0);
-    if (state->confirmingDelete) TestScreenDo(t, DeleteConfirm, 0);
+    if (state->files.confirmingDelete) TestScreenDo(t, DeleteConfirm, 0);
     TestAsked("empty the bin", 1);
     Check(state->listing > before);
     TestNoticed(state, "");
@@ -465,7 +465,7 @@ function void TestJobsRename(TestStage *t)
     Prog_RenamePath(state, S(TestWorldHome "/Documents/Notes.txt"), S("Diary.txt"));
     TestScreenSettle(t);
     TestAsked("rename ~/Documents, Notes.txt, Diary.txt", 1);
-    Check(state->undo.header.count == 1 && state->undo.v[0].kind == Prog_UndoKind_Rename);
+    Check(state->files.undo.header.count == 1 && state->files.undo.v[0].kind == Prog_UndoKind_Rename);
     TestScreenDo(t, Undo, 0);
     TestAsked("rename ~/Documents, Diary.txt, Notes.txt", 1);
     Prog_RenamePath(state, S(TestWorldHome "/Documents/Notes.txt"), S("a/b"));
@@ -504,11 +504,11 @@ function void TestJobsRename(TestStage *t)
     Prog_AskArchivePassword(state, S(TestWorldHome "/Documents/backup.zip"));
     TestScreenType(t, S("open"));
     TestScreenDo(t, ArchivePasswordButton, 0);
-    Check(state->passwordWrong && !state->passwordTrying && state->passwordArchive.length);
+    Check(state->files.passwordWrong && !state->files.passwordTrying && state->files.passwordArchive.length);
     TestScreenType(t, S("sesame"));
     TestScreenDo(t, ArchivePasswordButton, 0);
     TestAsked("remember the password of ~/Documents/backup.zip", 1);
-    Check(!state->passwordArchive.length);
+    Check(!state->files.passwordArchive.length);
     TestScreenClose(t);
 }
 

@@ -25,14 +25,14 @@ function void Prog_PushUndo(Prog_State *state, Prog_UndoKind kind, const String 
     for (u64 i = 0; i < count && !made; ++i) made = to[i].length != 0;
     if (!made) return;
     // Presses of Undo waiting on one under way were for the steps before this one.
-    state->undoMore = 0;
-    if (state->undoJob && !state->undoOvertaken) state->undoOvertaken = true, state->undoOvertakenAt = state->undo.header.count;
-    ArenaClear(&state->redoArena);
-    state->redo = (Prog_ArrayUndo){0};
-    u64 before = state->undo.header.count;
-    Prog__PushStep(&state->undoArena, &state->undo, kind, from, to, count);
+    state->files.undoMore = 0;
+    if (state->files.undoJob && !state->files.undoOvertaken) state->files.undoOvertaken = true, state->files.undoOvertakenAt = state->files.undo.header.count;
+    ArenaClear(&state->files.redoArena);
+    state->files.redo = (Prog_ArrayUndo){0};
+    u64 before = state->files.undo.header.count;
+    Prog__PushStep(&state->files.undoArena, &state->files.undo, kind, from, to, count);
     // A full stack drops its oldest step, which moves the place the running redo's goes down by one.
-    if (state->undo.header.count == before && state->undoOvertakenAt) --state->undoOvertakenAt;
+    if (state->files.undo.header.count == before && state->files.undoOvertakenAt) --state->files.undoOvertakenAt;
 }
 
 // Puts the way back of a step an undo or a redo reversed on the other stack.
@@ -40,18 +40,18 @@ function void Prog_PushUndo(Prog_State *state, Prog_UndoKind kind, const String 
 function void Prog__PushReversed(Prog_State *state, b32 redo, b32 overtaken, u64 at, Prog_UndoKind kind, const String *from, const String *to, u64 count)
 {
     if (!redo) {
-        if (!overtaken) Prog__PushStep(&state->redoArena, &state->redo, kind, from, to, count);
+        if (!overtaken) Prog__PushStep(&state->files.redoArena, &state->files.redo, kind, from, to, count);
         return;
     }
-    u64 before = state->undo.header.count;
-    Prog__PushStep(&state->undoArena, &state->undo, kind, from, to, count);
-    if (!overtaken || !count || !state->undo.header.count) return;
-    if (state->undo.header.count == before && at) --at;
-    u64 last = state->undo.header.count - 1;
+    u64 before = state->files.undo.header.count;
+    Prog__PushStep(&state->files.undoArena, &state->files.undo, kind, from, to, count);
+    if (!overtaken || !count || !state->files.undo.header.count) return;
+    if (state->files.undo.header.count == before && at) --at;
+    u64 last = state->files.undo.header.count - 1;
     at = Min(at, last);
-    Prog_Undo top = state->undo.v[last];
-    for (u64 i = last; i > at; --i) state->undo.v[i] = state->undo.v[i - 1];
-    state->undo.v[at] = top;
+    Prog_Undo top = state->files.undo.v[last];
+    for (u64 i = last; i > at; --i) state->files.undo.v[i] = state->files.undo.v[i - 1];
+    state->files.undo.v[at] = top;
 }
 
 // Whether `a` and `b` name the same place, whichever separators they use, and ignoring case where the system does.
@@ -152,9 +152,9 @@ function void Prog__UndoRun(P_Job *job)
 function void Prog__UndoGone(Prog_State *state, P_Job *job)
 {
     (void)job;
-    state->undoJob = NULL;
-    state->undoMore = 0;
-    state->undoOvertaken = false;
+    state->files.undoJob = NULL;
+    state->files.undoMore = 0;
+    state->files.undoOvertaken = false;
 }
 
 function b32 Prog__UndoDone(Prog_State *state, P_Job *job)
@@ -162,9 +162,9 @@ function b32 Prog__UndoDone(Prog_State *state, P_Job *job)
     const Prog__UndoInput *input = job->input;
     const Prog__Undone *undone = job->result;
     // Undo and Redo pressed while it ran.
-    u32 more = state->undoMore;
-    b32 overtaken = state->undoOvertaken;
-    u64 overtakenAt = state->undoOvertakenAt;
+    u32 more = state->files.undoMore;
+    b32 overtaken = state->files.undoOvertaken;
+    u64 overtakenAt = state->files.undoOvertakenAt;
     Prog__UndoGone(state, job);
     if (!undone) return false;
     const Prog_Undo *done = &undone->undo;
@@ -200,8 +200,8 @@ function b32 Prog__UndoDone(Prog_State *state, P_Job *job)
     Prog_Reload(state);
     // The presses that came while it ran go on, a step each, unless this one failed.
     if (more && !failed) {
-        Prog__ReverseLast(state, state->undoMoreRedo);
-        state->undoMore = state->undoJob ? more - 1 : 0;
+        Prog__ReverseLast(state, state->files.undoMoreRedo);
+        state->files.undoMore = state->files.undoJob ? more - 1 : 0;
     }
     return true;
 }
@@ -213,17 +213,17 @@ function void Prog__ReverseLast(Prog_State *state, b32 redo)
 {
     ArenaClear(&state->errorArena);
     state->error = (String){0};
-    Prog_ArrayUndo *stack = redo ? &state->redo : &state->undo;
+    Prog_ArrayUndo *stack = redo ? &state->files.redo : &state->files.undo;
     // The step running the other way goes on this stack as it ends, and a press waiting the other way is taken back.
-    b32 coming = state->undoJob && (state->undoJobRedo != redo || (state->undoMore && state->undoMoreRedo != redo));
+    b32 coming = state->files.undoJob && (state->files.undoJobRedo != redo || (state->files.undoMore && state->files.undoMoreRedo != redo));
     if (!stack->header.count && !coming) {
         Prog_Notify(state, Prog_NoticeKind_Info, S("undo.nothing"), redo ? Tr("Nothing to redo") : Tr("Nothing to undo"), (String){0});
         return;
     }
     // One step at a time, as the next may need the one before done, such as two renames of the same item; presses meanwhile follow it, one the other way round taking back one waiting.
-    if (state->undoJob) {
-        if (state->undoMore && state->undoMoreRedo != redo) --state->undoMore;
-        else state->undoMoreRedo = redo, ++state->undoMore;
+    if (state->files.undoJob) {
+        if (state->files.undoMore && state->files.undoMoreRedo != redo) --state->files.undoMore;
+        else state->files.undoMoreRedo = redo, ++state->files.undoMore;
         return;
     }
     Prog_Undo undo = stack->v[--stack->header.count];
@@ -237,11 +237,11 @@ function void Prog__ReverseLast(Prog_State *state, b32 redo)
         if (undo.from) input->undo.from[i] = StrCopy(&job->arena, undo.from[i]);
     }
     if (!stack->header.count) {
-        ArenaClear(redo ? &state->redoArena : &state->undoArena);
+        ArenaClear(redo ? &state->files.redoArena : &state->files.undoArena);
         *stack = (Prog_ArrayUndo){0};
     }
-    state->undoJob = job;
-    state->undoJobRedo = redo;
+    state->files.undoJob = job;
+    state->files.undoJobRedo = redo;
     P_JobSubmit(job);
 }
 

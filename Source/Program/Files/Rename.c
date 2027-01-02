@@ -5,15 +5,15 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     if (state->loading || row >= state->directory.count) return;
     const Prog_Entry *entry = &state->directory.entries[row];
     String name = Prog_EntryLeaf(entry->file.name);
-    if (entry->file.name.length >= sizeof(state->renameFrom)) return;
+    if (entry->file.name.length >= sizeof(state->files.renameFrom)) return;
     Prog_CloseMenu(state);
     state->filtering = false;
     // A new box, whose Undo has nothing of the rename before.
-    Prog_TextEdit *edit = &state->rename;
+    Prog_TextEdit *edit = &state->files.rename;
     *edit = (Prog_TextEdit){ .version = edit->version + 1 };
     MemCopy(edit->text, name.value, name.length);
-    MemCopy(state->renameFrom, entry->file.name.value, entry->file.name.length);
-    state->renameFromLength = (u32)entry->file.name.length;
+    MemCopy(state->files.renameFrom, entry->file.name.value, entry->file.name.length);
+    state->files.renameFromLength = (u32)entry->file.name.length;
     edit->length = (u32)name.length;
     // Files start with the part before the extension selected, as in Explorer.
     u32 end = edit->length;
@@ -24,7 +24,7 @@ function void Prog_BeginRename(Prog_State *state, u64 row)
     }
     edit->anchor = 0;
     edit->cursor = end;
-    state->renaming = true;
+    state->files.renaming = true;
     state->focusedRow = row;
     state->hasFocus = true;
     state->revealFocus = true;
@@ -69,7 +69,7 @@ function b32 Prog__RenameDone(Prog_State *state, P_Job *job)
         String listed = input->prefix.length ? StrFormat(&state->frameArena, "%S/%S", input->prefix, input->newName) : input->newName;
         String shownFolder = input->prefix.length ? Prog_JoinPath(&state->frameArena, state->directory.path, input->prefix) : state->directory.path;
         // While the next item is being renamed, the selection stays with it.
-        if (StrIsEqual(shownFolder, input->folder) && state->renaming) Prog_Reload(state);
+        if (StrIsEqual(shownFolder, input->folder) && state->files.renaming) Prog_Reload(state);
         else if (StrIsEqual(shownFolder, input->folder) && Prog_SelectNext(state, listed)) {
             Prog_Reload(state);
         }
@@ -81,11 +81,11 @@ global const Prog_JobType Prog_RenameJob = { .name = "Rename", .queue = Prog_Que
 
 function void Prog_EndRename(Prog_State *state, b32 commit)
 {
-    if (!state->renaming) return;
-    state->renaming = false;
-    String listed = StrMake((const char *)state->renameFrom, state->renameFromLength);
+    if (!state->files.renaming) return;
+    state->files.renaming = false;
+    String listed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     String from = Prog_EntryLeaf(listed), prefix = Prog_EntryParent(listed);
-    String to = Prog_EditText(&state->rename);
+    String to = Prog_EditText(&state->files.rename);
     if (!commit || !to.length || StrIsEqual(from, to) || state->loading) return;
     P_Job *job = Prog_JobCreate(state, &Prog_RenameJob, Prog_PanelId(state));
     Prog__RenameInput *input = job->input = ArenaPushStruct(&job->arena, Prog__RenameInput);
@@ -112,9 +112,9 @@ function void Prog_RenamePath(Prog_State *state, String path, String name)
 // Puts at the rename box's caret the date asked for, or the smallest number from 1 up that makes a name no other item in the folder has.
 function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
 {
-    if (!state->renaming) return;
+    if (!state->files.renaming) return;
     Arena *frame = &state->frameArena;
-    String renamed = StrMake((const char *)state->renameFrom, state->renameFromLength);
+    String renamed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     const Prog_Entry *entry = NULL;
     for (u64 i = 0; i < state->directory.count && !entry; ++i) {
         if (StrIsEqual(state->directory.entries[i].file.name, renamed)) entry = &state->directory.entries[i];
@@ -124,7 +124,7 @@ function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
     else if (kind == Prog_CommandKind_RenameInsertCreateDate && entry && entry->file.createdTimeUnix) text = P_FormatFileDate(frame, entry->file.createdTimeUnix);
     else if (kind == Prog_CommandKind_RenameInsertModifiedDate && entry) text = P_FormatFileDate(frame, entry->file.modifiedTimeUnix);
     else if (kind == Prog_CommandKind_RenameInsertIncrementalID) {
-        Prog_TextEdit *edit = &state->rename;
+        Prog_TextEdit *edit = &state->files.rename;
         u32 from = Min(edit->cursor, edit->anchor), to = Max(edit->cursor, edit->anchor);
         String before = StrMake((const char *)edit->text, from), after = StrMake((const char *)edit->text + to, edit->length - to);
         String prefix = Prog_EntryParent(renamed);
@@ -139,7 +139,7 @@ function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
             if (!taken) text = number;
         }
     }
-    if (text.length) Prog_EditReplace(&state->rename, (const u8 *)text.value, (u32)text.length);
+    if (text.length) Prog_EditReplace(&state->files.rename, (const u8 *)text.value, (u32)text.length);
 }
 
 // The name being edited, with its selection and caret, in place of the name label: in a row's cell at its left, or in an icon view's
@@ -147,7 +147,7 @@ function void Prog_RenameInsert(Prog_State *state, Prog_CommandKind kind)
 function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const Prog_Metrics *m)
 {
     const Prog_Theme *theme = Prog_CurrentTheme();
-    String text = Prog_EditText(&state->rename);
+    String text = Prog_EditText(&state->files.rename);
     f32 pad = floorf(m->gap * 0.5f);
     f32 height = m->line + pad, above = floorf((height - m->line) * 0.5f);
     f32 boxWidth = R_TextWidth(m->font, text) + 2 * pad + Prog_CaretWidth(m);
@@ -177,8 +177,8 @@ function void Prog_RenameBox(Prog_State *state, UI_Size width, b32 icons, const 
         UI_SetNextCornerRadius(m->radius);
         UI_SetNextColors((UI_Colors){ .background = theme->background, .border = theme->focus });
         UI_Block *box = UI_AddBlockFromKey(UI_KeyFromStr(0, S("RenameBox")), UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-        state->renameRect = box->rect;
-        Prog_EditMouse(state, box, &state->rename, pad, Prog_CommandKind_RenameCaret, m);
-        UI_Parent(box) Prog_EditContents(&state->rename, pad, above, true, m);
+        state->files.renameRect = box->rect;
+        Prog_EditMouse(state, box, &state->files.rename, pad, Prog_CommandKind_RenameCaret, m);
+        UI_Parent(box) Prog_EditContents(&state->files.rename, pad, above, true, m);
     }
 }

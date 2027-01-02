@@ -88,6 +88,53 @@ typedef struct Prog_Transferred {
     u64 sizeBefore, sizeAfter;  // the compressed videos' bytes before and after
 } Prog_Transferred;
 
+// What is done with files: dragged, renamed, moved and copied, undone, deleted and cut.
+typedef struct Prog_FilesState {
+    // The system's drag loop is modal, so a drag is requested during a frame and run between frames by Prog_DragSelection.
+    b32 dragRequested;
+    b32 dragging;
+    // The paths of what Lantern's own drag carries, in draggedArena, which cannot be dropped into themselves wherever the drag goes.
+    Arena draggedArena;
+    String *draggedPaths;
+    u64 draggedCount;
+    // Inline rename of the entry named renameFrom.
+    b32 renaming;
+    u8 renameFrom[1024];
+    u32 renameFromLength;
+    Prog_TextEdit rename;
+    R_Rect renameRect;        // last layout of the edit box
+    Prog_Transfer transfers[Prog_TransferSlots];
+    // File operations Undo can reverse, newest last, and the renames and moves it reversed, which Redo makes again until another operation.
+    Arena undoArena;
+    Prog_ArrayUndo undo;
+    Arena redoArena;
+    Prog_ArrayUndo redo;
+    P_Job *undoJob;  // the step being reversed, until which Undo and Redo wait
+    b32 undoJobRedo; // whether it is a Redo, kept here as the job's input is the worker's
+    u32 undoMore;   // the presses that came meanwhile, of Redo when undoMoreRedo, which go on once it is done
+    b32 undoMoreRedo;
+    // A new step was made while undoJob ran, when the undo stack held undoOvertakenAt steps.
+    b32 undoOvertaken;
+    u64 undoOvertakenAt;
+    // Permanent delete waits for this confirmation; the paths live in confirmArena.
+    b32 confirmingDelete;
+    b32 confirmEmptyTrash;    // the confirmation is for emptying the Recycle Bin or the Trash rather than for confirmPaths
+    Arena confirmArena;
+    String *confirmPaths;
+    u64 confirmCount;
+    // The box asking for an encrypted archive's password: the archive, the password typed and the dots shown for it, whether the last one
+    // tried was wrong and one is being tried, and a hash of the archive the box was dismissed for last, which it does not ask for again.
+    Arena passwordArena;
+    String passwordArchive;
+    Prog_TextEdit password, passwordShown;
+    b8 passwordWrong, passwordTrying;
+    u64 passwordDismissed;
+    // The files cut to the clipboard, by their paths, dimmed in the lists until the clipboard is set again or they are pasted.
+    Arena cutArena;
+    struct { MapHeader header; struct { String key; b32 value; } *v; } cutPaths;
+    u32 cutSequence;
+} Prog_FilesState;
+
 // FileCommands.c
 function String Prog_FreeName(Arena *arena, String directory, String stem, String extension);
 function ArrayStr Prog_OpenFolders(Prog_State *state, Arena *arena);

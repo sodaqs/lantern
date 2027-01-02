@@ -190,9 +190,9 @@ function void Prog__ItemBox(Prog_ItemLook look, UI_Size width, const Prog_Metric
 // Whether the item is among the files cut to the clipboard, which are dimmed as hidden ones are until they are pasted.
 function b32 Prog__EntryCut(const Prog_State *state, const Prog_Entry *entry)
 {
-    if (!state->cutPaths.header.count) return false;
+    if (!state->files.cutPaths.header.count) return false;
     Scratch scratch = GetScratch();
-    b32 result = MapsGet(state->cutPaths, b32, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
+    b32 result = MapsGet(state->files.cutPaths, b32, Prog_JoinPath(scratch.arena, state->directory.path, entry->file.name));
     ReleaseScratch(scratch);
     return result;
 }
@@ -343,7 +343,7 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
         state->listSlowRow = 0;
     }
     // Clicks inside the name being edited stay in the box instead of reopening or dragging the item.
-    if (renaming && UI_Contains(state->renameRect, UI->mouse)) {
+    if (renaming && UI_Contains(state->files.renameRect, UI->mouse)) {
     } else if (!state->loading && interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_QueueCommand(state, Prog_CommandKind_ContextMenuAt, index, interaction.pressCount, interaction.pressOrder);
     } else if (!state->loading && state->singleClick && interaction.clicked && interaction.button == MouseButton_Left && !interaction.mods &&
@@ -367,7 +367,7 @@ function b32 Prog__ItemInput(Prog_State *state, u64 index, UI_Block *block, UI_K
 
 function b32 Prog__ItemRenaming(const Prog_State *state, const Prog_Entry *entry)
 {
-    return state->renaming && StrIsEqual(entry->file.name, StrMake((const char *)state->renameFrom, state->renameFromLength));
+    return state->files.renaming && StrIsEqual(entry->file.name, StrMake((const char *)state->files.renameFrom, state->files.renameFromLength));
 }
 
 // A usage column's cell: a thin bar filled to the percent `value` holds, and the percent after it.

@@ -65,7 +65,7 @@ function Prog_MillerColumn *Prog_MillerList(Prog_State *state, String path)
 // press opens the item.
 function void Prog_MillerSelect(Prog_State *state, u32 slot, u64 row, b32 open)
 {
-    if (!state->millerColumns || slot >= Prog_MillerSlots || row >= state->millerColumns->v[slot].count || state->renaming) return;
+    if (!state->millerColumns || slot >= Prog_MillerSlots || row >= state->millerColumns->v[slot].count || state->files.renaming) return;
     const Prog_MillerColumn *column = &state->millerColumns->v[slot];
     const Prog_Entry *entry = &column->items[row];
     String path = Prog_JoinPath(&state->frameArena, column->path, entry->file.name), name = StrCopy(&state->frameArena, entry->file.name);
@@ -126,9 +126,9 @@ function void Prog__MillerColumnUI(Prog_State *state, Prog_MillerColumn *column,
             // A click goes to its folder with it selected, on the release, as the columns move along then; a drag takes it out as the
             // list's items are, and a right press opens its own menu.
             if (press.clicked && press.button == MouseButton_Left) Prog_QueueCommand(state, Prog_CommandKind_MillerSelect, row, press.pressCount, press.clickOrder)->target = slot;
-            if (press.active && press.isDragging && press.button == MouseButton_Left && !state->dragging && !state->dragRequested) {
+            if (press.active && press.isDragging && press.button == MouseButton_Left && !state->files.dragging && !state->files.dragRequested) {
                 state->dragPlace = StrCopy(&state->dropPlaceArena, path);
-                state->dragRequested = true;
+                state->files.dragRequested = true;
             }
             if (press.pressed && press.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_MillerMenu, row, 0, press.pressOrder)->target = slot;
             if (hot) state->hoverMenuPath = path;

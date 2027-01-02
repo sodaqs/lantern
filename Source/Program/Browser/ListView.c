@@ -38,7 +38,7 @@ function void Prog_List(Prog_State *state, const Prog_Columns *columns, const Pr
     const Prog_Theme *theme = Prog_CurrentTheme();
     // The rename a slow click asked for, unless another press came, the listing changed or the item is no longer the one focused.
     if (state->listRenameAt && state->listRenamePanel == Prog_PanelId(state)) {
-        b32 stale = UI->lastPressTime != state->listRenamePress || state->listing != state->listRenameListing || state->renaming ||
+        b32 stale = UI->lastPressTime != state->listRenamePress || state->listing != state->listRenameListing || state->files.renaming ||
                     !state->hasFocus || state->focusedRow != state->listRenameRow;
         if (stale) {
             state->listRenameAt = 0;

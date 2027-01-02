@@ -207,7 +207,7 @@ function void Prog_SelectTab(Prog_State *state, u32 index)
     if (index >= state->tabCount || index == state->activeTab) return;
     // Work tied to the rows of the tab being left stops; a listing on its way is dropped, so that tab keeps the folder it showed.
     Prog_CloseMenu(state);
-    state->renaming = state->filtering = false;
+    state->files.renaming = state->filtering = false;
     state->hasHoverRow = false;
     if (state->directoryJob) {
         P_RequestCancel(&state->directoryJob->cancelToken);

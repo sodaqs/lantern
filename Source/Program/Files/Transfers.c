@@ -180,7 +180,7 @@ function void Prog__TransferRun(P_Job *job)
 // Takes the card of a job that is done away.
 function void Prog_FreeTransfer(Prog_State *state, const P_Job *job)
 {
-    for (u32 i = 0; i < Prog_TransferSlots; ++i) if (state->transfers[i].job == job) state->transfers[i].job = NULL;
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) if (state->files.transfers[i].job == job) state->files.transfers[i].job = NULL;
 }
 
 function void Prog__TransferGone(Prog_State *state, P_Job *job)
@@ -283,7 +283,7 @@ function Prog_Transfer *Prog__Transfer(Prog_State *state, Prog_TransferOp op, co
     Prog_Transfer *transfer = NULL;
     // A torrent's download takes one of the torrents' own slots, and the rest the others.
     u32 first = op == Prog_TransferOp_Torrent ? Prog_MaxTransfers : 0, end = op == Prog_TransferOp_Torrent ? Prog_TransferSlots : Prog_MaxTransfers;
-    for (u32 i = first; i < end && !transfer; ++i) if (!state->transfers[i].job) transfer = &state->transfers[i];
+    for (u32 i = first; i < end && !transfer; ++i) if (!state->files.transfers[i].job) transfer = &state->files.transfers[i];
     if (tool && !transfer) {
         Prog_Notify(state, Prog_NoticeKind_Warning, S("transfer.busy"), Tr("Too many transfers at once"), Tr("Wait for one of them to finish, or stop one."));
         return NULL;
@@ -335,14 +335,14 @@ function b32 Prog_FilesSettle(Prog_State *state)
 {
     b32 result = false;
     // Cut files stay dimmed only while the clipboard still holds them.
-    if (state->cutPaths.header.count && PlatformClipboardSequence() != state->cutSequence) {
-        ArenaClear(&state->cutArena);
-        state->cutPaths = (typeof(state->cutPaths)){0};
+    if (state->files.cutPaths.header.count && PlatformClipboardSequence() != state->files.cutSequence) {
+        ArenaClear(&state->files.cutArena);
+        state->files.cutPaths = (typeof(state->files.cutPaths)){0};
         result = true;
     }
     // Transfers and the measuring of folders redraw while they run, for their progress and questions, as often as a number can be read.
     b32 running = Prog_AnyMeasuring(state);
-    for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->transfers[i].job != NULL;
+    for (u32 i = 0; i < Prog_TransferSlots; ++i) running |= state->files.transfers[i].job != NULL;
     if (running) Prog_WakeAt(state, PlatformNowMicroseconds() + Prog_ProgressMicroseconds);
     return result;
 }

@@ -37,7 +37,7 @@ function void Prog_ZoomPopup(Prog_State *state, const Prog_Metrics *m)
     // A timer rather than an animation, so it runs with animations off too.
     if (wheeled) UI->animating = true;
     // A drag passing over it, of a tab or of files, does not open it.
-    b32 dragging = state->tabDrag || state->dragging || state->foreignDrag;
+    b32 dragging = state->tabDrag || state->files.dragging || state->foreignDrag;
     b32 wanted = anchor.x1 > anchor.x0 && !state->palette.open && !state->menu.open && (wheeled || (over && !dragging) || UI->activeKey == sliderKey);
     f32 shown = UI_Animate(UI_KeyFromStr(0, S("ZoomPopupFade")), wanted ? 1.0f : 0.0f, 0);
     state->zoomShown = wanted || shown > 0.01f;

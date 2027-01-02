@@ -20,8 +20,8 @@ function void Prog_OpenInTabs(Prog_State *state, u64 row)
 // Whether `path` is one of the items Lantern's own drag carries.
 function b32 Prog_Dragged(const Prog_State *state, String path)
 {
-    for (u64 i = 0; state->dragging && i < state->draggedCount; ++i) {
-        if (StrIsEqual(state->draggedPaths[i], path)) return true;
+    for (u64 i = 0; state->files.dragging && i < state->files.draggedCount; ++i) {
+        if (StrIsEqual(state->files.draggedPaths[i], path)) return true;
     }
     return false;
 }
@@ -29,20 +29,20 @@ function b32 Prog_Dragged(const Prog_State *state, String path)
 // Starts the system's drag of `names` in `folder`, keeping their paths while it runs.
 function void Prog__DragNames(Prog_State *state, String folder, const String *names, u64 count, String archive, String inner)
 {
-    ArenaClear(&state->draggedArena);
-    state->draggedPaths = ArenaPushArray(&state->draggedArena, Max(count, (u64)1), String);
-    for (u64 i = 0; i < count; ++i) state->draggedPaths[i] = Prog_JoinPath(&state->draggedArena, folder, names[i]);
-    state->draggedCount = count;
-    state->dragging = true;
+    ArenaClear(&state->files.draggedArena);
+    state->files.draggedPaths = ArenaPushArray(&state->files.draggedArena, Max(count, (u64)1), String);
+    for (u64 i = 0; i < count; ++i) state->files.draggedPaths[i] = Prog_JoinPath(&state->files.draggedArena, folder, names[i]);
+    state->files.draggedCount = count;
+    state->files.dragging = true;
     if (archive.length) P_DragArchiveItems(archive, inner, names, count);
     else P_DragFiles(folder, names, count);
-    state->dragging = false;
-    state->draggedCount = 0;
+    state->files.dragging = false;
+    state->files.draggedCount = 0;
 }
 
 function void Prog_DragSelection(Prog_State *state)
 {
-    state->dragRequested = false;
+    state->files.dragRequested = false;
     // A bookmark's folder, from the sidebar.
     if (state->dragPlace.length) {
         Scratch scratch = GetScratch();

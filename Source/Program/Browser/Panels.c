@@ -53,7 +53,7 @@ function void Prog_ActivatePanel(Prog_State *state, u32 index)
     Prog_EnsurePanel(state);
     if (index >= state->panelCount) return;
     if (index != state->activePanel) {
-        if (state->renaming) Prog_EndRename(state, true);
+        if (state->files.renaming) Prog_EndRename(state, true);
         Prog_CloseMenu(state);
         state->hasHoverRow = false;
     }
@@ -273,7 +273,7 @@ function void Prog_DropInspectorPanel(Prog_State *state, u64 owner)
     if (index == UINT32_MAX) return;
     u64 active = state->panels[state->activePanel].id, current = state->panels[state->currentPanel].id;
     if (active == state->panels[index].id) {
-        if (state->renaming) Prog_EndRename(state, false);
+        if (state->files.renaming) Prog_EndRename(state, false);
         Prog_CloseMenu(state);
         active = owner;
     }
@@ -314,7 +314,7 @@ function void Prog_ClosePanel(Prog_State *state, u32 index)
     u32 next = Prog_PanelIndex(state, Prog__FirstPanelOf(state, parent));
     // Released while current, so that its fields are live; the slot left behind is empty.
     // A menu opens in the active panel, so one open in another panel, as during a closing panel's slide, stays open.
-    if (state->renaming && index == state->activePanel) Prog_EndRename(state, false);
+    if (state->files.renaming && index == state->activePanel) Prog_EndRename(state, false);
     if (index == state->activePanel) Prog_CloseMenu(state);
     Prog_UsePanel(state, index);
     Prog_ReleaseCurrentPanel(state);
@@ -360,7 +360,7 @@ function void Prog_ClosePanelSliding(Prog_State *state, u32 index)
 function void Prog_KeepOnePanel(Prog_State *state, b32 remember)
 {
     Prog_CloseMenu(state);
-    if (state->renaming) Prog_EndRename(state, false);
+    if (state->files.renaming) Prog_EndRename(state, false);
     u64 keep = state->panels[state->activePanel].inspectorOf ? state->panels[state->activePanel].inspectorOf : state->panels[state->activePanel].id;
     u64 owners[Prog_MaxPanels] = {0};
     u32 ownerCount = 0;

@@ -142,7 +142,7 @@ function void Prog__InspectorTools(Prog_State *state, const Prog_Entry *entry, f
             Prog_NoteTooltip(state, Prog_CommandKind_DownloadTorrent, (String){0});
             if (go.clicked) Prog_QueueCommand(state, Prog_CommandKind_DownloadTorrent, 0, 0, go.clickOrder);
         } else {
-            P_Progress *progress = &state->transfers[slot].progress;
+            P_Progress *progress = &state->files.transfers[slot].progress;
             b32 paused = atomic_load(&progress->paused);
             Prog__ToolbarRowButton(state, S("InspectorTorrentPause"), paused ? Icon_Play : Icon_Pause, Prog_CommandKind_TransferPause, slot,
                                    paused ? Tr("Go on with the download.") : Tr("Pause the download."), m);

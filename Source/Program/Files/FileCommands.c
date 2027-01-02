@@ -56,7 +56,7 @@ function String Prog__PasteFolder(Prog_State *state, Arena *arena)
 
 function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
 {
-    if (state->loading || state->renaming) return;
+    if (state->loading || state->files.renaming) return;
     Arena *frame = &state->frameArena;
     String *paths = NULL;
     u64 count = Prog_SelectedPaths(state, frame, &paths);
@@ -73,11 +73,11 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
         case Prog_CommandKind_CutSelection: {
             if (!count) break;
             PlatformClipboardSetFiles(paths, count, kind == Prog_CommandKind_CutSelection);
-            ArenaClear(&state->cutArena);
-            state->cutPaths = (typeof(state->cutPaths)){0};
+            ArenaClear(&state->files.cutArena);
+            state->files.cutPaths = (typeof(state->files.cutPaths)){0};
             if (kind == Prog_CommandKind_CutSelection) {
-                for (u64 i = 0; i < count; ++i) MapsPut(&state->cutArena, state->cutPaths, StrCopy(&state->cutArena, paths[i]), true);
-                state->cutSequence = PlatformClipboardSequence();
+                for (u64 i = 0; i < count; ++i) MapsPut(&state->files.cutArena, state->files.cutPaths, StrCopy(&state->files.cutArena, paths[i]), true);
+                state->files.cutSequence = PlatformClipboardSequence();
             }
         } break;
         case Prog_CommandKind_Paste: {
@@ -95,8 +95,8 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
             }
             // Cut files pasted are no longer dimmed where they were.
             if (cut) {
-                ArenaClear(&state->cutArena);
-                state->cutPaths = (typeof(state->cutPaths)){0};
+                ArenaClear(&state->files.cutArena);
+                state->files.cutPaths = (typeof(state->files.cutPaths)){0};
             }
         } break;
         case Prog_CommandKind_PasteLink: {
@@ -120,11 +120,11 @@ function void Prog_FileCommand(Prog_State *state, Prog_CommandKind kind)
                 Prog_DeletePaths(state, paths, count, folder, true);
                 break;
             }
-            ArenaClear(&state->confirmArena);
-            state->confirmPaths = ArenaPushArray(&state->confirmArena, count, String);
-            for (u64 i = 0; i < count; ++i) state->confirmPaths[i] = StrCopy(&state->confirmArena, paths[i]);
-            state->confirmCount = count;
-            state->confirmingDelete = true;
+            ArenaClear(&state->files.confirmArena);
+            state->files.confirmPaths = ArenaPushArray(&state->files.confirmArena, count, String);
+            for (u64 i = 0; i < count; ++i) state->files.confirmPaths[i] = StrCopy(&state->files.confirmArena, paths[i]);
+            state->files.confirmCount = count;
+            state->files.confirmingDelete = true;
             state->filtering = false;
         } break;
         case Prog_CommandKind_Duplicate: {
@@ -239,7 +239,7 @@ function b32 Prog_RunsDropped(const Prog_Entry *entry)
 
 function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *command)
 {
-    if (state->loading || state->renaming) return;
+    if (state->loading || state->files.renaming) return;
     u64 order[Prog_MaxPanels];
     u32 count = Prog_PanelsInOrder(state, 0, order, 0), at = count;
     for (u32 i = 0; i < count; ++i) if (order[i] == state->panels[state->activePanel].id) at = i;
@@ -256,14 +256,14 @@ function void Prog_OnSelectionToPanel(Prog_State *state, const Prog_Command *com
     }
 }
 
-function void Prog_OnUndo(Prog_State *state, const Prog_Command *command) { if (!state->renaming) Prog_UndoLast(state); }
-function void Prog_OnRedo(Prog_State *state, const Prog_Command *command) { if (!state->renaming) Prog_RedoLast(state); }
+function void Prog_OnUndo(Prog_State *state, const Prog_Command *command) { if (!state->files.renaming) Prog_UndoLast(state); }
+function void Prog_OnRedo(Prog_State *state, const Prog_Command *command) { if (!state->files.renaming) Prog_RedoLast(state); }
 
 function void Prog_OnArchivePasswordButton(Prog_State *state, const Prog_Command *command)
 {
-    if (!state->passwordArchive.length) return;
+    if (!state->files.passwordArchive.length) return;
     if (command->row == 1) {
-        state->passwordDismissed = MapHashBytes(state->passwordArchive.value, state->passwordArchive.length);
+        state->files.passwordDismissed = MapHashBytes(state->files.passwordArchive.value, state->files.passwordArchive.length);
         Prog_ClosePassword(state);
         return;
     }
@@ -272,7 +272,7 @@ function void Prog_OnArchivePasswordButton(Prog_State *state, const Prog_Command
 
 function void Prog_OnTransferAnswer(Prog_State *state, const Prog_Command *command)
 {
-    Prog_Transfer *transfer = command->row < Prog_MaxTransfers ? &state->transfers[command->row] : NULL;
+    Prog_Transfer *transfer = command->row < Prog_MaxTransfers ? &state->files.transfers[command->row] : NULL;
     if (!transfer || !transfer->job || !atomic_load(&transfer->progress.asking) || command->target >= P_Conflict_Count) return;
     atomic_store(&transfer->progress.answer, (u32)command->target);
     if (transfer->answerAll) atomic_store(&transfer->progress.policy, (u32)command->target);
@@ -281,12 +281,12 @@ function void Prog_OnTransferAnswer(Prog_State *state, const Prog_Command *comma
 
 function void Prog_OnTransferAnswerAll(Prog_State *state, const Prog_Command *command)
 {
-    if (command->row < Prog_MaxTransfers) state->transfers[command->row].answerAll = !state->transfers[command->row].answerAll;
+    if (command->row < Prog_MaxTransfers) state->files.transfers[command->row].answerAll = !state->files.transfers[command->row].answerAll;
 }
 
 function void Prog_OnTransferCancel(Prog_State *state, const Prog_Command *command)
 {
-    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->files.transfers[command->row] : NULL;
     if (!transfer || !transfer->job) return;
     atomic_store(&transfer->progress.discard, true);
     P_RequestCancel(&transfer->job->cancelToken);
@@ -294,7 +294,7 @@ function void Prog_OnTransferCancel(Prog_State *state, const Prog_Command *comma
 
 function void Prog_OnTransferReveal(Prog_State *state, const Prog_Command *command)
 {
-    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->files.transfers[command->row] : NULL;
     if (!transfer || !transfer->job || transfer->opening) return;
     // What it writes there: what a copy or move brings, or what it reads beside its target, as a torrent's .torrent file or a video
     // being compressed; a download's file has no name yet.
@@ -306,7 +306,7 @@ function void Prog_OnTransferReveal(Prog_State *state, const Prog_Command *comma
 
 function void Prog_OnTransferPause(Prog_State *state, const Prog_Command *command)
 {
-    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->transfers[command->row] : NULL;
+    Prog_Transfer *transfer = command->row < Prog_TransferSlots ? &state->files.transfers[command->row] : NULL;
     if (transfer && transfer->job) atomic_store(&transfer->progress.paused, !atomic_load(&transfer->progress.paused));
 }
 
@@ -315,9 +315,9 @@ function void Prog_OnRenameCommit(Prog_State *state, const Prog_Command *command
 
 function void Prog_OnRenameStep(Prog_State *state, const Prog_Command *command)
 {
-    if (!state->renaming) return;
+    if (!state->files.renaming) return;
     // The row being renamed, by its name, since a reload after the last rename may have moved it.
-    String renamed = StrMake((const char *)state->renameFrom, state->renameFromLength);
+    String renamed = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     u64 at = UINT64_MAX;
     for (u64 i = 0; i < state->viewCount && at == UINT64_MAX; ++i) {
         if (StrIsEqual(state->directory.entries[state->view[i]].file.name, renamed)) at = i;
@@ -336,7 +336,7 @@ function void Prog_OnRenameCancel(Prog_State *state, const Prog_Command *command
 
 function void Prog_OnRenameCaret(Prog_State *state, const Prog_Command *command)
 {
-    if (state->renaming) Prog_EditClick(&state->rename, (u32)command->row, command->mods, command->pressCount);
+    if (state->files.renaming) Prog_EditClick(&state->files.rename, (u32)command->row, command->mods, command->pressCount);
 }
 
 function void Prog_OnCopySelection(Prog_State *state, const Prog_Command *command)
@@ -373,26 +373,26 @@ function void Prog_OnEmptyTrash(Prog_State *state, const Prog_Command *command)
         Prog_EmptyTrash(state, P_TrashFolder(&state->frameArena), !state->noTrashConfirm);
         return;
     }
-    ArenaClear(&state->confirmArena);
-    state->confirmPaths = ArenaPushArray(&state->confirmArena, 1, String);
-    state->confirmPaths[0] = P_TrashFolder(&state->confirmArena);
-    state->confirmCount = 1;
-    state->confirmEmptyTrash = state->confirmingDelete = true;
+    ArenaClear(&state->files.confirmArena);
+    state->files.confirmPaths = ArenaPushArray(&state->files.confirmArena, 1, String);
+    state->files.confirmPaths[0] = P_TrashFolder(&state->files.confirmArena);
+    state->files.confirmCount = 1;
+    state->files.confirmEmptyTrash = state->files.confirmingDelete = true;
     state->filtering = false;
 }
 
 function void Prog_OnDeleteAnswer(Prog_State *state, const Prog_Command *command)
 {
-    if (state->confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
-        if (state->confirmEmptyTrash) Prog_EmptyTrash(state, state->confirmPaths[0], false);
-        else Prog_DeletePaths(state, state->confirmPaths, state->confirmCount, state->directory.path, false);
+    if (state->files.confirmingDelete && command->kind == Prog_CommandKind_DeleteConfirm) {
+        if (state->files.confirmEmptyTrash) Prog_EmptyTrash(state, state->files.confirmPaths[0], false);
+        else Prog_DeletePaths(state, state->files.confirmPaths, state->files.confirmCount, state->directory.path, false);
     }
-    state->confirmingDelete = state->confirmEmptyTrash = false;
-    state->confirmCount = 0;
-    ArenaClear(&state->confirmArena);
+    state->files.confirmingDelete = state->files.confirmEmptyTrash = false;
+    state->files.confirmCount = 0;
+    ArenaClear(&state->files.confirmArena);
 }
 
-function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->dragging && !state->loading) state->dragRequested = true; }
+function void Prog_OnDragSelection(Prog_State *state, const Prog_Command *command) { if (!state->files.dragging && !state->loading) state->files.dragRequested = true; }
 
 // What is in the bin is put back or deleted, not copied beside itself or renamed there.
 function b32 Prog_CanDuplicate(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && !P_IsTrashFolder(state->directory.path); }
@@ -407,8 +407,8 @@ function b32 Prog_CanExtract(const Prog_State *state, Prog_CommandKind kind)
 }
 
 function b32 Prog_CanRename(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasFocusedItem(state, kind) && !P_IsTrashFolder(state->directory.path); }
-function b32 Prog_IsRenaming(const Prog_State *state, Prog_CommandKind kind) { return state->renaming; }
+function b32 Prog_IsRenaming(const Prog_State *state, Prog_CommandKind kind) { return state->files.renaming; }
 function b32 Prog_CanRestore(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && P_IsTrashFolder(state->directory.path); }
 function b32 Prog_CanSendToPanel(const Prog_State *state, Prog_CommandKind kind) { return Prog_HasItems(state, kind) && Prog_HasPanels(state, kind); }
-function b32 Prog_CanUndo(const Prog_State *state, Prog_CommandKind kind) { return state->undo.header.count != 0; }
-function b32 Prog_CanRedo(const Prog_State *state, Prog_CommandKind kind) { return state->redo.header.count != 0; }
+function b32 Prog_CanUndo(const Prog_State *state, Prog_CommandKind kind) { return state->files.undo.header.count != 0; }
+function b32 Prog_CanRedo(const Prog_State *state, Prog_CommandKind kind) { return state->files.redo.header.count != 0; }

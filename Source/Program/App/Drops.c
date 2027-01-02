@@ -24,8 +24,8 @@ function void Prog_AimDrop(Prog_State *state)
     Prog_UsePanel(state, state->activePanel);
     if (state->dropPlace.length) drop = state->dropPlace, intoPanel = false, onFile = false;
     // Nothing goes into what is being dragged, nor into a folder inside it.
-    for (u64 i = 0; state->dragging && drop.length && i < state->draggedCount; ++i) {
-        if (Prog_EqualFolded(drop, state->draggedPaths[i]) || Prog_IsUnder(drop, state->draggedPaths[i])) drop = (String){0}, intoPanel = false;
+    for (u64 i = 0; state->files.dragging && drop.length && i < state->files.draggedCount; ++i) {
+        if (Prog_EqualFolded(drop, state->files.draggedPaths[i]) || Prog_IsUnder(drop, state->files.draggedPaths[i])) drop = (String){0}, intoPanel = false;
     }
     // Held over a folder for a moment, a drag opens it, in the panel under the pointer, else the active one, and goes on into it.
     String spring = P_DropPending() && !intoPanel && !onFile ? drop : (String){0};

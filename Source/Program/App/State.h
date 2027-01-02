@@ -114,6 +114,7 @@ typedef struct Prog_State {
     Prog_IndexState index;
     Prog_SidebarState sidebar;
     Prog_MenuState menu;
+    Prog_FilesState files;
     // The current panel's fields; see Prog_TabFields and Prog_PanelFields.
 #define Prog__StateField(type, name) type name;
     Prog_TabFields(Prog__StateField)
@@ -197,17 +198,9 @@ typedef struct Prog_State {
     String tooltipDetail;     // a line over the command, such as the folder a history button goes to
     b32 tooltipDescribes;     // that line says what the button does, and the command's hotkeys stay
     String tooltipPath;       // a sidebar folder, whose tip shows what it holds instead
-    // Drag and drop.
-    // The system's drag loop is modal, so a drag is requested during a frame and run between frames by Prog_DragSelection.
-    b32 dragRequested;
     // The system's window move loop is modal too, and runs between frames for the same reason.
     b32 moveRequested;
-    b32 dragging;
     f32 listWash;             // how far the list being built is washed toward the selection color, as under a drag into its folder
-    // The paths of what Lantern's own drag carries, in draggedArena, which cannot be dropped into themselves wherever the drag goes.
-    Arena draggedArena;
-    String *draggedPaths;
-    u64 draggedCount;
     u64 hoverRow;             // row under the pointer in the last build
     u64 gridMoveTime;         // when the grid's layout last changed, which its items glide from for a moment
     u32 iconsPending;         // file icons and cached thumbnails this build drew without, still loading; the first frame waits for them
@@ -222,12 +215,6 @@ typedef struct Prog_State {
     b32 hasHoverRow;
     u64 hoverSpacePanel;      // the panel whose list's empty space is under the pointer in the last build, 0 for none
     String hoverMenuPath;     // the sidebar place or Miller column item under the pointer in the last build, in frameArena
-    // Inline rename of the entry named renameFrom.
-    b32 renaming;
-    u8 renameFrom[1024];
-    u32 renameFromLength;
-    Prog_TextEdit rename;
-    R_Rect renameRect;        // last layout of the edit box
     u8 selectText[1024];      // select this name in the next listing of panel `selectPanel`, which Prog_SelectNext sets
     u32 selectLength;
     u64 selectPanel;
@@ -393,7 +380,6 @@ typedef struct Prog_State {
     b32 noFolderSizes;
     b32 noFolderSizesSolidState, folderSizesSpinning, folderSizesNetwork;
     R_Rect tabListRect;       // that button in the last layout
-    Prog_Transfer transfers[Prog_TransferSlots];
     // The audio file the inspector plays, by the hash of its path: its job, and the progress that counts the milliseconds played and pauses
     // it, two in turn, so that a job stopped for a seek does not write over the next one's.
     P_Job *playerJob;
@@ -426,18 +412,6 @@ typedef struct Prog_State {
     u64 playheadHeard, playheadAt;  // the milliseconds last heard and when that came, which the playhead goes on from smoothly
     Arena sizeArena;
     Prog_SizeMap sizes;
-    // File operations Undo can reverse, newest last, and the renames and moves it reversed, which Redo makes again until another operation.
-    Arena undoArena;
-    Prog_ArrayUndo undo;
-    Arena redoArena;
-    Prog_ArrayUndo redo;
-    P_Job *undoJob;  // the step being reversed, until which Undo and Redo wait
-    b32 undoJobRedo; // whether it is a Redo, kept here as the job's input is the worker's
-    u32 undoMore;   // the presses that came meanwhile, of Redo when undoMoreRedo, which go on once it is done
-    b32 undoMoreRedo;
-    // A new step was made while undoJob ran, when the undo stack held undoOvertakenAt steps.
-    b32 undoOvertaken;
-    u64 undoOvertakenAt;
     // Saved layouts, kept in Layouts.conf: their names, and their texts, a window line before a session's.
     Arena layoutsArena;
     ArrayStr layoutNames, layoutTexts;
@@ -557,12 +531,6 @@ typedef struct Prog_State {
     u64 *typeFirsts;
     u32 typeCount;
     const R_Font *monoFont;   // the inspector's, at its size; NULL until made
-    // Permanent delete waits for this confirmation; the paths live in confirmArena.
-    b32 confirmingDelete;
-    b32 confirmEmptyTrash;    // the confirmation is for emptying the Recycle Bin or the Trash rather than for confirmPaths
-    Arena confirmArena;
-    String *confirmPaths;
-    u64 confirmCount;
     PlatformCursor cursor;    // the pointer's shape the last build asked for, over an edge that drags
     // The sidebar's folder tree, sidebar.tree: the drives and shares unfold to their folders, by path in treeMap, each listed in a job as it unfolds, treeListings of them under way, and down to the folder shown, treeFollowed, as it changes, which then scrolls into sight once its row is laid out, while treeReveal.
     // Past twice the folders and the bytes it kept the last time it was copied down to what it shows, treeKept and treeKeptBytes, it is copied again.
@@ -588,13 +556,6 @@ typedef struct Prog_State {
     u32 groupEaseIndex;
     b32 groupEaseFolding, groupEaseSettling;
     u64 listRenameAt, listRenamePress, listRenamePanel, listRenameListing, listRenameRow;
-    // The box asking for an encrypted archive's password: the archive, the password typed and the dots shown for it, whether the last one
-    // tried was wrong and one is being tried, and a hash of the archive the box was dismissed for last, which it does not ask for again.
-    Arena passwordArena;
-    String passwordArchive;
-    Prog_TextEdit password, passwordShown;
-    b8 passwordWrong, passwordTrying;
-    u64 passwordDismissed;
     // The bookmarks show the folders pinned to Explorer's Quick access after their own, read at most every Prog_PinnedMicroseconds into pinnedArena.
     b32 pinnedPlaces;
     // Bookmarked and recently shown folders, saved in configDirectory when the app sets one.
@@ -625,10 +586,6 @@ typedef struct Prog_State {
     ArrayStr recents;
     Prog_RecentRank *recentRanks;  // one for each of the recents
     u32 recentOrdinal;             // the last one's, counting up across runs
-    // The files cut to the clipboard, by their paths, dimmed in the lists until the clipboard is set again or they are pasted.
-    Arena cutArena;
-    struct { MapHeader header; struct { String key; b32 value; } *v; } cutPaths;
-    u32 cutSequence;
     Prog_Notice notices[Prog_MaxNotices];  // oldest first
     u32 noticeCount;
     u64 noticeIds;

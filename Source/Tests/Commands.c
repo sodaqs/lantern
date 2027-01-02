@@ -118,7 +118,7 @@ function void TestCommandsLayoutQuestion(TestStage *t)
 // One copy asks about a taken name.
 function void TestCommandsTransfer(TestStage *t)
 {
-    atomic_store(&t->state->transfers[0].progress.asking, true);
+    atomic_store(&t->state->files.transfers[0].progress.asking, true);
 }
 
 function void TestCommandsPassword(TestStage *t)

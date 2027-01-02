@@ -165,11 +165,11 @@ function void Prog_OnSizeAllColumnsToFit(Prog_State *state, const Prog_Command *
 function void Prog_OnStartFilter(Prog_State *state, const Prog_Command *command)
 {
     // After a press on the inspector's text, its own box finds in it, as Select All selects it; in hex it finds bytes.
-    if (state->previewTextFocus && state->previewShown && state->previewText.length && !state->renaming) {
+    if (state->previewTextFocus && state->previewShown && state->previewText.length && !state->files.renaming) {
         Prog_QueueCommand(state, state->previewHex ? Prog_CommandKind_InspectorStartFilter : Prog_CommandKind_InspectorStartFind, 0, 0, command->inputOrder);
         return;
     }
-    if (!state->renaming) {
+    if (!state->files.renaming) {
         state->filtering = true;
         state->filter.anchor = 0;
         state->filter.cursor = state->filter.length;
@@ -178,7 +178,7 @@ function void Prog_OnStartFilter(Prog_State *state, const Prog_Command *command)
 
 function void Prog_OnFilterCaret(Prog_State *state, const Prog_Command *command)
 {
-    if (!state->renaming) {
+    if (!state->files.renaming) {
         state->filtering = true;
         Prog_EditClick(&state->filter, (u32)command->row, command->mods, command->pressCount);
     }
@@ -190,7 +190,7 @@ function void Prog_OnToggleExpandFolder(Prog_State *state, const Prog_Command *c
     b32 expand = !state->expanded;
     state->expanded = expand;
     Prog_Reload(state);
-    if (command->kind == Prog_CommandKind_StartExpandedSearch && expand && !state->renaming) {
+    if (command->kind == Prog_CommandKind_StartExpandedSearch && expand && !state->files.renaming) {
         state->filtering = true;
         state->filter.anchor = 0;
         state->filter.cursor = state->filter.length;

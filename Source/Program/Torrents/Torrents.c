@@ -124,7 +124,7 @@ function void Prog_TorrentsTick(Prog_State *state)
 function u32 Prog_TorrentSlot(const Prog_State *state, String path)
 {
     u64 hash = MapHashBytes(path.value, path.length);
-    for (u32 i = Prog_MaxTransfers; i < Prog_TransferSlots; ++i) if (state->transfers[i].job && state->transfers[i].sourceHash == hash) return i;
+    for (u32 i = Prog_MaxTransfers; i < Prog_TransferSlots; ++i) if (state->files.transfers[i].job && state->files.transfers[i].sourceHash == hash) return i;
     return UINT32_MAX;
 }
 
@@ -151,7 +151,7 @@ function void Prog__StartWaitingTorrents(Prog_State *state)
         String path = StrFromTo(lines[i], 0, (i64)tab.value), selection = StrFrom(lines[i], Min(tab.value + 1, lines[i].length));
         if (Prog_TorrentSlot(state, path) != UINT32_MAX) continue;
         b32 free = false;
-        for (u32 s = Prog_MaxTransfers; s < Prog_TransferSlots; ++s) free |= !state->transfers[s].job;
+        for (u32 s = Prog_MaxTransfers; s < Prog_TransferSlots; ++s) free |= !state->files.transfers[s].job;
         if (!free) break;
         if (!P_PathExists(path)) {
             Prog_NoteTorrent(state, path, (String){0}, false);

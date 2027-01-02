@@ -10,7 +10,7 @@ function void Prog_OnToggleQuickAccess(Prog_State *state, const Prog_Command *co
 
 function void Prog_OnFocusSidebar(Prog_State *state, const Prog_Command *command)
 {
-    if (state->sidebar.keys || state->renaming) {
+    if (state->sidebar.keys || state->files.renaming) {
         state->sidebar.keys = false;
         return;
     }

@@ -249,9 +249,9 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         }
     }
     // A bookmark dragged away is dragged as its folder, which the bookmarks' edges take to move it among them.
-    if (group == Prog_Group_Bookmarks && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->dragging && !state->dragRequested) {
+    if (group == Prog_Group_Bookmarks && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->files.dragging && !state->files.dragRequested) {
         state->dragPlace = StrCopy(&state->dropPlaceArena, path);
-        state->dragRequested = true;
+        state->files.dragRequested = true;
     }
     if (interaction.pressed && interaction.button == MouseButton_Right) {
         Prog_Command *command = Prog_QueueCommand(state, Prog_CommandKind_SidebarMenu, (u64)group, 0, interaction.pressOrder);

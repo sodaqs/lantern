@@ -228,7 +228,7 @@ function void Prog_BeginSidebarName(Prog_State *state, u8 naming, u32 group, u64
 {
     Prog_CloseMenu(state);
     state->palette.open = false;
-    if (state->renaming) Prog_EndRename(state, true);
+    if (state->files.renaming) Prog_EndRename(state, true);
     state->layoutSaving = true;
     state->sidebar.nameFor = naming;
     state->sidebar.nameGroup = group;

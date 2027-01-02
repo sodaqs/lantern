@@ -240,7 +240,7 @@ function void Prog_OpenServerFile(Prog_State *state, String path)
     input->stamp = file->base;
     input->unsent = file->unsent;
     for (u32 i = 0; i < Prog_MaxTransfers; ++i) {
-        Prog_Transfer *transfer = &state->transfers[i];
+        Prog_Transfer *transfer = &state->files.transfers[i];
         if (transfer->job) continue;
         String name = Prog_FolderName(path);
         *transfer = (Prog_Transfer){ .job = job, .opening = true, .server = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };

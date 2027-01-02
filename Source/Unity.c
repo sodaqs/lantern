@@ -707,7 +707,7 @@ int main(void)
             PlatformWindowStartMove();
             loop.needsFrame = true;
         }
-        if (loop.state.dragRequested) {
+        if (loop.state.files.dragRequested) {
             Prog_DragSelection(&loop.state);
             loop.needsFrame = true;
         }

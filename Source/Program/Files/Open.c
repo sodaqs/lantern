@@ -59,7 +59,7 @@ function void Prog_OpenFile(Prog_State *state, String path)
     input->order = (P_FileOrder){ state->directory.sort, (b8)state->directory.descending };
     input->path = StrCopy(&job->arena, path);
     for (u32 i = 0; Prog_ArchiveSplit(path, &archive, &inner) && inner.length && i < Prog_MaxTransfers; ++i) {
-        Prog_Transfer *transfer = &state->transfers[i];
+        Prog_Transfer *transfer = &state->files.transfers[i];
         if (transfer->job) continue;
         String name = Prog_EntryLeaf(path);
         *transfer = (Prog_Transfer){ .job = job, .opening = true, .started = PlatformNowMicroseconds(), .targetLength = (u32)Min(name.length, sizeof(transfer->target)) };

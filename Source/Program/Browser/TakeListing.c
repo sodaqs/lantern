@@ -44,7 +44,7 @@ function u64 Prog__CarryRows(Prog_State *state, Prog_Directory *result, b32 same
     String pick = picking ? StrMake((const char *)state->selectText, state->selectLength) : (String){0};
     u64 created = 0, pickRow = UINT64_MAX;
     b32 renameStillThere = false;
-    String renameFrom = StrMake((const char *)state->renameFrom, state->renameFromLength);
+    String renameFrom = StrMake((const char *)state->files.renameFrom, state->files.renameFromLength);
     state->hasFocus = state->hasAnchor = false;
     state->selectedCount = 0;
     for (u64 i = 0; i < result->count; ++i) {
@@ -91,7 +91,7 @@ function u64 Prog__CarryRows(Prog_State *state, Prog_Directory *result, b32 same
     if (picking) state->selectRename = false, state->selectLength = 0;
     if (created) state->renameCreatedUntil = 0;
     // The rename is in the active panel, so another's listing, as the inspector's of the folder being renamed, leaves it.
-    if (!renameStillThere && state->currentPanel == state->activePanel) state->renaming = false;
+    if (!renameStillThere && state->currentPanel == state->activePanel) state->files.renaming = false;
     if (pickRow < result->count) {
         for (u64 i = 0; i < result->count; ++i) result->entries[i].selected = i == pickRow;
         state->selectedCount = 1;

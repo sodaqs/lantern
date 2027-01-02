@@ -608,8 +608,8 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
             // A torrent downloads in one of the torrents' own slots, after the others', and one noted without a slot waits at its place in the list.
             String a = S("C:/t/a.torrent"), c = S("C:/t/c.torrent");
             Prog_NoteTorrent(&notes, c, S("2"), true);
-            notes.transfers[Prog_MaxTransfers + 1] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(a.value, a.length) };
-            notes.transfers[0] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(c.value, c.length) };
+            notes.files.transfers[Prog_MaxTransfers + 1] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(a.value, a.length) };
+            notes.files.transfers[0] = (Prog_Transfer){ .job = (P_Job *)&notes, .sourceHash = MapHashBytes(c.value, c.length) };
             Check(Prog_TorrentSlot(&notes, a) == Prog_MaxTransfers + 1 && Prog_TorrentWaiting(&notes, a) == UINT64_MAX);
             Check(Prog_TorrentSlot(&notes, c) == UINT32_MAX && Prog_TorrentWaiting(&notes, c) == 1 && Prog_TorrentWaiting(&notes, S("C:/t/d.torrent")) == UINT64_MAX);
             ArenaRelease(&notes.torrents.arena);
@@ -1942,19 +1942,19 @@ function void TestRename(TestFileFixture *fixture)
 
     // Files start with the name before the extension selected; Escape keeps the old name.
     Prog_BeginRename(&state, plain);
-    Check(state.renaming && state.rename.anchor == 0 && state.rename.cursor == 5);
+    Check(state.files.renaming && state.files.rename.anchor == 0 && state.files.rename.cursor == 5);
     TestRenameType(&state, S("ż"));
-    Check(StrIsEqual(Prog_EditText(&state.rename), S("ż.txt")) && state.rename.cursor == 2);
+    Check(StrIsEqual(Prog_EditText(&state.files.rename), S("ż.txt")) && state.files.rename.cursor == 2);
     TestRenameKey(&state, Key_Backspace, 0);
     TestRenameKey(&state, Key_End, KeyMod_Shift);
-    Check(StrIsEqual(Prog_EditText(&state.rename), S(".txt")) && state.rename.anchor == 0 && state.rename.cursor == 4);
+    Check(StrIsEqual(Prog_EditText(&state.files.rename), S(".txt")) && state.files.rename.anchor == 0 && state.files.rename.cursor == 4);
     TestRenameKey(&state, Key_Left, 0);
     TestRenameKey(&state, Key_Right, 0);
     TestRenameKey(&state, Key_Left, KeyMod_Shift);
     TestRenameKey(&state, Key_Delete, 0);
-    Check(StrIsEqual(Prog_EditText(&state.rename), S("txt")));
+    Check(StrIsEqual(Prog_EditText(&state.files.rename), S("txt")));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.renaming && TestEntryIndex(&state, S("plain.txt")) != UINT64_MAX);
+    Check(!state.files.renaming && TestEntryIndex(&state, S("plain.txt")) != UINT64_MAX);
     // A name of spaces alone, with a separator, or of dots alone is refused before it reaches the system; spaces around a name are its own.
     Check(Prog_NameProblem(S(" ")).length && Prog_NameProblem(S("   ")).length && Prog_NameProblem(S("a/b")).length && Prog_NameProblem(S("..")).length);
     Check(!Prog_NameProblem(S(" a ")).length && !Prog_NameProblem(S("...")).length && !Prog_NameProblem(S("a.txt")).length);
@@ -1963,7 +1963,7 @@ function void TestRename(TestFileFixture *fixture)
     TestRenameType(&state, S("gone"));
     String renamedIn = StrCopy(&arena, state.directory.path);
     TestRenameKey(&state, Key_MouseX1, 0);
-    Check(!state.renaming && TestWaitDirectory(&state) && !StrIsEqual(state.directory.path, renamedIn));
+    Check(!state.files.renaming && TestWaitDirectory(&state) && !StrIsEqual(state.directory.path, renamedIn));
     TestBrowsingCommand(&state, Prog_CommandKind_Forward, 0);
     Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, renamedIn));
     Check(TestEntryIndex(&state, S("plain.txt")) != UINT64_MAX && TestEntryIndex(&state, S("gone.txt")) == UINT64_MAX);
@@ -1973,7 +1973,7 @@ function void TestRename(TestFileFixture *fixture)
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("moved.txt"));
     TestRenameKey(&state, Key_Enter, 0);
-    Check(!state.renaming);
+    Check(!state.files.renaming);
     u64 start = PlatformNowMicroseconds();
     while (!state.directoryJob && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(&state);
@@ -1990,14 +1990,14 @@ function void TestRename(TestFileFixture *fixture)
     plain = TestEntryIndex(&state, S("plain.txt"));
     Prog_BeginRename(&state, plain);
     TestBrowsingCommand(&state, Prog_CommandKind_RenameInsertIncrementalID, 0);
-    Check(state.renaming && StrIsEqual(Prog_EditText(&state.rename), S("1.txt")));
+    Check(state.files.renaming && StrIsEqual(Prog_EditText(&state.files.rename), S("1.txt")));
     TestRenameKey(&state, Key_Escape, 0);
     Prog_BeginRename(&state, plain);
     u64 position = Prog_ViewPosition(&state, plain);
     TestRenameKey(&state, Key_Tab, 0);
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     String next = position + 1 < state.viewCount ? state.directory.entries[state.view[position + 1]].file.name : (String){0};
-    Check(next.length ? state.renaming && StrIsEqual(StrMake((const char *)state.renameFrom, state.renameFromLength), next) : !state.renaming);
+    Check(next.length ? state.files.renaming && StrIsEqual(StrMake((const char *)state.files.renameFrom, state.files.renameFromLength), next) : !state.files.renaming);
     TestRenameKey(&state, Key_Escape, 0);
 
     // The one item a shell command adds is selected, as an archiver's new archive is, and goes into rename after one of New's.
@@ -2005,17 +2005,17 @@ function void TestRename(TestFileFixture *fixture)
     state.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
     state.createdRenames = false;
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    Check(!state.renaming && state.selectedCount == 1 && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("archived.zip")));
+    Check(!state.files.renaming && state.selectedCount == 1 && state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("archived.zip")));
     Check(P__TestRemovePath(fixture, S("archived.zip"), false));
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     Check(P__TestWriteFile(fixture, S("created.txt"), 1, false));
     state.renameCreatedUntil = PlatformNowMicroseconds() + Millions(5);
     state.createdRenames = true;
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
-    Check(state.renaming && StrIsEqual(Prog_EditText(&state.rename), S("created.txt")) && state.rename.cursor == 7);
+    Check(state.files.renaming && StrIsEqual(Prog_EditText(&state.files.rename), S("created.txt")) && state.files.rename.cursor == 7);
     Check(state.hasFocus && StrIsEqual(state.directory.entries[state.focusedRow].file.name, S("created.txt")));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.renaming && !state.renameCreatedUntil);
+    Check(!state.files.renaming && !state.renameCreatedUntil);
     {
         Prog_TextEdit edit = {0};
         u8 wide[2000];
@@ -2863,7 +2863,7 @@ function void TestExpand(TestFileFixture *fixture)
 
     // Renaming a nested item edits its name and renames it in its own folder; the filter gives way to the new name.
     Prog_BeginRename(&state, inside);
-    Check(state.renaming && StrIsEqual(Prog_EditText(&state.rename), S("inside.txt")));
+    Check(state.files.renaming && StrIsEqual(Prog_EditText(&state.files.rename), S("inside.txt")));
     TestRenameKey(&state, Key_A, KeyMod_Control);
     TestRenameType(&state, S("moved.txt"));
     TestRenameKey(&state, Key_Enter, 0);
@@ -3410,7 +3410,7 @@ function b32 TestWaitCount(Prog_State *state, u64 count)
 {
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5);) {
         b32 transferring = false;
-        for (u32 i = 0; i < Prog_MaxTransfers; ++i) transferring |= state->transfers[i].job != NULL;
+        for (u32 i = 0; i < Prog_MaxTransfers; ++i) transferring |= state->files.transfers[i].job != NULL;
         if (state->directory.count == count && !state->directoryJob && !transferring) break;
         Prog_Tick(state);
         P__TestPause();
@@ -3423,14 +3423,14 @@ function b32 TestWaitCount(Prog_State *state, u64 count)
 function u32 TestAskingTransfer(Prog_State *state)
 {
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
-        for (u32 i = 0; i < Prog_MaxTransfers; ++i) if (state->transfers[i].job && atomic_load(&state->transfers[i].progress.asking)) return i;
+        for (u32 i = 0; i < Prog_MaxTransfers; ++i) if (state->files.transfers[i].job && atomic_load(&state->files.transfers[i].progress.asking)) return i;
     }
     return UINT32_MAX;
 }
 
 function void TestWaitTransfer(Prog_State *state, u32 slot)
 {
-    for (u64 start = PlatformNowMicroseconds(); state->transfers[slot].job && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(state);
+    for (u64 start = PlatformNowMicroseconds(); state->files.transfers[slot].job && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(state);
 }
 #endif
 
@@ -3449,7 +3449,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     // A new folder is selected and renamed once it shows up.
     TestFileCommand(&state, Prog_CommandKind_CreateFolder);
     u64 folder = TestEntryIndex(&state, S("New folder"));
-    Check(folder != UINT64_MAX && state.renaming && state.focusedRow == folder && StrIsEqual(Prog_EditText(&state.rename), S("New folder")));
+    Check(folder != UINT64_MAX && state.files.renaming && state.focusedRow == folder && StrIsEqual(Prog_EditText(&state.files.rename), S("New folder")));
     // The inspector listing it in its own panel leaves the rename going.
     Prog_ListInInspector(&state, Prog_JoinPath(&arena, root, S("New folder")));
     u32 inner = Prog_InspectorPanel(&state, state.panels[state.currentPanel].id, false);
@@ -3458,7 +3458,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         Prog_Tick(&state);
         if (state.panels[inner].directoryJob) P__TestPause();
     }
-    Check(!state.panels[inner].directoryJob && state.renaming);
+    Check(!state.panels[inner].directoryJob && state.files.renaming);
     Prog_DropInspectorPanel(&state, state.panels[state.currentPanel].id);
     TestRenameKey(&state, Key_Escape, 0);
 
@@ -3501,7 +3501,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(TestWaitDirectory(&state) && !state.directory.count);
     TestFileCommand(&state, Prog_CommandKind_Paste);
     Check(!state.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX);
-    Check(!TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && !state.cutPaths.header.count);
+    Check(!TestHasFile(&arena, fixture, S("Commands"), S("a.txt")) && !state.files.cutPaths.header.count);
     // Into a folder with nothing to focus, what was pasted is selected, though the listing has put the keyboard on it by itself.
     Check(TestWaitCount(&state, 1) && TestWaitDirectory(&state) && state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected);
 
@@ -3513,7 +3513,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
         PlatformClipboardSetFiles(&other, 1, false);
         TestBrowsingCommand(&state, Prog_CommandKind_Paste, 0);
         u32 asked = TestAskingTransfer(&state);
-        Check(asked != UINT32_MAX && StrIsEqual(StrFromCStr(state.transfers[asked].progress.conflictName), S("a.txt")));
+        Check(asked != UINT32_MAX && StrIsEqual(StrFromCStr(state.files.transfers[asked].progress.conflictName), S("a.txt")));
         if (asked != UINT32_MAX) {
             ArenaClear(&state.frameArena);
             Prog_QueueCommand(&state, Prog_CommandKind_TransferAnswer, asked, 0, 0)->target = P_Conflict_Replace;
@@ -3578,12 +3578,12 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(TestWaitCount(&state, 2));
     Prog_SelectRow(&state, TestEntryIndex(&state, S("Doomed")), 0);
     TestRenameKey(&state, Key_Delete, KeyMod_Shift);
-    Check(state.confirmingDelete && state.confirmCount == 1 && TestEndsWith(state.confirmPaths[0], S("/Doomed")));
+    Check(state.files.confirmingDelete && state.files.confirmCount == 1 && TestEndsWith(state.files.confirmPaths[0], S("/Doomed")));
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.confirmingDelete && TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")));
+    Check(!state.files.confirmingDelete && TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")));
     TestRenameKey(&state, Key_Delete, KeyMod_Shift);
     TestRenameKey(&state, Key_Enter, 0);
-    Check(!state.confirmingDelete && TestWaitCount(&state, 1) && !state.error.length);
+    Check(!state.files.confirmingDelete && TestWaitCount(&state, 1) && !state.error.length);
     Check(!TestHasFile(&arena, fixture, S("Commands/New folder"), S("Doomed")) && TestHasFile(&arena, fixture, S("Commands/New folder"), S("a.txt")));
 
     // Ctrl+Space selects the focused item alone, without changing the rest; Ctrl+F6 copies the selection into the next panel's folder.
@@ -3620,7 +3620,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(TestWaitDirectory(&state) && !state.error.length && TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && !TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
-    Check(state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected && state.redo.header.count == 1);
+    Check(state.directory.entries[TestEntryIndex(&state, S("a.txt"))].selected && state.files.redo.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("a.txt")) != UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
     Check(TestEntryIndex(&state, S("a.txt")) == UINT64_MAX && TestHasFile(&arena, fixture, S("Commands/data/Trash/files"), S("a.txt")));
@@ -3629,15 +3629,15 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
     Check(!P_CreateItem(&arena, state.directory.path, S("Remade"), true, &made).code);
     String remade = Prog_JoinPath(&arena, state.directory.path, made);
     Prog_PushUndo(&state, Prog_UndoKind_Create, NULL, &remade, 1);
-    u64 steps = state.undo.header.count;
+    u64 steps = state.files.undo.header.count;
     TestBrowsingCommand(&state, Prog_CommandKind_Undo, 0);
     for (u64 start = PlatformNowMicroseconds(); P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    for (u64 start = PlatformNowMicroseconds(); !state.redo.header.count && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    Check(!P_PathExists(remade) && state.redo.header.count == 1);
+    for (u64 start = PlatformNowMicroseconds(); !state.files.redo.header.count && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    Check(!P_PathExists(remade) && state.files.redo.header.count == 1);
     TestBrowsingCommand(&state, Prog_CommandKind_Redo, 0);
     for (u64 start = PlatformNowMicroseconds(); !P_PathExists(remade) && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    for (u64 start = PlatformNowMicroseconds(); state.undo.header.count != steps && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
-    Check(P_PathExists(remade) && !state.error.length && state.undo.header.count == steps && !state.redo.header.count);
+    for (u64 start = PlatformNowMicroseconds(); state.files.undo.header.count != steps && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) Prog_Tick(&state);
+    Check(P_PathExists(remade) && !state.error.length && state.files.undo.header.count == steps && !state.files.redo.header.count);
     if (saved.length) setenv("XDG_DATA_HOME", P__FilePathCString(&arena, saved), 1);
     else unsetenv("XDG_DATA_HOME");
 
@@ -3665,7 +3665,7 @@ function void TestProgramFileCommands(TestFileFixture *fixture)
             Prog_Tick(&state);
             if (!state.directoryJob) P__TestPause();
         }
-        Check(TestWaitDirectory(&state) && !state.menu.open && state.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
+        Check(TestWaitDirectory(&state) && !state.menu.open && state.files.renaming && TestEntryIndex(&state, S("New folder")) != UINT64_MAX);
         TestRenameKey(&state, Key_Escape, 0);
     }
 #endif
@@ -4244,7 +4244,7 @@ function void TestTreeFileCommands(TestFileFixture *fixture)
         Prog_Tick(&state);
     }
     Check(TestHasFile(&arena, fixture, S("TreeOps/Sub"), S("New folder")) && !TestHasFile(&arena, fixture, S("TreeOps"), S("New folder")));
-    Check(state.renaming && state.focusedRow == TestEntryIndex(&state, S("Sub/New folder")));
+    Check(state.files.renaming && state.focusedRow == TestEntryIndex(&state, S("Sub/New folder")));
     TestRenameKey(&state, Key_Escape, 0);
     Check(!P_CreateItem(&arena, Prog_JoinPath(&arena, root, S("Sub")), S("outside.txt"), false, &created).code);
     for (u64 start = PlatformNowMicroseconds(); TestEntryIndex(&state, S("Sub/outside.txt")) == UINT64_MAX && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
@@ -6200,13 +6200,13 @@ function void TestUndo(TestFileFixture *fixture)
     String plain = Prog_JoinPath(&arena, fixture->path, S("plain.txt"));
     Prog_TransferPaths(&state, &plain, 1, Prog_JoinPath(&arena, fixture->path, S("UndoTarget")), true);
     u64 start = PlatformNowMicroseconds();
-    while (!state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5)) {
+    while (!state.files.undo.header.count && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(&state);
         P__TestPause();
     }
-    Check(state.undo.header.count == 1 && state.undo.v[0].kind == Prog_UndoKind_Move && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
+    Check(state.files.undo.header.count == 1 && state.files.undo.v[0].kind == Prog_UndoKind_Move && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
     Prog_UndoLast(&state);
-    Check(state.undo.header.count == 0);
+    Check(state.files.undo.header.count == 0);
     start = PlatformNowMicroseconds();
     while (!TestHasFile(&arena, fixture, S(""), S("plain.txt")) && PlatformNowMicroseconds() - start < Millions(5)) {
         Prog_Tick(&state);
@@ -6216,17 +6216,17 @@ function void TestUndo(TestFileFixture *fixture)
     Prog_UndoLast(&state);
     Check(state.noticeCount && StrIsEqual(StrMake((const char *)state.notices[state.noticeCount - 1].title, state.notices[state.noticeCount - 1].titleLength), S("Nothing to undo")));
     // Redo moves it again, which Undo can then reverse once more.
-    for (start = PlatformNowMicroseconds(); !state.redo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
+    for (start = PlatformNowMicroseconds(); !state.files.redo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
         P__TestPause();
     }
-    Check(state.redo.header.count == 1);
+    Check(state.files.redo.header.count == 1);
     Prog_RedoLast(&state);
-    for (start = PlatformNowMicroseconds(); !state.undo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
+    for (start = PlatformNowMicroseconds(); !state.files.undo.header.count && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
         P__TestPause();
     }
-    Check(state.undo.header.count == 1 && !state.redo.header.count && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
+    Check(state.files.undo.header.count == 1 && !state.files.redo.header.count && TestHasFile(&arena, fixture, S("UndoTarget"), S("plain.txt")));
     Prog_UndoLast(&state);
     for (start = PlatformNowMicroseconds(); !TestHasFile(&arena, fixture, S(""), S("plain.txt")) && PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(&state);
