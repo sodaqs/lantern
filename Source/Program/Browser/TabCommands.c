@@ -33,6 +33,9 @@ function void Prog_OnTabShiftRight(Prog_State *state, const Prog_Command *comman
 
 function void Prog_OnTabClose(Prog_State *state, const Prog_Command *command)
 {
+    // With the keyboard in an inspector's folder list, the tab is its panel's.
+    u64 owner = state->panels[state->currentPanel].inspectorOf;
+    if (owner) Prog_ActivatePanel(state, Prog_PanelIndex(state, owner));
     if (state->browser.settingsTab.shown) Prog_CloseSettingsTab(state);
     else Prog_CloseTab(state, state->panel.activeTab);
 }

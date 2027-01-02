@@ -24,6 +24,7 @@ Every release of Lantern is described here, newest first. A release's notes on G
 - A place, bookmark or drive pressed while Settings is shown, opened from its menu or by holding dragged files over it, shows at once, in the
   tab beside Settings that already has it or in a new one, rather than change the folder of the tab behind.
 - Files dropped on the Settings screen no longer go into the folder behind it, and Ctrl with the wheel over it no longer zooms that folder.
+- Ctrl+W with the keyboard in the inspector's folder list closes the tab rather than the window.
 
 ### Notices
 

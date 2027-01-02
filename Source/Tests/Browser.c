@@ -1561,6 +1561,14 @@ function void TestPanels(TestFileFixture *fixture)
             Prog_Tick(&state);
         }
         Check(state.preview.shown && inner != UINT32_MAX && TestEndsWith(state.panels[inner].tab.directory.path, S("/Folder2")));
+        // Close Tab pressed in it closes its panel's tab, not the window.
+        if (inner != UINT32_MAX) {
+            Prog_OpenTab(&state, fixture->path, 1, false);
+            Prog_ActivatePanel(&state, Prog_InspectorPanel(&state, owner, false));
+            u32 closes = TestWindowCalls[2];
+            TestBrowsingCommand(&state, Prog_CommandKind_TabClose, 0);
+            Check(TestWindowCalls[2] == closes && Prog_PanelId(&state) == owner && state.panel.tabCount == 1 && StrIsEqual(state.tab.directory.path, fixture->path));
+        }
     }
     // A name to select waits for its own panel's next listing, which an inspector's folder list listed first leaves alone.
     {
