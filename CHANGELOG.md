@@ -40,6 +40,8 @@ Every release of Lantern is described here, newest first. A release's notes on G
 
 - Loading a saved layout no longer crashes Lantern while an item is selected.
 
+- The button that hides a place is a minus, the + of Storage is level with the arrow beside it, and the margins at the sidebar's foot are
+  even.
 ### Servers
 
 - Closing Lantern while it connects to a server no longer ends in a crash.

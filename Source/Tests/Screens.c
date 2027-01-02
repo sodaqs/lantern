@@ -430,6 +430,21 @@ function void TestScreensPanels(TestStage *t)
     TestScreenClose(t);
 }
 
+// What the sidebar's rows and titles have under the pointer.
+function void TestScreensSidebar(TestStage *t)
+{
+    TestScreenOpen(t, S(TestWorldHome "/Documents"), S(""));
+    UI_Vec2 storage = TestScreenMiddle(t, S("Group/Storage")), settings = TestScreenMiddle(t, S("SidebarSettings"));
+    TestScreenPoint(t, storage.x, storage.y, 300);
+    TestScreenShot(t, S("sidebar/storage"));
+    UI_Vec2 connect = TestScreenMiddle(t, S("GroupConnect"));
+    TestScreenPoint(t, connect.x, connect.y, 300);
+    TestScreenShot(t, S("sidebar/connect"));
+    TestScreenPoint(t, settings.x, settings.y, 300);
+    TestScreenShot(t, S("sidebar/settings"));
+    TestScreenClose(t);
+}
+
 function void TestScreensInspector(TestStage *t)
 {
     local_persist const struct { const char *name, *folder, *file; } items[] = {
@@ -837,6 +852,7 @@ function void TestScreens(void)
     u64 start = TestRealNow();
     TestScreensFolders(&t);
     TestScreensPanels(&t);
+    TestScreensSidebar(&t);
     TestScreensInspector(&t);
     TestScreensSettings(&t);
     TestScreensMenus(&t);

@@ -48,6 +48,35 @@ function void Prog__AskSidebarRename(Prog_State *state, Prog_Group group, u64 in
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path);
 function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Block *row, const Prog_Metrics *m);
 
+// The button at the right of Storage's title, which connects to a server: a plus set as the arrow beside it is, so that the two are level, over a
+// circle as a tab's close button has, an odd number of pixels wide, as the plus is, which so is in its middle.
+function void Prog__ConnectButton(Prog_State *state, UI_Key key, f32 height, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    Prog_Feel feel = Prog_FeelOf(key, UI->hotKey == key, UI->activeKey == key);
+    f32 ring = 2 * floorf(10.0f * m->scale) + 1;
+    UI_SetNextPrefWidth(UI_Pixels(ring));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    Prog_SetNextGive(feel);
+    UI_Block *button = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable);
+    UI_Interaction connect = UI_InteractionFromBlock(button);
+    if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
+    Prog_NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
+    UI_Parent(button) {
+        R_Color wash = Prog_Wash(feel);
+        if (wash.a > 0) {
+            UI_SetNextFloatingOffset((UI_Vec2){ 0, floorf((height - ring) * 0.5f) });
+            UI_SetNextPrefWidth(UI_Pixels(ring));
+            UI_SetNextPrefHeight(UI_Pixels(ring));
+            UI_SetNextCornerRadius(ring * 0.5f);
+            UI_SetNextColors((UI_Colors){ .background = wash });
+            UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+        }
+        UI_SetNextFont(m->iconsSmall);
+        Prog_Label(Icon_Plus, UI_Pixels(ring), height, 0, Prog_Mix(theme->textDim, theme->text, feel.hover), 0.5f);
+    }
+}
+
 // A section's title, as Sonora's sidebar sets them: its name in small dim letters where the rows' icons start, a small control tall and a pad
 // below what is over it, with the arrow that folds it at its right.
 function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title, const Prog_Metrics *m)
@@ -63,7 +92,8 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     UI_SetNextPrefHeight(UI_Pixels(height));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
     UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-    UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, floorf(4.0f * m->scale + 0.5f), 0 });
+    // Its arrow is over what the rows have at that end, their buttons and a server's dot.
+    UI_SetNextChildrenPadding((UI_Padding){ Prog_SidebarIndent(m), 0, floorf(2.0f * m->scale + 0.5f), 0 });
     UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // The keyboard's row is lit as the items' are.
     R_Color wash = Prog_RowWash(key, keyed, hot);
@@ -92,21 +122,7 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
             Prog_Label(title, UI_Flex(), height, 0, color, 0);
         }
         // Under the pointer the drives' title has a button that connects to a server.
-        if (group == Prog_Group_Storage && hot) {
-            // Lit as a circle, as a tab's close button is, an odd number of pixels wide, as the plus is, which so is in its middle.
-            f32 ring = 2 * floorf(10.0f * m->scale) + 1;
-            UI_SetNextPrefWidth(UI_Pixels(ring));
-            UI_SetNextPrefHeight(UI_Pixels(height));
-            UI_SetNextChildrenLayout(UI_Layout_Vertical);
-            UI_SetNextChildrenPadding((UI_Padding){ 0, ceilf((height - ring) * 0.5f), 0, 0 });
-            UI_Block *slot = UI_AddBlock(0);
-            UI_Parent(slot) {
-                UI_Interaction connect = Prog_TextButton(S("GroupConnect"), Icon_Plus, m->iconsSmall, UI_Pixels(ring), ring, 0, theme->textDim, theme->text, theme->iconDisabled, true, m);
-                slot->last->props.cornerRadius = ring * 0.5f;
-                if (connect.clicked) Prog_QueueCommand(state, Prog_CommandKind_ConnectToServer, 0, 0, connect.clickOrder);
-                Prog_NoteTooltip(state, Prog_CommandKind_ConnectToServer, (String){0});
-            }
-        }
+        if (group == Prog_Group_Storage && hot) Prog__ConnectButton(state, connectKey, height, m);
         UI_SetNextFont(m->iconsSmall);
         Prog_Label(Prog_FoldGlyph(key, Prog_GroupShown(state, group)), UI_Pixels(height), height, 0, color, 0.5f);
     }
@@ -360,7 +376,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             Prog_MarkedText(name, marks, m->font, m->row, color);
         }
         if (server) Prog__ServerDot(state, server, connection, m);
-        // A bookmark's x removes it, as a folder's in a group of the user's does; a place's eye hides it, or shows it again while hidden ones show.
+        // A bookmark's x removes it, as a folder's in a group of the user's does; a place's minus hides it, and a hidden one's plus shows it.
         if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebar.drag && !Prog_PinnedRow(state, group, index)) {
             b32 removeHot = UI->hotKey == removeKey;
             f32 size = floorf(m->line * 1.3f);
@@ -371,7 +387,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextFont(m->icons);
             UI_SetNextColors((UI_Colors){ .background = Prog_Ink(Prog_Ink_Active), .text = removeHot ? theme->text : theme->icon });
             // An x, as everything that removes or deletes something from a list has.
-            UI_SetNextText(group != Prog_Group_Places ? Icon_X : faded ? Icon_Eye : Icon_EyeOff);
+            UI_SetNextText(group != Prog_Group_Places ? Icon_X : faded ? Icon_Plus : Icon_Minus);
             UI_Block *remove = UI_AddBlockFromKey(removeKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable | (removeHot ? UI_Flag_DrawBackground : 0));
             UI_Interaction removing = UI_InteractionFromBlock(remove);
             if (removing.clicked && group == Prog_Group_Bookmarks) Prog_QueueCommand(state, Prog_CommandKind_RemoveBookmark, index, 0, removing.clickOrder);

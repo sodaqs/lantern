@@ -459,7 +459,8 @@ function void Prog__SidebarFooter(Prog_State *state, const Prog_Metrics *m)
     UI_SetNextPrefWidth(UI_Pixels(m->sidebar));
     UI_SetNextPrefHeight(UI_Pixels(Prog_SidebarFooterHeight(m)));
     UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-    UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, floorf(10.0f * s + 0.5f) });
+    // As far from the window's bottom as from its side.
+    UI_SetNextChildrenPadding((UI_Padding){ pad, floorf(8.0f * s + 0.5f), pad, pad });
     UI_Parent(UI_AddBlock(0)) {
         UI_Key key = UI_KeyFromStr(0, S("SidebarSettings"));
         b32 open = state->settings.open, hot = UI->hotKey == key;

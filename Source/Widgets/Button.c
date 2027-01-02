@@ -8,8 +8,8 @@ function f32 Prog_ToolbarButtonHeight(const Prog_Metrics *m) { return Prog_Toolb
 function f32 Prog_SidebarPad(const Prog_Metrics *m) { return floorf(12.0f * m->scale + 0.5f); }
 // How far into a sidebar row its icon or its section's title starts, and the room between an icon and its name.
 function f32 Prog_SidebarIndent(const Prog_Metrics *m) { return floorf(8.0f * m->scale + 0.5f); }
-// The sidebar's foot, its Settings row and the palette's button, 8 below the list and 10 above the window's edge.
-function f32 Prog_SidebarFooterHeight(const Prog_Metrics *m) { return m->row + floorf(8.0f * m->scale + 0.5f) + floorf(10.0f * m->scale + 0.5f); }
+// The sidebar's foot, its Settings row and the palette's button, 8 below the list and as far above the window's edge as it is from its side.
+function f32 Prog_SidebarFooterHeight(const Prog_Metrics *m) { return m->row + floorf(8.0f * m->scale + 0.5f) + Prog_SidebarPad(m); }
 function f32 Prog_SidebarIconGap(const Prog_Metrics *m) { return floorf(10.0f * m->scale + 0.5f); }
 // The room the sidebar's toggle takes from the window's left edge: its padding, itself and a gap after it.
 function f32 Prog_ToggleRoom(const Prog_Metrics *m) { return Prog_SidebarPad(m) + Prog_ToolbarButtonHeight(m) + floorf(8.0f * m->scale + 0.5f); }
