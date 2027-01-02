@@ -734,7 +734,7 @@ function void TestJobsPlaces(TestStage *t)
     TestWorldRemotes = (P_ArrayPlace){ .header = { .count = 2 }, .v = remotes };
     TestJobsOpen(t, S(TestWorldHome "/Documents"), S(""));
     state = t->state;
-    Check(!state->sharesJob && state->shares.header.count == 1 && StrIsEqual(state->shares.v[0].path, S("//nas/photos")));
+    Check(!state->sidebar.sharesJob && state->sidebar.shares.header.count == 1 && StrIsEqual(state->sidebar.shares.v[0].path, S("//nas/photos")));
     TestScreenClose(t);
     TestWorldRemotes = (P_ArrayPlace){0};
     ArenaRelease(&arena);
@@ -765,7 +765,7 @@ function void TestJobsWindow(TestStage *t)
     // The drives in the dropdown of This PC's crumb, which comes before a drive's letter.
     Prog_OpenFilesFolder(state, Prog_ThisPC, (String){0});
     TestScreenSettle(t);
-    Check(state->filesListed && state->filesCount == state->drives.header.count && state->filesItems[0].drive);
+    Check(state->filesListed && state->filesCount == state->sidebar.drives.header.count && state->filesItems[0].drive);
 #endif
     TestScreenClose(t);
 

@@ -7,7 +7,7 @@ function void Prog__FolderTip(Prog_State *state, f32 opacity, const Prog_Metrics
     String path = state->tooltipPath;
     // A drive's tip is its room, which is known, rather than what it holds, which would walk all of it.
     const P_Place *drive = NULL;
-    for (u64 i = 0; i < state->drives.header.count && !drive; ++i) if (Prog_PathsEqual(state->drives.v[i].path, path)) drive = &state->drives.v[i];
+    for (u64 i = 0; i < state->sidebar.drives.header.count && !drive; ++i) if (Prog_PathsEqual(state->sidebar.drives.v[i].path, path)) drive = &state->sidebar.drives.v[i];
     // A folder on a server is not walked either, over its connection, for a tip: it says whose it is and whether that is connected.
     b32 server = !drive && P_IsServerPath(path);
     if (!drive && !server) Prog_InspectFolder(state, path);

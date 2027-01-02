@@ -22,15 +22,15 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
         UI_Block *box = UI_AddBlockFromKey(key, UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
         UI_Parent(box) Prog_EditContents(&state->layoutName, pad, above, true, m);
     }
-    state->nameShown = true;
+    state->sidebar.nameShown = true;
     // The sidebar scrolls to keep it in sight.
     UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
     if (sidebar && cell->rect.y1 > cell->rect.y0) {
         f32 top = cell->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (cell->rect.y1 - cell->rect.y0);
         sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->gap - (sidebar->rect.y1 - sidebar->rect.y0)), top);
     }
-    if (UI->lastPressTime != state->nameSince && UI->lastPressKey != key) {
-        state->nameSince = UI->lastPressTime;
+    if (UI->lastPressTime != state->sidebar.nameSince && UI->lastPressKey != key) {
+        state->sidebar.nameSince = UI->lastPressTime;
         Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 0, 0, 0);
     }
 }
@@ -39,10 +39,10 @@ function void Prog__SidebarNameBox(Prog_State *state, f32 height, const Prog_Met
 function void Prog__AskSidebarRename(Prog_State *state, Prog_Group group, u64 index)
 {
     if (state->noClickRename) return;
-    state->sidebarRenameGroup = (u32)group + 1;
-    state->sidebarRenameIndex = index;
-    state->sidebarRenameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
-    state->sidebarRenamePress = UI->lastPressTime;
+    state->sidebar.renameGroup = (u32)group + 1;
+    state->sidebar.renameIndex = index;
+    state->sidebar.renameAt = UI->nowMicroseconds + (UI->doubleClickMicroseconds ? UI->doubleClickMicroseconds : UINT64_C(500000));
+    state->sidebar.renamePress = UI->lastPressTime;
 }
 
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path);
@@ -56,7 +56,7 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Group/%S", title));
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, true, (String){0});
     UI_Key connectKey = UI_KeyFromStr(0, S("GroupConnect"));
-    b32 connects = group == Prog_Group_Storage && UI->hotKey == connectKey, hot = UI->hotKey == key || connects || state->groupDrag == (u32)group + 1 || keyed;
+    b32 connects = group == Prog_Group_Storage && UI->hotKey == connectKey, hot = UI->hotKey == key || connects || state->sidebar.groupDrag == (u32)group + 1 || keyed;
     f32 height = Prog_ToolbarButtonHeight(m);
     Prog_Spacer(UI_Flex(), UI_Pixels(floorf(8.0f * m->scale + 0.5f)));
     UI_SetNextPrefWidth(UI_Flex());
@@ -70,13 +70,13 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_RightMouseClickable | (hot ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(row);
     Prog__SidebarStop(state, (Prog_SidebarStop){ .group = (u32)group, .title = true, .node = UINT32_MAX }, row, m);
-    if ((u32)group < Prog_SidebarGroupMax) state->groupTops[group] = row->rect.y0;
+    if ((u32)group < Prog_SidebarGroupMax) state->sidebar.groupTops[group] = row->rect.y0;
     // Dragged, it moves among the groups, before the one the line the sidebar draws is at; the click its release makes folds nothing.
     b32 moved = false;
-    if (interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->sidebarFilter.length) state->groupDrag = (u32)group + 1;
-    if (interaction.released && state->groupDrag == (u32)group + 1) {
-        if (state->groupGap) Prog_QueueCommand(state, Prog_CommandKind_GroupMove, (u64)group, 0, interaction.clickOrder)->target = state->groupGap - 1;
-        state->groupDrag = state->groupGap = 0;
+    if (interaction.active && interaction.isDragging && interaction.button == MouseButton_Left && !state->sidebar.filter.length) state->sidebar.groupDrag = (u32)group + 1;
+    if (interaction.released && state->sidebar.groupDrag == (u32)group + 1) {
+        if (state->sidebar.groupGap) Prog_QueueCommand(state, Prog_CommandKind_GroupMove, (u64)group, 0, interaction.clickOrder)->target = state->sidebar.groupGap - 1;
+        state->sidebar.groupDrag = state->sidebar.groupGap = 0;
         moved = true;
     }
     if (interaction.clicked && interaction.button == MouseButton_Left && !moved) Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, (u64)group, 0, interaction.clickOrder);
@@ -84,7 +84,7 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
     if (interaction.pressed && interaction.button == MouseButton_Right) Prog_QueueCommand(state, Prog_CommandKind_GroupMenu, (u64)group, 0, interaction.pressOrder)->at = UI->mouse;
     UI_Parent(row) {
         R_Color color = hot ? theme->text : theme->textDim;
-        if (state->layoutSaving && state->nameFor == 1 && (u32)group == Prog_Group_Count + state->nameGroup) {
+        if (state->layoutSaving && state->sidebar.nameFor == 1 && (u32)group == Prog_Group_Count + state->sidebar.nameGroup) {
             Prog__SidebarNameBox(state, height, m);
         } else {
             UI_SetNextFont(m->section);
@@ -114,36 +114,36 @@ function void Prog__GroupTitle(Prog_State *state, Prog_Group group, String title
 // Whether the keyboard is on the sidebar's row of `group`, its title or its item of the folder `path`.
 function b32 Prog__SidebarKeyed(const Prog_State *state, u32 group, b32 title, String path)
 {
-    return state->sidebarKeys && group == state->sidebarAtGroup && title == state->sidebarAtTitle && (title || StrIsEqual(path, state->sidebarAtPath));
+    return state->sidebar.keys && group == state->sidebar.atGroup && title == state->sidebar.atTitle && (title || StrIsEqual(path, state->sidebar.atPath));
 }
 
 // Notes a row of the sidebar the keyboard can go to, and brings it into sight once when the keyboard is on it.
 function b32 Prog__SidebarStop(Prog_State *state, Prog_SidebarStop stop, UI_Block *row, const Prog_Metrics *m)
 {
-    if (state->sidebarStopCount == state->sidebarStopRoom) {
-        u32 room = Max(state->sidebarStopRoom * 2, 64u);
-        Prog_SidebarStop *grown = ArenaPushArrayNoZero(&state->sidebarStopArena, room, Prog_SidebarStop);
-        if (state->sidebarStopCount) MemCopy(grown, state->sidebarStops, state->sidebarStopCount * sizeof(Prog_SidebarStop));
-        state->sidebarStops = grown;
-        state->sidebarStopRoom = room;
+    if (state->sidebar.stopCount == state->sidebar.stopRoom) {
+        u32 room = Max(state->sidebar.stopRoom * 2, 64u);
+        Prog_SidebarStop *grown = ArenaPushArrayNoZero(&state->sidebar.stopArena, room, Prog_SidebarStop);
+        if (state->sidebar.stopCount) MemCopy(grown, state->sidebar.stops, state->sidebar.stopCount * sizeof(Prog_SidebarStop));
+        state->sidebar.stops = grown;
+        state->sidebar.stopRoom = room;
     }
-    stop.path = StrCopy(&state->sidebarStopArena, stop.path);
+    stop.path = StrCopy(&state->sidebar.stopArena, stop.path);
     stop.rect = row->rect;
-    state->sidebarStops[state->sidebarStopCount++] = stop;
+    state->sidebar.stops[state->sidebar.stopCount++] = stop;
     // A press on a row while the keyboard is in the sidebar moves the keyboard there.
-    if (state->sidebarKeys && UI_InteractionFromBlock(row).pressed) Prog__SidebarHold(state, state->sidebarStopCount - 1);
+    if (state->sidebar.keys && UI_InteractionFromBlock(row).pressed) Prog__SidebarHold(state, state->sidebar.stopCount - 1);
     b32 result = Prog__SidebarKeyed(state, stop.group, stop.title, stop.path);
     // The row the keyboard went to as it came into the sidebar flashes, as a copied item does.
     // Over the whole row, as its light is, rather than inside its padding, from the row's last layout; a row new this frame has none yet.
     UI_Padding pad = row->props.childrenPadding;
-    if (result && row->rect.x1 > row->rect.x0) UI_Parent(row) Prog_CopyFlash(state->sidebarKeysTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -pad.left, -pad.top }, UI_Pixels(row->rect.x1 - row->rect.x0), UI_Pixels(row->rect.y1 - row->rect.y0), m->radius);
-    if (result && state->sidebarReveal && row->rect.y1 > row->rect.y0) {
+    if (result && row->rect.x1 > row->rect.x0) UI_Parent(row) Prog_CopyFlash(state->sidebar.keysTime, Prog_CurrentTheme()->text, 0.25f, (UI_Vec2){ -pad.left, -pad.top }, UI_Pixels(row->rect.x1 - row->rect.x0), UI_Pixels(row->rect.y1 - row->rect.y0), m->radius);
+    if (result && state->sidebar.reveal && row->rect.y1 > row->rect.y0) {
         UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
         if (sidebar) {
             f32 top = row->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (row->rect.y1 - row->rect.y0);
             sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->row - (sidebar->rect.y1 - sidebar->rect.y0)), MaxF32(0, top - m->row));
         }
-        state->sidebarReveal = false;
+        state->sidebar.reveal = false;
     }
     return result;
 }
@@ -188,7 +188,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Place/%u/%" PRIu64 "/%S", group, group == Prog_Group_Tree ? index >> 32 : index, path));
     UI_Key removeKey = UI_KeyFromStr(key, S("Remove")), arrowKey = UI_KeyFromStr(key, S("TreeArrow"));
     // A server's row stands after the drives' and the shares', and is known by the server, whose path changes as it is connected to.
-    u64 beforeServers = state->drives.header.count + state->shares.header.count;
+    u64 beforeServers = state->sidebar.drives.header.count + state->sidebar.shares.header.count;
     const Prog_Server *server = group == Prog_Group_Storage && index >= beforeServers ? Prog_SavedServer(state, index - beforeServers) : NULL;
     if (server) key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Server/%S", server->root));
     // The sidebar's tree unfolds the drives and the shares, and its own folders, by an arrow before the icon, its rows a step in at each depth.
@@ -199,7 +199,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     // Not lit under a drag, which would hide the line where it goes; a place dragged stays lit.
     b32 keyed = Prog__SidebarKeyed(state, (u32)group, false, path);
     b32 hot = ((UI->hotKey == key || UI->hotKey == removeKey || UI->hotKey == arrowKey) && !P_DropPending() &&
-               (!state->sidebarDrag || (state->sidebarDragGroup == (u32)group + 1 && state->sidebarDrag == index + 1))) || keyed;
+               (!state->sidebar.drag || (state->sidebar.dragGroup == (u32)group + 1 && state->sidebar.drag == index + 1))) || keyed;
     b32 own = (u32)group >= Prog_Group_Count && group != Prog_Group_Tree;
     // Lit while it is shown, or while its menu is open; not under a drag, where only the folder a drop would go into is lit.
     b32 current = !P_DropPending() && (StrIsEqual(path, state->directory.path) || (state->menuOpen && StrIsEqual(path, state->menuTarget)));
@@ -217,26 +217,26 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     if (group == Prog_Group_Bookmarks) {
         UI_Key shiftKey = UI_KeyFromStr(key, S("Shift"));
         f32 apart = floorf(6.4f * m->scale + 0.5f);
-        f32 target = !state->bookmarkGap ? 0 : index + 1 == state->bookmarkGap ? apart : index + 2 == state->bookmarkGap ? -apart : 0;
+        f32 target = !state->sidebar.bookmarkGap ? 0 : index + 1 == state->sidebar.bookmarkGap ? apart : index + 2 == state->sidebar.bookmarkGap ? -apart : 0;
         if (target != 0 || UI_Kept(shiftKey) != 0) shift = floorf(UI_Animate(shiftKey, target, 0) + 0.5f);
     }
     UI_SetNextChildrenPadding((UI_Padding){ MaxF32(0, Prog_SidebarIndent(m) - arrow) + indent, shift, floorf(m->gap * 0.5f), -shift });
     UI_SetNextCornerRadius(Prog_ButtonRadius(m));
     // While the keyboard is in the sidebar, the row it is on is lit fully and the folder shown dimly, as the list lights its focus and its selection.
     R_Color fill = theme->selection;
-    if (state->sidebarKeys && !hot) fill.a *= theme->hoverAmount.r;
+    if (state->sidebar.keys && !hot) fill.a *= theme->hoverAmount.r;
     UI_SetNextColors((UI_Colors){ .background = fill });
     UI_Block *row = UI_AddBlockFromKey(key, UI_Flag_LeftMouseClickable | UI_Flag_MiddleMouseClickable | UI_Flag_RightMouseClickable | (hot || current ? UI_Flag_DrawBackground : 0));
     UI_Interaction interaction = UI_InteractionFromBlock(row);
     Prog__SidebarStop(state, (Prog_SidebarStop){ .group = (u32)group, .index = index, .node = node, .depth = 1 + depth, .path = path }, row, m);
     // The folder the tree unfolded down to scrolls into sight once it is laid out.
-    if (state->treeReveal && group == Prog_Group_Tree && Prog_PathsEqual(path, state->directory.path) && row->rect.y1 > row->rect.y0) {
+    if (state->sidebar.treeReveal && group == Prog_Group_Tree && Prog_PathsEqual(path, state->directory.path) && row->rect.y1 > row->rect.y0) {
         UI_Block *sidebar = UI_Find(UI_KeyFromStr(0, S("Sidebar")));
         if (sidebar) {
             f32 top = row->rect.y0 - sidebar->rect.y0 + sidebar->scrollShown.y, bottom = top + (row->rect.y1 - row->rect.y0);
             sidebar->scrollOffset.y = MinF32(MaxF32(sidebar->scrollOffset.y, bottom + m->row - (sidebar->rect.y1 - sidebar->rect.y0)), MaxF32(0, top - m->row));
         }
-        state->treeReveal = false;
+        state->sidebar.treeReveal = false;
     }
     if (UI->hotKey == key && path.length && !server) state->hoverMenuPath = path;
     // Under a drag the middle of a row takes it into its folder, lit; a bookmark's edges put it between the bookmarks instead. A server takes
@@ -261,14 +261,14 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     // its release makes opens nothing.
     b32 moved = false, draggable = group == Prog_Group_Places || own;
     if (draggable && interaction.active && interaction.isDragging && interaction.button == MouseButton_Left) {
-        state->sidebarDrag = index + 1;
-        state->sidebarDragGroup = (u32)group + 1;
+        state->sidebar.drag = index + 1;
+        state->sidebar.dragGroup = (u32)group + 1;
     }
-    if (draggable && interaction.released && state->sidebarDrag == index + 1 && state->sidebarDragGroup == (u32)group + 1) {
-        if (state->sidebarGap && group == Prog_Group_Places) Prog_QueueCommand(state, Prog_CommandKind_PlaceMove, index, 0, interaction.clickOrder)->target = state->sidebarGap - 1;
-        if (state->sidebarGap && group != Prog_Group_Places) Prog_QueueCommand(state, Prog_CommandKind_GroupItemMove, (u64)group, 0, interaction.clickOrder)->target = index | ((state->sidebarGap - 1) << 32);
-        state->sidebarDrag = state->sidebarGap = 0;
-        state->sidebarDragGroup = 0;
+    if (draggable && interaction.released && state->sidebar.drag == index + 1 && state->sidebar.dragGroup == (u32)group + 1) {
+        if (state->sidebar.gap && group == Prog_Group_Places) Prog_QueueCommand(state, Prog_CommandKind_PlaceMove, index, 0, interaction.clickOrder)->target = state->sidebar.gap - 1;
+        if (state->sidebar.gap && group != Prog_Group_Places) Prog_QueueCommand(state, Prog_CommandKind_GroupItemMove, (u64)group, 0, interaction.clickOrder)->target = index | ((state->sidebar.gap - 1) << 32);
+        state->sidebar.drag = state->sidebar.gap = 0;
+        state->sidebar.dragGroup = 0;
         moved = true;
     }
     // Ctrl opens it in a new tab, as the middle button does.
@@ -290,7 +290,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
     }
     UI_Parent(row) {
         // A folder listed without subfolders it would show has no arrow, nor has the bin, which opens as a list of its own.
-        if (node != UINT32_MAX && ((state->treeNodes.v[node].listed && !Prog__TreeHasRows(state, node)) || P_IsTrashFolder(path))) {
+        if (node != UINT32_MAX && ((state->sidebar.treeNodes.v[node].listed && !Prog__TreeHasRows(state, node)) || P_IsTrashFolder(path))) {
             Prog_Spacer(UI_Pixels(arrow), UI_Pixels(m->row));
         } else if (node != UINT32_MAX) {
             UI_SetNextPrefWidth(UI_Pixels(arrow));
@@ -298,7 +298,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
             UI_SetNextTextAlignment((UI_Vec2){ 0.5f, 0.5f });
             UI_SetNextFont(m->iconsSmall);
             UI_SetNextColors((UI_Colors){ .text = UI->hotKey == arrowKey ? theme->text : theme->icon });
-            UI_SetNextText(Prog_FoldGlyph(arrowKey, state->treeNodes.v[node].open));
+            UI_SetNextText(Prog_FoldGlyph(arrowKey, state->sidebar.treeNodes.v[node].open));
             UI_Interaction unfold = UI_InteractionFromBlock(UI_AddBlockFromKey(arrowKey, UI_Flag_DrawText | UI_Flag_LeftMouseClickable));
             if (unfold.clicked) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, node, 0, unfold.clickOrder);
         }
@@ -307,7 +307,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         const Prog_Icon *spinner = drive && drive->busy ? Prog_SpinnerIcon(state, UI->nowMicroseconds) : NULL;
         if (spinner) UI_KeepAnimating();
         // The last run's device is not known to the shell yet, whose icon it gets once it is.
-        b32 remembered = drive && drive->device && state->devicesRemembered;
+        b32 remembered = drive && drive->device && state->sidebar.devicesRemembered;
         const Prog_Icon *icon = spinner ? spinner : remembered || server ? NULL : drive ? Prog_PathIcon(state, path, P_FileKind_Drive) : Prog_FolderIcon(state, path);
         if (remembered) {
             Prog_Spacer(UI_Pixels(slot), UI_Pixels(m->row));
@@ -325,8 +325,8 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         b32 here = StrIsEqual(path, state->directory.path) || onServer;
         R_Color color = here ? theme->text : theme->textDim;
         if (faded && !here) color.a *= 0.6f;
-        u8 *marks = state->sidebarFilter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
-        if (marks && !Prog_FilterMatchEither(name, Prog_EditText(&state->sidebarFilter), marks)) marks = NULL;
+        u8 *marks = state->sidebar.filter.length ? ArenaPushArray(&state->frameArena, name.length + 1, u8) : NULL;
+        if (marks && !Prog_FilterMatchEither(name, Prog_EditText(&state->sidebar.filter), marks)) marks = NULL;
         if (drive && drive->totalBytes) {
             // The name sits a little high to leave room for the bar under it.
             UI_SetNextPrefWidth(UI_Flex());
@@ -353,7 +353,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
                 UI_SetNextColors((UI_Colors){ .background = theme->accent });
                 UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
             }
-        } else if (state->layoutSaving && state->nameFor == 2 && state->nameGroup == (u32)group && state->nameIndex == index) {
+        } else if (state->layoutSaving && state->sidebar.nameFor == 2 && state->sidebar.nameGroup == (u32)group && state->sidebar.nameIndex == index) {
             Prog__SidebarNameBox(state, m->row, m);
         } else {
             // A server's address can be long, and ends in dots before its own dot.
@@ -365,7 +365,7 @@ function void Prog__SidebarRow(Prog_State *state, Prog_Group group, u64 index, S
         }
         if (server) Prog__ServerDot(state, server, connection, m);
         // A bookmark's x removes it, as a folder's in a group of the user's does; a place's eye hides it, or shows it again while hidden ones show.
-        if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebarDrag && !Prog_PinnedRow(state, group, index)) {
+        if ((group == Prog_Group_Bookmarks || group == Prog_Group_Places || own) && hot && !state->sidebar.drag && !Prog_PinnedRow(state, group, index)) {
             b32 removeHot = UI->hotKey == removeKey;
             f32 size = floorf(m->line * 1.3f);
             UI_SetNextPrefWidth(UI_Pixels(size));

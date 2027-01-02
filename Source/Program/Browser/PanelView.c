@@ -73,7 +73,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
             own->drawn = true;
         }
         // Hide UI, or the status bar turned off, leaves a panel its status bar only while it filters, as the filter's box is in it.
-        f32 shown = active && ((!state->uiHidden && state->showStatusBar) || state->filtering || state->filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
+        f32 shown = active && ((!state->sidebar.uiHidden && state->showStatusBar) || state->filtering || state->filter.length) ? 1 : 0, dimmed = active ? 0 : 1;
         if (own->focusMicroseconds && UI->animate) {
             f32 since = (f32)(UI->nowMicroseconds - Min(own->focusMicroseconds, UI->nowMicroseconds));
             if (shown > 0 || !active) shown = active ? 1 - expf(-since / 60000.0f) : expf(-since / 28000.0f);
@@ -89,7 +89,7 @@ function void Prog_PanelUI(Prog_State *state, u32 index, R_Rect rect, R_Rect are
         UI_Parent(main) {
             UI_Block *listSide = Prog_Box(below ? UI_Flex() : UI_Pixels(listWidth), below ? UI_Pixels(mainHeight - previewHeight) : UI_Flex(), UI_Layout_Vertical, theme->background, 0);
             UI_Parent(listSide) {
-                if (!state->uiHidden) Prog__Toolbar(state, m);
+                if (!state->sidebar.uiHidden) Prog__Toolbar(state, m);
                 if (state->directory.offline) Prog_ServerBanner(state, m);
                 UI_Block *listColumn = Prog_Box(UI_Flex(), UI_Flex(), state->miller ? UI_Layout_Horizontal : UI_Layout_Vertical, theme->background, 0);
                 UI_Parent(listColumn) {

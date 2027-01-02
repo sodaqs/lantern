@@ -55,6 +55,129 @@ typedef struct Prog_SidebarStop {
     R_Rect rect;
 } Prog_SidebarStop;
 
+// The sidebar: its look, the keyboard in it, its groups, and the places it lists, which the rest of the program reads too.
+typedef struct Prog_SidebarState {
+    b32 hidden;
+    b32 uiHidden;  // Hide UI's focus mode: no sidebar, toolbars or status bars, but a status bar while its panel filters
+    // The Quick Access filter: what its box holds, which leaves the sidebar the items whose names it finds, and whether the box has the keyboard.
+    Prog_TextEdit filter;
+    Prog_TextEdit filterBefore;  // what it was as this round of typing began, which Escape brings back
+    b32 filtering;
+    R_Rect filterRect;  // the box, as the last build laid it out
+    // The keyboard in the sidebar, from Focus Sidebar: on a row of the group atGroup, its title or its item by its folder atPath, in atArena,
+    // the row atOrder, which it falls back to once that row is gone. The item goes by its folder rather than its place in its list, which for
+    // the recents changes with every visit. A group of UINT32_MAX stands for the first item; reveal scrolls the row into sight. The rows the
+    // last build laid out are `stops`, in stopArena.
+    b32 keys;
+    u64 keysTime;  // when the keyboard went into the sidebar, whose row it went to flashes
+    b32 reveal;
+    b32 atTitle;
+    u32 atGroup;
+    String atPath;
+    Arena atArena;
+    u8 pending;  // Enter in the filter's box, 1, opens the first folder found, and Down, 2, takes the keyboard to it, once the build laid out what the text typed by then finds
+    u32 atOrder;
+    Arena stopArena;
+    Prog_SidebarStop *stops;
+    u32 stopCount;
+    u32 stopRoom;
+    f32 cards;         // how high the progress cards at its bottom were in the last build, which its list stops over
+    R_Rect rect;
+    f32 width;         // logical pixels its edge was dragged to; 0 for the default
+    f32 grab;          // how far right of its edge line the pointer took it
+    u32 groupsFilterFolded;  // the groups folded, by their numbers' bits, while the Quick Access filter shows the others open, until it is cleared
+    b32 groupToggled[Prog_Group_Count];  // differs from the group's default, which is open for bookmarks and storage
+    // The folder tree, sidebar.tree: the drives and shares unfold to their folders, by path in treeMap, each listed in a job as it unfolds,
+    // treeListings of them under way, and down to the folder shown, treeFollowed, as it changes, which then scrolls into sight once its row is
+    // laid out, while treeReveal. Past twice the folders and the bytes it kept the last time it was copied down to what it shows, treeKept and
+    // treeKeptBytes, it is copied again.
+    Arena treeArena;
+    Prog_TreeNodes treeNodes;
+    Prog_TreeMap treeMap;
+    String treeFollowed;
+    b32 treeReveal;
+    u32 treeListings;
+    u64 treeKept, treeKeptBytes;
+    // The sidebar's groups in the order they were moved to, while groupsOrdered, which Session.conf keeps; the user's own come after the
+    // built-in ones by number.
+    u8 groupOrder[Prog_SidebarGroupMax];
+    b32 groupsOrdered;
+    // The user's own groups, in userGroupsArena, saved as Groups.conf. userGroupDrop is one more than where folders dragged over the group
+    // userGroupDropIn (one more than its number among them) would go; the Shown ones are what this frame's build found, as for the bookmarks.
+    Arena userGroupsArena;
+    Prog_UserGroup userGroups[Prog_MaxUserGroups];
+    u32 userGroupCount;
+    u64 userGroupDrop, userGroupDropShown;
+    u32 userGroupDropIn, userGroupDropShownIn;
+    // A name edited in its row, whose box is the Save Layout box's (browser.layoutName): nameFor is 1 for the group of the user's nameGroup, and
+    // 2 for the folder namePath, row nameIndex of group nameGroup; the press before it began, and whether its box was built.
+    u8 nameFor;
+    u32 nameGroup;
+    u64 nameIndex;
+    Arena nameArena;
+    String namePath;
+    u64 nameSince;
+    b32 nameShown;
+    // A slow second click on the row of the sidebar folder shown renames it, once the double-click time passes without another press: when,
+    // the press that asked for it, one more than its group, and its row.
+    u64 renameAt, renamePress;
+    u32 renameGroup;
+    u64 renameIndex;
+    // The places hidden and the order they were put in, by path, saved as PlacesHidden.conf and PlacesOrder.conf;
+    // placesShowHidden shows the hidden ones too, faded, to show them again. drag is one more than the row a drag moves among the places
+    // or a group of the user's, dragGroup one more than that group, and gap one more than the row it would go before, one past
+    // the last for after it.
+    Arena placesHiddenArena;
+    ArrayStr placesHidden;
+    Arena placesOrderArena;
+    ArrayStr placesOrder;
+    b32 placesShowHidden;
+    u64 drag;
+    u64 gap;
+    u32 dragGroup;
+    // A group's title dragged among the others: one more than the group, one more than the place in the order it would go before, and
+    // each group's title's top in the last build.
+    u32 groupDrag, groupGap;
+    f32 groupTops[Prog_SidebarGroupMax];
+    b32 placesWanted;         // the sidebar was built, so its places are kept current
+    b32 devicesRemembered;    // the devices among the drives are the last run's, until the first full listing: they have no icons to ask for yet
+    u64 devicesHash;
+    // The folders pinned to Explorer's Quick access, which the bookmarks show after their own, read at most every Prog_PinnedMicroseconds.
+    Arena pinnedArena;
+    P_ArrayPlace pinned;
+    u64 pinnedTime;
+    // The cloud drives' folders, which follow the home folder among the places, read once a run and as drives come and go, into cloudArena.
+    Arena cloudArena;
+    P_ArrayPlace clouds;
+    b32 cloudsRead;
+    b32 drivesChanged;        // the system told of a drive or medium coming or going, which the places are listed again for
+    Arena placesArena;        // the latest places listing
+    P_ArrayPlace places;
+    P_ArrayPlace drives;      // in the order they were first listed in, so that a drive connected later comes last
+    Arena drivesSeenArena;
+    ArrayStr drivesSeen;      // every drive's path, in the order it was first listed in
+    ArrayStr pathRoots;       // folders that breadcrumbs start from, for folders inside them
+    ArrayStr searchPlaces;    // the folders Go To searches besides the places shown, from P_SearchPlaces
+    ArrayStr missingBookmarks;  // bookmarks whose folders were gone at the last listing, which the sidebar fades
+    P_Job *placesJob;
+    u64 placesTime;
+    // The folders the known servers share, which Storage lists after the drives: the servers of the network drives, the bookmarks, the
+    // recents and the shown folder, by sharesKey, their names' hash, asked again when they change and every half minute.
+    Arena sharesArena;
+    P_ArrayPlace shares;
+    P_Job *sharesJob;
+    u64 sharesTime;
+    u64 sharesKey;
+    // The bookmarked folders.
+    Arena bookmarkArena;
+    ArrayStr bookmarks;
+    // Where a drag over the bookmarks would pin its folders: one more than the position, or 0 when it is elsewhere.
+    // The build shows it; the drop, which arrives before the next build, uses the one committed after the last.
+    u64 bookmarkDropShown;
+    u64 bookmarkDrop;
+    u64 bookmarkGap;          // where the last build found it would go, plus one, for the rows to open a gap
+} Prog_SidebarState;
+
 // Places.c
 function b32 Prog_IsBookmarked(const Prog_State *state, String path);
 function void Prog_ToggleBookmark(Prog_State *state, String path);

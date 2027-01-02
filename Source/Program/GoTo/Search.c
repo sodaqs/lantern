@@ -250,10 +250,10 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
     // Lantern's own settings files. Each matches by its name and its shown path, and shows whatever its score, as long as it is above 0; the
     // drive is not searched.
     u64 grouped = 0;
-    for (u32 g = 0; g < state->userGroupCount; ++g) grouped += state->userGroups[g].folders.header.count;
+    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) grouped += state->sidebar.userGroups[g].folders.header.count;
     if (cut < 0 && text.length) {
-        u64 recents = state->recents.header.count, bookmarks = state->bookmarks.header.count, places = state->places.header.count;
-        u64 searched = state->searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->drives.header.count;
+        u64 recents = state->recents.header.count, bookmarks = state->sidebar.bookmarks.header.count, places = state->sidebar.places.header.count;
+        u64 searched = state->sidebar.searchPlaces.header.count, nearby = recents + bookmarks + places + searched + grouped, drives = state->sidebar.drives.header.count;
         u64 servers = state->servers.count, known = drives + servers + state->servers.sshHosts.count;
         Arena *arena = &state->goTo.foundArena;
         // With Alt+E the walk's index once it is done, and before then the last run's, unless there is none.
@@ -275,7 +275,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
             MemCopy(state->goTo.foundText, text.value, state->goTo.foundTextLength);
             // The drives first, by the names they are shown by, as "Samsung SSD 990 PRO 4TB", which the recents know only their folders' names for.
             for (u64 i = 0; i < drives; ++i) {
-                const P_Place *drive = &state->drives.v[i];
+                const P_Place *drive = &state->sidebar.drives.v[i];
                 if (Prog_DriveIsServer(state, i)) continue;
                 // Or by its UUID, pasted from a disk tool, which names it wholly: scored as its name and its path, so that files named after it, as "uuid-<UUID>.log", do not outrank it.
                 i32 score = Max(Prog_GoToScore(state, drive->name, drive->path, text, other), drive->id.length ? Prog_FuzzyScore(drive->id, drive->id, text, NULL, NULL) : 0);
@@ -305,21 +305,21 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 String path = {0}, name = {0};
                 if (i < places) {
                     // This PC goes by its name, as its path is no folder's.
-                    path = state->places.v[i].path;
+                    path = state->sidebar.places.v[i].path;
                     if (StrIsEqual(path, Prog_ThisPC)) name = Prog_ThisPC;
                 } else if (i < places + searched) {
-                    path = state->searchPlaces.v[i - places];
+                    path = state->sidebar.searchPlaces.v[i - places];
                 } else if (i < places + searched + recents) {
                     u64 r = i - places - searched;
                     if (Prog_RecentLeftOut(state, r)) continue;
                     path = state->recents.v[r];
                     file = state->recentRanks[r].file;
                 } else if (i < places + searched + recents + bookmarks) {
-                    path = state->bookmarks.v[i - places - searched - recents];
+                    path = state->sidebar.bookmarks.v[i - places - searched - recents];
                 } else if (i < nearby) {
                     u64 at = i - places - searched - recents - bookmarks;
-                    for (u32 g = 0; g < state->userGroupCount && !path.length; ++g) {
-                        const ArrayStr *folders = &state->userGroups[g].folders;
+                    for (u32 g = 0; g < state->sidebar.userGroupCount && !path.length; ++g) {
+                        const ArrayStr *folders = &state->sidebar.userGroups[g].folders;
                         if (at < folders->header.count) path = folders->v[at];
                         else at -= folders->header.count;
                     }
@@ -384,7 +384,7 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
             result[i] = state->goTo.pool[order[i]];
             // Only drives are pooled with a name; the pool outlives the drive list, so that the drive is found again for its icon and fill.
             for (u64 d = 0; result[i].name.length && d < drives && !result[i].drive; ++d) {
-                if (StrIsEqual(state->drives.v[d].path, result[i].path)) result[i].drive = &state->drives.v[d];
+                if (StrIsEqual(state->sidebar.drives.v[d].path, result[i].path)) result[i].drive = &state->sidebar.drives.v[d];
             }
         }
         return result;
@@ -393,20 +393,20 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
         // The recents the sidebar shows.
         u64 shownRecents[Prog_ShownRecentCount];
         u64 recents = Prog_ShownRecents(state, shownRecents);
-        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->bookmarks.header.count + state->drives.header.count + state->places.header.count + grouped + state->servers.count + 1, Prog_GoToItem);
+        Prog_GoToItem *result = ArenaPushArray(frame, recents + state->sidebar.bookmarks.header.count + state->sidebar.drives.header.count + state->sidebar.places.header.count + grouped + state->servers.count + 1, Prog_GoToItem);
         for (u32 n = 0; n < Prog_SidebarGroupCount(state); ++n) {
             u32 section = Prog_GoToSectionAt(state, n);
             if (Prog_GoToFolded(state, section)) continue;
             if (section == Prog_GoToSection_Storage || section == Prog_GoToSection_Places) {
-                const P_ArrayPlace *places = section == Prog_GoToSection_Storage ? &state->drives : &state->places;
+                const P_ArrayPlace *places = section == Prog_GoToSection_Storage ? &state->sidebar.drives : &state->sidebar.places;
                 // A place bookmarked shows once, among the bookmarks, while they show.
                 b32 bookmarksShown = !Prog_GoToFolded(state, Prog_GoToSection_Bookmarks);
                 for (u64 i = 0; i < places->header.count; ++i) {
                     const P_Place *place = &places->v[i];
                     if (section == Prog_GoToSection_Storage && Prog_DriveIsServer(state, i)) continue;
                     b32 bookmarked = false;
-                    for (u64 b = 0; section == Prog_GoToSection_Places && bookmarksShown && b < state->bookmarks.header.count && !bookmarked; ++b) {
-                        bookmarked = Prog_PathsEqual(state->bookmarks.v[b], place->path);
+                    for (u64 b = 0; section == Prog_GoToSection_Places && bookmarksShown && b < state->sidebar.bookmarks.header.count && !bookmarked; ++b) {
+                        bookmarked = Prog_PathsEqual(state->sidebar.bookmarks.v[b], place->path);
                     }
                     if (!bookmarked) result[(*count)++] = (Prog_GoToItem){ .path = place->path, .section = (u8)section, .name = place->name, .drive = section == Prog_GoToSection_Storage ? place : NULL };
                 }
@@ -416,8 +416,8 @@ function Prog_GoToItem *Prog_GoToMatches(Prog_State *state, u32 *count, String *
                 }
                 continue;
             }
-            const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->recents : section == Prog_GoToSection_Bookmarks ? &state->bookmarks
-                                                                                                                             : &state->userGroups[section - Prog_GoToSection_Count].folders;
+            const ArrayStr *list = section == Prog_GoToSection_Recents ? &state->recents : section == Prog_GoToSection_Bookmarks ? &state->sidebar.bookmarks
+                                                                                                                             : &state->sidebar.userGroups[section - Prog_GoToSection_Count].folders;
             u64 limit = section == Prog_GoToSection_Recents ? recents : list->header.count;
             for (u32 tier = 0; tier < 2; ++tier) {
                 for (u64 n = 0; n < limit; ++n) {

@@ -98,7 +98,7 @@ function void TestCommandsSidebar(TestStage *t)
 {
     String hidden[] = { S(TestWorldHome "/Music") };
     Prog_State *state = t->state;
-    Prog_SetList(&state->placesHiddenArena, &state->placesHidden, hidden, 1);
+    Prog_SetList(&state->sidebar.placesHiddenArena, &state->sidebar.placesHidden, hidden, 1);
     TestScreenType(t, S("o"));
 }
 

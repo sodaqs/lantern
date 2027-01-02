@@ -122,7 +122,7 @@ function b32 Prog_LayoutButton(Prog_State *state, String key, String label, b32 
 function void Prog_LayoutSaveBox(Prog_State *state, const Prog_Metrics *m)
 {
     // A name in the sidebar is edited in its row.
-    if (!state->layoutSaving || state->nameFor) return;
+    if (!state->layoutSaving || state->sidebar.nameFor) return;
     const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     Prog_CloseOutside(state, S("LayoutSaveCatcher"), Prog_CommandKind_LayoutSaveButton, 2);

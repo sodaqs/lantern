@@ -197,10 +197,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     state->cursor = PlatformCursor_Arrow;
     for (u32 i = 0; i < state->panelCount; ++i) state->panels[i].inspectorRect = state->panels[i].listRect = (R_Rect){0}, state->panels[i].listHeader = 0;
     state->inspectorTextRect = (R_Rect){0};
-    state->bookmarkDropShown = 0;
+    state->sidebar.bookmarkDropShown = 0;
     state->coverDropShownLength = 0;
     state->coverDropBulkShown = false;
-    state->userGroupDropShown = state->userGroupDropShownIn = 0;
+    state->sidebar.userGroupDropShown = state->sidebar.userGroupDropShownIn = 0;
     ArenaClear(&state->dropPlaceArena);
     state->dropPlace = (String){0};
     state->pointerPanel = 0;
@@ -226,7 +226,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     const Prog_Metrics *m = &metrics;
     // Maximized or full screen, the screen's top edge is the title bar's: the pointer pressed against it reaches the buttons along it, which
     // sit a little below.
-    b32 edge = (PlatformWindowIsMaximized() || PlatformWindowIsFullscreen()) && !state->uiHidden;
+    b32 edge = (PlatformWindowIsMaximized() || PlatformWindowIsFullscreen()) && !state->sidebar.uiHidden;
     state->ui.snapAbove = edge ? m->separator + floorf(Prog_TitleStripHeight(m) * 0.25f) : 0;
     state->ui.snapTo = m->separator + floorf(Prog_TitleStripHeight(m) * 0.5f);
 
@@ -245,7 +245,7 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
     // The sidebar springs in and out from the left edge as the inspector does: quickly, a little past its width and back as it opens, settling
     // in about a third of a second, and on a stiffer spring that stops at the edge as it shuts. Its contents move with it rather than squeezing.
     f32 full = m->sidebar + m->separator;
-    f32 target = state->sidebarHidden || state->uiHidden ? 0.0f : 1.0f, shown = target;
+    f32 target = state->sidebar.hidden || state->sidebar.uiHidden ? 0.0f : 1.0f, shown = target;
     UI_Animation *spring = UI_AnimationOf(UI_KeyFromStr(0, S("SidebarSlide")), target);
     if (spring && UI_SpringStep(spring, target, target > 0 ? 0.28f : 0.2f, target > 0 ? 0.76f : 1.0f)) {
         shown = MaxF32(0, spring->value);
@@ -323,10 +323,10 @@ function void Prog_BuildUI(Prog_State *state, const R_Font *font, const R_Font *
         UI_Parent(UI_AddBlock(UI_Flag_Floating)) Prog_SidebarToggle(state, side, m);
     }
     // A name being edited in the sidebar whose row is out of sight, folded away or with the sidebar gone, is dropped; one still sliding in is not.
-    if (state->layoutSaving && state->nameFor && !state->nameShown && (sidebar >= full || state->sidebarHidden || state->uiHidden)) {
+    if (state->layoutSaving && state->sidebar.nameFor && !state->sidebar.nameShown && (sidebar >= full || state->sidebar.hidden || state->sidebar.uiHidden)) {
         Prog_QueueCommand(state, Prog_CommandKind_LayoutSaveButton, 2, 0, 0)->panel = 0;
     }
-    state->nameShown = false;
+    state->sidebar.nameShown = false;
     Prog_UsePanel(state, state->activePanel);
     // Under a moving pointer, the panel it is over takes the keyboard, as a click there would, and one the keyboard switched to keeps it
     // until the pointer moves. A panel's inspector counts as the panel; nothing switches while a press, a text box or a popup has the input.

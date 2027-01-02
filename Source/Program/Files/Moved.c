@@ -33,7 +33,7 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
 {
     Scratch scratch = GetScratch();
     for (u32 list = 0; list < 2; ++list) {
-        ArrayStr paths = list ? state->recents : state->bookmarks;
+        ArrayStr paths = list ? state->recents : state->sidebar.bookmarks;
         String *followed = ArenaPushArray(scratch.arena, Max(paths.header.count, (u64)1), String);
         b32 changed = false;
         for (u64 i = 0; i < paths.header.count; ++i) {
@@ -45,17 +45,17 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
             Prog_SetRecents(state, followed, state->recentRanks, paths.header.count);
             if (state->storeRecents == Prog_StoreRecents_Persistent) Prog_SaveRecents(state);
         } else {
-            Prog_SetList(&state->bookmarkArena, &state->bookmarks, followed, paths.header.count);
-            Prog_SaveList(state, Prog_BookmarksFile, state->bookmarks);
+            Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, followed, paths.header.count);
+            Prog_SaveList(state, Prog_BookmarksFile, state->sidebar.bookmarks);
         }
     }
     Prog_OpenedMoved(state, from, to, count);
     // The folders of the groups of the user's too.
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
     b32 regrouped = false;
-    for (u32 g = 0; g < state->userGroupCount; ++g) {
-        const ArrayStr *folders = &state->userGroups[g].folders;
-        groups[g] = state->userGroups[g];
+    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) {
+        const ArrayStr *folders = &state->sidebar.userGroups[g].folders;
+        groups[g] = state->sidebar.userGroups[g];
         groups[g].folders = (ArrayStr){0};
         for (u64 i = 0; i < folders->header.count; ++i) {
             String folder = Prog_MovedPath(scratch.arena, folders->v[i], from, to, count);
@@ -63,6 +63,6 @@ function void Prog_FollowMoved(Prog_State *state, const String *from, const Stri
             ArrayPush(scratch.arena, groups[g].folders, folder);
         }
     }
-    if (regrouped) Prog_SetUserGroups(state, groups, state->userGroupCount);
+    if (regrouped) Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
     ReleaseScratch(scratch);
 }

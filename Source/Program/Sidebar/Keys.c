@@ -3,59 +3,59 @@
 // The row of the sidebar the keyboard is on, among those the last build laid out, or the one where it was once that row is gone; UINT32_MAX for none.
 function u32 Prog__SidebarAt(const Prog_State *state)
 {
-    for (u32 i = 0; i < state->sidebarStopCount; ++i) {
-        const Prog_SidebarStop *stop = &state->sidebarStops[i];
-        if (stop->group == state->sidebarAtGroup && stop->title == state->sidebarAtTitle && (stop->title || StrIsEqual(stop->path, state->sidebarAtPath))) return i;
+    for (u32 i = 0; i < state->sidebar.stopCount; ++i) {
+        const Prog_SidebarStop *stop = &state->sidebar.stops[i];
+        if (stop->group == state->sidebar.atGroup && stop->title == state->sidebar.atTitle && (stop->title || StrIsEqual(stop->path, state->sidebar.atPath))) return i;
     }
-    if (!state->sidebarStopCount) return UINT32_MAX;
-    if (state->sidebarAtGroup == UINT32_MAX) {
-        for (u32 i = 0; i < state->sidebarStopCount; ++i) if (!state->sidebarStops[i].title) return i;
+    if (!state->sidebar.stopCount) return UINT32_MAX;
+    if (state->sidebar.atGroup == UINT32_MAX) {
+        for (u32 i = 0; i < state->sidebar.stopCount; ++i) if (!state->sidebar.stops[i].title) return i;
         return 0;
     }
     // Gone, as a bookmark removed: the row now in its place, or the one before it when that is still in its group, as after the last one.
-    u32 at = Min(state->sidebarAtOrder, state->sidebarStopCount - 1);
-    if (at > 0 && state->sidebarStops[at].group != state->sidebarAtGroup && state->sidebarStops[at - 1].group == state->sidebarAtGroup && !state->sidebarStops[at - 1].title) --at;
+    u32 at = Min(state->sidebar.atOrder, state->sidebar.stopCount - 1);
+    if (at > 0 && state->sidebar.stops[at].group != state->sidebar.atGroup && state->sidebar.stops[at - 1].group == state->sidebar.atGroup && !state->sidebar.stops[at - 1].title) --at;
     return at;
 }
 
 // Puts the keyboard on the sidebar's row `at`.
 function void Prog__SidebarHold(Prog_State *state, u32 at)
 {
-    if (at >= state->sidebarStopCount) return;
-    const Prog_SidebarStop *stop = &state->sidebarStops[at];
-    ArenaClear(&state->sidebarAtArena);
-    state->sidebarAtGroup = stop->group;
-    state->sidebarAtTitle = stop->title;
-    state->sidebarAtPath = StrCopy(&state->sidebarAtArena, stop->path);
-    state->sidebarAtOrder = at;
+    if (at >= state->sidebar.stopCount) return;
+    const Prog_SidebarStop *stop = &state->sidebar.stops[at];
+    ArenaClear(&state->sidebar.atArena);
+    state->sidebar.atGroup = stop->group;
+    state->sidebar.atTitle = stop->title;
+    state->sidebar.atPath = StrCopy(&state->sidebar.atArena, stop->path);
+    state->sidebar.atOrder = at;
 }
 
 // Puts the keyboard on the sidebar's row `at`, scrolling it into sight.
 function void Prog_SidebarGo(Prog_State *state, u32 at)
 {
-    if (at >= state->sidebarStopCount) return;
+    if (at >= state->sidebar.stopCount) return;
     Prog__SidebarHold(state, at);
-    state->sidebarReveal = true;
+    state->sidebar.reveal = true;
 }
 
 // What Enter or Down in the filter's box asked for, once the build laid out what its text finds.
 function void Prog__SidebarSettlePending(Prog_State *state)
 {
-    u8 pending = state->sidebarPending;
-    state->sidebarPending = 0;
+    u8 pending = state->sidebar.pending;
+    state->sidebar.pending = 0;
     if (!pending) return;
     u32 first = UINT32_MAX;
-    for (u32 i = 0; i < state->sidebarStopCount && first == UINT32_MAX; ++i) if (!state->sidebarStops[i].title) first = i;
+    for (u32 i = 0; i < state->sidebar.stopCount && first == UINT32_MAX; ++i) if (!state->sidebar.stops[i].title) first = i;
     if (pending == 1 && first != UINT32_MAX) {
-        Prog_QueueCommand(state, Prog_CommandKind_SidebarOpen, state->sidebarStops[first].group, 0, 0)->target = state->sidebarStops[first].index;
+        Prog_QueueCommand(state, Prog_CommandKind_SidebarOpen, state->sidebar.stops[first].group, 0, 0)->target = state->sidebar.stops[first].index;
         Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, 0);
-        state->sidebarKeys = false;
+        state->sidebar.keys = false;
     } else if (pending == 1) {
         Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterApply, 0, 0, 0);
     } else if (first != UINT32_MAX) {
         // With nothing found the keyboard stays in the box.
-        state->sidebarKeys = true;
-        state->sidebarKeysTime = PlatformNowMicroseconds();
+        state->sidebar.keys = true;
+        state->sidebar.keysTime = PlatformNowMicroseconds();
         Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterApply, 0, 0, 0);
     }
 }
@@ -63,24 +63,24 @@ function void Prog__SidebarSettlePending(Prog_State *state)
 // Moves what the sidebar's row `at` holds a place up or down among the rows of its kind: a group by its title, a bookmark, a place or a folder in a group of the user's past the one beside it that shows.
 function void Prog__SidebarMoveRow(Prog_State *state, u32 at, b32 up, u64 order)
 {
-    const Prog_SidebarStop *stop = &state->sidebarStops[at];
+    const Prog_SidebarStop *stop = &state->sidebar.stops[at];
     if (stop->title) {
         u32 groups = Prog_SidebarGroupCount(state), n = groups;
         for (u32 k = 0; k < groups; ++k) if (Prog_SidebarGroupAt(state, k) == stop->group) n = k;
         if (n == groups || (up ? n == 0 : n + 1 >= groups)) return;
         Prog_QueueCommand(state, Prog_CommandKind_GroupMove, stop->group, 0, order)->target = up ? n - 1 : n + 2;
-        state->sidebarReveal = true;
+        state->sidebar.reveal = true;
         return;
     }
     b32 own = stop->group >= Prog_Group_Count && stop->group != Prog_Group_Tree;
     if (stop->group != Prog_Group_Bookmarks && stop->group != Prog_Group_Places && !own) return;
     u32 beside = up ? at - 1 : at + 1;
-    if ((up && at == 0) || beside >= state->sidebarStopCount || state->sidebarStops[beside].title || state->sidebarStops[beside].group != stop->group) return;
-    u64 other = state->sidebarStops[beside].index, before = up ? other : other + 1;
+    if ((up && at == 0) || beside >= state->sidebar.stopCount || state->sidebar.stops[beside].title || state->sidebar.stops[beside].group != stop->group) return;
+    u64 other = state->sidebar.stops[beside].index, before = up ? other : other + 1;
     if (stop->group == Prog_Group_Bookmarks) Prog_QueueCommand(state, Prog_CommandKind_BookmarkMove, stop->index, 0, order)->target = before;
     else if (stop->group == Prog_Group_Places) Prog_QueueCommand(state, Prog_CommandKind_PlaceMove, stop->index, 0, order)->target = before;
     else Prog_QueueCommand(state, Prog_CommandKind_GroupItemMove, stop->group, 0, order)->target = stop->index | (before << 32);
-    state->sidebarReveal = true;
+    state->sidebar.reveal = true;
 }
 
 // A key while the keyboard is in the sidebar; whether the sidebar used it, which keys that type are, for the filter their text starts.
@@ -93,20 +93,20 @@ function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 
     if (hotkey && hotkey->command == Prog_CommandKind_FocusSidebar) return false;
     // Escape hands the keyboard back and clears the filter too; Tab only hands it back.
     if (event->key == Key_Escape || (event->key == Key_Tab && plain)) {
-        if (event->key == Key_Escape && state->sidebarFilter.length) Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, order);
-        state->sidebarKeys = false;
+        if (event->key == Key_Escape && state->sidebar.filter.length) Prog_QueueCommand(state, Prog_CommandKind_QuickAccessFilterCancel, 0, 0, order);
+        state->sidebar.keys = false;
         return true;
     }
-    u32 count = state->sidebarStopCount, at = Prog__SidebarAt(state);
+    u32 count = state->sidebar.stopCount, at = Prog__SidebarAt(state);
     // With no rows, the keys that would act on one do nothing rather than reach the list.
     if (at == UINT32_MAX) {
         Key key = event->key;
         return key == Key_Up || key == Key_Down || key == Key_Left || key == Key_Right || key == Key_Home || key == Key_End || key == Key_PageUp ||
                key == Key_PageDown || key == Key_Enter || key == Key_Delete || key == Key_F2 || key == Key_ContextMenu || Prog_TypesInBox(event->key, event->mods);
     }
-    const Prog_SidebarStop *stop = &state->sidebarStops[at];
+    const Prog_SidebarStop *stop = &state->sidebar.stops[at];
     b32 own = stop->group >= Prog_Group_Count && stop->group != Prog_Group_Tree;
-    b32 treeOpen = stop->node < state->treeNodes.header.count && state->treeNodes.v[stop->node].open;
+    b32 treeOpen = stop->node < state->sidebar.treeNodes.header.count && state->sidebar.treeNodes.v[stop->node].open;
     Key key = event->key;
     // The list's own hotkeys that move its cursor move through the sidebar too, as Ctrl+J and Ctrl+K; keys that type filter it instead.
     if (hotkey && !Prog_TypesInBox(event->key, event->mods)) {
@@ -129,7 +129,7 @@ function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 
     }
     if (plain && (key == Key_Up || key == Key_Down || key == Key_Home || key == Key_End || key == Key_PageUp || key == Key_PageDown)) {
         f32 tall = MaxF32(1, stop->rect.y1 - stop->rect.y0);
-        u32 page = Max((u32)((state->sidebarRect.y1 - state->sidebarRect.y0) / tall), 2u) - 1;
+        u32 page = Max((u32)((state->sidebar.rect.y1 - state->sidebar.rect.y0) / tall), 2u) - 1;
         u32 to = key == Key_Up ? (at ? at - 1 : 0) : key == Key_Down ? Min(at + 1, count - 1) : key == Key_Home ? 0 : key == Key_End ? count - 1
                : key == Key_PageUp ? (at > page ? at - page : 0) : Min(at + page, count - 1);
         Prog_SidebarGo(state, to);
@@ -139,13 +139,13 @@ function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 
     if (plain && key == Key_Left) {
         if (stop->title && Prog_GroupShown(state, (Prog_Group)stop->group)) Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, stop->group, 0, order);
         else if (!stop->title && treeOpen) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, stop->node, 0, order);
-        else for (u32 i = at; i-- > 0;) if (state->sidebarStops[i].depth < stop->depth) { Prog_SidebarGo(state, i); break; }
+        else for (u32 i = at; i-- > 0;) if (state->sidebar.stops[i].depth < stop->depth) { Prog_SidebarGo(state, i); break; }
         return true;
     }
     if (plain && key == Key_Right) {
         if (stop->title && !Prog_GroupShown(state, (Prog_Group)stop->group)) Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, stop->group, 0, order);
-        else if (!stop->title && stop->node < state->treeNodes.header.count && !treeOpen) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, stop->node, 0, order);
-        else if (at + 1 < count && state->sidebarStops[at + 1].depth > stop->depth) Prog_SidebarGo(state, at + 1);
+        else if (!stop->title && stop->node < state->sidebar.treeNodes.header.count && !treeOpen) Prog_QueueCommand(state, Prog_CommandKind_SidebarTreeToggle, stop->node, 0, order);
+        else if (at + 1 < count && state->sidebar.stops[at + 1].depth > stop->depth) Prog_SidebarGo(state, at + 1);
         return true;
     }
     // Enter opens the folder and hands the keyboard to its list; Ctrl+Enter opens it in a new tab and stays.
@@ -155,7 +155,7 @@ function b32 Prog_SidebarKey(Prog_State *state, const PlatformEvent *event, u64 
             Prog_QueueCommand(state, Prog_CommandKind_ToggleGroup, stop->group, 0, order);
         } else {
             Prog_QueueCommand(state, plain ? Prog_CommandKind_SidebarOpen : Prog_CommandKind_SidebarOpenInTab, stop->group, 0, order)->target = stop->index;
-            if (plain) state->sidebarKeys = false;
+            if (plain) state->sidebar.keys = false;
         }
         return true;
     }

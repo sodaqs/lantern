@@ -36,23 +36,23 @@ function void Prog_LayoutSaveButton(Prog_State *state, u32 button)
     String name = Prog_TrimSpaces(Prog_EditText(&state->layoutName));
     if (button == 2) {
         state->layoutSaving = false;
-        state->nameFor = 0;
+        state->sidebar.nameFor = 0;
         return;
     }
     // A name edited in its sidebar row, a group's or a folder's, which an empty one leaves as it was; a tab would split a group's line in
     // Groups.conf.
-    if (state->nameFor) {
-        u8 naming = state->nameFor;
+    if (state->sidebar.nameFor) {
+        u8 naming = state->sidebar.nameFor;
         state->layoutSaving = false;
-        state->nameFor = 0;
+        state->sidebar.nameFor = 0;
         if (!name.length) return;
         if (naming == 2) {
-            Prog_RenamePath(state, state->namePath, name);
+            Prog_RenamePath(state, state->sidebar.namePath, name);
             return;
         }
         name = StrCopy(&state->frameArena, name);
         for (u64 i = 0; i < name.length; ++i) if (name.value[i] == '\t') ((char *)name.value)[i] = ' ';
-        Prog_UserGroupRename(state, state->nameGroup, name);
+        Prog_UserGroupRename(state, state->sidebar.nameGroup, name);
         return;
     }
     b32 taken = Prog__LayoutNamed(state, name);

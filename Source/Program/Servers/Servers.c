@@ -306,8 +306,8 @@ function Prog_Server *Prog_ServerOf(Prog_State *state, String address)
 // The drive GVFS mounted `server` as, whose path its folders are under, on Linux; NULL on Windows, where a server's paths are its address.
 function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Server *server)
 {
-    for (u64 i = 0; i < state->drives.header.count; ++i) {
-        if (state->drives.v[i].remote.length > 7 && StrIsEqual(state->drives.v[i].remote, server->root)) return &state->drives.v[i];
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+        if (state->sidebar.drives.v[i].remote.length > 7 && StrIsEqual(state->sidebar.drives.v[i].remote, server->root)) return &state->sidebar.drives.v[i];
     }
     return NULL;
 }
@@ -315,7 +315,7 @@ function const P_Place *Prog_ServerMount(const Prog_State *state, const Prog_Ser
 // Whether the drive at `index` is a server the sidebar shows by its own row.
 function b32 Prog_DriveIsServer(const Prog_State *state, u64 index)
 {
-    String remote = index < state->drives.header.count ? state->drives.v[index].remote : (String){0};
+    String remote = index < state->sidebar.drives.header.count ? state->sidebar.drives.v[index].remote : (String){0};
     if (!Prog_StartsFolded(remote, S("sftp://"))) return false;
     for (u32 i = 0; i < state->servers.count; ++i) if (state->servers.v[i].saved && StrIsEqual(state->servers.v[i].root, remote)) return true;
     return false;
@@ -474,7 +474,7 @@ function void Prog_OpenServer(Prog_State *state, String address, String keyFile,
     if (!server->job) Prog__ServerSettle(server);
     Prog_ServerConnect(state, server, true);
     // The sidebar's row shows it, when there is one to see.
-    if (state->sidebarHidden) Prog_Notify(state, Prog_NoticeKind_Info, S("server.connecting"), StrFormat(&state->frameArena, TrF("Connecting to %S"), server->name), (String){0});
+    if (state->sidebar.hidden) Prog_Notify(state, Prog_NoticeKind_Info, S("server.connecting"), StrFormat(&state->frameArena, TrF("Connecting to %S"), server->name), (String){0});
 }
 
 // Whether a panel shows a folder on `server`, or something saved in one of its files waits to be sent there.

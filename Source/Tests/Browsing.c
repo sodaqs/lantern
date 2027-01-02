@@ -443,8 +443,8 @@ function void TestProgramBrowsing(TestFileFixture *fixture)
         Arena arena = {0};
         Prog_State offline = {0};
         Check(Prog_PathOnline(&offline, S("D:/Media")));
-        ArrayPush(&arena, offline.drives, ((P_Place){ .path = S("C:/") }));
-        ArrayPush(&arena, offline.drives, ((P_Place){ .path = S("/run/media/me/Stick") }));
+        ArrayPush(&arena, offline.sidebar.drives, ((P_Place){ .path = S("C:/") }));
+        ArrayPush(&arena, offline.sidebar.drives, ((P_Place){ .path = S("/run/media/me/Stick") }));
         Check(Prog_PathOnline(&offline, S("c:/Work")) && Prog_PathOnline(&offline, S("C:")) && !Prog_PathOnline(&offline, S("D:/Media")) && !Prog_PathOnline(&offline, S("D:/")));
         Check(Prog_PathOnline(&offline, S("//server/share")) && Prog_PathOnline(&offline, S("/home/me")) && Prog_PathOnline(&offline, S("/run/media/me/Stick/a")));
         Check(!Prog_PathOnline(&offline, S("/run/media/me/Other")) && !Prog_PathOnline(&offline, S("/run/media/me/StickTwo")));
@@ -2599,80 +2599,80 @@ function void TestQuickAccessFilter(TestFileFixture *fixture)
     Prog_State state = {0};
     Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
-    state.sidebarHidden = true;
+    state.sidebar.hidden = true;
     TestRenameKey(&state, Key_F, KeyMod_Alt);
-    Check(state.sidebarFiltering && !state.sidebarHidden);
+    Check(state.sidebar.filtering && !state.sidebar.hidden);
     // Each character comes after its key, as typing sends them.
     TestRenameKey(&state, Key_D, 0);
     TestRenameType(&state, S("d"));
     TestRenameKey(&state, Key_L, 0);
     TestRenameType(&state, S("l"));
-    Check(StrIsEqual(Prog_EditText(&state.sidebarFilter), S("dl")) && !state.filtering && !state.filter.length);
+    Check(StrIsEqual(Prog_EditText(&state.sidebar.filter), S("dl")) && !state.filtering && !state.filter.length);
     Check(Prog__SidebarFinds(&state, S("Downloads")) && !Prog__SidebarFinds(&state, S("Desktop")));
     u64 focused = state.focusedRow;
     // With nothing laid out found, Enter only keeps the filter.
     TestRenameKey(&state, Key_Enter, 0);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(!state.sidebarFiltering && state.sidebarFilter.length == 2 && StrIsEqual(state.directory.path, fixture->path));
+    Check(!state.sidebar.filtering && state.sidebar.filter.length == 2 && StrIsEqual(state.directory.path, fixture->path));
     TestRenameKey(&state, Key_Down, 0);
     Check(state.focusedRow != focused || state.directory.count < 2);
     TestBrowsingCommand(&state, Prog_CommandKind_StartQuickAccessFilter, 0);
     TestRenameKey(&state, Key_O, 0);
     TestRenameType(&state, S("o"));
-    Check(StrIsEqual(Prog_EditText(&state.sidebarFilter), S("dlo")));
+    Check(StrIsEqual(Prog_EditText(&state.sidebar.filter), S("dlo")));
     // A group folded while the filter shows every group stays folded until it is cleared, leaving how it was left alone.
     b32 left = Prog_GroupOpen(&state, Prog_Group_Places);
     TestBrowsingCommand(&state, Prog_CommandKind_ToggleGroup, Prog_Group_Places);
     Check(!Prog_GroupShown(&state, Prog_Group_Places) && Prog_GroupShown(&state, Prog_Group_Recents) && Prog_GroupOpen(&state, Prog_Group_Places) == left);
     // Escape clears it.
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.sidebarFiltering && !state.sidebarFilter.length && Prog__SidebarFinds(&state, S("Desktop")) && Prog_GroupShown(&state, Prog_Group_Places) == left);
+    Check(!state.sidebar.filtering && !state.sidebar.filter.length && Prog__SidebarFinds(&state, S("Desktop")) && Prog_GroupShown(&state, Prog_Group_Places) == left);
     // Enter opens the first folder it found, as the last build laid the sidebar out, and clears it.
     Arena arena = {0};
     String folder = Prog_JoinPath(&arena, fixture->path, S("Folder2"));
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, &folder, 1);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, &folder, 1);
     Prog_SidebarStop stops[] = { { .group = Prog_Group_Bookmarks, .title = true, .node = UINT32_MAX }, { .group = Prog_Group_Bookmarks, .index = 0, .node = UINT32_MAX, .depth = 1 } };
-    state.sidebarStops = stops;
-    state.sidebarStopCount = CArrayCount(stops);
+    state.sidebar.stops = stops;
+    state.sidebar.stopCount = CArrayCount(stops);
     // The list's Ctrl+J and Ctrl+K move through the sidebar as the arrows do.
-    state.sidebarKeys = true;
+    state.sidebar.keys = true;
     Prog_SidebarGo(&state, 0);
     TestRenameKey(&state, Key_J, KeyMod_Control);
     Check(Prog__SidebarAt(&state) == 1);
     TestRenameKey(&state, Key_K, KeyMod_Control);
-    Check(Prog__SidebarAt(&state) == 0 && state.sidebarKeys);
+    Check(Prog__SidebarAt(&state) == 0 && state.sidebar.keys);
     // Filtering takes the keyboard from the sidebar's rows to its box, and from the box Ctrl+J goes back into the sidebar, as Down does.
     TestBrowsingCommand(&state, Prog_CommandKind_StartQuickAccessFilter, 0);
-    Check(!state.sidebarKeys && state.sidebarFiltering);
+    Check(!state.sidebar.keys && state.sidebar.filtering);
     TestRenameKey(&state, Key_J, KeyMod_Control);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(state.sidebarKeys && !state.sidebarFiltering);
+    Check(state.sidebar.keys && !state.sidebar.filtering);
     // Ctrl+F from the sidebar's rows types into the list's filter, which takes the keyboard from them.
-    state.sidebarKeys = true;
+    state.sidebar.keys = true;
     TestRenameKey(&state, Key_F, KeyMod_Control);
     TestRenameKey(&state, Key_Q, 0);
     TestRenameType(&state, S("q"));
-    Check(state.filtering && StrIsEqual(Prog_EditText(&state.filter), S("q")) && !state.sidebarKeys && !state.sidebarFilter.length);
+    Check(state.filtering && StrIsEqual(Prog_EditText(&state.filter), S("q")) && !state.sidebar.keys && !state.sidebar.filter.length);
     TestBrowsingCommand(&state, Prog_CommandKind_RemoveFilter, 0);
-    state.sidebarKeys = true;
+    state.sidebar.keys = true;
     // Escape from a folder found hands the keyboard back and clears the filter.
-    state.sidebarFilter = (Prog_TextEdit){0};
-    Prog_EditInsert(&state.sidebarFilter, 'f');
+    state.sidebar.filter = (Prog_TextEdit){0};
+    Prog_EditInsert(&state.sidebar.filter, 'f');
     TestRenameKey(&state, Key_Escape, 0);
-    Check(!state.sidebarKeys && !state.sidebarFilter.length);
+    Check(!state.sidebar.keys && !state.sidebar.filter.length);
     TestBrowsingCommand(&state, Prog_CommandKind_StartQuickAccessFilter, 0);
     TestRenameKey(&state, Key_F, 0);
     TestRenameType(&state, S("f"));
     TestRenameKey(&state, Key_Enter, 0);
     // What it found is known once the build lays it out.
-    Check(state.sidebarPending == 1);
+    Check(state.sidebar.pending == 1);
     Prog__SidebarSettlePending(&state);
     Prog_ProcessCommands(&state);
-    Check(TestWaitDirectory(&state) && Prog_PathsEqual(state.directory.path, folder) && !state.sidebarFiltering && !state.sidebarFilter.length);
-    state.sidebarStops = NULL;
-    state.sidebarStopCount = 0;
+    Check(TestWaitDirectory(&state) && Prog_PathsEqual(state.directory.path, folder) && !state.sidebar.filtering && !state.sidebar.filter.length);
+    state.sidebar.stops = NULL;
+    state.sidebar.stopCount = 0;
     ArenaRelease(&arena);
     Prog_Release(&state);
 }
@@ -2740,7 +2740,7 @@ function void TestEvenPanels(TestFileFixture *fixture)
     TestBrowsingCommand(&state, Prog_CommandKind_PanelDecreaseViewport, 0);
     Check(fabsf(state.splits[parent].ratio - share) < 1e-5f);
     TestBrowsingCommand(&state, Prog_CommandKind_QuickAccessIncreaseViewport, 0);
-    Check(fabsf(state.sidebarWidth - (Prog_SidebarDefault + 24)) < 1e-4f);
+    Check(fabsf(state.sidebar.width - (Prog_SidebarDefault + 24)) < 1e-4f);
     // The second panel is active, first in the row it shares with the column.
     u64 active = state.panels[state.activePanel].id;
     Check(state.splits[state.splits[row].first].panel == active && state.splits[row].second == column);
@@ -3681,7 +3681,7 @@ function b32 TestWaitTree(Prog_State *state, String path)
     for (u64 start = PlatformNowMicroseconds(); PlatformNowMicroseconds() - start < Millions(5);) {
         Prog_Tick(state);
         u32 node = Prog_TreeNodeOf(state, path, false);
-        if (node != UINT32_MAX && state->treeNodes.v[node].listed && !state->treeNodes.v[node].listing) return true;
+        if (node != UINT32_MAX && state->sidebar.treeNodes.v[node].listed && !state->sidebar.treeNodes.v[node].listing) return true;
         P__TestPause();
     }
     return false;
@@ -3705,25 +3705,25 @@ function void TestSidebarTree(TestFileFixture *fixture)
     if (!state.queues[Prog_Queue_Quick].initialized) goto finish;
     Check(TestWaitDirectory(&state));
     state.sidebarTree = true;
-    state.drives = (P_ArrayPlace){0};
-    ArrayPush(&arena, state.drives, ((P_Place){ .path = root }));
+    state.sidebar.drives = (P_ArrayPlace){0};
+    ArrayPush(&arena, state.sidebar.drives, ((P_Place){ .path = root }));
     Check(TestWaitTree(&state, root));
     u32 node = Prog_TreeNodeOf(&state, root, false);
-    const Prog_TreeNode *folder = &state.treeNodes.v[node];
-    Check(folder->open && state.treeReveal && StrIsEqual(state.treeFollowed, shown) && folder->childCount == 3);
-    Check(StrIsEqual(state.treeNodes.v[folder->children[0]].path, Prog_JoinPath(&arena, root, S(".dot"))) && state.treeNodes.v[folder->children[0]].hidden);
-    Check(StrIsEqual(state.treeNodes.v[folder->children[1]].path, shown) && StrIsEqual(state.treeNodes.v[folder->children[2]].path, Prog_JoinPath(&arena, root, S("b10"))));
+    const Prog_TreeNode *folder = &state.sidebar.treeNodes.v[node];
+    Check(folder->open && state.sidebar.treeReveal && StrIsEqual(state.sidebar.treeFollowed, shown) && folder->childCount == 3);
+    Check(StrIsEqual(state.sidebar.treeNodes.v[folder->children[0]].path, Prog_JoinPath(&arena, root, S(".dot"))) && state.sidebar.treeNodes.v[folder->children[0]].hidden);
+    Check(StrIsEqual(state.sidebar.treeNodes.v[folder->children[1]].path, shown) && StrIsEqual(state.sidebar.treeNodes.v[folder->children[2]].path, Prog_JoinPath(&arena, root, S("b10"))));
     // The folder shown, without subfolders, is listed by its own listing, and its row opens it.
     TestBrowsingCommand(&state, Prog_CommandKind_Refresh, 0);
     u32 inner = Prog_TreeNodeOf(&state, shown, false);
-    Check(inner != UINT32_MAX && state.treeNodes.v[inner].listed && !state.treeNodes.v[inner].childCount);
+    Check(inner != UINT32_MAX && state.sidebar.treeNodes.v[inner].listed && !state.sidebar.treeNodes.v[inner].childCount);
     Check(StrIsEqual(Prog_SidebarPath(&state, Prog_Group_Tree, inner | ((u64)2 << 32)), shown) && !Prog_SidebarRenamable(Prog_Group_Tree, shown));
     // A folder made in it is there once the tree hears of the change.
     Check(!P_CreateItem(&arena, root, S("a1"), true, &created).code);
     Prog_TreeChanged(&state, root);
     Check(TestWaitTree(&state, root));
-    folder = &state.treeNodes.v[node];
-    Check(folder->childCount == 4 && StrIsEqual(state.treeNodes.v[folder->children[1]].path, Prog_JoinPath(&arena, root, S("a1"))));
+    folder = &state.sidebar.treeNodes.v[node];
+    Check(folder->childCount == 4 && StrIsEqual(state.sidebar.treeNodes.v[folder->children[1]].path, Prog_JoinPath(&arena, root, S("a1"))));
     // Where paths ignore case, one typed in other case is the same folder.
     if (P_PathsIgnoreCase()) {
         u8 *loud = ArenaPushArray(&arena, root.length, u8);
@@ -3733,21 +3733,21 @@ function void TestSidebarTree(TestFileFixture *fixture)
     // Copied down to what it shows, it keeps the unfolded folder's subfolders, and a folded one's known to be none, and lets the other folded ones' go.
     u32 middle = Prog_TreeNodeOf(&state, outer, false);
     Prog_SidebarTreeToggle(&state, middle);
-    Check(TestWaitTree(&state, outer) && state.treeNodes.v[middle].childCount == 1);
+    Check(TestWaitTree(&state, outer) && state.sidebar.treeNodes.v[middle].childCount == 1);
     Prog_SidebarTreeToggle(&state, middle);
     Prog__TreeCompact(&state);
     node = Prog_TreeNodeOf(&state, root, false);
     inner = Prog_TreeNodeOf(&state, shown, false);
     middle = Prog_TreeNodeOf(&state, outer, false);
-    Check(node != UINT32_MAX && state.treeNodes.v[node].open && state.treeNodes.v[node].listed && state.treeNodes.v[node].childCount == 4);
-    Check(inner != UINT32_MAX && state.treeNodes.v[inner].listed && middle != UINT32_MAX && !state.treeNodes.v[middle].listed && state.treeKept == state.treeNodes.header.count);
+    Check(node != UINT32_MAX && state.sidebar.treeNodes.v[node].open && state.sidebar.treeNodes.v[node].listed && state.sidebar.treeNodes.v[node].childCount == 4);
+    Check(inner != UINT32_MAX && state.sidebar.treeNodes.v[inner].listed && middle != UINT32_MAX && !state.sidebar.treeNodes.v[middle].listed && state.sidebar.treeKept == state.sidebar.treeNodes.header.count);
     // The drive folded and then shown stays folded, and its listing, which leaves the hidden folder out, has the tree list it whole.
     Prog_SidebarTreeToggle(&state, node);
-    Check(!state.treeNodes.v[node].open);
+    Check(!state.sidebar.treeNodes.v[node].open);
     Prog_RequestDirectory(&state, root, true, 0);
     Check(TestWaitDirectory(&state) && StrIsEqual(state.directory.path, root) && TestWaitTree(&state, root));
-    folder = &state.treeNodes.v[node];
-    Check(!folder->open && folder->childCount == 4 && StrIsEqual(state.treeNodes.v[folder->children[0]].path, Prog_JoinPath(&arena, root, S(".dot"))));
+    folder = &state.sidebar.treeNodes.v[node];
+    Check(!folder->open && folder->childCount == 4 && StrIsEqual(state.sidebar.treeNodes.v[folder->children[0]].path, Prog_JoinPath(&arena, root, S(".dot"))));
 finish:
     Prog_Release(&state);
     TestRemoveTree(&arena, fixture, S("Tree"));
@@ -3872,7 +3872,7 @@ function void TestSidebarKeys(void)
 {
     Prog_State state = {0};
     String marks[] = { S("/a"), S("/b"), S("/c") };
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, 3);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, marks, 3);
     Prog_SidebarStop stops[] = {
         { .group = Prog_Group_Bookmarks, .title = true, .node = UINT32_MAX, .depth = 0 },
         { .group = Prog_Group_Bookmarks, .index = 0, .node = UINT32_MAX, .depth = 1, .path = S("/a") },
@@ -3880,14 +3880,14 @@ function void TestSidebarKeys(void)
         { .group = Prog_Group_Bookmarks, .index = 2, .node = UINT32_MAX, .depth = 1, .path = S("/c") },
         { .group = Prog_Group_Storage, .title = true, .node = UINT32_MAX, .depth = 0 },
     };
-    state.sidebarStops = stops;
-    state.sidebarStopCount = CArrayCount(stops);
-    state.sidebarKeys = true;
-    state.sidebarAtGroup = UINT32_MAX;
+    state.sidebar.stops = stops;
+    state.sidebar.stopCount = CArrayCount(stops);
+    state.sidebar.keys = true;
+    state.sidebar.atGroup = UINT32_MAX;
     // It starts on the first item, and stops at the ends.
     Check(Prog__SidebarAt(&state) == 1);
     Prog_SidebarGo(&state, 1);
-    Check(TestSidebarKey(&state, Key_Down, 0) && TestSidebarKey(&state, Key_Down, 0) && Prog__SidebarAt(&state) == 3 && StrIsEqual(state.sidebarAtPath, S("/c")));
+    Check(TestSidebarKey(&state, Key_Down, 0) && TestSidebarKey(&state, Key_Down, 0) && Prog__SidebarAt(&state) == 3 && StrIsEqual(state.sidebar.atPath, S("/c")));
     Check(TestSidebarKey(&state, Key_End, 0) && Prog__SidebarAt(&state) == 4 && TestSidebarKey(&state, Key_Down, 0) && Prog__SidebarAt(&state) == 4);
     Check(TestSidebarKey(&state, Key_Home, 0) && Prog__SidebarAt(&state) == 0);
     // Left from an item goes up to its group's title.
@@ -3897,11 +3897,11 @@ function void TestSidebarKeys(void)
     Prog_SidebarGo(&state, 3);
     state.commandFirst = NULL;
     Check(TestSidebarKey(&state, Key_Up, KeyMod_Alt) && state.commandFirst && state.commandFirst->kind == Prog_CommandKind_BookmarkMove);
-    Check(state.commandFirst->row == 2 && state.commandFirst->target == 1 && StrIsEqual(state.sidebarAtPath, S("/c")));
+    Check(state.commandFirst->row == 2 && state.commandFirst->target == 1 && StrIsEqual(state.sidebar.atPath, S("/c")));
     ArrayStr one = {0};
     ArrayPush(&state.frameArena, one, S("/c"));
     Prog_PinBookmarks(&state, &one, state.commandFirst->target);
-    Check(StrIsEqual(state.bookmarks.v[1], S("/c")) && StrIsEqual(state.bookmarks.v[2], S("/b")));
+    Check(StrIsEqual(state.sidebar.bookmarks.v[1], S("/c")) && StrIsEqual(state.sidebar.bookmarks.v[2], S("/b")));
     state.commandFirst = NULL;
     Prog_SidebarGo(&state, 1);
     Check(TestSidebarKey(&state, Key_Up, KeyMod_Alt) && !state.commandFirst);
@@ -3909,16 +3909,16 @@ function void TestSidebarKeys(void)
     Check(TestSidebarKey(&state, Key_Down, KeyMod_Alt) && !state.commandFirst);
     // The last bookmark gone, the keyboard stays in its group, on the one before it, rather than going on to the next group's title.
     Prog_SidebarGo(&state, 3);
-    state.sidebarStopCount = 4;
+    state.sidebar.stopCount = 4;
     stops[3] = stops[4];
     Check(Prog__SidebarAt(&state) == 2);
     // With no rows, as when the filter finds nothing, Enter is kept from the list.
-    state.sidebarStopCount = 0;
+    state.sidebar.stopCount = 0;
     Check(TestSidebarKey(&state, Key_Enter, 0) && TestSidebarKey(&state, Key_Down, 0) && !state.commandFirst);
     // Escape hands the keyboard back.
-    Check(TestSidebarKey(&state, Key_Escape, 0) && !state.sidebarKeys);
+    Check(TestSidebarKey(&state, Key_Escape, 0) && !state.sidebar.keys);
     ArenaRelease(&state.frameArena);
-    ArenaRelease(&state.bookmarkArena);
+    ArenaRelease(&state.sidebar.bookmarkArena);
 }
 
 function void TestUserGroups(TestFileFixture *fixture)
@@ -3927,7 +3927,7 @@ function void TestUserGroups(TestFileFixture *fixture)
     Prog_State state = {0};
     Prog_UserGroupNew(&state, S("Work"));
     Prog_UserGroupNew(&state, S("Games"));
-    Check(state.userGroupCount == 2 && Prog_SidebarGroupCount(&state) == Prog_Group_Count + 2 && StrIsEqual(state.userGroups[1].name, S("Games")));
+    Check(state.sidebar.userGroupCount == 2 && Prog_SidebarGroupCount(&state) == Prog_Group_Count + 2 && StrIsEqual(state.sidebar.userGroups[1].name, S("Games")));
     ArrayStr folders = {0};
     ArrayPush(&arena, folders, S("/a"));
     ArrayPush(&arena, folders, S("/b"));
@@ -3936,23 +3936,23 @@ function void TestUserGroups(TestFileFixture *fixture)
     ArrayPush(&arena, more, S("/c"));
     ArrayPush(&arena, more, S("/a"));
     Prog_UserGroupAdd(&state, 0, &more, 0);
-    const ArrayStr *work = &state.userGroups[0].folders;
+    const ArrayStr *work = &state.sidebar.userGroups[0].folders;
     Check(work->header.count == 3 && StrIsEqual(work->v[0], S("/c")) && StrIsEqual(work->v[1], S("/a")) && StrIsEqual(work->v[2], S("/b")));
     Prog_UserGroupMove(&state, 0, 0, 3);
-    Check(StrIsEqual(state.userGroups[0].folders.v[2], S("/c")) && StrIsEqual(state.userGroups[0].folders.v[0], S("/a")));
+    Check(StrIsEqual(state.sidebar.userGroups[0].folders.v[2], S("/c")) && StrIsEqual(state.sidebar.userGroups[0].folders.v[0], S("/a")));
     Prog_UserGroupRemove(&state, 0, 1);
-    Check(state.userGroups[0].folders.header.count == 2 && StrIsEqual(state.userGroups[0].folders.v[1], S("/c")));
+    Check(state.sidebar.userGroups[0].folders.header.count == 2 && StrIsEqual(state.sidebar.userGroups[0].folders.v[1], S("/c")));
     Prog_UserGroupRename(&state, 1, S("Play"));
     Prog_UserGroupFold(&state, 1);
-    Check(StrIsEqual(state.userGroups[1].name, S("Play")) && state.userGroups[1].closed && !Prog_GroupOpen(&state, (Prog_Group)(Prog_Group_Count + 1)) && Prog_GroupOpen(&state, (Prog_Group)Prog_Group_Count));
+    Check(StrIsEqual(state.sidebar.userGroups[1].name, S("Play")) && state.sidebar.userGroups[1].closed && !Prog_GroupOpen(&state, (Prog_Group)(Prog_Group_Count + 1)) && Prog_GroupOpen(&state, (Prog_Group)Prog_Group_Count));
     Check(StrIsEqual(Prog_SidebarPath(&state, (Prog_Group)Prog_Group_Count, 1), S("/c")));
     // A group moved up keeps its place when another is deleted, and the numbers after the deleted one move down.
     Prog_MoveGroup(&state, Prog_Group_Count + 1, Prog_Group_Count);
-    Check(state.groupsOrdered && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count + 1);
+    Check(state.sidebar.groupsOrdered && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count + 1);
     // Go To's fold of the group after it moves down with it.
     state.goTo.groupsFolded = 2;
     Prog_UserGroupDelete(&state, 0);
-    Check(state.userGroupCount == 1 && StrIsEqual(state.userGroups[0].name, S("Play")) && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count);
+    Check(state.sidebar.userGroupCount == 1 && StrIsEqual(state.sidebar.userGroups[0].name, S("Play")) && Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count);
     Check(state.goTo.groupsFolded == 1);
     state.goTo.groupsFolded = 0;
     // Read back as written, a line each: folded, its name and its folders, a tab apart; a line without a name is left out.
@@ -3960,10 +3960,10 @@ function void TestUserGroups(TestFileFixture *fixture)
     Check(!P_WriteFile(&arena, file, S("0\tWork\t/a\t/b\n1\tEmpty\nLonely\n")).code);
     state.configDirectory = fixture->path;
     Prog_LoadUserGroups(&state);
-    Check(state.userGroupCount == 2 && StrIsEqual(state.userGroups[0].name, S("Work")) && state.userGroups[0].folders.header.count == 2 && state.userGroups[1].closed);
+    Check(state.sidebar.userGroupCount == 2 && StrIsEqual(state.sidebar.userGroups[0].name, S("Work")) && state.sidebar.userGroups[0].folders.header.count == 2 && state.sidebar.userGroups[1].closed);
     // The order kept from before has each group once, the one more read in last.
     Check(Prog_SidebarGroupAt(&state, Prog_Group_Count) == Prog_Group_Count && Prog_SidebarGroupAt(&state, Prog_Group_Count + 1) == Prog_Group_Count + 1);
-    Check(!state.userGroups[1].folders.header.count && StrIsEqual(state.userGroups[1].name, S("Empty")));
+    Check(!state.sidebar.userGroups[1].folders.header.count && StrIsEqual(state.sidebar.userGroups[1].name, S("Empty")));
     // Go To lists a group's folders as a section of its own, which folds as the others do, and searches them.
     u32 offered = 0;
     String folder = {0};
@@ -3976,7 +3976,7 @@ function void TestUserGroups(TestFileFixture *fixture)
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, S("/b")));
     P__TestRemovePath(fixture, S("Groups.conf"), false);
-    ArenaRelease(&state.userGroupsArena);
+    ArenaRelease(&state.sidebar.userGroupsArena);
     ArenaRelease(&arena);
 }
 
@@ -3989,40 +3989,40 @@ function void TestSidebarNames(TestFileFixture *fixture)
     Check(Prog_Init(&state, fixture->path, NULL, NULL) && state.queues[Prog_Queue_Quick].initialized);
     Check(TestWaitDirectory(&state));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
-    Check(state.userGroupCount == 1 && StrIsEqual(state.userGroups[0].name, S("New group")) && state.layoutSaving && state.nameFor == 1 && state.nameGroup == 0);
+    Check(state.sidebar.userGroupCount == 1 && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")) && state.layoutSaving && state.sidebar.nameFor == 1 && state.sidebar.nameGroup == 0);
     Check(StrIsEqual(Prog_EditText(&state.layoutName), S("New group")) && state.layoutName.anchor == 0 && state.layoutName.cursor == state.layoutName.length);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 2);
-    Check(!state.layoutSaving && !state.nameFor && StrIsEqual(state.userGroups[0].name, S("New group")));
+    Check(!state.layoutSaving && !state.sidebar.nameFor && StrIsEqual(state.sidebar.userGroups[0].name, S("New group")));
     TestBrowsingCommand(&state, Prog_CommandKind_GroupNew, 0);
-    Check(state.userGroupCount == 2 && StrIsEqual(state.userGroups[1].name, S("New group (2)")) && state.nameGroup == 1);
+    Check(state.sidebar.userGroupCount == 2 && StrIsEqual(state.sidebar.userGroups[1].name, S("New group (2)")) && state.sidebar.nameGroup == 1);
     Prog_EditReplace(&state.layoutName, (const u8 *)"Work", 4);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
-    Check(!state.layoutSaving && StrIsEqual(state.userGroups[1].name, S("Work")));
+    Check(!state.layoutSaving && StrIsEqual(state.sidebar.userGroups[1].name, S("Work")));
     // Its title's Rename edits it again, and an empty name leaves it as it was.
     TestBrowsingCommand(&state, Prog_CommandKind_GroupRename, Prog_Group_Count + 1);
-    Check(state.layoutSaving && state.nameFor == 1 && StrIsEqual(Prog_EditText(&state.layoutName), S("Work")));
+    Check(state.layoutSaving && state.sidebar.nameFor == 1 && StrIsEqual(Prog_EditText(&state.layoutName), S("Work")));
     Prog_EditReplace(&state.layoutName, (const u8 *)"", 0);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
-    Check(StrIsEqual(state.userGroups[1].name, S("Work")));
+    Check(StrIsEqual(state.sidebar.userGroups[1].name, S("Work")));
     String made = {0};
     Check(!P_CreateItem(&arena, fixture->path, S("Renamable"), true, &made).code && StrIsEqual(made, S("Renamable")));
     ArrayStr folders = {0};
     ArrayPush(&arena, folders, Prog_JoinPath(&arena, fixture->path, made));
     Prog_UserGroupAdd(&state, 1, &folders, UINT64_MAX);
     TestBrowsingCommand(&state, Prog_CommandKind_SidebarRename, Prog_Group_Count + 1);
-    Check(state.layoutSaving && state.nameFor == 2 && StrIsEqual(Prog_EditText(&state.layoutName), S("Renamable")) && state.layoutName.cursor == 9 && !state.layoutName.anchor);
+    Check(state.layoutSaving && state.sidebar.nameFor == 2 && StrIsEqual(Prog_EditText(&state.layoutName), S("Renamable")) && state.layoutName.cursor == 9 && !state.layoutName.anchor);
     Prog_EditReplace(&state.layoutName, (const u8 *)"Renamed", 7);
     TestBrowsingCommand(&state, Prog_CommandKind_LayoutSaveButton, 0);
     String renamed = Prog_JoinPath(&arena, fixture->path, S("Renamed"));
     b32 followed = false;
     for (u64 start = PlatformNowMicroseconds(); !followed && PlatformNowMicroseconds() - start < Millions(5); P__TestPause()) {
         Prog_Tick(&state);
-        followed = state.userGroups[1].folders.header.count == 1 && StrIsEqual(state.userGroups[1].folders.v[0], renamed);
+        followed = state.sidebar.userGroups[1].folders.header.count == 1 && StrIsEqual(state.sidebar.userGroups[1].folders.v[0], renamed);
     }
     Check(followed && P_IsDirectory(renamed) && !P_PathExists(Prog_JoinPath(&arena, fixture->path, S("Renamable"))));
     Check(P__TestRemovePath(fixture, S("Renamed"), true));
     // A place is not renamed from the sidebar.
-    if (state.places.header.count) {
+    if (state.sidebar.places.header.count) {
         TestBrowsingCommand(&state, Prog_CommandKind_SidebarRename, Prog_Group_Places);
         Check(!state.layoutSaving);
     }
@@ -4149,31 +4149,31 @@ function void TestPlaces(TestFileFixture *fixture)
     Arena arena = {0};
     Prog_State state = {0};
     String paths[] = { S("This PC"), S("/a"), S("/b"), S("/c") };
-    for (u32 i = 0; i < CArrayCount(paths); ++i) ArrayPush(&state.placesArena, state.places, ((P_Place){ .name = paths[i], .path = paths[i] }));
+    for (u32 i = 0; i < CArrayCount(paths); ++i) ArrayPush(&state.sidebar.placesArena, state.sidebar.places, ((P_Place){ .name = paths[i], .path = paths[i] }));
     Prog_MovePlace(&state, 3, 1);
-    Check(StrIsEqual(state.places.v[1].path, S("/c")) && StrIsEqual(state.places.v[3].path, S("/b")) && state.placesOrder.header.count == 4);
+    Check(StrIsEqual(state.sidebar.places.v[1].path, S("/c")) && StrIsEqual(state.sidebar.places.v[3].path, S("/b")) && state.sidebar.placesOrder.header.count == 4);
     Prog_MovePlace(&state, 1, 4);
-    Check(StrIsEqual(state.places.v[3].path, S("/c")) && StrIsEqual(state.places.v[1].path, S("/a")));
+    Check(StrIsEqual(state.sidebar.places.v[3].path, S("/c")) && StrIsEqual(state.sidebar.places.v[1].path, S("/a")));
     // A new listing comes in the default order, which the kept one sorts, a folder it does not name after the others.
-    state.places = (P_ArrayPlace){0};
+    state.sidebar.places = (P_ArrayPlace){0};
     String listed[] = { S("This PC"), S("/new"), S("/a"), S("/b"), S("/c") };
-    for (u32 i = 0; i < CArrayCount(listed); ++i) ArrayPush(&state.placesArena, state.places, ((P_Place){ .name = listed[i], .path = listed[i] }));
+    for (u32 i = 0; i < CArrayCount(listed); ++i) ArrayPush(&state.sidebar.placesArena, state.sidebar.places, ((P_Place){ .name = listed[i], .path = listed[i] }));
     Prog__OrderPlaces(&state);
-    Check(StrIsEqual(state.places.v[3].path, S("/c")) && StrIsEqual(state.places.v[4].path, S("/new")));
+    Check(StrIsEqual(state.sidebar.places.v[3].path, S("/c")) && StrIsEqual(state.sidebar.places.v[4].path, S("/new")));
     Prog_TogglePlaceHidden(&state, 1);
-    Check(Prog_PlaceHidden(&state, state.places.v[1].path) && state.placesHidden.header.count == 1);
+    Check(Prog_PlaceHidden(&state, state.sidebar.places.v[1].path) && state.sidebar.placesHidden.header.count == 1);
     Prog_TogglePlaceHidden(&state, 1);
-    Check(!state.placesHidden.header.count);
+    Check(!state.sidebar.placesHidden.header.count);
     // A group moves before another, and back in their own order the groups are not kept.
     Prog_MoveGroup(&state, Prog_Group_Places, 2);
-    Check(state.groupsOrdered && Prog_SidebarGroupAt(&state, 2) == Prog_Group_Places && Prog_SidebarGroupAt(&state, 3) == Prog_Group_Storage);
+    Check(state.sidebar.groupsOrdered && Prog_SidebarGroupAt(&state, 2) == Prog_Group_Places && Prog_SidebarGroupAt(&state, 3) == Prog_Group_Storage);
     Prog_MoveGroup(&state, Prog_Group_Places, 4);
-    Check(!state.groupsOrdered && Prog_SidebarGroupAt(&state, 3) == Prog_Group_Places);
+    Check(!state.sidebar.groupsOrdered && Prog_SidebarGroupAt(&state, 3) == Prog_Group_Places);
     Prog_MoveGroup(&state, Prog_Group_Recents, 0);
-    Check(!state.groupsOrdered);
-    ArenaRelease(&state.placesArena);
-    ArenaRelease(&state.placesOrderArena);
-    ArenaRelease(&state.placesHiddenArena);
+    Check(!state.sidebar.groupsOrdered);
+    ArenaRelease(&state.sidebar.placesArena);
+    ArenaRelease(&state.sidebar.placesOrderArena);
+    ArenaRelease(&state.sidebar.placesHiddenArena);
     // A program or a script takes the files dropped on it on Windows, whatever its name's case; a folder named so, or a document, does not.
     Prog_Entry program = { .file = { .name = S("Setup.EXE"), .kind = P_FileKind_File } }, notes = { .file = { .name = S("notes.txt"), .kind = P_FileKind_File } };
     Prog_Entry named = { .file = { .name = S("tools.cmd"), .kind = P_FileKind_Directory } };
@@ -4702,7 +4702,7 @@ function void TestTabs(TestFileFixture *fixture)
     }
     // The drive index walks everything below the drives, writing itself to the cache folder as it goes, and Go To finds folders and files by name.
     Arena driveArena = {0};
-    ArrayPush(&driveArena, state.drives, ((P_Place){ .path = fixture->path }));
+    ArrayPush(&driveArena, state.sidebar.drives, ((P_Place){ .path = fixture->path }));
     String created = {0};
     Check(!P_CreateItem(&driveArena, fixture->path, S("Cache"), true, &created).code);
     String cache = Prog_JoinPath(&driveArena, fixture->path, created);
@@ -4753,40 +4753,40 @@ function void TestTabs(TestFileFixture *fixture)
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && found[0].file && StrIsEqual(found[0].path, filePath));
     // A folder the system names, such as AppData's, is searched though the places do not show it.
-    ArrayPush(&driveArena, state.searchPlaces, cache);
+    ArrayPush(&driveArena, state.sidebar.searchPlaces, cache);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     Prog_EditReplace(&state.palette.text, (const u8 *)created.value, (u32)created.length);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, cache));
-    state.searchPlaces = (ArrayStr){0};
+    state.sidebar.searchPlaces = (ArrayStr){0};
     // A drive is found by the name it is shown by, which its folder does not have.
-    state.drives.v[0].name = S("Samsung Test Drive");
+    state.sidebar.drives.v[0].name = S("Samsung Test Drive");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     Prog_EditReplace(&state.palette.text, (const u8 *)"samsung test", 12);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")));
     // And by its volume's UUID, pasted from a disk tool, which its folder is not named by here.
-    state.drives.v[0].id = S("0008C21B08C21018");
+    state.sidebar.drives.v[0].id = S("0008C21B08C21018");
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     Prog_EditReplace(&state.palette.text, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
-    Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")) && found[0].drive == &state.drives.v[0]);
+    Check(offered >= 1 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[0].name, S("Samsung Test Drive")) && found[0].drive == &state.sidebar.drives.v[0]);
     // Ahead of a folder named after it, as GVfs keeps them.
     String named = Prog_JoinPath(&driveArena, fixture->path, S("uuid-0008C21B08C21018"));
-    u64 marked = state.bookmarks.header.count;
+    u64 marked = state.sidebar.bookmarks.header.count;
     String *marks = ArenaPushArray(&driveArena, marked + 1, String);
-    for (u64 i = 0; i < marked; ++i) marks[i] = StrCopy(&driveArena, state.bookmarks.v[i]);
+    for (u64 i = 0; i < marked; ++i) marks[i] = StrCopy(&driveArena, state.sidebar.bookmarks.v[i]);
     marks[marked] = named;
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, marks, marked + 1);
     TestBrowsingCommand(&state, Prog_CommandKind_GoTo, 0);
     Prog_EditReplace(&state.palette.text, (const u8 *)"0008C21B08C21018", 16);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 2 && StrIsEqual(found[0].path, fixture->path) && StrIsEqual(found[1].path, named));
     // The rows found keep their paths when the bookmarks are written anew under the same count, as following a rename does.
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked + 1);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, marks, marked + 1);
     found = Prog_GoToMatches(&state, &offered, &folder);
     Check(offered >= 2 && StrIsEqual(found[1].path, named));
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, marked);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, marks, marked);
     // What the walk wrote reads back as the same entries, once its last step has put it in place.
     String saved = Prog_JoinPath(&driveArena, cache, Prog_IndexFile), contents = {0};
     start = PlatformNowMicroseconds();
@@ -4954,7 +4954,7 @@ function void TestTabs(TestFileFixture *fixture)
         Prog_ApplySettings(&state, S(""));
     }
     state.configDirectory = state.cacheDirectory = (String){0};
-    state.drives = (P_ArrayPlace){0};
+    state.sidebar.drives = (P_ArrayPlace){0};
     Prog_Release(&state);
     Check(!P_DeleteItems(&driveArena, &cache, 1, false, NULL).code);
     ArenaRelease(&driveArena);
@@ -5911,7 +5911,7 @@ function void TestPanels(TestFileFixture *fixture)
         // And its Miller columns.
         Prog_QueueCommand(&state, Prog_CommandKind_ToggleMillerColumns, 0, 0, 0);
         Prog_ProcessCommands(&state);
-        Check(state.sidebarWidth == Prog_SidebarMax && state.miller);
+        Check(state.sidebar.width == Prog_SidebarMax && state.miller);
         // And a tab's tree, with its unfolded folders.
         state.tree = true;
         state.groupBy = Prog_GroupBy_Size;
@@ -5927,7 +5927,7 @@ function void TestPanels(TestFileFixture *fixture)
         Check(!Prog_RestoreSession(&restored, S("session 1\nsplit 0 2 5 6 0 0\n")) && restored.panelCount == 1);
         Check(Prog_RestoreSession(&restored, text) && TestWaitDirectory(&restored));
         Check(restored.panelCount == state.panelCount && restored.activePanel == state.activePanel && restored.splits[0].kind == state.splits[0].kind);
-        Check(restored.sidebarWidth == Prog_SidebarMax);
+        Check(restored.sidebar.width == Prog_SidebarMax);
         Check(StrIsEqual(Prog_SessionText(&sessionArena, &restored), text));
         Check(StrIsEqual(Prog_EditText(&restored.filter), S("al pha")) && restored.hideFiles && !restored.filterSticky);
         Check(restored.columnSet.count == 6 && restored.folderSort == Prog_FolderSort_Last && restored.inspectorView.zoom == Prog_ZoomColumns && restored.inspectorView.columns.count == 2);
@@ -6253,7 +6253,7 @@ function void TestSaveAgain(TestFileFixture *fixture)
     state.configDirectory = fixture->path;
     const String files[] = { Prog_BookmarksFile, Prog_FolderViewsFile, Prog_QuickCommandsFile, Prog_MutedNoticesFile, Prog_TorrentsFile, Prog_PlacesHiddenFile, Prog_PlacesOrderFile, Prog_UserGroupsFile };
     String marks[] = { S("/bookmark") };
-    Prog_SetList(&state.bookmarkArena, &state.bookmarks, marks, 1);
+    Prog_SetList(&state.sidebar.bookmarkArena, &state.sidebar.bookmarks, marks, 1);
     for (u32 change = 1; change <= 3; ++change) {
         for (u32 i = 0; i < CArrayCount(files); ++i) {
             ArrayStr list = {0};
@@ -6328,13 +6328,13 @@ function void TestSidebar(TestFileFixture *fixture)
         Prog_State moved = {0};
         String marks[] = { S("/a/Downloads"), S("/a/Other"), S("/a/DownloadsX") }, recent[] = { S("/a/Downloads/file.txt"), S("/a/Downloadsy") };
         Prog_RecentRank ranks[2] = { { .score = 2, .ordinal = 2 }, { .score = 1, .ordinal = 1 } };
-        Prog_SetList(&moved.bookmarkArena, &moved.bookmarks, marks, 3);
+        Prog_SetList(&moved.sidebar.bookmarkArena, &moved.sidebar.bookmarks, marks, 3);
         Prog_SetRecents(&moved, recent, ranks, 2);
         String from = S("/a/Downloads"), to = S("/a/Downloads1");
         Prog_FollowMoved(&moved, &from, &to, 1);
-        Check(StrIsEqual(moved.bookmarks.v[0], S("/a/Downloads1")) && StrIsEqual(moved.bookmarks.v[1], S("/a/Other")) && StrIsEqual(moved.bookmarks.v[2], S("/a/DownloadsX")));
+        Check(StrIsEqual(moved.sidebar.bookmarks.v[0], S("/a/Downloads1")) && StrIsEqual(moved.sidebar.bookmarks.v[1], S("/a/Other")) && StrIsEqual(moved.sidebar.bookmarks.v[2], S("/a/DownloadsX")));
         Check(StrIsEqual(moved.recents.v[0], S("/a/Downloads1/file.txt")) && StrIsEqual(moved.recents.v[1], S("/a/Downloadsy")));
-        ArenaRelease(&moved.bookmarkArena);
+        ArenaRelease(&moved.sidebar.bookmarkArena);
         ArenaRelease(&moved.recentArena);
     }
 
@@ -6356,11 +6356,11 @@ function void TestSidebar(TestFileFixture *fixture)
         state.checkUpdates = false;
         Check(TestWaitDirectory(&state));
         // A first run starts with the user's folders bookmarked.
-        u64 seeded = state.bookmarks.header.count;
+        u64 seeded = state.sidebar.bookmarks.header.count;
         // The folder it starts on is not counted as opened.
         Check(seeded <= 4 && state.recents.header.count == 0);
         TestBrowsingCommand(&state, Prog_CommandKind_BookmarksToggle, 0);
-        Check(state.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
+        Check(state.sidebar.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
         u64 empty = TestEntryIndex(&state, S("Empty"));
         Check(empty != UINT64_MAX);
         Prog_OpenRow(&state, empty);
@@ -6377,19 +6377,19 @@ function void TestSidebar(TestFileFixture *fixture)
         Check(Prog_Init(&state, fixture->path, NULL, NULL));
         Prog_LoadSettings(&state, config, config);
         state.checkUpdates = false;
-        Check(state.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
+        Check(state.sidebar.bookmarks.header.count == seeded + 1 && Prog_IsBookmarked(&state, fixture->path));
         // Opened as often, the later ranks first.
         Check(state.recents.header.count == 2 && StrIsEqual(state.recents.v[0], fixture->path) && TestEndsWith(state.recents.v[1], S("/Empty")));
         TestBrowsingCommand(&state, Prog_CommandKind_RemoveBookmark, seeded);
-        Check(state.bookmarks.header.count == seeded && !Prog_IsBookmarked(&state, fixture->path));
+        Check(state.sidebar.bookmarks.header.count == seeded && !Prog_IsBookmarked(&state, fixture->path));
         // Dropped folders are pinned where the drop points; one already pinned moves there.
         String pins[2] = { S("/pinned/first"), fixture->path };
         ArrayStr dropped = { .header = { .count = 2 }, .v = pins };
         Prog_PinBookmarks(&state, &dropped, 0);
-        Check(state.bookmarks.header.count == seeded + 2 && StrIsEqual(state.bookmarks.v[0], pins[0]) && StrIsEqual(state.bookmarks.v[1], pins[1]));
+        Check(state.sidebar.bookmarks.header.count == seeded + 2 && StrIsEqual(state.sidebar.bookmarks.v[0], pins[0]) && StrIsEqual(state.sidebar.bookmarks.v[1], pins[1]));
         dropped.header.count = 1;
-        Prog_PinBookmarks(&state, &dropped, state.bookmarks.header.count);
-        Check(state.bookmarks.header.count == seeded + 2 && StrIsEqual(state.bookmarks.v[seeded + 1], pins[0]) && StrIsEqual(state.bookmarks.v[0], pins[1]));
+        Prog_PinBookmarks(&state, &dropped, state.sidebar.bookmarks.header.count);
+        Check(state.sidebar.bookmarks.header.count == seeded + 2 && StrIsEqual(state.sidebar.bookmarks.v[seeded + 1], pins[0]) && StrIsEqual(state.sidebar.bookmarks.v[0], pins[1]));
         Check(TestWaitDirectory(&state));
         // Up passes through the folder it goes to, which does not count as opening it.
         Prog_OpenRow(&state, TestEntryIndex(&state, S("Empty")));

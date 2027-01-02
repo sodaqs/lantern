@@ -3,13 +3,13 @@
 // How many groups the sidebar has: the built-in ones and the user's own.
 function u32 Prog_SidebarGroupCount(const Prog_State *state)
 {
-    return Prog_Group_Count + Min(state->userGroupCount, (u32)Prog_MaxUserGroups);
+    return Prog_Group_Count + Min(state->sidebar.userGroupCount, (u32)Prog_MaxUserGroups);
 }
 
 // The sidebar's group at place `n`, in the order they were moved to, else the default one, the user's own after the built-in ones.
 function u32 Prog_SidebarGroupAt(const Prog_State *state, u32 n)
 {
-    return state->groupsOrdered && n < Prog_SidebarGroupCount(state) && state->groupOrder[n] < Prog_SidebarGroupCount(state) ? state->groupOrder[n] : n;
+    return state->sidebar.groupsOrdered && n < Prog_SidebarGroupCount(state) && state->sidebar.groupOrder[n] < Prog_SidebarGroupCount(state) ? state->sidebar.groupOrder[n] : n;
 }
 
 // Sorts `names` as the lists sort names, keeping `marks` in step: runs merged into ones twice as long, through room from `arena`.
@@ -48,23 +48,23 @@ function void Prog_MoveGroup(Prog_State *state, u32 group, u32 before)
     order[to] = (u8)group;
     b32 ordered = false;
     for (u32 n = 0; n < count; ++n) ordered |= order[n] != n;
-    MemCopy(state->groupOrder, order, sizeof(order));
-    state->groupsOrdered = ordered;
+    MemCopy(state->sidebar.groupOrder, order, sizeof(order));
+    state->sidebar.groupsOrdered = ordered;
 }
 
 // Keeps the groups' own order one of every group there is, once one more or fewer is there: the numbers no group has any more, and
 // any seen before, are left out, and the groups it lacks go last.
 function void Prog__MendGroupOrder(Prog_State *state)
 {
-    if (!state->groupsOrdered) return;
+    if (!state->sidebar.groupsOrdered) return;
     u32 count = Prog_SidebarGroupCount(state), kept = 0, seen = 0;
     u8 order[Prog_SidebarGroupMax] = {0};
     for (u32 n = 0; n < Prog_SidebarGroupMax; ++n) {
-        u8 id = state->groupOrder[n];
+        u8 id = state->sidebar.groupOrder[n];
         if (id < count && !(seen & (1u << id))) seen |= 1u << id, order[kept++] = id;
     }
     for (u32 id = 0; id < count; ++id) if (!(seen & (1u << id))) order[kept++] = (u8)id;
-    MemCopy(state->groupOrder, order, sizeof(order));
+    MemCopy(state->sidebar.groupOrder, order, sizeof(order));
 }
 
 // Puts `groups` in place of the user's own groups, copied into a fresh arena, and saves them, a line each: whether it is folded, its name
@@ -86,10 +86,10 @@ function void Prog_SetUserGroups(Prog_State *state, const Prog_UserGroup *groups
         }
         ArrayPush(scratch.arena, lines, line.buffer);
     }
-    ArenaRelease(&state->userGroupsArena);
-    state->userGroupsArena = fresh;
-    MemCopy(state->userGroups, copies, sizeof(copies));
-    state->userGroupCount = count;
+    ArenaRelease(&state->sidebar.userGroupsArena);
+    state->sidebar.userGroupsArena = fresh;
+    MemCopy(state->sidebar.userGroups, copies, sizeof(copies));
+    state->sidebar.userGroupCount = count;
     Prog__MendGroupOrder(state);
     Prog_SaveList(state, Prog_UserGroupsFile, lines);
     ReleaseScratch(scratch);
@@ -113,12 +113,12 @@ function void Prog_LoadUserGroups(Prog_State *state)
     // Copied as they are, without saving them back.
     Arena fresh = {0};
     for (u32 g = 0; g < count; ++g) {
-        state->userGroups[g] = (Prog_UserGroup){ .name = StrCopy(&fresh, groups[g].name), .closed = groups[g].closed };
-        for (u64 i = 0; i < groups[g].folders.header.count; ++i) ArrayPush(&fresh, state->userGroups[g].folders, StrCopy(&fresh, groups[g].folders.v[i]));
+        state->sidebar.userGroups[g] = (Prog_UserGroup){ .name = StrCopy(&fresh, groups[g].name), .closed = groups[g].closed };
+        for (u64 i = 0; i < groups[g].folders.header.count; ++i) ArrayPush(&fresh, state->sidebar.userGroups[g].folders, StrCopy(&fresh, groups[g].folders.v[i]));
     }
-    ArenaRelease(&state->userGroupsArena);
-    state->userGroupsArena = fresh;
-    state->userGroupCount = count;
+    ArenaRelease(&state->sidebar.userGroupsArena);
+    state->sidebar.userGroupsArena = fresh;
+    state->sidebar.userGroupCount = count;
     Prog__MendGroupOrder(state);
     ArenaRelease(&arena);
 }
@@ -126,58 +126,58 @@ function void Prog_LoadUserGroups(Prog_State *state)
 // A new group of the user's named `name`, last; while the groups have an order of their own, it goes at its end.
 function void Prog_UserGroupNew(Prog_State *state, String name)
 {
-    if (!name.length || state->userGroupCount >= Prog_MaxUserGroups) return;
+    if (!name.length || state->sidebar.userGroupCount >= Prog_MaxUserGroups) return;
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
-    MemCopy(groups, state->userGroups, sizeof(groups));
-    groups[state->userGroupCount] = (Prog_UserGroup){ .name = name };
+    MemCopy(groups, state->sidebar.userGroups, sizeof(groups));
+    groups[state->sidebar.userGroupCount] = (Prog_UserGroup){ .name = name };
     u32 count = Prog_SidebarGroupCount(state);
-    if (state->groupsOrdered) state->groupOrder[count] = (u8)count;
-    Prog_SetUserGroups(state, groups, state->userGroupCount + 1);
+    if (state->sidebar.groupsOrdered) state->sidebar.groupOrder[count] = (u8)count;
+    Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount + 1);
 }
 
 function void Prog_UserGroupRename(Prog_State *state, u32 group, String name)
 {
-    if (!name.length || group >= state->userGroupCount) return;
+    if (!name.length || group >= state->sidebar.userGroupCount) return;
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
-    MemCopy(groups, state->userGroups, sizeof(groups));
+    MemCopy(groups, state->sidebar.userGroups, sizeof(groups));
     groups[group].name = name;
-    Prog_SetUserGroups(state, groups, state->userGroupCount);
+    Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
 }
 
 // Deletes the user's group `group`; the groups after it move down a number, in the order too.
 function void Prog_UserGroupDelete(Prog_State *state, u32 group)
 {
-    if (group >= state->userGroupCount) return;
+    if (group >= state->sidebar.userGroupCount) return;
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
     u32 count = 0, removed = Prog_Group_Count + group, places = Prog_SidebarGroupCount(state), kept = 0;
-    for (u32 g = 0; g < state->userGroupCount; ++g) if (g != group) groups[count++] = state->userGroups[g];
+    for (u32 g = 0; g < state->sidebar.userGroupCount; ++g) if (g != group) groups[count++] = state->sidebar.userGroups[g];
     // Go To's folded groups after it move down a number too.
     u32 below = state->goTo.groupsFolded & ((1u << group) - 1);
     state->goTo.groupsFolded = below | ((state->goTo.groupsFolded >> (group + 1)) << group);
     for (u32 n = 0; n < places; ++n) {
-        u8 id = state->groupOrder[n];
-        if (id != removed) state->groupOrder[kept++] = (u8)(id > removed ? id - 1 : id);
+        u8 id = state->sidebar.groupOrder[n];
+        if (id != removed) state->sidebar.groupOrder[kept++] = (u8)(id > removed ? id - 1 : id);
     }
     Prog_SetUserGroups(state, groups, count);
 }
 
 function void Prog_UserGroupFold(Prog_State *state, u32 group)
 {
-    if (group >= state->userGroupCount) return;
+    if (group >= state->sidebar.userGroupCount) return;
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
-    MemCopy(groups, state->userGroups, sizeof(groups));
+    MemCopy(groups, state->sidebar.userGroups, sizeof(groups));
     groups[group].closed = !groups[group].closed;
-    Prog_SetUserGroups(state, groups, state->userGroupCount);
+    Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
 }
 
 // Adds the folders `paths` to the user's group `group` before its folder `at`, moving those it has already.
 function void Prog_UserGroupAdd(Prog_State *state, u32 group, const ArrayStr *paths, u64 at)
 {
-    if (group >= state->userGroupCount || !paths->header.count) return;
+    if (group >= state->sidebar.userGroupCount || !paths->header.count) return;
     Scratch scratch = GetScratch();
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
-    MemCopy(groups, state->userGroups, sizeof(groups));
-    const ArrayStr *folders = &state->userGroups[group].folders;
+    MemCopy(groups, state->sidebar.userGroups, sizeof(groups));
+    const ArrayStr *folders = &state->sidebar.userGroups[group].folders;
     ArrayStr result = {0};
     at = Min(at, folders->header.count);
     for (u64 i = 0; i <= folders->header.count; ++i) {
@@ -188,46 +188,46 @@ function void Prog_UserGroupAdd(Prog_State *state, u32 group, const ArrayStr *pa
         if (!moving) ArrayPush(scratch.arena, result, folders->v[i]);
     }
     groups[group].folders = result;
-    Prog_SetUserGroups(state, groups, state->userGroupCount);
+    Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
     ReleaseScratch(scratch);
 }
 
 function void Prog_UserGroupRemove(Prog_State *state, u32 group, u64 index)
 {
-    if (group >= state->userGroupCount || index >= state->userGroups[group].folders.header.count) return;
+    if (group >= state->sidebar.userGroupCount || index >= state->sidebar.userGroups[group].folders.header.count) return;
     Scratch scratch = GetScratch();
     Prog_UserGroup groups[Prog_MaxUserGroups] = {0};
-    MemCopy(groups, state->userGroups, sizeof(groups));
+    MemCopy(groups, state->sidebar.userGroups, sizeof(groups));
     ArrayStr result = {0};
-    for (u64 i = 0; i < state->userGroups[group].folders.header.count; ++i) if (i != index) ArrayPush(scratch.arena, result, state->userGroups[group].folders.v[i]);
+    for (u64 i = 0; i < state->sidebar.userGroups[group].folders.header.count; ++i) if (i != index) ArrayPush(scratch.arena, result, state->sidebar.userGroups[group].folders.v[i]);
     groups[group].folders = result;
-    Prog_SetUserGroups(state, groups, state->userGroupCount);
+    Prog_SetUserGroups(state, groups, state->sidebar.userGroupCount);
     ReleaseScratch(scratch);
 }
 
 // Moves the folder `from` of the user's group `group` to go before its folder `before`, one past the last for the end.
 function void Prog_UserGroupMove(Prog_State *state, u32 group, u64 from, u64 before)
 {
-    if (group >= state->userGroupCount) return;
-    u64 count = state->userGroups[group].folders.header.count;
+    if (group >= state->sidebar.userGroupCount) return;
+    u64 count = state->sidebar.userGroups[group].folders.header.count;
     if (from >= count || before > count || before == from || before == from + 1) return;
     ArrayStr one = {0};
     Scratch scratch = GetScratch();
-    ArrayPush(scratch.arena, one, StrCopy(scratch.arena, state->userGroups[group].folders.v[from]));
+    ArrayPush(scratch.arena, one, StrCopy(scratch.arena, state->sidebar.userGroups[group].folders.v[from]));
     Prog_UserGroupAdd(state, group, &one, before);
     ReleaseScratch(scratch);
 }
 
 function b32 Prog_GroupOpen(const Prog_State *state, Prog_Group group)
 {
-    if ((u32)group >= Prog_Group_Count) return (u32)group - Prog_Group_Count < state->userGroupCount && !state->userGroups[(u32)group - Prog_Group_Count].closed;
+    if ((u32)group >= Prog_Group_Count) return (u32)group - Prog_Group_Count < state->sidebar.userGroupCount && !state->sidebar.userGroups[(u32)group - Prog_Group_Count].closed;
     b32 open = group == Prog_Group_Bookmarks || group == Prog_Group_Storage;
-    return open != (state->groupToggled[group] != 0);
+    return open != (state->sidebar.groupToggled[group] != 0);
 }
 
 // Whether the sidebar shows the group open: as it was left, or while the Quick Access filter finds in it, unless folded since.
 function b32 Prog_GroupShown(const Prog_State *state, Prog_Group group)
 {
-    if (!state->sidebarFilter.length) return Prog_GroupOpen(state, group);
-    return (u32)group >= 32 || !(state->groupsFilterFolded & (1u << (u32)group));
+    if (!state->sidebar.filter.length) return Prog_GroupOpen(state, group);
+    return (u32)group >= 32 || !(state->sidebar.groupsFilterFolded & (1u << (u32)group));
 }

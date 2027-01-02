@@ -231,11 +231,11 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog_Jso
             count = Min(count + 1, limit); \
         } \
     } while (0)
-    for (u64 i = 0; i < state->drives.header.count; ++i) {
-        i32 score = Prog_GoToScore(state, state->drives.v[i].name, state->drives.v[i].path, query, (String){0});
-        if (score > 0) Prog__Hit(state->drives.v[i].path, score, false);
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+        i32 score = Prog_GoToScore(state, state->sidebar.drives.v[i].name, state->sidebar.drives.v[i].path, query, (String){0});
+        if (score > 0) Prog__Hit(state->sidebar.drives.v[i].path, score, false);
     }
-    const ArrayStr *lists[] = { &state->bookmarks, &state->recents };
+    const ArrayStr *lists[] = { &state->sidebar.bookmarks, &state->recents };
     for (u32 l = 0; l < CArrayCount(lists); ++l) {
         for (u64 i = 0; i < lists[l]->header.count; ++i) {
             String path = lists[l]->v[i];
@@ -243,9 +243,9 @@ function String Prog__ToolSearch(Prog_State *state, Arena *arena, const Prog_Jso
             if (score > 0) Prog__Hit(path, score, false);
         }
     }
-    for (u64 i = 0; i < state->places.header.count; ++i) {
-        String path = state->places.v[i].path;
-        i32 score = Prog_GoToScore(state, state->places.v[i].name, path, query, (String){0});
+    for (u64 i = 0; i < state->sidebar.places.header.count; ++i) {
+        String path = state->sidebar.places.v[i].path;
+        i32 score = Prog_GoToScore(state, state->sidebar.places.v[i].name, path, query, (String){0});
         if (score > 0 && !StrIsEqual(path, Prog_ThisPC)) Prog__Hit(path, score, false);
     }
     const Prog_Index *index = state->index.done || !state->index.last.count ? &state->index.drives : &state->index.last;

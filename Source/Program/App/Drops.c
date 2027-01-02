@@ -87,16 +87,16 @@ function b32 Prog_TakeDrops(Prog_State *state)
         String dropped = StrMake((const char *)state->coverDrop, state->coverDropLength);
         if (state->coverDropBulk) Prog_SetCover(state, state->bulk.paths, state->bulk.count, pinned.v[0]);
         else if (state->coverDropLength) Prog_SetCover(state, &dropped, 1, pinned.v[0]);
-        else if (state->userGroupDropIn) Prog_UserGroupAdd(state, state->userGroupDropIn - 1, &pinned, state->userGroupDrop - 1);
-        else Prog_PinBookmarks(state, &pinned, state->bookmarkDrop ? state->bookmarkDrop - 1 : state->bookmarks.header.count);
+        else if (state->sidebar.userGroupDropIn) Prog_UserGroupAdd(state, state->sidebar.userGroupDropIn - 1, &pinned, state->sidebar.userGroupDrop - 1);
+        else Prog_PinBookmarks(state, &pinned, state->sidebar.bookmarkDrop ? state->sidebar.bookmarkDrop - 1 : state->sidebar.bookmarks.header.count);
         result = true;
     }
-    state->bookmarkDrop = state->bookmarkDropShown;
-    state->userGroupDrop = state->userGroupDropShown;
-    state->userGroupDropIn = state->userGroupDropShownIn;
+    state->sidebar.bookmarkDrop = state->sidebar.bookmarkDropShown;
+    state->sidebar.userGroupDrop = state->sidebar.userGroupDropShown;
+    state->sidebar.userGroupDropIn = state->sidebar.userGroupDropShownIn;
     MemCopy(state->coverDrop, state->coverDropShown, state->coverDropShownLength);
     state->coverDropLength = state->coverDropShownLength;
     state->coverDropBulk = state->coverDropBulkShown;
-    P_SetDropKeeps(state->coverDropLength || state->coverDropBulk ? P_DropKeep_Files : state->bookmarkDrop != 0 || state->userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
+    P_SetDropKeeps(state->coverDropLength || state->coverDropBulk ? P_DropKeep_Files : state->sidebar.bookmarkDrop != 0 || state->sidebar.userGroupDropIn != 0 ? P_DropKeep_Folders : P_DropKeep_None);
     return result;
 }

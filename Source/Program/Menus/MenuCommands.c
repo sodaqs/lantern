@@ -4,7 +4,7 @@ function void Prog_OnPlaceMenu(Prog_State *state, const Prog_Command *command)
 {
     // A Miller column's item, or a sidebar place: the menu of the item itself, acting on it rather than on the list's selection.
     b32 miller = command->kind == Prog_CommandKind_MillerMenu;
-    u64 places = state->drives.header.count + state->shares.header.count;
+    u64 places = state->sidebar.drives.header.count + state->sidebar.shares.header.count;
     if (!miller && command->row == Prog_Group_Storage && command->target >= places) {
         Prog_Command menu = *command;
         menu.kind = Prog_CommandKind_ServerMenu;

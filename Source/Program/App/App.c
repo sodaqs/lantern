@@ -3,7 +3,7 @@
 // Whether the window has what its first frame should show: the folder listed, the sidebar's places, and every file icon the last build drew.
 function b32 Prog_ReadyToShow(const Prog_State *state)
 {
-    return !state->loading && !state->directoryJob && (state->places.header.count || !state->placesWanted) && !state->iconsPending;
+    return !state->loading && !state->directoryJob && (state->sidebar.places.header.count || !state->sidebar.placesWanted) && !state->iconsPending;
 }
 
 typedef struct Prog__TidyInput {
@@ -71,7 +71,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_ReadUpdate(state);
     if (!configDirectory.length) return;
     b32 found = false;
-    Prog_LoadList(state, Prog_BookmarksFile, &state->bookmarkArena, &state->bookmarks, &found);
+    Prog_LoadList(state, Prog_BookmarksFile, &state->sidebar.bookmarkArena, &state->sidebar.bookmarks, &found);
     Prog_LoadLayouts(state);
     // The sidebar's groups stay open or closed from the last run, whatever the window starts with.
     Scratch session = GetScratch();
@@ -92,8 +92,8 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
                     order[read] = (u8)group;
                 }
                 if (read == count) {
-                    MemCopy(state->groupOrder, order, sizeof(order));
-                    state->groupsOrdered = true;
+                    MemCopy(state->sidebar.groupOrder, order, sizeof(order));
+                    state->sidebar.groupsOrdered = true;
                 }
                 continue;
             }
@@ -101,7 +101,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
             line = StrFrom(line, 7);
             for (u32 g = 0; g < Prog_Group_Count; ++g) {
                 u64 toggled = 0;
-                if (Prog_TakeNumber(&line, &toggled)) state->groupToggled[g] = toggled != 0;
+                if (Prog_TakeNumber(&line, &toggled)) state->sidebar.groupToggled[g] = toggled != 0;
             }
         }
     }
@@ -115,7 +115,7 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
             String name = places.v[i].name;
             if (StrIsEqual(name, S("Desktop")) || StrIsEqual(name, S("Documents")) || StrIsEqual(name, S("Downloads")) || StrIsEqual(name, S("Pictures"))) paths[count++] = places.v[i].path;
         }
-        Prog_SetList(&state->bookmarkArena, &state->bookmarks, paths, count);
+        Prog_SetList(&state->sidebar.bookmarkArena, &state->sidebar.bookmarks, paths, count);
         ReleaseScratch(scratch);
     }
     Prog_LoadRecents(state);
@@ -124,8 +124,8 @@ function void Prog_LoadSettings(Prog_State *state, String configDirectory, Strin
     Prog_ListLanguages(state);
     Prog_LoadList(state, Prog_MenuHiddenFile, &state->menuHiddenArena, &state->menuHidden, &found);
     Prog_LoadList(state, Prog_MenuOrderFile, &state->menuOrderArena, &state->menuOrder, &found);
-    Prog_LoadList(state, Prog_PlacesHiddenFile, &state->placesHiddenArena, &state->placesHidden, &found);
-    Prog_LoadList(state, Prog_PlacesOrderFile, &state->placesOrderArena, &state->placesOrder, &found);
+    Prog_LoadList(state, Prog_PlacesHiddenFile, &state->sidebar.placesHiddenArena, &state->sidebar.placesHidden, &found);
+    Prog_LoadList(state, Prog_PlacesOrderFile, &state->sidebar.placesOrderArena, &state->sidebar.placesOrder, &found);
     Prog_LoadUserGroups(state);
     Prog_LoadServers(state);
     Prog_LoadList(state, Prog_MutedNoticesFile, &state->muted.arena, &state->muted.kinds, &found);
@@ -266,7 +266,7 @@ function void Prog_Release(Prog_State *state)
     // Shutting down drops saves still waiting in the queue, and the workers are done, so the lists are written once more here.
     if (state->configDirectory.length) {
         Scratch scratch = GetScratch();
-        ArrayStr lists[3] = { state->bookmarks, state->recents, state->torrents.v };
+        ArrayStr lists[3] = { state->sidebar.bookmarks, state->recents, state->torrents.v };
         String files[3] = { Prog_BookmarksFile, Prog_RecentsFile, Prog_TorrentsFile };
         for (u32 i = 0; i < 3; ++i) {
             // The torrents only when there are some or their save was still on its way, so that a run without any leaves no file.
@@ -292,16 +292,16 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->warmArena);
     ArenaRelease(&state->closedArena);
     ArenaRelease(&state->confirmArena);
-    ArenaRelease(&state->placesArena);
-    ArenaRelease(&state->drivesSeenArena);
-    ArenaRelease(&state->sharesArena);
-    ArenaRelease(&state->placesHiddenArena);
-    ArenaRelease(&state->placesOrderArena);
+    ArenaRelease(&state->sidebar.placesArena);
+    ArenaRelease(&state->sidebar.drivesSeenArena);
+    ArenaRelease(&state->sidebar.sharesArena);
+    ArenaRelease(&state->sidebar.placesHiddenArena);
+    ArenaRelease(&state->sidebar.placesOrderArena);
     ArenaRelease(&state->opened.arena);
-    ArenaRelease(&state->userGroupsArena);
+    ArenaRelease(&state->sidebar.userGroupsArena);
     ArenaRelease(&state->settingsArena);
     ArenaRelease(&state->runSettingsArena);
-    ArenaRelease(&state->bookmarkArena);
+    ArenaRelease(&state->sidebar.bookmarkArena);
     ArenaRelease(&state->recentArena);
     ArenaRelease(&state->undoArena);
     ArenaRelease(&state->redoArena);
@@ -309,7 +309,7 @@ function void Prog_Release(Prog_State *state)
     ArenaRelease(&state->muted.arena);
     ArenaRelease(&state->palette.quickArena);
     ArenaRelease(&state->sizeArena);
-    ArenaRelease(&state->sidebarTreeArena);
+    ArenaRelease(&state->sidebar.treeArena);
     ArenaRelease(&state->tipArena);
     ArenaRelease(&state->goTo.arena);
     ArenaRelease(&state->goTo.historyArena);

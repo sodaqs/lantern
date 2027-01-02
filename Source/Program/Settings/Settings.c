@@ -245,7 +245,7 @@ function void Prog_ApplySettings(Prog_State *state, String text)
         } else if (StrIsEqual(name, S("places.pinned"))) {
             b32 on = Prog_SettingOn(value);
             // Read again at once when turned on.
-            if (on && !pinnedBefore) state->pinnedTime = 0;
+            if (on && !pinnedBefore) state->sidebar.pinnedTime = 0;
             state->pinnedPlaces = on;
         } else if (StrIsEqual(name, S("sidebar.tree"))) {
             state->sidebarTree = Prog_SettingOn(value);

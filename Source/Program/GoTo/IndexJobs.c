@@ -315,8 +315,8 @@ function void Prog__RestIndex(Prog_State *state, u64 now)
 function void Prog__StartIndex(Prog_State *state)
 {
     state->index.started = true;
-    for (u64 i = 0; i < state->drives.header.count; ++i) {
-        String root = state->drives.v[i].path;
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+        String root = state->sidebar.drives.v[i].path;
         if (!root.length) continue;
         Prog_IndexAdd(&state->index.drives, root, UINT32_MAX, 0);
     }
@@ -375,7 +375,7 @@ function void Prog__WalkOn(Prog_State *state)
 
 function void Prog_GoToTick(Prog_State *state, u64 now)
 {
-    if (!state->index.started && state->goTo.drives && state->drives.header.count) Prog__StartIndex(state);
+    if (!state->index.started && state->goTo.drives && state->sidebar.drives.header.count) Prog__StartIndex(state);
     // The index waits while a panel walks a tree, which wants the disk to itself.
     if (state->index.started && !state->index.done && !state->index.job && !state->index.loadJob && !Prog_AnyWalking(state)) Prog__WalkOn(state);
     Prog__RestIndex(state, now);

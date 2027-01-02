@@ -929,10 +929,10 @@ function void TestDriveOrder(void)
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/dev/sdc1") }));
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/run/media/stick") }));
     ArrayPush(&arena, listed, ((P_Place){ .path = S("/") }));
-    Prog_SortDrives(&arena, state.drivesSeen, &listed);
+    Prog_SortDrives(&arena, state.sidebar.drivesSeen, &listed);
     Check(StrIsEqual(listed.v[0].path, S("/")) && StrIsEqual(listed.v[1].path, S("/run/media/stick")) && StrIsEqual(listed.v[2].path, S("/dev/sdc1")));
-    Check(state.drivesSeen.header.count == 3);
-    ArenaRelease(&state.drivesSeenArena);
+    Check(state.sidebar.drivesSeen.header.count == 3);
+    ArenaRelease(&state.sidebar.drivesSeenArena);
     ArenaRelease(&state.frameArena);
     ArenaRelease(&arena);
 }

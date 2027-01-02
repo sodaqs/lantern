@@ -1,6 +1,6 @@
 // What the commands of the window itself do, and those of the box that has the keyboard, whose it may be.
 
-function void Prog_OnToggleHideUI(Prog_State *state, const Prog_Command *command) { state->uiHidden = !state->uiHidden; }
+function void Prog_OnToggleHideUI(Prog_State *state, const Prog_Command *command) { state->sidebar.uiHidden = !state->sidebar.uiHidden; }
 
 // A text command run from the palette works on the box that has the keyboard; Autocomplete is Go To's own.
 function void Prog_OnTextEdit(Prog_State *state, const Prog_Command *command)

@@ -12,14 +12,14 @@ function String Prog_SessionText(Arena *arena, Prog_State *state)
     u32 numbers[Prog_MaxPanels] = {0}, count = 0;
     for (u32 p = 0; p < state->panelCount; ++p) numbers[p] = state->panels[p].inspectorOf ? UINT32_MAX : count++;
     u32 shown = state->panels[active].inspectorOf ? Prog_PanelIndex(state, state->panels[active].inspectorOf) : active;
-    StrBuildStr(arena, &text, StrFormat(arena, "session 1\nactive %u\nsidebar %u\n", shown < state->panelCount ? numbers[shown] : 0, state->sidebarHidden ? 1u : 0u));
-    if (state->sidebarWidth > 0) StrBuildStr(arena, &text, StrFormat(arena, "sidebarwidth %u\n", (u32)(state->sidebarWidth + 0.5f)));
+    StrBuildStr(arena, &text, StrFormat(arena, "session 1\nactive %u\nsidebar %u\n", shown < state->panelCount ? numbers[shown] : 0, state->sidebar.hidden ? 1u : 0u));
+    if (state->sidebar.width > 0) StrBuildStr(arena, &text, StrFormat(arena, "sidebarwidth %u\n", (u32)(state->sidebar.width + 0.5f)));
     StrBuildStr(arena, &text, S("groups"));
-    for (u32 g = 0; g < Prog_Group_Count; ++g) StrBuildStr(arena, &text, state->groupToggled[g] ? S(" 1") : S(" 0"));
+    for (u32 g = 0; g < Prog_Group_Count; ++g) StrBuildStr(arena, &text, state->sidebar.groupToggled[g] ? S(" 1") : S(" 0"));
     StrBuildChar(arena, &text, '\n');
-    if (state->groupsOrdered) {
+    if (state->sidebar.groupsOrdered) {
         StrBuildStr(arena, &text, S("grouporder"));
-        for (u32 g = 0; g < Prog_SidebarGroupCount(state); ++g) StrBuildStr(arena, &text, StrFormat(arena, " %u", (u32)state->groupOrder[g]));
+        for (u32 g = 0; g < Prog_SidebarGroupCount(state); ++g) StrBuildStr(arena, &text, StrFormat(arena, " %u", (u32)state->sidebar.groupOrder[g]));
         StrBuildChar(arena, &text, '\n');
     }
     for (u32 i = 0; i < Prog_MaxSplits; ++i) {
@@ -173,8 +173,8 @@ function b32 Prog_RestoreSession(Prog_State *state, String text)
     }
     for (u32 p = 0; valid && p < panelCount; ++p) valid = reached[p] == 1 && panels[p].tabCount;
     if (valid) {
-        state->sidebarHidden = sidebarHidden != 0;
-        state->sidebarWidth = sidebarWidth ? UI_Clamp((f32)sidebarWidth, Prog_SidebarMin, Prog_SidebarMax) : 0;
+        state->sidebar.hidden = sidebarHidden != 0;
+        state->sidebar.width = sidebarWidth ? UI_Clamp((f32)sidebarWidth, Prog_SidebarMin, Prog_SidebarMax) : 0;
         for (u32 p = 0; p < panelCount; ++p) {
             if (p) {
                 state->panels[p] = (Prog_Panel){ .id = ++state->nextPanelId };

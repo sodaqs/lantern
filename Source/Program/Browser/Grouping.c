@@ -141,7 +141,7 @@ function u64 Prog_ListBytes(const Prog_State *state)
 // The size of the drive the shown folder is on, which the volume usage is a share of; 0 when it is on none of the drives.
 function u64 Prog_VolumeBytes(const Prog_State *state)
 {
-    const P_Place *drive = Prog_PlaceHolding(&state->drives, state->directory.path);
+    const P_Place *drive = Prog_PlaceHolding(&state->sidebar.drives, state->directory.path);
     return drive ? drive->totalBytes : 0;
 }
 

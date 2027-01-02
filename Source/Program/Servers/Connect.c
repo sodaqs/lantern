@@ -351,7 +351,7 @@ function void Prog_DisconnectServer(Prog_State *state, Prog_Server *server)
     server->retryAt = server->tries = 0;
     P_ServerDisconnect(server->root);
     Prog__ServerReload(state, server);
-    state->drivesChanged = true;
+    state->sidebar.drivesChanged = true;
 }
 
 // Takes `server` off the list, with the password kept for it; nothing on the server changes.
@@ -436,7 +436,7 @@ function b32 Prog__ConnectDone(Prog_State *state, P_Job *job)
             Prog_SaveServers(state);
         }
         if (again && !opens) Prog_Notify(state, Prog_NoticeKind_Info, S("server.back"), StrFormat(frame, TrF("Connected to %S again"), server->name), (String){0});
-        state->drivesChanged = true;
+        state->sidebar.drivesChanged = true;
         // Its folders already shown come back, and the one asked for opens where it was asked.
         Prog__ServerReload(state, server);
         u32 panel = opens ? Prog_PanelIndex(state, openPanel) : UINT32_MAX;

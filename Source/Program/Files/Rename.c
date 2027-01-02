@@ -58,7 +58,7 @@ function b32 Prog__RenameDone(Prog_State *state, P_Job *job)
         Prog_PushUndo(state, Prog_UndoKind_Rename, &from, &to, 1);
         Prog_FollowMoved(state, &from, &to, 1);
         Prog__FolderChanged(state, input->folder);
-        state->placesTime = 0;
+        state->sidebar.placesTime = 0;
         // The folder shown, renamed from the sidebar, goes on showing under its new name.
         if (Prog_IsUnder(state->directory.path, from)) {
             String shown = StrFormat(&state->frameArena, "%S%S", to, StrFrom(state->directory.path, from.length));

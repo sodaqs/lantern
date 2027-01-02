@@ -163,7 +163,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             Prog__Item(.kind = Prog_CommandKind_SplitRight, .icon = Icon_UnfoldHorizontal);
             Prog__Item(.kind = Prog_CommandKind_SplitBottom, .icon = Icon_UnfoldVertical);
             Prog__Item(.kind = Prog_CommandKind_TogglePanelZoom, .icon = Icon_Maximize2, .toggle = true, .checked = state->zoomedPanel != 0);
-            Prog__Item(.kind = Prog_CommandKind_ToggleHideUI, .icon = Icon_Eye, .toggle = true, .checked = state->uiHidden);
+            Prog__Item(.kind = Prog_CommandKind_ToggleHideUI, .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.uiHidden);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_TabNew, .icon = Icon_SquarePlus);
             Prog__Item(.kind = Prog_CommandKind_TabClose, .icon = Icon_SquareX, .mouse = Tr("Middle Click"));
@@ -172,7 +172,7 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
             Prog__Item(.kind = Prog_CommandKind_CopyAsPath, .icon = Icon_Copy);
             Prog__Item(.kind = Prog_CommandKind_None);
             Prog__Item(.kind = Prog_CommandKind_ToggleHidden, .icon = Icon_Eye, .toggle = true, .checked = state->showHidden);
-            Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebarHidden);
+            Prog__Item(.kind = Prog_CommandKind_ToggleQuickAccess, .icon = Icon_PanelLeft, .toggle = true, .checked = !state->sidebar.hidden);
             // The shown folder's bookmark and how its view is kept, which the toolbar no longer has buttons for.
             b32 folder = state->directory.path.length != 0;
             Prog__Item(.kind = Prog_CommandKind_None);
@@ -204,11 +204,11 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
         } break;
         // The sidebar's empty space's: a new group, and putting the places and the groups back as they were.
         case Prog_CommandKind_SidebarBackgroundMenu: {
-            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->userGroupCount >= Prog_MaxUserGroups));
+            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
             Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->placesShowHidden,
-                       .disabled = (b8)(!state->placesHidden.header.count && !state->placesShowHidden));
-            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->groupsOrdered);
+            Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
+                       .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
+            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
         } break;
         // A sidebar group's: its own commands, then a new group and the groups' order put back; a group moves by dragging its title.
         case Prog_CommandKind_GroupMenu: {
@@ -218,16 +218,16 @@ function void Prog_OpenProgramMenu(Prog_State *state, const Prog_Command *comman
                 Prog__Item(.kind = Prog_CommandKind_GroupDelete, .row = group, .label = Tr("Delete Group"), .icon = Icon_X);
             }
             if (group == Prog_Group_Places) {
-                Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->placesShowHidden,
-                           .disabled = (b8)(!state->placesHidden.header.count && !state->placesShowHidden));
-                Prog__Item(.kind = Prog_CommandKind_PlacesRestore, .icon = Icon_RotateCcw, .disabled = (b8)(!state->placesHidden.header.count && !state->placesOrder.header.count));
+                Prog__Item(.kind = Prog_CommandKind_PlacesShowHidden, .label = Tr("Show Hidden Places"), .icon = Icon_Eye, .toggle = true, .checked = state->sidebar.placesShowHidden,
+                           .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesShowHidden));
+                Prog__Item(.kind = Prog_CommandKind_PlacesRestore, .icon = Icon_RotateCcw, .disabled = (b8)(!state->sidebar.placesHidden.header.count && !state->sidebar.placesOrder.header.count));
             }
-            if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->bookmarks.header.count);
+            if (group == Prog_Group_Bookmarks) Prog__Item(.kind = Prog_CommandKind_BookmarksClear, .icon = Icon_X, .disabled = (b8)!state->sidebar.bookmarks.header.count);
             if (group == Prog_Group_Recents) Prog__Item(.kind = Prog_CommandKind_RecentsClear, .icon = Icon_X, .disabled = (b8)!state->recents.header.count);
             if (group == Prog_Group_Storage) Prog__Item(.kind = Prog_CommandKind_ConnectToServer, .icon = Icon_Server);
             Prog__Item(.kind = Prog_CommandKind_None);
-            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->userGroupCount >= Prog_MaxUserGroups));
-            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->groupsOrdered);
+            Prog__Item(.kind = Prog_CommandKind_GroupNew, .label = Tr("New Group"), .icon = Icon_Plus, .disabled = (b8)(state->sidebar.userGroupCount >= Prog_MaxUserGroups));
+            Prog__Item(.kind = Prog_CommandKind_GroupsRestore, .icon = Icon_RotateCcw, .disabled = (b8)!state->sidebar.groupsOrdered);
         } break;
         // The path bar's, for the crumb right-clicked or the shown folder: opening it elsewhere, its path, and how paths show.
         case Prog_CommandKind_PathMenu: {
@@ -417,8 +417,8 @@ function void Prog__MenuAddVideo(Prog_State *state)
 // Adding the folders the menu is for to each of the user's groups, when they are all folders.
 function void Prog_MenuAddGroups(Prog_State *state, b32 folders)
 {
-    for (u32 g = 0; folders && g < state->userGroupCount; ++g) {
-        Prog__MenuAddLast(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Add to %S"), state->userGroups[g].name), .action = P_MenuAction_AddToGroup, .id = g });
+    for (u32 g = 0; folders && g < state->sidebar.userGroupCount; ++g) {
+        Prog__MenuAddLast(state, (P_MenuItem){ .label = StrFormat(&state->menuArena, TrF("Add to %S"), state->sidebar.userGroups[g].name), .action = P_MenuAction_AddToGroup, .id = g });
     }
 }
 

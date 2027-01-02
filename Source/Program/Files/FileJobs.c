@@ -47,7 +47,7 @@ function b32 Prog__NotifyFailed(Prog_State *state, const P_Job *job, P_FileError
 function void Prog__WorkSettled(Prog_State *state, P_FileError error)
 {
     if (!error.code) Prog_Reload(state);
-    state->placesTime = 0;
+    state->sidebar.placesTime = 0;
 }
 
 function P_FileError Prog__WorkError(const P_Job *job)

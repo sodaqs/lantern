@@ -16,7 +16,7 @@ function b32 Prog__TreeIsRoot(String path, String root)
 // The drive or share holding `path` whose row the tree hangs from, the one with the longest path; empty without one, as before the drives are listed.
 function String Prog__TreeRoot(const Prog_State *state, String path)
 {
-    const P_Place *drive = Prog_PlaceHolding(&state->drives, path), *share = Prog_PlaceHolding(&state->shares, path);
+    const P_Place *drive = Prog_PlaceHolding(&state->sidebar.drives, path), *share = Prog_PlaceHolding(&state->sidebar.shares, path);
     if (share && (!drive || share->path.length > drive->path.length)) drive = share;
     return drive ? drive->path : (String){0};
 }
@@ -37,12 +37,12 @@ function String Prog__TreeKey(Arena *arena, String path)
 function u32 Prog_TreeNodeOf(Prog_State *state, String path, b32 make)
 {
     String key = Prog__TreeKey(&state->frameArena, path);
-    u32 found = state->treeMap.header.count ? MapsGet(state->treeMap, u32, key) : 0;
+    u32 found = state->sidebar.treeMap.header.count ? MapsGet(state->sidebar.treeMap, u32, key) : 0;
     if (found || !make) return found ? found - 1 : UINT32_MAX;
-    Prog_TreeNode node = { .path = StrCopy(&state->sidebarTreeArena, path) };
-    ArrayPush(&state->sidebarTreeArena, state->treeNodes, node);
-    MapsPut(&state->sidebarTreeArena, state->treeMap, key.value == path.value ? node.path : StrCopy(&state->sidebarTreeArena, key), (u32)state->treeNodes.header.count);
-    return (u32)state->treeNodes.header.count - 1;
+    Prog_TreeNode node = { .path = StrCopy(&state->sidebar.treeArena, path) };
+    ArrayPush(&state->sidebar.treeArena, state->sidebar.treeNodes, node);
+    MapsPut(&state->sidebar.treeArena, state->sidebar.treeMap, key.value == path.value ? node.path : StrCopy(&state->sidebar.treeArena, key), (u32)state->sidebar.treeNodes.header.count);
+    return (u32)state->sidebar.treeNodes.header.count - 1;
 }
 
 // The subfolders of a folder by name, with their hidden (1) and system (2) marks.
@@ -76,12 +76,12 @@ function b32 Prog__TreeDone(Prog_State *state, P_Job *job)
     const Prog__TreeFound *found = job->result;
     // A listing that failed leaves the subfolders found before.
     u32 node = Prog_TreeNodeOf(state, *folder, false);
-    if (state->treeListings) --state->treeListings;
+    if (state->sidebar.treeListings) --state->sidebar.treeListings;
     if (node != UINT32_MAX) {
-        state->treeNodes.v[node].listing = false;
+        state->sidebar.treeNodes.v[node].listing = false;
         if (found) Prog__TreeTake(state, *folder, found->names, found->marks, found->count);
-        if (state->treeNodes.v[node].again) {
-            state->treeNodes.v[node].again = false;
+        if (state->sidebar.treeNodes.v[node].again) {
+            state->sidebar.treeNodes.v[node].again = false;
             Prog__TreeList(state, node);
         }
     }
@@ -93,13 +93,13 @@ global const Prog_JobType Prog_TreeJob = { .name = "SidebarTree", .queue = Prog_
 // Lists the subfolders of the tree's folder `node` in a job; one asked for while its listing runs is listed again after it.
 function void Prog__TreeList(Prog_State *state, u32 node)
 {
-    Prog_TreeNode *folder = &state->treeNodes.v[node];
+    Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     if (folder->listing) {
         folder->again = true;
         return;
     }
     folder->listing = true;
-    ++state->treeListings;
+    ++state->sidebar.treeListings;
     P_Job *job = Prog_JobCreate(state, &Prog_TreeJob, Prog_JobOwner_Window);
     String *path = job->input = ArenaPushStruct(&job->arena, String);
     *path = StrCopy(&job->arena, folder->path);
@@ -111,19 +111,19 @@ function void Prog__TreeTake(Prog_State *state, String path, const String *names
 {
     u32 node = Prog_TreeNodeOf(state, path, false);
     if (node == UINT32_MAX) return;
-    Prog_TreeNode *before = &state->treeNodes.v[node];
-    u32 *children = before->children && count <= before->childCount ? before->children : ArenaPushArray(&state->sidebarTreeArena, Max(count, (u64)1), u32);
+    Prog_TreeNode *before = &state->sidebar.treeNodes.v[node];
+    u32 *children = before->children && count <= before->childCount ? before->children : ArenaPushArray(&state->sidebar.treeArena, Max(count, (u64)1), u32);
     for (u64 i = 0; i < count; ++i) {
         String joined = Prog_JoinPath(&state->frameArena, path, names[i]);
         u32 child = Prog_TreeNodeOf(state, joined, true);
-        Prog_TreeNode *folder = &state->treeNodes.v[child];
+        Prog_TreeNode *folder = &state->sidebar.treeNodes.v[child];
         // One made from a path typed in other case takes the case the listing has.
-        if (!StrIsEqual(folder->path, joined)) folder->path = StrCopy(&state->sidebarTreeArena, joined);
+        if (!StrIsEqual(folder->path, joined)) folder->path = StrCopy(&state->sidebar.treeArena, joined);
         folder->hidden = (marks[i] & 1) != 0;
         folder->system = (marks[i] & 2) != 0;
         children[i] = child;
     }
-    Prog_TreeNode *folder = &state->treeNodes.v[node];
+    Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     folder->children = children;
     folder->childCount = (u32)count;
     folder->listed = true;
@@ -132,8 +132,8 @@ function void Prog__TreeTake(Prog_State *state, String path, const String *names
 // Unfolds the tree's folder `node`, listing it again for what changed in it, or folds it.
 function void Prog_SidebarTreeToggle(Prog_State *state, u32 node)
 {
-    if (node >= state->treeNodes.header.count) return;
-    Prog_TreeNode *folder = &state->treeNodes.v[node];
+    if (node >= state->sidebar.treeNodes.header.count) return;
+    Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     folder->open = !folder->open;
     folder->easing = true;
     if (folder->open) Prog__TreeList(state, node);
@@ -143,7 +143,7 @@ function void Prog_SidebarTreeToggle(Prog_State *state, u32 node)
 function void Prog_TreeChanged(Prog_State *state, String path)
 {
     u32 node = state->sidebarTree ? Prog_TreeNodeOf(state, path, false) : UINT32_MAX;
-    if (node != UINT32_MAX && (state->treeNodes.v[node].open || state->treeNodes.v[node].listed)) Prog__TreeList(state, node);
+    if (node != UINT32_MAX && (state->sidebar.treeNodes.v[node].open || state->sidebar.treeNodes.v[node].listed)) Prog__TreeList(state, node);
 }
 
 // A server says nothing of its changes, so the lists that show its folder `path`, in which something was changed from here, are told: those of
@@ -169,9 +169,9 @@ function void Prog_TreeListed(Prog_State *state)
     if (!state->sidebarTree || state->directory.expanded || state->directory.archive || !Prog_TreeFolder(path) || !Prog__TreeRoot(state, path).length) return;
     u32 node = Prog_TreeNodeOf(state, path, true);
     // A listing leaves out the hidden and system folders the panel does not show; where the tree knows of some, it lists the folder whole itself.
-    const Prog_TreeNode *folder = &state->treeNodes.v[node];
+    const Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     for (u32 i = 0; i < folder->childCount; ++i) {
-        const Prog_TreeNode *child = &state->treeNodes.v[folder->children[i]];
+        const Prog_TreeNode *child = &state->sidebar.treeNodes.v[folder->children[i]];
         if ((child->hidden && !state->showHidden) || (child->system && !state->showSystem)) {
             Prog__TreeList(state, node);
             return;
@@ -197,63 +197,63 @@ function u32 Prog__TreeKeep(Prog_State *state, const Prog_TreeNodes *from, u32 n
 {
     const Prog_TreeNode *old = &from->v[node];
     u32 kept = Prog_TreeNodeOf(state, old->path, true);
-    state->treeNodes.v[kept].open = old->open;
-    state->treeNodes.v[kept].hidden = old->hidden;
-    state->treeNodes.v[kept].system = old->system;
-    state->treeNodes.v[kept].easing = old->easing;
-    state->treeNodes.v[kept].listed = old->listed && !old->childCount;
+    state->sidebar.treeNodes.v[kept].open = old->open;
+    state->sidebar.treeNodes.v[kept].hidden = old->hidden;
+    state->sidebar.treeNodes.v[kept].system = old->system;
+    state->sidebar.treeNodes.v[kept].easing = old->easing;
+    state->sidebar.treeNodes.v[kept].listed = old->listed && !old->childCount;
     if (!old->open || !old->listed || depth >= 64) return kept;
-    u32 *children = ArenaPushArray(&state->sidebarTreeArena, Max(old->childCount, 1u), u32);
+    u32 *children = ArenaPushArray(&state->sidebar.treeArena, Max(old->childCount, 1u), u32);
     for (u32 i = 0; i < old->childCount; ++i) children[i] = Prog__TreeKeep(state, from, old->children[i], depth + 1);
-    state->treeNodes.v[kept].children = children;
-    state->treeNodes.v[kept].childCount = old->childCount;
-    state->treeNodes.v[kept].listed = true;
+    state->sidebar.treeNodes.v[kept].children = children;
+    state->sidebar.treeNodes.v[kept].childCount = old->childCount;
+    state->sidebar.treeNodes.v[kept].listed = true;
     return kept;
 }
 
 // Copies the tree down to what it shows, from the drives and shares through the unfolded folders, into an arena of its own, letting the rest go.
 function void Prog__TreeCompact(Prog_State *state)
 {
-    Arena arena = state->sidebarTreeArena;
-    Prog_TreeNodes nodes = state->treeNodes;
-    Prog_TreeMap map = state->treeMap;
-    String followed = state->treeFollowed;
-    state->sidebarTreeArena = (Arena){0};
-    state->treeNodes = (Prog_TreeNodes){0};
-    state->treeMap = (Prog_TreeMap){0};
-    for (u64 i = 0; i < state->drives.header.count + state->shares.header.count; ++i) {
-        String root = i < state->drives.header.count ? state->drives.v[i].path : state->shares.v[i - state->drives.header.count].path;
+    Arena arena = state->sidebar.treeArena;
+    Prog_TreeNodes nodes = state->sidebar.treeNodes;
+    Prog_TreeMap map = state->sidebar.treeMap;
+    String followed = state->sidebar.treeFollowed;
+    state->sidebar.treeArena = (Arena){0};
+    state->sidebar.treeNodes = (Prog_TreeNodes){0};
+    state->sidebar.treeMap = (Prog_TreeMap){0};
+    for (u64 i = 0; i < state->sidebar.drives.header.count + state->sidebar.shares.header.count; ++i) {
+        String root = i < state->sidebar.drives.header.count ? state->sidebar.drives.v[i].path : state->sidebar.shares.v[i - state->sidebar.drives.header.count].path;
         u32 node = map.header.count ? MapsGet(map, u32, Prog__TreeKey(&state->frameArena, root)) : 0;
         if (node) Prog__TreeKeep(state, &nodes, node - 1, 0);
     }
-    state->treeFollowed = StrCopy(&state->sidebarTreeArena, followed);
+    state->sidebar.treeFollowed = StrCopy(&state->sidebar.treeArena, followed);
     ArenaRelease(&arena);
-    state->treeKept = state->treeNodes.header.count;
-    state->treeKeptBytes = ArenaPos(&state->sidebarTreeArena);
+    state->sidebar.treeKept = state->sidebar.treeNodes.header.count;
+    state->sidebar.treeKeptBytes = ArenaPos(&state->sidebar.treeArena);
 }
 
 // Copies the tree down to what it shows once it is twice what it kept the last time and no listing for it runs, then unfolds it down to the folder the active panel shows, under its drive or share, when that changed.
 function void Prog__TreeUpdate(Prog_State *state)
 {
     if (!state->sidebarTree) return;
-    if (!state->treeListings && (state->treeNodes.header.count > 2 * state->treeKept + 4096 || ArenaPos(&state->sidebarTreeArena) > 2 * state->treeKeptBytes + (UINT64_C(8) << 20))) {
+    if (!state->sidebar.treeListings && (state->sidebar.treeNodes.header.count > 2 * state->sidebar.treeKept + 4096 || ArenaPos(&state->sidebar.treeArena) > 2 * state->sidebar.treeKeptBytes + (UINT64_C(8) << 20))) {
         Prog__TreeCompact(state);
     }
     String path = state->directory.path;
-    if (StrIsEqual(path, state->treeFollowed) || state->directory.archive || !Prog_TreeFolder(path)) return;
+    if (StrIsEqual(path, state->sidebar.treeFollowed) || state->directory.archive || !Prog_TreeFolder(path)) return;
     String root = Prog__TreeRoot(state, path);
     if (!root.length) return;
-    state->treeFollowed = StrCopy(&state->sidebarTreeArena, path);
+    state->sidebar.treeFollowed = StrCopy(&state->sidebar.treeArena, path);
     // The drive or share itself shown, folded, stays as it is, and has its own row to show it.
     if (Prog__TreeIsRoot(path, root)) return;
-    state->treeReveal = true;
+    state->sidebar.treeReveal = true;
     for (String folder = Prog_ParentPath(path); folder.length && Prog_UnderRoot(folder, root);) {
         // A share's root comes back from its parent with a slash after it, which its row's path has not.
         if (Prog__TreeIsRoot(folder, root)) folder = root;
         u32 node = Prog_TreeNodeOf(state, folder, true);
-        if (!state->treeNodes.v[node].open) {
-            state->treeNodes.v[node].open = true;
-            state->treeNodes.v[node].easing = true;
+        if (!state->sidebar.treeNodes.v[node].open) {
+            state->sidebar.treeNodes.v[node].open = true;
+            state->sidebar.treeNodes.v[node].easing = true;
             Prog__TreeList(state, node);
         }
         String parent = Prog_ParentPath(folder);
@@ -271,23 +271,23 @@ function b32 Prog__TreeShows(const Prog_State *state, const Prog_TreeNode *folde
 // Whether the tree's folder `node` has a subfolder to show, once listed.
 function b32 Prog__TreeHasRows(const Prog_State *state, u32 node)
 {
-    const Prog_TreeNode *folder = &state->treeNodes.v[node];
-    for (u32 i = 0; i < folder->childCount; ++i) if (Prog__TreeShows(state, &state->treeNodes.v[folder->children[i]])) return true;
+    const Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
+    for (u32 i = 0; i < folder->childCount; ++i) if (Prog__TreeShows(state, &state->sidebar.treeNodes.v[folder->children[i]])) return true;
     return false;
 }
 
 // How many rows are under the tree's folder `node` while it is unfolded, counted without blocks for those out of sight, once a frame.
 function u32 Prog__TreeRows(Prog_State *state, u32 node)
 {
-    Prog_TreeNode *folder = &state->treeNodes.v[node];
+    Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     if (folder->rowsFrame == UI->frameIndex + 1) return folder->rows;
     u32 result = 0;
     for (u32 i = 0; i < folder->childCount; ++i) {
         u32 child = folder->children[i];
-        if (!Prog__TreeShows(state, &state->treeNodes.v[child])) continue;
-        result += 1 + (state->treeNodes.v[child].open ? Prog__TreeRows(state, child) : 0);
+        if (!Prog__TreeShows(state, &state->sidebar.treeNodes.v[child])) continue;
+        result += 1 + (state->sidebar.treeNodes.v[child].open ? Prog__TreeRows(state, child) : 0);
     }
-    folder = &state->treeNodes.v[node];
+    folder = &state->sidebar.treeNodes.v[node];
     folder->rows = result;
     folder->rowsFrame = UI->frameIndex + 1;
     return result;
@@ -296,13 +296,13 @@ function u32 Prog__TreeRows(Prog_State *state, u32 node)
 // The key of the box of the rows under the tree's folder `node` at `depth`, by its path, which a copy of the tree down to what it shows keeps.
 function UI_Key Prog__TreeBodyKey(Prog_State *state, u32 node, u32 depth)
 {
-    return UI_KeyFromStr(0, StrFormat(&state->frameArena, "TreeBody/%u/%S", depth, state->treeNodes.v[node].path));
+    return UI_KeyFromStr(0, StrFormat(&state->frameArena, "TreeBody/%u/%S", depth, state->sidebar.treeNodes.v[node].path));
 }
 
 // How tall the rows under the tree's folder `node` at `depth` stand: their box's height while it eases, the last layout's, and all of them while it is unfolded otherwise.
 function f32 Prog__TreeBodyHeight(Prog_State *state, u32 node, u32 depth, f32 row)
 {
-    const Prog_TreeNode *folder = &state->treeNodes.v[node];
+    const Prog_TreeNode *folder = &state->sidebar.treeNodes.v[node];
     if (!folder->open && !folder->easing) return 0;
     UI_Block *body = folder->easing ? UI_Find(Prog__TreeBodyKey(state, node, depth)) : NULL;
     if (body) return body->rect.y1 - body->rect.y0;

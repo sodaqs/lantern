@@ -290,7 +290,7 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     // A partition not mounted is listed among the drives by its device, and opening it, or its device typed, mounts it, then goes to where it
     // was mounted; folders in /dev, such as /dev/shm, are listed.
     b32 device = false;
-    for (u64 i = 0; i < state->drives.header.count && !device; ++i) device = StrIsEqual(state->drives.v[i].path, path);
+    for (u64 i = 0; i < state->sidebar.drives.header.count && !device; ++i) device = StrIsEqual(state->sidebar.drives.v[i].path, path);
     b32 inDev = StrIsEqual(StrFromTo(path, 0, 5), S("/dev/"));
     if (inDev && (device || (P_PathExists(path) && !P_IsDirectory(path)))) {
         Prog_OpenServer(state, path, (String){0}, false);
@@ -360,14 +360,14 @@ function void Prog_RequestDirectory(Prog_State *state, String path, b32 addHisto
     input->addHistory = addHistory;
     input->historyAt = historyAt;
     // The innermost drive's: the system's root holds them all.
-    for (u64 i = 0; i < state->drives.header.count; ++i) {
-        String root = state->drives.v[i].path;
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+        String root = state->sidebar.drives.v[i].path;
         if (root.length > input->driveRoot.length && Prog_IsUnder(path, root) && Prog_UpPath(root).length && !StrIsEqual(Prog_UpPath(root), Prog_ThisPC)) {
             input->driveRoot = StrCopy(&job->arena, root);
         }
     }
     if (StrIsEqual(path, Prog_ThisPC)) {
-        for (u64 i = 0; i < state->drivesSeen.header.count; ++i) ArrayPush(&job->arena, input->drivesSeen, StrCopy(&job->arena, state->drivesSeen.v[i]));
+        for (u64 i = 0; i < state->sidebar.drivesSeen.header.count; ++i) ArrayPush(&job->arena, input->drivesSeen, StrCopy(&job->arena, state->sidebar.drivesSeen.v[i]));
     }
     input->passing = state->requestPassing;
     state->requestPassing = false;

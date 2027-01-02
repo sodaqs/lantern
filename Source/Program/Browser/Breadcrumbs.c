@@ -107,8 +107,8 @@ function u64 Prog_CrumbStart(const Prog_State *state, String path, b32 *drive)
     *drive = false;
     if (P_IsServerPath(path)) return Prog_SchemeLength(path);
     // Without shortened paths, every crumb from the drive shows.
-    for (u64 i = 0; !state->fullPaths && i < state->pathRoots.header.count; ++i) {
-        String root = state->pathRoots.v[i];
+    for (u64 i = 0; !state->fullPaths && i < state->sidebar.pathRoots.header.count; ++i) {
+        String root = state->sidebar.pathRoots.v[i];
         while (root.length > 1 && root.value[root.length - 1] == '/') --root.length;
         if (root.length > rootLength && path.length > root.length + 1 && path.value[root.length] == '/' && StrIsEqual(StrFromTo(path, 0, (i64)root.length), root)) {
             rootLength = root.length;
@@ -151,8 +151,8 @@ function u32 Prog_CrumbEnds(Prog_State *state, Arena *arena, String *path, u64 *
 // The name the sidebar gives the drive `path` is on, or its letter.
 function String Prog__DriveName(const Prog_State *state, String path)
 {
-    for (u64 i = 0; i < state->drives.header.count; ++i) {
-        const P_Place *place = &state->drives.v[i];
+    for (u64 i = 0; i < state->sidebar.drives.header.count; ++i) {
+        const P_Place *place = &state->sidebar.drives.v[i];
         if (place->path.length >= 2 && Prog_FoldAscii((u8)place->path.value[0]) == Prog_FoldAscii((u8)path.value[0]) && place->path.value[1] == ':') return place->name;
     }
     return StrFromTo(path, 0, 2);

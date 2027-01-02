@@ -114,7 +114,7 @@ function void TestScreenStart(TestStage *t, String folder, String settings)
     state->ui.doubleClickMicroseconds = 500000;
     state->ui.doubleClickDistance = 4;
     state->opening = true;
-    state->placesWanted = !state->sidebarHidden;
+    state->sidebar.placesWanted = !state->sidebar.hidden;
     t->shown = false;
     TestScreenSettle(t);
 }

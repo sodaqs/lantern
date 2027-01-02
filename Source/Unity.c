@@ -696,7 +696,7 @@ int main(void)
     loop.state.warmPdf = true;
     loop.state.opening = true;
     // The sidebar's places are listed with the folder rather than once it has been built, so that their icons are asked for with the rest.
-    loop.state.placesWanted = !loop.state.sidebarHidden;
+    loop.state.sidebar.placesWanted = !loop.state.sidebar.hidden;
     PlatformSetModalFrameCallback(Prog__Frame, &loop);
     while (loop.running) {
         PlatformEventList events = {0};
