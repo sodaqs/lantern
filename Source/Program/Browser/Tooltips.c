@@ -61,7 +61,7 @@ function void Prog__FolderTip(Prog_State *state, const Prog_Metrics *m)
                          .edge = m->stroke, .padding = { side, pad, side, pad }, .fill = theme->menu };
     UI_Block *tip = Prog_PopupBox(UI_KeyFromStr(0, S("FolderTip")), &popup, 0, m);
     UI_Parent(tip) for (u32 i = 0; i < shown; ++i) {
-        UI_Block *line = Prog_Box(UI_Fill(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(row), UI_Layout_Horizontal, (R_Color){0}, 0);
         UI_Parent(line) {
             b32 last = i + 1 == shown;
             Prog_Label(labels[i], last ? UI_Flex() : UI_Pixels(column), row, 0, i ? theme->textDim : theme->text, 0);
