@@ -262,7 +262,7 @@ typedef enum Prog_InspectorLayout {
     Prog_InspectorLayout_Count,
 } Prog_InspectorLayout;
 
-// Default and the reference's six, which the custom schemes follow.
+// How many themes Lantern comes with, which the custom ones follow in the choices.
 #define Prog_BuiltInSchemes 10
 // The first built-in scheme, shown where the settings name none, and the light one that "light" names.
 #define Prog_DefaultScheme "lantern-dark"
