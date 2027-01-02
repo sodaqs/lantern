@@ -531,6 +531,102 @@ function void Win__EasedFor(u64 microseconds)
     Win.backdropAt = eased ? PlatformNowMicroseconds() + microseconds : 0;
 }
 
+// The window has a new size, `state` as WM_SIZE tells it: made small, filling the display or neither.
+function void Win__SizeMessage(WPARAM state, LPARAM lParam)
+{
+    Win.width = LOWORD(lParam);
+    Win.height = HIWORD(lParam);
+    // Out of the taskbar it is eased in as when it opened, though sooner done.
+    if (Win.minimized && state != SIZE_MINIMIZED) Win__EasedFor(200000);
+    Win.minimized = state == SIZE_MINIMIZED;
+    if (state == SIZE_RESTORED && !Win.fullscreen) Win.restoredWidth = Win.width, Win.restoredHeight = Win.height;
+    PlatformEvent *event = PlatformPushEvent(PlatformEventKind_Resized);
+    event->width = Win.width;
+    event->height = Win.height;
+    if (Win.sizing) {
+        Platform__RunModalFrame();
+    }
+}
+
+// A key goes down or up.
+function void Win__KeyMessage(UINT message, WPARAM wParam, LPARAM lParam)
+{
+    b32 down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
+    KeyMods mod = wParam == VK_SHIFT ? KeyMod_Shift : wParam == VK_CONTROL ? KeyMod_Control : wParam == VK_MENU ? KeyMod_Alt : 0;
+    if (mod) Win.postedMods = down ? (Win.postedMods | mod) : (Win.postedMods & ~mod);
+    Key key = WinKeyFromVirtualKey(wParam);
+    if (key != Key_None) {
+        PlatformEvent *event = PlatformPushEvent(down ? PlatformEventKind_KeyDown : PlatformEventKind_KeyUp);
+        event->key = key;
+        event->mods = WinCurrentMods();
+        event->isRepeat = down && (lParam & (1 << 30)) != 0;
+    }
+}
+
+// Typed text, a UTF-16 unit at a time.
+function void Win__CharMessage(WPARAM wParam)
+{
+    wchar unit = (wchar)wParam;
+    if (IS_HIGH_SURROGATE(unit)) {
+        Win.highSurrogate = unit;
+        return;
+    }
+
+    rune codepoint = unit;
+    if (IS_LOW_SURROGATE(unit) && Win.highSurrogate != 0) {
+        codepoint = 0x10000 + (((rune)Win.highSurrogate - 0xD800) << 10) + ((rune)unit - 0xDC00);
+    }
+    Win.highSurrogate = 0;
+
+    // Control characters arrive as key events instead.
+    if (codepoint >= 32 && codepoint != 127) {
+        PlatformEvent *event = PlatformPushEvent(PlatformEventKind_Text);
+        event->codepoint = codepoint;
+        event->mods = WinCurrentMods();
+    }
+}
+
+// The wheel turns, or its sideways kind does.
+function void Win__WheelMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    // Wheel messages carry screen coordinates.
+    POINT point = { (i16)LOWORD(lParam), (i16)HIWORD(lParam) };
+    ScreenToClient(window, &point);
+
+    PlatformEvent *event = PlatformPushEvent(PlatformEventKind_MouseWheel);
+    f32 notches = (f32)(i16)HIWORD(wParam) / WHEEL_DELTA;
+    event->x = (f32)point.x;
+    event->y = (f32)point.y;
+    event->wheelX = message == WM_MOUSEHWHEEL ? notches : 0;
+    event->wheelY = message == WM_MOUSEWHEEL ? notches : 0;
+    event->mods = WinCurrentMods();
+}
+
+// The system wants the window drawn: the frame the processor drew last, or the background before the first, and nothing where OpenGL draws.
+function void Win__PaintMessage(HWND window)
+{
+    // The main loop is held up while the window is moved or sized, so what the system asks to be painted is drawn here.
+    if (Win.sizing) {
+        Platform__RunModalFrame();
+    }
+    if (Win.frameShown) {
+        PAINTSTRUCT paint;
+        HDC dc = BeginPaint(window, &paint);
+        BitBlt(dc, 0, 0, Win.frameWidth, Win.frameHeight, Win.frameDc, 0, 0, SRCCOPY);
+        EndPaint(window, &paint);
+    } else if (Win.empty) {
+        PAINTSTRUCT paint;
+        HDC dc = BeginPaint(window, &paint);
+        // With its alpha, which the system's own fills leave at none.
+        BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biWidth = 1, .biHeight = 1, .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB } };
+        RECT all = paint.rcPaint;
+        StretchDIBits(dc, all.left, all.top, all.right - all.left, all.bottom - all.top, 0, 0, 1, 1, &Win.background, &info, DIB_RGB_COLORS, SRCCOPY);
+        EndPaint(window, &paint);
+    } else {
+        ValidateRect(window, NULL);
+    }
+}
+
 function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
     switch (message) {
@@ -599,18 +695,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         } return 0;
 
         case WM_SIZE: {
-            Win.width = LOWORD(lParam);
-            Win.height = HIWORD(lParam);
-            // Out of the taskbar it is eased in as when it opened, though sooner done.
-            if (Win.minimized && wParam != SIZE_MINIMIZED) Win__EasedFor(200000);
-            Win.minimized = wParam == SIZE_MINIMIZED;
-            if (wParam == SIZE_RESTORED && !Win.fullscreen) Win.restoredWidth = Win.width, Win.restoredHeight = Win.height;
-            PlatformEvent *event = PlatformPushEvent(PlatformEventKind_Resized);
-            event->width = Win.width;
-            event->height = Win.height;
-            if (Win.sizing) {
-                Platform__RunModalFrame();
-            }
+            Win__SizeMessage(wParam, lParam);
         } return 0;
 
         // GL leaves the parts of the window that were off the screen undrawn, so a drag draws again as it brings them back.
@@ -653,16 +738,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         case WM_SYSKEYDOWN:
         case WM_KEYUP:
         case WM_SYSKEYUP: {
-            b32 down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
-            KeyMods mod = wParam == VK_SHIFT ? KeyMod_Shift : wParam == VK_CONTROL ? KeyMod_Control : wParam == VK_MENU ? KeyMod_Alt : 0;
-            if (mod) Win.postedMods = down ? (Win.postedMods | mod) : (Win.postedMods & ~mod);
-            Key key = WinKeyFromVirtualKey(wParam);
-            if (key != Key_None) {
-                PlatformEvent *event = PlatformPushEvent(down ? PlatformEventKind_KeyDown : PlatformEventKind_KeyUp);
-                event->key = key;
-                event->mods = WinCurrentMods();
-                event->isRepeat = down && (lParam & (1 << 30)) != 0;
-            }
+            Win__KeyMessage(message, wParam, lParam);
             // Let Alt+F4 and the system menu keep working.
             if (message == WM_SYSKEYDOWN || message == WM_SYSKEYUP) {
                 break;
@@ -670,24 +746,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         } return 0;
 
         case WM_CHAR: {
-            wchar unit = (wchar)wParam;
-            if (IS_HIGH_SURROGATE(unit)) {
-                Win.highSurrogate = unit;
-                return 0;
-            }
-
-            rune codepoint = unit;
-            if (IS_LOW_SURROGATE(unit) && Win.highSurrogate != 0) {
-                codepoint = 0x10000 + (((rune)Win.highSurrogate - 0xD800) << 10) + ((rune)unit - 0xDC00);
-            }
-            Win.highSurrogate = 0;
-
-            // Control characters arrive as key events instead.
-            if (codepoint >= 32 && codepoint != 127) {
-                PlatformEvent *event = PlatformPushEvent(PlatformEventKind_Text);
-                event->codepoint = codepoint;
-                event->mods = WinCurrentMods();
-            }
+            Win__CharMessage(wParam);
         } return 0;
 
         case WM_MOUSEMOVE: {
@@ -699,7 +758,6 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
             WinPushMouseEvent(PlatformEventKind_MouseMove, lParam, 0);
             return 0;
         }
-        // Volumes and media that come and go are told to every top-level window.
         // The shell's news of changed associations or icons, which the program loads its icons again for; the message itself wakes it.
         case WinShellChangeMessage: {
             PIDLIST_ABSOLUTE *items = NULL;
@@ -715,6 +773,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
             if (lParam && !lstrcmpW((const wchar *)lParam, L"ImmersiveColorSet")) PlatformPushEvent(PlatformEventKind_ColorsChanged);
             break;
         }
+        // Volumes and media that come and go are told to every top-level window.
         case WM_DEVICECHANGE: {
             if (wParam == DBT_DEVICEARRIVAL || wParam == DBT_DEVICEREMOVECOMPLETE) PlatformPushEvent(PlatformEventKind_DrivesChanged);
             return TRUE;
@@ -740,17 +799,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
 
         case WM_MOUSEWHEEL:
         case WM_MOUSEHWHEEL: {
-            // Wheel messages carry screen coordinates.
-            POINT point = { (i16)LOWORD(lParam), (i16)HIWORD(lParam) };
-            ScreenToClient(window, &point);
-
-            PlatformEvent *event = PlatformPushEvent(PlatformEventKind_MouseWheel);
-            f32 notches = (f32)(i16)HIWORD(wParam) / WHEEL_DELTA;
-            event->x = (f32)point.x;
-            event->y = (f32)point.y;
-            event->wheelX = message == WM_MOUSEHWHEEL ? notches : 0;
-            event->wheelY = message == WM_MOUSEWHEEL ? notches : 0;
-            event->mods = WinCurrentMods();
+            Win__WheelMessage(window, message, wParam, lParam);
         } return 0;
 
         case WM_CAPTURECHANGED: {
@@ -761,26 +810,7 @@ function LRESULT CALLBACK WinWindowProc(HWND window, UINT message, WPARAM wParam
         } return 1;
 
         case WM_PAINT: {
-            // The main loop is held up while the window is moved or sized, so what the system asks to be painted is drawn here.
-            if (Win.sizing) {
-                Platform__RunModalFrame();
-            }
-            if (Win.frameShown) {
-                PAINTSTRUCT paint;
-                HDC dc = BeginPaint(window, &paint);
-                BitBlt(dc, 0, 0, Win.frameWidth, Win.frameHeight, Win.frameDc, 0, 0, SRCCOPY);
-                EndPaint(window, &paint);
-            } else if (Win.empty) {
-                PAINTSTRUCT paint;
-                HDC dc = BeginPaint(window, &paint);
-                // With its alpha, which the system's own fills leave at none.
-                BITMAPINFO info = { .bmiHeader = { .biSize = sizeof(info.bmiHeader), .biWidth = 1, .biHeight = 1, .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB } };
-                RECT all = paint.rcPaint;
-                StretchDIBits(dc, all.left, all.top, all.right - all.left, all.bottom - all.top, 0, 0, 1, 1, &Win.background, &info, DIB_RGB_COLORS, SRCCOPY);
-                EndPaint(window, &paint);
-            } else {
-                ValidateRect(window, NULL);
-            }
+            Win__PaintMessage(window);
         } return 0;
     }
 
