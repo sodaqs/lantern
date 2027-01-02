@@ -53,14 +53,239 @@ function void Prog__TransferButtons(Prog_State *state, u32 slot, b32 paused, con
     if (cancel.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferCancel, slot, 0, cancel.clickOrder);
 }
 
+// A transfer's card as it is laid out and what it says.
+typedef struct Prog__TransferCard {
+    u32 slot;
+    Prog_Transfer *transfer;
+    f32 width, pad;
+    b32 narrow;              // too narrow for a line of everything, which then takes two
+    b32 asking, paused;      // it waits for the answer to a question, or for its button
+    u64 items, doneItems;
+    u64 bytes, doneBytes;    // zero where only the items count, as in a move within one file system; milliseconds of a video
+    f32 done;                // from 0 to 1
+    String target;
+    String name, details;    // what it is at, and an encoding's or a download's speed and time left, which stay whole after it
+    String percent;
+} Prog__TransferCard;
+
+// A card `width` by `height` at the bottom of the stack `at`, which goes up by as much, over a shadow and outlined as the dialogs are, which sets it
+// apart from the see-through window under it.
+function UI_Block *Prog__CardBox(Prog_CardStack *at, UI_Key key, f32 width, f32 height, f32 pad, R_Color border, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    R_Rect view = UI->root->rect;
+    at->bottom -= height + m->gap;
+    Prog_CardShadow(at->corner, view, at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom), width, height, 1, m);
+    UI_SetNextPrefWidth(UI_Pixels(width));
+    UI_SetNextPrefHeight(UI_Pixels(height));
+    UI_SetNextFloatingOffset((UI_Vec2){ at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom) });
+    UI_SetNextChildrenLayout(UI_Layout_Vertical);
+    UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
+    UI_SetNextCornerRadius(m->radius * 2);
+    UI_SetNextBorderThickness(m->stroke);
+    UI_SetNextBlur(Prog_FloatingBlur(m));
+    UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = border });
+    return UI_AddBlockFromKey(key, UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
+}
+
+// How wide the cards of the stack `at` are.
+function f32 Prog__CardWidth(const Prog_CardStack *at, const Prog_Metrics *m)
+{
+    return floorf(MinF32(m->line * 26, at->corner.x1 - at->corner.x0 - 2 * at->margin));
+}
+
+// What a transfer of `items` into `target` does.
+function String Prog__TransferTitle(Prog_State *state, const Prog_Transfer *transfer, u64 items, String target)
+{
+    b32 downloading = transfer->op == Prog_TransferOp_Download || transfer->op == Prog_TransferOp_Torrent || transfer->op == Prog_TransferOp_TorrentFetch;
+    return downloading ? StrFormat(&state->frameArena, TrF("Downloading into %S"), target)
+         : transfer->op == Prog_TransferOp_CompressVideo ? StrFormat(&state->frameArena, TrN(items, "Compressing %u video", "Compressing %u videos"), (u32)items)
+         : transfer->op == Prog_TransferOp_ConvertAudio ? StrFormat(&state->frameArena, TrF("Converting into %S"), target)
+         : transfer->op == Prog_TransferOp_AudioTags ? Tr("Saving the tags")
+         : transfer->op == Prog_TransferOp_ExtractCover ? Tr("Saving the album cover")
+         : transfer->opening && transfer->server ? StrFormat(&state->frameArena, TrF("Downloading %S to open it"), target)
+         : transfer->opening ? StrFormat(&state->frameArena, TrF("Extracting %S to open it"), target)
+         : transfer->op == Prog_TransferOp_Pack ? StrFormat(&state->frameArena, TrN(items, "Compressing %u item into %S", "Compressing %u items into %S"), (u32)items, target)
+         : transfer->op == Prog_TransferOp_ExtractHere || transfer->op == Prog_TransferOp_ExtractToFolder ? StrFormat(&state->frameArena, TrF("Extracting into %S"), target)
+         : transfer->move ? StrFormat(&state->frameArena, TrN(items, "Moving %u item to %S", "Moving %u items to %S"), (u32)items, target)
+                          : StrFormat(&state->frameArena, TrN(items, "Copying %u item to %S", "Copying %u items to %S"), (u32)items, target);
+}
+
+// The question about a name already taken, with the buttons that answer it.
+function void Prog__TransferQuestion(Prog_State *state, const Prog__TransferCard *card, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    String name = StrFromCStr(card->transfer->progress.conflictName);
+    Prog_Label(StrFormat(&state->frameArena, TrF("\"%S\" is already in %S"), name, card->target), UI_Flex(), m->row, 0, theme->textHeading, 0);
+    UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
+    UI_Parent(buttons) {
+        struct { String label; P_Conflict answer; b32 shown; } choices[] = {
+            { Tr("Replace"), P_Conflict_Replace, !card->transfer->progress.conflictFolder },
+            { Tr("Keep Both"), P_Conflict_KeepBoth, true },
+            { Tr("Skip"), P_Conflict_Skip, true },
+        };
+        for (u32 c = 0; c < CArrayCount(choices); ++c) {
+            if (!choices[c].shown) continue;
+            UI_Interaction choice = Prog_TextButton(StrFormat(&state->frameArena, "TransferAnswer/%u/%u", card->slot, c), choices[c].label, NULL, UI_TextContent(),
+                                                    m->bar * 0.8f, m->inset * 0.75f,
+                                                    c == 0 ? theme->danger : theme->text, theme->textHeading, theme->textDim, true, m);
+            if (choice.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswer, card->slot, 0, choice.clickOrder)->target = (u64)choices[c].answer;
+            Prog_Spacer(UI_Pixels(m->gap * 0.5f), UI_Pixels(m->bar));
+        }
+        Prog_Spacer(UI_Flex(), UI_Pixels(m->bar));
+        // Only where more names may be taken.
+        if (card->items > 1) {
+            UI_Interaction all = Prog_TextButton(StrFormat(&state->frameArena, "TransferAll/%u", card->slot), card->transfer->answerAll ? Tr("For all: on") : Tr("For all: off"), NULL,
+                                                 UI_TextContent(), m->bar * 0.8f, m->inset * 0.75f,
+                                                 card->transfer->answerAll ? theme->textMatch : theme->textDim, theme->text, theme->textDim, true, m);
+            if (all.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswerAll, card->slot, 0, all.clickOrder);
+        }
+    }
+}
+
+// What the transfer is at and how far; a narrow card has its buttons here and the details under it.
+function void Prog__TransferName(Prog_State *state, const Prog__TransferCard *card, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    UI_Block *now = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+    UI_Parent(now) {
+        f32 room = card->width - 2 * card->pad - (card->narrow ? 2 * m->row : 2 * m->gap + R_TextWidth(m->font, card->details) + R_TextWidth(m->font, card->percent));
+        Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, card->name, MaxF32(0, room)), UI_TextContent(), m->row, 0, theme->textDim, 0);
+        if (card->details.length && !card->narrow) Prog_Label(card->details, UI_TextContent(), m->row, 0, theme->textDim, 0);
+        Prog_Spacer(UI_Flex(), UI_Pixels(m->row));
+        if (card->narrow) Prog__TransferButtons(state, card->slot, card->paused, m);
+        else Prog_Label(card->percent, UI_TextContent(), m->row, m->gap, theme->text, 1);
+    }
+    if (card->details.length && card->narrow) {
+        String rest = StrFrom(card->details, S(" \u00B7 ").length);
+        Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, rest, MaxF32(0, card->width - 2 * card->pad)), UI_Flex(), m->row, 0, theme->textDim, 0);
+    }
+}
+
+// The bar of how far it is, with the amount beside it, or under it with the percent in a narrow card, whose bar is as wide as it is.
+function void Prog__TransferBar(Prog_State *state, const Prog__TransferCard *card, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    // What is done, and of how much: a video's time, or a size, keeping its tenths so that it holds its width, or a count of items.
+    b32 clock = card->transfer->op == Prog_TransferOp_CompressVideo && card->bytes;
+    String doneText = clock ? Prog_Clock(&state->frameArena, Min(card->doneBytes, card->bytes))
+                    : card->bytes ? Prog_FormatSizeTenths(&state->frameArena, Min(card->doneBytes, card->bytes), true)
+                                  : StrFormat(&state->frameArena, "%u", (u32)Min(card->doneItems, card->items));
+    String whole = clock ? Prog_Clock(&state->frameArena, card->bytes) : Prog_FormatSizeTenths(&state->frameArena, card->bytes, true);
+    String amount = card->bytes ? StrFormat(&state->frameArena, TrF("%S of %S"), doneText, whole)
+                                : StrFormat(&state->frameArena, TrF("%u of %u"), (u32)Min(card->doneItems, card->items), (u32)card->items);
+    f32 lineHeight = card->narrow ? m->gap : m->row;
+    UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(lineHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
+    UI_Parent(line) {
+        f32 barWidth = card->narrow ? card->width - 2 * card->pad : floorf(card->width * 0.62f), barHeight = MaxF32(3, floorf(4 * m->scale));
+        UI_SetNextPrefWidth(UI_Pixels(barWidth));
+        UI_SetNextPrefHeight(UI_Pixels(lineHeight));
+        UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+        UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+        UI_Block *slot = UI_AddBlock(0);
+        UI_Parent(slot) {
+            UI_SetNextPrefWidth(UI_Pixels(barWidth));
+            UI_SetNextPrefHeight(UI_Pixels(barHeight));
+            UI_SetNextCornerRadius(barHeight * 0.5f);
+            UI_SetNextColors((UI_Colors){ .background = theme->track });
+            UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_Clip);
+            UI_Parent(track) {
+                UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
+                UI_SetNextPrefWidth(UI_Pixels(floorf(barWidth * UI_Clamp(card->done, 0, 1))));
+                UI_SetNextPrefHeight(UI_Pixels(barHeight));
+                UI_SetNextCornerRadius(barHeight * 0.5f);
+                UI_SetNextColors((UI_Colors){ .background = card->paused ? theme->textDim : theme->accent });
+                UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
+            }
+        }
+        if (!card->narrow) Prog_Label(amount, UI_Flex(), m->row, m->gap, theme->textDim, 1);
+    }
+    if (card->narrow) {
+        UI_Block *under = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+        // The amount gives way to the percent when both do not fit, as a paused one's longer text: the done part alone, then cut.
+        f32 room = MaxF32(0, card->width - 2 * card->pad - R_TextWidth(m->font, card->percent) - m->gap);
+        if (R_TextWidth(m->font, amount) > room) amount = Prog_Ellipsize(&state->frameArena, m->font, doneText, room);
+        UI_Parent(under) {
+            Prog_Label(amount, UI_Flex(), m->row, 0, theme->textDim, 0);
+            Prog_Label(card->percent, UI_TextContent(), m->row, 0, theme->text, 1);
+        }
+    }
+}
+
+// The card of the transfer in `card->slot`, at the bottom of the stack `at`.
+function void Prog__TransferCardShow(Prog_State *state, Prog__TransferCard *card, Prog_CardStack *at, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    const Prog_Transfer *transfer = card->transfer;
+    card->pad = m->inset * 0.75f;
+    card->width = Prog__CardWidth(at, m);
+    card->narrow = Prog_NarrowCard(card->width, m);
+    // An encoding's or a download's speed and time left stay whole after its name, which is cut short first; a narrow card has them under it.
+    card->name = Prog_TransferName(&state->frameArena, &card->transfer->progress);
+    Index dot = transfer->op >= Prog_TransferOp_CompressVideo ? StrIndexStr(card->name, S(" \u00B7 "), SSF_None) : (Index){0};
+    if (dot.exists) card->details = StrFrom(card->name, dot.value), card->name = StrFromTo(card->name, 0, (i64)dot.value);
+    // Bytes where there are any to copy; a move within one file system only counts its items.
+    card->done = card->bytes ? (f32)((f64)card->doneBytes / (f64)card->bytes) : (f32)((f64)card->doneItems / (f64)card->items);
+    card->percent = StrFormat(&state->frameArena, card->paused ? TrF("Paused at %u%%") : "%u%%", (u32)(UI_Clamp(card->done, 0, 1) * 100));
+    f32 height = 2 * card->pad + m->row * 3 + (card->asking ? m->bar : 0) + (card->narrow ? m->gap + (card->details.length && !card->asking ? m->row : 0) : 0);
+    UI_Key key = UI_KeyFromStr(0, StrFormat(&state->frameArena, "Transfer/%u", card->slot));
+    UI_Block *box = Prog__CardBox(at, key, card->width, height, card->pad, card->asking ? theme->accent : theme->hover, m);
+    // A click shows where it goes, whichever panel has the keyboard.
+    UI_Interaction picked = UI_InteractionFromBlock(box);
+    if (picked.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferReveal, card->slot, 0, picked.clickOrder)->panel = 0;
+    UI_Parent(box) {
+        UI_Block *head = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
+        UI_Parent(head) {
+            String title = Prog__TransferTitle(state, transfer, card->items, card->target);
+            // A narrow card's title has the line to itself, its buttons going beside the name, and its percent beside the amount.
+            b32 buttons = !card->narrow || card->asking;
+            f32 room = MaxF32(0, card->width - 2 * card->pad - (buttons ? 2 * m->row : 0));
+            Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, title, room), UI_Flex(), m->row, 0, theme->text, 0);
+            if (buttons) Prog__TransferButtons(state, card->slot, card->paused, m);
+        }
+        if (card->asking) Prog__TransferQuestion(state, card, m);
+        else Prog__TransferName(state, card, m);
+        Prog__TransferBar(state, card, m);
+    }
+}
+
+// The card of the torrents waiting for a slot, the first few by name, each with a button that drops it: the `waiting` ones, of which `rows` has the
+// first `listed` by their places in the list.
+function void Prog__TorrentsWaiting(Prog_State *state, Prog_CardStack *at, const u64 *rows, u32 listed, u32 waiting, const Prog_Metrics *m)
+{
+    const Prog_Theme *theme = Prog_CurrentTheme();
+    f32 pad = m->inset * 0.75f, height = 2 * pad + m->row * (f32)(1 + listed + (waiting > listed));
+    UI_Block *card = Prog__CardBox(at, UI_KeyFromStr(0, S("TorrentsWaiting")), Prog__CardWidth(at, m), height, pad, theme->hover, m);
+    UI_Parent(card) {
+        Prog_Label(StrFormat(&state->frameArena, TrN(waiting, "%u torrent waiting to start", "%u torrents waiting to start"), waiting), UI_Flex(), m->row, 0, theme->text, 0);
+        for (u32 k = 0; k < listed; ++k) {
+            String line = state->torrents.v.v[rows[k]];
+            Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
+            UI_SetNextPrefWidth(UI_Flex());
+            UI_SetNextPrefHeight(UI_Pixels(m->row));
+            UI_SetNextChildrenLayout(UI_Layout_Horizontal);
+            UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
+            UI_Block *entry = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "TorrentWaiting/%u", (u32)rows[k])), UI_Flag_LeftMouseClickable);
+            UI_Interaction picked = UI_InteractionFromBlock(entry);
+            if (picked.clicked) Prog_QueueCommand(state, Prog_CommandKind_TorrentReveal, rows[k], 0, picked.clickOrder)->panel = 0;
+            UI_Parent(entry) {
+                Prog_Label(Prog_NameStem(Prog_EntryLeaf(StrFromTo(line, 0, (i64)tab.value))), UI_Flex(), m->row, 0, theme->textDim, 0);
+                UI_Interaction drop = Prog_TextButton(StrFormat(&state->frameArena, "TorrentDrop/%u", (u32)rows[k]), Icon_X, m->icons, UI_Pixels(m->row), m->row, 0,
+                                                      theme->icon, theme->text, theme->iconDisabled, true, m);
+                if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_TorrentDrop, rows[k], 0, drop.clickOrder);
+                Prog_PopupTooltip(state, Tr("Don't download it after all."));
+            }
+        }
+        if (waiting > listed) Prog_Label(StrFormat(&state->frameArena, TrF("and %u more"), waiting - listed), UI_Flex(), m->row, 0, theme->textDim, 0);
+    }
+}
+
 // The copy and move cards in the corners of the panels they go into, or at the bottom of the sidebar `sidebar` wide as it slides, the newest
 // lowest; it gives the stack the notices go over.
 function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Prog_Metrics *m)
 {
-    const Prog_Theme *theme = Prog_CurrentTheme();
     R_Rect view = UI->root->rect;
     u64 now = PlatformNowMicroseconds();
-    f32 pad = m->inset * 0.75f;
     // Each panel's stack, then the window's and the sidebar's.
     u32 windowStack = Prog_MaxPanels, sidebarStack = Prog_MaxPanels + 1;
     Prog_CardStack stacks[Prog_MaxPanels + 2];
@@ -82,146 +307,16 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
         u64 bytes = atomic_load(&progress->totalBytes), doneBytes = atomic_load(&progress->doneBytes);
         // Windows shows its own progress for copies outside archives, which leave the counts at zero and never show here.
         if (!transfer->job || !items || (!asking && now - transfer->started < UINT64_C(400000))) continue;
-        String target = StrMake((const char *)transfer->target, transfer->targetLength);
         if (transfer->op == Prog_TransferOp_Torrent) torrentTarget = transfer->targetHash;
         // A question about a taken name needs a panel's room for its buttons.
         Prog_CardStack *at = &stacks[inSidebar && !asking ? sidebarStack : Min(Prog__CardPanel(state, transfer->targetHash, view), windowStack)];
-        f32 width = floorf(MinF32(m->line * 26, at->corner.x1 - at->corner.x0 - 2 * at->margin));
-        b32 narrow = Prog_NarrowCard(width, m);
-        // An encoding's or a download's speed and time left stay whole after its name, which is cut short first; a narrow card has them under it.
-        String name = Prog_TransferName(&state->frameArena, progress);
-        Index dot = transfer->op >= Prog_TransferOp_CompressVideo ? StrIndexStr(name, S(" \u00B7 "), SSF_None) : (Index){0};
-        String details = dot.exists ? StrFrom(name, dot.value) : (String){0};
-        if (dot.exists) name = StrFromTo(name, 0, (i64)dot.value);
-        f32 height = 2 * pad + m->row * 3 + (asking ? m->bar : 0) + (narrow ? m->gap + (details.length && !asking ? m->row : 0) : 0);
-        at->bottom -= height + m->gap;
-        // A card over a shadow and outlined as the dialogs are, which sets it apart from the see-through window under it.
-        Prog_CardShadow(at->corner, view, at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom), width, height, 1, m);
-        UI_SetNextPrefWidth(UI_Pixels(width));
-        UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextFloatingOffset((UI_Vec2){ at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom) });
-        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-        UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-        UI_SetNextCornerRadius(m->radius * 2);
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextBlur(Prog_FloatingBlur(m));
-        UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = asking ? theme->accent : theme->hover });
-        UI_Block *card = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "Transfer/%u", i)),
-                                            UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-        // A click shows where it goes, whichever panel has the keyboard.
-        UI_Interaction picked = UI_InteractionFromBlock(card);
-        if (picked.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferReveal, i, 0, picked.clickOrder)->panel = 0;
-        UI_Parent(card) {
-            UI_Block *head = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
-            UI_Parent(head) {
-                b32 downloading = transfer->op == Prog_TransferOp_Download || transfer->op == Prog_TransferOp_Torrent || transfer->op == Prog_TransferOp_TorrentFetch;
-                String title = downloading ? StrFormat(&state->frameArena, TrF("Downloading into %S"), target)
-                             : transfer->op == Prog_TransferOp_CompressVideo ? StrFormat(&state->frameArena, TrN(items, "Compressing %u video", "Compressing %u videos"), (u32)items)
-                             : transfer->op == Prog_TransferOp_ConvertAudio ? StrFormat(&state->frameArena, TrF("Converting into %S"), target)
-                             : transfer->op == Prog_TransferOp_AudioTags ? Tr("Saving the tags")
-                             : transfer->op == Prog_TransferOp_ExtractCover ? Tr("Saving the album cover")
-                             : transfer->opening && transfer->server ? StrFormat(&state->frameArena, TrF("Downloading %S to open it"), target)
-                             : transfer->opening ? StrFormat(&state->frameArena, TrF("Extracting %S to open it"), target)
-                             : transfer->op == Prog_TransferOp_Pack ? StrFormat(&state->frameArena, TrN(items, "Compressing %u item into %S", "Compressing %u items into %S"), (u32)items, target)
-                             : transfer->op == Prog_TransferOp_ExtractHere || transfer->op == Prog_TransferOp_ExtractToFolder ? StrFormat(&state->frameArena, TrF("Extracting into %S"), target)
-                             : transfer->move ? StrFormat(&state->frameArena, TrN(items, "Moving %u item to %S", "Moving %u items to %S"), (u32)items, target)
-                                              : StrFormat(&state->frameArena, TrN(items, "Copying %u item to %S", "Copying %u items to %S"), (u32)items, target);
-                // A narrow card's title has the line to itself, its buttons going beside the name, and its percent beside the amount.
-                b32 buttons = !narrow || asking;
-                Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, title, MaxF32(0, width - 2 * pad - (buttons ? 2 * m->row : 0))), UI_Flex(), m->row, 0, theme->text, 0);
-                if (buttons) Prog__TransferButtons(state, i, paused, m);
-            }
-            if (asking) {
-                String name = StrFromCStr(progress->conflictName);
-                Prog_Label(StrFormat(&state->frameArena, TrF("\"%S\" is already in %S"), name, target), UI_Flex(), m->row, 0, theme->textHeading, 0);
-                UI_Block *buttons = Prog_Box(UI_Flex(), UI_Pixels(m->bar), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(buttons) {
-                    struct { String label; P_Conflict answer; b32 shown; } choices[] = {
-                        { Tr("Replace"), P_Conflict_Replace, !progress->conflictFolder },
-                        { Tr("Keep Both"), P_Conflict_KeepBoth, true },
-                        { Tr("Skip"), P_Conflict_Skip, true },
-                    };
-                    for (u32 c = 0; c < CArrayCount(choices); ++c) {
-                        if (!choices[c].shown) continue;
-                        UI_Interaction choice = Prog_TextButton(StrFormat(&state->frameArena, "TransferAnswer/%u/%u", i, c), choices[c].label, NULL, UI_TextContent(), m->bar * 0.8f, m->inset * 0.75f,
-                                                                c == 0 ? theme->danger : theme->text, theme->textHeading, theme->textDim, true, m);
-                        if (choice.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswer, i, 0, choice.clickOrder)->target = (u64)choices[c].answer;
-                        Prog_Spacer(UI_Pixels(m->gap * 0.5f), UI_Pixels(m->bar));
-                    }
-                    Prog_Spacer(UI_Flex(), UI_Pixels(m->bar));
-                    // Only where more names may be taken.
-                    if (items > 1) {
-                        UI_Interaction all = Prog_TextButton(StrFormat(&state->frameArena, "TransferAll/%u", i), transfer->answerAll ? Tr("For all: on") : Tr("For all: off"), NULL, UI_TextContent(),
-                                                             m->bar * 0.8f, m->inset * 0.75f, transfer->answerAll ? theme->textMatch : theme->textDim, theme->text, theme->textDim, true, m);
-                        if (all.clicked) Prog_QueueCommand(state, Prog_CommandKind_TransferAnswerAll, i, 0, all.clickOrder);
-                    }
-                }
-            }
-            // Bytes where there are any to copy; a move within one file system only counts its items.
-            f32 done = bytes ? (f32)((f64)doneBytes / (f64)bytes) : (f32)((f64)doneItems / (f64)items);
-            String percent = StrFormat(&state->frameArena, paused ? TrF("Paused at %u%%") : "%u%%", (u32)(UI_Clamp(done, 0, 1) * 100));
-            if (!asking) {
-                UI_Block *now = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
-                UI_Parent(now) {
-                    f32 room = width - 2 * pad - (narrow ? 2 * m->row : 2 * m->gap + R_TextWidth(m->font, details) + R_TextWidth(m->font, percent));
-                    Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, name, MaxF32(0, room)), UI_TextContent(), m->row, 0, theme->textDim, 0);
-                    if (dot.exists && !narrow) Prog_Label(details, UI_TextContent(), m->row, 0, theme->textDim, 0);
-                    Prog_Spacer(UI_Flex(), UI_Pixels(m->row));
-                    if (narrow) Prog__TransferButtons(state, i, paused, m);
-                    else Prog_Label(percent, UI_TextContent(), m->row, m->gap, theme->text, 1);
-                }
-                if (dot.exists && narrow) {
-                    String rest = StrFrom(details, S(" \u00B7 ").length);
-                    Prog_Label(Prog_Ellipsize(&state->frameArena, m->font, rest, MaxF32(0, width - 2 * pad)), UI_Flex(), m->row, 0, theme->textDim, 0);
-                }
-            }
-            // A video's progress is in milliseconds of it, shown as times.
-            // What is done, and of how much: a video's time, or a size, keeping its tenths so that it holds its width, or a count of items.
-            b32 clock = transfer->op == Prog_TransferOp_CompressVideo && bytes;
-            String doneText = clock ? Prog_Clock(&state->frameArena, Min(doneBytes, bytes)) : bytes ? Prog_FormatSizeTenths(&state->frameArena, Min(doneBytes, bytes), true)
-                                                                                         : StrFormat(&state->frameArena, "%u", (u32)Min(doneItems, items));
-            String amount = bytes ? StrFormat(&state->frameArena, TrF("%S of %S"), doneText, clock ? Prog_Clock(&state->frameArena, bytes) : Prog_FormatSizeTenths(&state->frameArena, bytes, true))
-                                  : StrFormat(&state->frameArena, TrF("%u of %u"), (u32)Min(doneItems, items), (u32)items);
-            // A narrow card's bar is as wide as it is, over the amount.
-            f32 lineHeight = narrow ? m->gap : m->row;
-            UI_Block *line = Prog_Box(UI_Flex(), UI_Pixels(lineHeight), UI_Layout_Horizontal, (R_Color){0}, 0);
-            UI_Parent(line) {
-                f32 barWidth = narrow ? width - 2 * pad : floorf(width * 0.62f), barHeight = MaxF32(3, floorf(4 * m->scale));
-                UI_SetNextPrefWidth(UI_Pixels(barWidth));
-                UI_SetNextPrefHeight(UI_Pixels(lineHeight));
-                UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_Block *slot = UI_AddBlock(0);
-                UI_Parent(slot) {
-                    UI_SetNextPrefWidth(UI_Pixels(barWidth));
-                    UI_SetNextPrefHeight(UI_Pixels(barHeight));
-                    UI_SetNextCornerRadius(barHeight * 0.5f);
-        UI_SetNextColors((UI_Colors){ .background = theme->track });
-                    UI_Block *track = UI_AddBlock(UI_Flag_DrawBackground | UI_Flag_Clip);
-                    UI_Parent(track) {
-                        UI_SetNextFloatingOffset((UI_Vec2){ 0, 0 });
-                        UI_SetNextPrefWidth(UI_Pixels(floorf(barWidth * UI_Clamp(done, 0, 1))));
-                        UI_SetNextPrefHeight(UI_Pixels(barHeight));
-                        UI_SetNextCornerRadius(barHeight * 0.5f);
-                        UI_SetNextColors((UI_Colors){ .background = paused ? theme->textDim : theme->accent });
-                        UI_AddBlock(UI_Flag_Floating | UI_Flag_DrawBackground);
-                    }
-                }
-                if (!narrow) Prog_Label(amount, UI_Flex(), m->row, m->gap, theme->textDim, 1);
-            }
-            if (narrow) {
-                UI_Block *under = Prog_Box(UI_Flex(), UI_Pixels(m->row), UI_Layout_Horizontal, (R_Color){0}, 0);
-                // The amount gives way to the percent when both do not fit, as a paused one's longer text: the done part alone, then cut.
-                f32 room = MaxF32(0, width - 2 * pad - R_TextWidth(m->font, percent) - m->gap);
-                if (R_TextWidth(m->font, amount) > room) amount = Prog_Ellipsize(&state->frameArena, m->font, doneText, room);
-                UI_Parent(under) {
-                    Prog_Label(amount, UI_Flex(), m->row, 0, theme->textDim, 0);
-                    Prog_Label(percent, UI_TextContent(), m->row, 0, theme->text, 1);
-                }
-            }
-        }
+        Prog__TransferCard card = {
+            .slot = i, .transfer = transfer, .asking = asking, .paused = paused, .items = items, .doneItems = doneItems, .bytes = bytes, .doneBytes = doneBytes,
+            .target = StrMake((const char *)transfer->target, transfer->targetLength),
+        };
+        Prog__TransferCardShow(state, &card, at, m);
     }
-    // The torrents waiting for a slot, over the running ones' cards: the first few by name, each with a button that drops it.
+    // The torrents waiting for a slot, over the running ones' cards.
     u32 waiting = 0, listed = 0;
     u64 rows[4];
     for (u64 i = 0; i < state->torrents.v.header.count; ++i) {
@@ -231,45 +326,7 @@ function Prog_CardStack Prog_Transfers(Prog_State *state, f32 sidebar, const Pro
         if (listed < CArrayCount(rows)) rows[listed++] = i;
         ++waiting;
     }
-    if (waiting) {
-        Prog_CardStack *at = &stacks[inSidebar ? sidebarStack : Min(Prog__CardPanel(state, torrentTarget, view), windowStack)];
-        f32 width = floorf(MinF32(m->line * 26, at->corner.x1 - at->corner.x0 - 2 * at->margin));
-        f32 height = 2 * pad + m->row * (f32)(1 + listed + (waiting > listed));
-        at->bottom -= height + m->gap;
-        Prog_CardShadow(at->corner, view, at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom), width, height, 1, m);
-        UI_SetNextPrefWidth(UI_Pixels(width));
-        UI_SetNextPrefHeight(UI_Pixels(height));
-        UI_SetNextFloatingOffset((UI_Vec2){ at->corner.x1 - view.x0 - width - at->margin, floorf(at->bottom) });
-        UI_SetNextChildrenLayout(UI_Layout_Vertical);
-        UI_SetNextChildrenPadding((UI_Padding){ pad, pad, pad, pad });
-        UI_SetNextCornerRadius(m->radius * 2);
-        UI_SetNextBorderThickness(m->stroke);
-        UI_SetNextBlur(Prog_FloatingBlur(m));
-        UI_SetNextColors((UI_Colors){ .background = theme->menu, .border = theme->hover });
-        UI_Block *card = UI_AddBlockFromKey(UI_KeyFromStr(0, S("TorrentsWaiting")), UI_Flag_Floating | UI_Flag_DrawBackground | UI_Flag_DrawBorder | UI_Flag_Clip | UI_Flag_LeftMouseClickable);
-        UI_Parent(card) {
-            Prog_Label(StrFormat(&state->frameArena, TrN(waiting, "%u torrent waiting to start", "%u torrents waiting to start"), waiting), UI_Flex(), m->row, 0, theme->text, 0);
-            for (u32 k = 0; k < listed; ++k) {
-                String line = state->torrents.v.v[rows[k]];
-                Index tab = StrIndexChar(line, '\t', SSF_CountOnFail);
-                UI_SetNextPrefWidth(UI_Flex());
-                UI_SetNextPrefHeight(UI_Pixels(m->row));
-                UI_SetNextChildrenLayout(UI_Layout_Horizontal);
-                UI_SetNextChildrenAlignment((UI_Vec2){ 0, 0.5f });
-                UI_Block *entry = UI_AddBlockFromKey(UI_KeyFromStr(0, StrFormat(&state->frameArena, "TorrentWaiting/%u", (u32)rows[k])), UI_Flag_LeftMouseClickable);
-                UI_Interaction picked = UI_InteractionFromBlock(entry);
-                if (picked.clicked) Prog_QueueCommand(state, Prog_CommandKind_TorrentReveal, rows[k], 0, picked.clickOrder)->panel = 0;
-                UI_Parent(entry) {
-                    Prog_Label(Prog_NameStem(Prog_EntryLeaf(StrFromTo(line, 0, (i64)tab.value))), UI_Flex(), m->row, 0, theme->textDim, 0);
-                    UI_Interaction drop = Prog_TextButton(StrFormat(&state->frameArena, "TorrentDrop/%u", (u32)rows[k]), Icon_X, m->icons, UI_Pixels(m->row), m->row, 0,
-                                                          theme->icon, theme->text, theme->iconDisabled, true, m);
-                    if (drop.clicked) Prog_QueueCommand(state, Prog_CommandKind_TorrentDrop, rows[k], 0, drop.clickOrder);
-                    Prog_PopupTooltip(state, Tr("Don't download it after all."));
-                }
-            }
-            if (waiting > listed) Prog_Label(StrFormat(&state->frameArena, TrF("and %u more"), waiting - listed), UI_Flex(), m->row, 0, theme->textDim, 0);
-        }
-    }
+    if (waiting) Prog__TorrentsWaiting(state, &stacks[inSidebar ? sidebarStack : Min(Prog__CardPanel(state, torrentTarget, view), windowStack)], rows, listed, waiting, m);
     // The sidebar's list stops over its cards, which last, while the notices float over it.
     f32 foot = Prog_SidebarFooterHeight(m);
     f32 cards = inSidebar && stacks[sidebarStack].bottom < view.y1 - view.y0 - snug - foot ? view.y1 - view.y0 - foot - stacks[sidebarStack].bottom + snug : 0;
